@@ -12,7 +12,7 @@ try {
   const { createMatch } = await s.ssrLoadModule('/src/sim/setup.ts'), { FP } = await s.ssrLoadModule('/src/sim/fixed.ts');
   const { parseMap } = await s.ssrLoadModule('/src/mapcheck.ts'), { unplayable } = await s.ssrLoadModule('/src/mapplay.ts');
   const out = {}, walks = JSON.parse(readFileSync(join(dir, 'walks.json'), 'utf8'));
-  for (const name of ['actuel', 'A', 'B']) {
+  for (const name of ['actuel', ...Object.keys(walks).filter((n) => n !== 'actuel')]) {
     const text = readFileSync(join(dir, name + '.json'), 'utf8'), def = JSON.parse(text), parsed = parseMap(text);
     const match = () => createMatch(['humains', 'humains'], undefined, def, def.biome);
     const w = match(), g = w.grid, L = w.map.width;
@@ -37,7 +37,7 @@ try {
     const open = Array.from({ length: L * L }, (_, i) => +g.open(i % L, (i / L) | 0)), chasm = [...w.map.chasm];
     if (chasm.some((v, i) => v !== chasm[L * L - 1 - i])) throw new Error(name + ': the two halves differ');
     const failed = [];
-    for (const [what, p, q] of name === 'actuel' ? [] : walks[name]) for (const type of BIG) for (const [from, to] of [[p, q], [q, p]]) {
+    for (const [what, p, q] of walks[name] ?? []) for (const type of BIG) for (const [from, to] of [[p, q], [q, p]]) {
       const m = match(), u = m.spawn(type, 0, Math.round(from[0] * FP), Math.round(from[1] * FP));
       m.step([{ player: 0, kind: 'move', ids: [u.id], x: Math.round(to[0] * FP), y: Math.round(to[1] * FP) }]);
       let t = 0; const there = () => Math.hypot(u.x / FP - to[0], u.y / FP - to[1]) < 2.5;

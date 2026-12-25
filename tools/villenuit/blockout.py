@@ -559,6 +559,10 @@ def ground():
         length = math.hypot(q[0] - p[0], q[1] - p[1])
         t, n = ((q[0] - p[0]) / length, (q[1] - p[1]) / length), (nx / math.hypot(nx, nz), nz / math.hypot(nx, nz))
         face(p, t, n, length, top, low, what)
+        if GLB and NEW and what in ("bank", "bridge") and top < 0.3:  # its guard rail (canyon.py `RAIL`), seen from both sides
+            strip = [(p[0], top, p[1]), (q[0], top, q[1]), (q[0], top + 0.44, q[1]), (p[0], top + 0.44, p[1])]
+            quad(strip, "wall")
+            quad(strip[::-1], "wall")
 
 
 def height(x, z):

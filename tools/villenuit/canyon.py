@@ -17,9 +17,21 @@ C35, S35, R2 = np.cos(np.radians(35)), np.sin(np.radians(35)), np.sqrt(2)
 STOREY = 94                                  # pixels: 1.434 tiles
 UP = 80 * C35                                # pixels per tile of height
 ST = STOREY / UP
-# down the void two storeys keep the live city's scale, then each is drawn smaller than the one over it: the eye reads depth
-SHRINK = [.86, .74, .64, .55, .47, .4, .34, .29, .25, .22, .2, .2, .2]
-DEEP = -(2 + sum(SHRINK)) * ST               # below what the camera can see between the two fronts
+
+
+def look(kind):
+    """Which canyon: 'actuel', 'profond' or 'large' (deep and wide), three proposals until one is chosen. FULL storeys
+    keep the live city's scale down the void, then each is drawn smaller than the one over it (SHRINK), the eye reads
+    depth; BELOW: its floor is the live city itself, seen from far above. The near front stands along x = NX, x + z = NS."""
+    global FULL, SHRINK, BELOW, NX, NS, DEEP
+    BELOW = kind != 'actuel'; NX, NS = (41, 140) if kind == 'large' else (37, 135)
+    FULL, SHRINK = {'actuel': (2, [.86, .74, .64, .55, .47, .4, .34, .29, .25, .22, .2, .2, .2]),
+                    'profond': (1, [.8, .62, .48, .37, .29, .22, .17, .13, .1, .08, .07]),
+                    'large': (1, [.86, .74, .63, .54, .46, .39, .33, .27, .22, .18, .14, .11, .09])}[kind]
+    DEEP = -(FULL + sum(SHRINK)) * ST
+
+
+look(os.environ.get('VILLENUIT_CANYON', 'actuel'))
 # a face's name: which way it runs, left to right on screen; its normal; pixels per tile along it; its light
 SIDE = {'S': ((1, 0), (0, 1), 80 / R2, 1.15), 'E': ((0, -1), (1, 0), 80 / R2, .95), 'F': ((1 / R2, -1 / R2), (1 / R2, 1 / R2), 80, 1.0)}
 rng = np.random.default_rng(7)
@@ -181,8 +193,8 @@ def shade(w, h, top, bottom):
 
 def storeys(y1, y0):
     """The heights where a storey ends, from y1 down to y0, closer and closer down the void."""
-    ys = [y for y in np.arange(y1, max(y0, -2 * ST) - .01, -ST)]
-    if y0 < -2 * ST: ys += list(-(2 + np.cumsum(SHRINK)) * ST)
+    ys = [y for y in np.arange(y1, max(y0, -FULL * ST) - .01, -ST)]
+    if y0 < -FULL * ST: ys += list(-(FULL + np.cumsum(SHRINK)) * ST)
     return [y for y in ys if y > y0 + .01]
 
 
@@ -280,7 +292,7 @@ def mapped(y):
 def lay_ground(P, K):
     x, z = mapped(0)
     # the two fronts' plan, straight where the map's tiles make a stair
-    P.hole = (x > 27) & (x + z > 121) & ((x < 37) | (x + z < 135)) & ((z < 113) | (z > 120))
+    P.hole = (x > 27) & (x + z > 121) & ((x < NX) | (x + z < NS)) & ((z < 113) | (z > 120))
     slabs, road = ground(K, SLABS, 5, 6, True) * 1.25, ground(K, ROAD, 2, 3, False) * 1.15
     d, along = np.full((H, W), 99.), np.zeros((H, W))
     for s in json.load(open(os.environ.get('VILLENUIT_MAP', f'{HERE}/viaduc.json')))['streets']:
@@ -315,24 +327,24 @@ def level(P, outline, y, tex):
 
 
 # ---- the canyon --------------------------------------------------------------------------------------------------
-def wall(P, K, side, p, top, houses, foot=DEEP):
+def wall(P, K, side, p, top, houses, foot=None):
     """A row of houses in one plane. houses: [(tiles, bays, storeys above `top`)]. Pilasters stand between their bays."""
-    k = SIDE[side][2]; u = 0.0; out = []
+    k = SIDE[side][2]; u = 0.0; out = []; foot = DEEP if foot is None else foot
     for tiles, bays, up in houses:
-        y1 = top + up * ST; w = round(tiles * k); m = round((y1 - max(foot, -2 * ST)) / ST); a, xs = front(K, side, w, m, bays)
-        for z_ in SHRINK if foot < -2 * ST else ():  # more and smaller bays as it goes down
+        y1 = top + up * ST; w = round(tiles * k); m = round((y1 - max(foot, -FULL * ST)) / ST); a, xs = front(K, side, w, m, bays)
+        for z_ in SHRINK if foot < -FULL * ST else ():  # more and smaller bays as it goes down
             b = [front(K, side, round(w / z_), 1, bays * round(1 / z_))[0]]; a = np.concatenate([a, scaled(b[0], w, STOREY * z_)])
         flat(side, p, u, u + tiles, 0, max(foot, DEEP), y1, P, a, SIDE[side][3])
-        for x in xs[1:-1]: box(P, side, p, u + x / k - .09, u + x / k + .09, .13, foot, y1, (50, 55, 60))
+        for x in xs[1:-1]: box(P, side, p, u + x / k - .09, u + x / k + .09, .13, max(foot, -FULL * ST) if BELOW else foot, y1, (50, 55, 60))
         out.append((u, u + tiles, y1, [u + x / k for x in xs])); u += tiles
     return out
 
 
-def houses(P, K, side, p, row, foot=DEEP):
+def houses(P, K, side, p, row, foot=None):
     """A row of houses, each under its cornice."""
     for (u0, u1, y1, _), h in zip(wall(P, K, side, p, 0, row, foot), row):
         cornice(P, side, p, u0, u1, y1)
-        if u1 - u0 > 2 and foot == DEEP: cornice(P, side, p, u0, u1, y1 - (4 if h[2] else 2) * ST + .1, .7)
+        if u1 - u0 > 2 and foot is None: cornice(P, side, p, u0, u1, y1 - (FULL + (2 if h[2] else 0)) * ST + .1, .7)
 
 
 def sign(P, K, i, side, p, u, y, storeys):
@@ -342,6 +354,38 @@ def sign(P, K, i, side, p, u, y, storeys):
     box(P, side, p, u, u + w, .5, y - h, y, (24, 24, 28), .36)
     a = scaled(dry(K.src[f][y0:y1, x0:x1]), w * SIDE[side][2], h * UP).astype(np.float32) * 1.12
     flat(side, p, u, u + w, .51, y - h, y, P, a.clip(0, 255).astype(np.uint8), glow=1.15)
+
+
+RAIL = .44  # tiles: under a soldier's knees on screen
+
+
+def rail(P, side, p, u0, u1, kind):
+    """One stretch of what keeps people off the void: 'bars', 'wall' (low, concrete), 'pipes' or 'neon'. Seen, not felt:
+    the tiles behind it stay free. blockout.py raises the same strip, so a unit behind it is covered."""
+    t, n, k, light = SIDE[side]; w = max(4, round((u1 - u0) * k)); h = round(RAIL * UP)
+    if kind in ('wall', 'neon'):
+        top = RAIL * (.85 if kind == 'wall' else .62); box(P, side, p, u0, u1, .06, 0, top, (44, 49, 54), -.12)
+        flat(side, p, u0, u1, .07, top - .03, top, P, thread(w, (120, 128, 134)))
+        for u in np.arange(u0 + .9, u1 - .1, 1.1): flat(side, p, u, u + .05, .07, 0, top, P, plate(4, h, (20, 22, 25)))
+        if kind == 'neon':
+            c = [(40, 235, 225), (255, 50, 140), (255, 120, 40)][int(rng.integers(3))]; flat(side, p, u0 + .1, u1 - .1, .09, top - .14, top - .07, P, np.full((3, w, 3), c, np.uint8), glow=1.1)
+            flat(side, p, u0, u1, .06, top, RAIL, P, railing(w, max(6, h - round(top * UP)), 26))
+    elif kind == 'bars':
+        box(P, side, p, u0, u1, .05, 0, .07, (52, 56, 60), -.05); a = railing(w, h, 9); a[..., :3] = (a[..., :3] * .95).astype(np.uint8); flat(side, p, u0, u1, .04, 0, RAIL, P, a, light)
+    else:
+        a = np.zeros((h, w, 4), np.uint8)
+        for y, c in ((2, (118, 74, 46)), (h // 2 + 1, (70, 84, 88))):
+            m = min(8, h // 3); a[y:y + m, :, :3] = np.array(c) * (1.35 * np.sin(np.linspace(.5, 2.9, m)) ** .8)[:, None, None]; a[y:y + m, :, 3] = 255
+            for x in range(20, w, 74): a[max(0, y - 1):y + m + 1, x:x + 5] = (*[q // 2 for q in c], 255)
+        for x in range(8, w, 48): a[2:, x:x + 4] = (46, 48, 52, 255)
+        flat(side, p, u0, u1, .05, 0, RAIL, P, a, light)
+    for u in (u0, u1 - .1): box(P, side, p, u, u + .1, .1, 0, RAIL + .07, (62, 67, 72), -.06)
+
+
+def rails(P, side, p, length, kinds):
+    """A run of them along an edge, one kind after another, three to four tiles each."""
+    n = max(1, round(length / 3.4))
+    for i in range(n): rail(P, side, p, length * i / n, length * (i + 1) / n, kinds[i % len(kinds)])
 
 
 def balcony(P, side, p, u0, u1, y):
@@ -354,11 +398,11 @@ def railing(w, h, step):
     r[:2] = (124, 118, 110, 255); r[2] = (60, 60, 62, 255); r[-2:] = (84, 86, 88, 255); return r
 
 
-def bridge(P, K, z, y, wide, x0=27, x1=37, top=True, small=1.0):
+def bridge(P, K, z, y, wide, x0=27, x1=None, top=True, small=1.0):
     """A covered footbridge right across: a paved top with guard rails and lamps, a lit gallery, a lattice girder under
     it with lamps hung below, its shadow on the wall it leaves. top=False: only its side, under a road. `small`: its
     scale, as the storeys' at its depth."""
-    L = x1 - x0; k = 80 / R2; w = round(L * k / small); zf = z + wide / 2
+    x1 = x1 or NX; L = x1 - x0; k = 80 / R2; w = round(L * k / small); zf = z + wide / 2
     g = K.src['sous-passerelle'][243:374, 226:852]; g = scaled(g, 626 * .86 / C35 / R2, 131 * .86); h1 = len(g) / UP * small
     g = (np.concatenate([g] * (w // g.shape[1] + 2), 1)[:, :w] * np.array([.88, .74, .66])).clip(0, 255).astype(np.uint8)
     pane = 48 * .86 / C35 / R2; g = g.astype(np.float32)
@@ -428,13 +472,37 @@ def finish(P):
     wet = (P.y == 0) & ~P.hole; ripple = .6 + .8 * gaussian_filter(np.random.default_rng(8).random((H, W)), (1.2, 4))
     img += gaussian_filter(np.roll(e, 70, 0), (55, 7, 0)) * (wet * ripple * .5)[..., None]
     drift = zoom(np.random.default_rng(5).random((14, 20)), (H / 14, W / 20), order=3)[:H, :W, None]
-    down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - .5 * np.clip(down * 1.5, 0, 1)
-    f = (np.clip((down - .42) / .58, 0, 1) ** 1.3 * (.66 + .34 * drift)).clip(0, .94)  # mist at the very bottom only
+    down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - (.32 if BELOW else .5) * np.clip(down * 1.5, 0, 1)
+    f = (np.clip((down - .42) / .58, 0, 1) ** 1.3 * (.66 + .34 * drift)).clip(0, .94) if not BELOW else (np.clip((down - .3) / .7, 0, 1) ** 1.6 * (.2 + .42 * drift)).clip(0, .6)  # mist at the very bottom only
     img = img * (1 - f) + (np.array([47, 31, 58], np.float32) + far * .8 + mid * .15) * f + e * f * .28
     return np.where(img < 140, img, 140 + (img - 140) * .48)  # the game adds its own glow over the brightest
 
 
 V, B, G, L, D = 'win', 'blind', 'shaft', 'live', 'duct'
+
+
+def tower(P, K, x, z, w, top, small):
+    """A tower of the lower city: its roof and its two walls, at the scale of its depth."""
+    a = [front(K, q, round(w * 80 / R2 / small), max(1, round((top - DEEP) / ST / small)), [(L, 1), (V, 1)])[0] for q in 'SE']
+    for q, p, t in zip('SE', ((x, z + w), (x + w, z + w)), a): flat(q, p, 0, w, 0, DEEP, top, P, scaled(t, w * 80 / R2, (top - DEEP) * UP), SIDE[q][3])
+    terrace(P, K, box4(x, z, x + w, z + w), top)
+
+
+def lower_city(P, K):
+    """The canyon's floor: the live city from four times as high, and its traffic."""
+    a = scaled(K.C[9000:12280, 8192:16384], 2048, 820).astype(np.float32)  # its densest houses, clear of the squares
+    level(P, box4(0, 60, 80, 160), DEEP, np.roll(np.tile(a, (3, 2, 1))[:H, :W], (680, 860), (0, 1)) * 2.1 + np.array([10, 9, 20]))
+    on = np.abs(P.y - DEEP) < .01; on &= P.hole; P.glow[on] = lit(P.rgb[on]) * 1.3
+    mx, ms = 27 + (NX - 27) * .16, 121 + (NS - 121) * .17;  # where the banks above let it be seen
+    r = np.random.default_rng(11)
+    x, z = mapped(DEEP); d = np.where(x + z > ms + (x - mx), np.abs(x - mx), np.abs(x + z - ms) / R2); street = on & (d < .62)
+    P.rgb[street] = np.where((d[street] > .54)[:, None], np.array([96, 74, 66]), np.array([44, 40, 54])); P.glow[street] = (16, 9, 5)
+    for lane, c in ((-.3, (255, 214, 150)), (.3, (255, 40, 30))):
+        for q in np.arange(0, 60, .2):
+            if r.random() < .3: continue
+            q += r.uniform(-.1, .1); z = 134 - q; u = q - (134 - (ms - mx)); X, Z = (mx + lane, z) if u < 0 else (mx + lane * .7 + u * .5, ms - mx + lane * .7 - u * .5)
+            a, b = (int(v) for v in at(X, DEEP, Z)); s = np.s_[b - 1:b + 1, a - 1:a + 2]
+            if 9 < a < W - 9 and 9 < b < H - 9 and on[b, a]: P.rgb[s] = c; P.glow[s] = np.array(c) * 2.2
 
 
 def canyon(P, K):
@@ -450,11 +518,21 @@ def canyon(P, K):
     for i, s, p, u, y, n in ((4, 'E', e, 8.65, 2.6, 3.2), (8, 'E', e, 14.7, .5, 3.2), (1, 'E', e, 1.9, -.5, 2.6), (3, 'F', f, 1.75, -.5, 2.7), (10, 'F', f, 7.5, -.4, 3.2), (6, 'F', f, 14.9, -.5, 3)): sign(P, K, i, s, p, u, y * ST, n)
     # the lower stretch, past the road: the same front goes on, the road's own bridge in lattice
     houses(P, K, 'E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
-    houses(P, K, 'E', (27, 120), [(7, [(L, 2.4), (G, .8), (L, 2), (B, 1.8)], -1)])  # under the road
+    wall(P, K, 'E', (27, 120), 0, [(7, [(L, 2.4), (G, .8), (L, 2), (B, 1.8)], 0)])  # under the road
     sign(P, K, 9, 'E', (27, 134), 10.4, -.6 * ST, 3); bridge(P, K, 118.6, -.05, 2.8, top=False)
-    bridge(P, K, 107.4, -1.25 * ST, 2.8); bridge(P, K, 82.4, -1.7 * ST, 2.8, 121.1 - 82.4 - 1.4, 137.5 - 82.4)
-    # two more far below, the void left open between
-    bridge(P, K, 97.6, -3.9 * ST, 1.4, small=.5); bridge(P, K, 88.6, -3.3 * ST, 1.5, 121.1 - 88.6 - .7, 137.5 - 88.6, small=.52)
+    bridge(P, K, 107.4, -1.25 * ST, 2.8); bridge(P, K, 82.4, -1.7 * ST, 2.8, 121.1 - 82.4 - 1.4, NS + 2.5 - 82.4)
+    if not BELOW:  # two more far below, the void left open between
+        bridge(P, K, 97.6, -3.9 * ST, 1.4, small=.5); bridge(P, K, 88.6, -3.3 * ST, 1.5, 121.1 - 88.6 - .7, NS + 2.5 - 88.6, small=.52)
+    else:
+        lower_city(P, K)
+        # x, z, width, how far down its roof stands (1: the floor), scale
+        for x, z, w, down, small in ((28.2, 100.6, 1.5, .6, .26), (NX - 5, 96.2, 1.2, .74, .16), (30.4, 93, 1.3, .68, .2), (NX - 2.6, 100.4, 1, .82, .12), (40, 80.2, 1.2, .7, .18), (47, 74.2, 1.5, .6, .24)): tower(P, K, x, z, w, down * DEEP, small)
+        for z, down, wide, small in ((100, .76, .7, .2), (95.6, .87, .45, .12), (88.2, .56, 1.1, .34), (85.4, .85, .45, .12)): bridge(P, K, z, down * DEEP, wide, max(27, 121.1 - z - .7), max(NX, NS + 2.5 - z), small=small)
+    # what keeps people off the void, on both banks and along the road's bridge
+    A, M, T, N = 'bars', 'wall', 'pipes', 'neon'; c = NS - NX
+    rails(P, 'E', (27, 113), 5.9, [M, A]); rails(P, 'E', (27, 97), 3, [T]); rails(P, 'F', f, 27, [N, A, M, T, A, N, M, A])
+    rails(P, 'E', (NX, 113), 113 - c, [A, N, M, T]); rails(P, 'F', (NX, c), 25, [M, A, T, N, A, M, A])
+    rails(P, 'S', (27, 113), NX - 27, [N, A, N]); rails(P, 'S', (27, 120), NX - 27, [A, N, A]); rails(P, 'E', (27, 134), 14, [A, M, T, A]); rails(P, 'E', (NX, 134), 14, [M, A, N, T])
     for n, x, z in (('clim-grande', 26, 101.6), ('cuve-ventilateur', 26, 103.4), ('cheminee', 25.6, 104.8), ('clim-basse', 26.1, 106)): piece(P, K, n, x, 3 * ST, z)
 
 
