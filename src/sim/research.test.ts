@@ -17,7 +17,7 @@ const finished = (w: World, type: string, owner: number, tx: number, ty: number)
 };
 
 describe('Human research (notice 1.2-1)', () => {
-  it('Croissance économique gives serfs and Caserne soldiers 5 more hp, old and new', () => {
+  it('Croissance économique gives the Caserne's soldiers 10 more hp (Adrien 25/12) and the serfs 5, old and new', () => {
     noRegen();
     const w = new World(createMap());
     const old = w.spawn('auxiliaire', 0, ...at(40, 60));
@@ -26,8 +26,8 @@ describe('Human research (notice 1.2-1)', () => {
     w.players[0].minerals = 1000;
     w.step([{ player: 0, kind: 'train', ids: [marche.id], type: 'croissance' }]);
     run(w, (DEFS.croissance as UnitDef).buildTime + 1);
-    expect(old.maxHp).toBe(85);
-    expect(old.hp).toBe(65);
+    expect(old.maxHp).toBe(90);
+    expect(old.hp).toBe(70);
     expect(w.spawn('serf', 0, ...at(41, 60)).maxHp).toBe(80);
     expect(w.spawn('archer', 1, ...at(42, 60)).maxHp).toBe((DEFS.archer as UnitDef).hp);
   });

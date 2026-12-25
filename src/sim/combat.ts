@@ -361,9 +361,10 @@ export function grows(this: World, u: Entity): boolean {
 
 /** Raises a unit's hp by the Croissance économique bonus, keeping its wounds. */
 export function fortify(this: World, u: Entity): void {
-  // Mega-Espion: 60 hp and some speed; Croissance économique: a flat 5 hp for Humans (2010 sheet, mod).
+  // Mega-Espion: 60 hp and some speed; Croissance économique: a flat 10 hp for the Caserne's units (Adrien 25/12), the
+  // Serf's 5 as before (2010 sheet).
   if (u.type === 'zespion') u.speed = this.baseSpeed(u);
-  const extra = u.type === 'zespion' ? BALANCE.rules.z.megaEspion.hp : BALANCE.rules.upgrades.croissanceHp;
+  const extra = u.type === 'zespion' ? BALANCE.rules.z.megaEspion.hp : u.type === 'serf' ? BALANCE.rules.upgrades.croissanceSerfHp : BALANCE.rules.upgrades.croissanceHp;
   u.maxHp += extra;
   u.hp += extra;
 }

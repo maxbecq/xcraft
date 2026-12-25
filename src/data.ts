@@ -762,7 +762,7 @@ const BASE: Record<string, object> = {
   observation: { ...(research('Forge céleste', 'B', 'Cette Forge peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'forge' },
   // Équilibreur 05/12: no prerequisite; Bourdons and Plésiosaures detect invisible units, a passive on their card.
   lunettes: research('Lunettes alchimistiques', 'U', 'Les Dirigeables détectent les unités invisibles.'),
-  croissance: research('Croissance économique', 'C', 'Serfs et unités de la Caserne : +5 points de vie.'),
+  croissance: research('Croissance économique', 'C', `Unités de la Caserne : +${BALANCE.rules.upgrades.croissanceHp} points de vie ; Serfs : +${BALANCE.rules.upgrades.croissanceSerfHp}.`),
   pillage: research('Pillage', 'P', 'Chaque bâtiment ennemi détruit rapporte une part de son coût.'),
   entrainementgroupe: research('Entraînement groupé', 'E', 'Unités de la Caserne formées 25 % plus vite.'),
   armeschimiques: research('Armes chimiques', 'C', 'Alchimistes, Réservoirs et Tours alchimistiques : leurs tirs touchent une zone (rayon 1), alliés compris.'),
