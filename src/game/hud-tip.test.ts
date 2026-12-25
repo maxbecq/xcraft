@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
-const { attackStat, buttonOf, samePlace, tipAbove, tipPlace } = await import('./hud-card');
+const { attackStat, buttonOf, samePlace, targetLine, tipAbove, tipPlace } = await import('./hud-card');
 const { DEFS } = await import('../data');
 
 const node = (key: string, label: string) => ({ dataset: { key }, getAttribute: (a: string) => (a === 'aria-label' ? label : null) }) as unknown as HTMLElement;
@@ -43,6 +43,18 @@ describe('the attack line of a tooltip', () => {
   it('shows a weapon', () => expect(attackStat((DEFS.nain as Armed).attack)).toBe('18 dégâts, mêlée'));
   // The Prêtresse's unseen 0 at 6 (équilibreur 05/12) is no weapon to show (Fable 06/12).
   it('hides an unarmed unit’s reach', () => expect(attackStat((DEFS.pretresse as Armed).attack)).toBe(''));
+});
+
+describe('a Z machine’s target type in its tooltips (Adrien 25/12)', () => {
+  const by = { cls: 'M', tiers: [{}, { cls: 'MM' }] } as never;
+  it('is said before it is bought, with the tier that changes it', () => {
+    expect(targetLine(DEFS.octopode as never)).toBe('Type : Véhicule blindé');
+    expect(targetLine(by)).toBe('Type : Véhicule, Véhicule blindé au niveau 3');
+  });
+  it('is the next tier’s for an evolution', () => {
+    expect(targetLine(by, 2)).toBe('Type : Véhicule, Véhicule blindé au niveau 3');
+    expect(targetLine(by, 3)).toBe('Type : Véhicule blindé');
+  });
 });
 
 describe('the help panel a long press left open, after the card is rebuilt (backlog 247)', () => {

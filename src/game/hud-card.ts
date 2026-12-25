@@ -6,7 +6,7 @@ import { recharge as rechargeTicks } from '../sim/abilities';
 import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
 import { commandPicture, img, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
-import { aboardTiles, insideLabel, restShare, secondsLeft, ultimatePct } from './hud-panel';
+import { aboardTiles, CLASS_NAMES, insideLabel, restShare, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
 import { lacking, lockWord, zConsole } from './hud-z';
 import { techTree, type TreeNode } from './techtree';
@@ -27,6 +27,8 @@ export interface Button {
   seconds?: number;
   /** The ability it uses, whose effect the tooltip explains. */
   ability?: string;
+  /** One more line of its tooltip. */
+  note?: string;
   /** The Z weapon it is about (fitted, bought or researched): its pictogram stands for its icon (WEAPON_GLYPHS). */
   weapon?: string;
   /** Isdaris: the Obélisque's rest (seconds) once it has materialised this building, for the tooltip. */
@@ -249,7 +251,7 @@ export function buttonsFor(h: Hud): Button[] {
       const next = h.world.nextTier(u)!;
       const research = DEFS[`r${u.type}${u.tier + 1}`] as UpgradeDef;
       const reason = h.world.level(h.player, `r${u.type}`) <= u.tier ? `Requiert : ${research.name}` : undefined;
-      list.push({ label: `Évoluer en T${u.tier + 1}`, cmd: 'evoluer', key: 'E', cost: next.cost, reason, action: () => cmd({ kind: 'evolve', ids: evolvers.filter((o) => o.tier === u.tier).map((o) => o.id) }) });
+      list.push({ label: `Évoluer en T${u.tier + 1}`, cmd: 'evoluer', key: 'E', cost: next.cost, note: targetLine(u.def as UnitDef, u.tier + 1), reason, action: () => cmd({ kind: 'evolve', ids: evolvers.filter((o) => o.tier === u.tier).map((o) => o.id) }) });
     }
     if (!h.workers().length) list.push(...summons);
     // Dieux: the next level of a selected god, bought at the god (the lowest-levelled first).
@@ -909,6 +911,14 @@ export const rechargeText = (s: number) => `↻ recharge ${String(s).replace('.'
 /** A tooltip's attack line; none for an unarmed unit's unseen reach (Prêtresse, équilibreur 05/12). */
 export const attackStat = (a: Attack | undefined): string => (arms(a) ? `${a.damage} dégâts${isMelee(a) ? ', mêlée' : `, portée ${a.range}`}` : '');
 
+/** A Z machine's target type, named as on its sheet: at each tier from `tier` on where it changes (Adrien 25/12). */
+export function targetLine(d: UnitDef, tier = 1): string {
+  const at = (t: number) => CLASS_NAMES[(t > 1 && d.tiers?.[t - 2]?.cls) || (d.cls ?? 'BL')];
+  let line = `Type : ${at(tier)}`;
+  for (let t = tier + 1; t <= 1 + (d.tiers?.length ?? 0); t++) if (at(t) !== at(t - 1)) line += `, ${at(t)} au niveau ${t}`;
+  return line;
+}
+
 export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box): void {
   // A command, or a weapon in the socle's menu.
   const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : buttonOf(h, button));
@@ -933,8 +943,10 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
     lines.push(stats.join(' · '));
     // Z socles: a second step follows the click (the weapon), easy to miss.
     if (d.kind === 'unit' && (d as UnitDef).weapons) lines.push('Socle : reçoit une arme, choisie ensuite (mitrailleuse gratuite).');
+    if (d.kind === 'unit' && d.faction === 'z') lines.push(targetLine(d as UnitDef));
   }
   if (d?.kind === 'upgrade' && d.effect) lines.push(d.effect);
+  if (b.note) lines.push(b.note);
   if (b.ability && ABILITIES[b.ability].effect) lines.push(ABILITIES[b.ability].effect!);
   if (b.weapon === 'laserlourd') lines.push(`<b>${ABILITIES.attaqueenfaisceau.name}</b> ${ABILITIES.attaqueenfaisceau.effect}`);
   if (b.cmd === 'rally') lines.push('Les unités produites vont à ce point. Sur téléphone : appui long sur le terrain, bâtiment sélectionné.');

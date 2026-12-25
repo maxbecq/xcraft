@@ -248,7 +248,7 @@ function stats(h: Hud, e: Entity, z: boolean): string {
 /** What it is: its class, after its tier for a Z socle (« Socle 1 – Véhicule », Adrien 23/12). */
 const typeOf = (e: Entity) => `${e.def.kind === 'unit' && ((e.def as UnitDef).tiers || (e.def as UnitDef).weapons) ? `Socle ${e.tier} – ` : ''}${CLASS_NAMES[clsOf(e)]}`;
 
-const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', D: 'Divinité' };
+export const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', D: 'Divinité' };
 
 /** Attack bonuses that are not research: Présence des Échevins, the Robot moissonneur's upgrade. */
 function auras(h: Hud, e: Entity): number {
