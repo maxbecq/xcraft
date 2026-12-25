@@ -213,7 +213,7 @@ export class SiteShift {
     this.planks.frustumCulled = false;
     this.planks.userData.noAo = true;
     const c = new Color();
-    for (let i = 0; i < this.planks.count; i++) this.planks.setColorAt(i, c.setHSL(0.08, 0.35, 0.12 + 0.1 * ((i * 0.618) % 1)));
+    for (let i = 0; i < this.planks.count; i++) this.planks.setColorAt(i, c.setHSL(0.075, 0.68, 0.11 + 0.07 * ((i * 0.618) % 1)));
     this.group.add(this.planks);
     this.dust = new ZDust(this.group, earth, true);
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.dust.emit(new Vector3(x * half * 0.95, 0, z * half * 0.95), new Vector3(x, 0, z), new Vector3(z, 0, x), half * 1.8, 7, 9);
