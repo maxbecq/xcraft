@@ -734,8 +734,9 @@ function teamBanner(m: MeshStandardMaterial): void {
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
 const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie'];
-/** Turn (radians) to face +Z, for static Meshy models that came out facing another way. */
-const STATIC_YAW: Record<string, number> = { bourdon: -Math.PI / 2, dirigeable: -Math.PI / 2 };
+/** Turn (radians) to face +Z, for static Meshy models that came out facing another way. The Bourdon's bow, its gun in it, is
+ * -x: it flew stern first, its gun away from its foes. */
+const STATIC_YAW: Record<string, number> = { bourdon: Math.PI / 2, dirigeable: -Math.PI / 2 };
 export const rigged = new Map<string, { scene: Group; clips: AnimationClip[]; skins: MeshStandardMaterial[]; shields?: MeshStandardMaterial[] }>();
 /** Team-coloured materials of the static Meshy models, by type. */
 const meshySkins = new Map<string, MeshStandardMaterial[]>();
