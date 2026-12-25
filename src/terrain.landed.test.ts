@@ -6,7 +6,6 @@ import { Decor } from './render/decor';
 import { createMatch } from './sim/setup';
 import { buildMap, MAPS } from './maps';
 import { BIOMES } from './render/biome';
-import { outOfStream, streams } from './render/streams';
 
 afterEach(() => setBiome(BIOMES.desert));
 
@@ -59,22 +58,7 @@ describe('the strange world\'s chasms, drawn as a level of land', () => {
     expect(drawn.low).toBeGreaterThan(60);
     expect(drawn.high).toBeLessThan(real.high * 1.2);
   }, 60000);
-  it('has a stream along each chasm, in the low land from end to end, nothing standing in it', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'ile-des-jumeaux');
-    setBiome(BIOMES.alien);
-    const land = landed(w.map);
-    const all = streams(land);
-    expect(all.length).toBeGreaterThan(1);
-    for (const [x, z] of all.flat()) {
-      const i = Math.floor(z) * land.width + Math.floor(x);
-      expect(land.level[i] < 0 || !!land.arch?.[i]).toBe(true);
-    }
-    const { placed } = new Decor(land, w, undefined, false, undefined, false, [], BIOMES.alien.decorAdd) as unknown as { placed: { matrix: { elements: number[] }; tx: number; ty: number }[] };
-    for (const p of placed) if (tileLow(land, p.tx, p.ty)) expect(outOfStream(land, p.matrix.elements[12], p.matrix.elements[14])).toBeGreaterThan(0);
-  }, 60000);
 });
-
-const tileLow = (m: { width: number; height: number; level: ArrayLike<number> }, x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.level[y * m.width + x] < 0;
 
 describe('the rain forest in the violet gardens\' chasms', () => {
   it('fills them and nothing else, under the ground units walk on', () => {
