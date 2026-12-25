@@ -47,6 +47,13 @@ teamPaintedBare.forEach((m) => weather(m, 0.8));
 
 /** Team-coloured light (veins, cores): `team_glow` in Blender models. */
 const teamGlow = TEAM_COLORS.map((c) => veinGlow(mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 1.6 })));
+/**
+ * The Métallurgie's tube (the user, 25/12: « Moins de halo, mais le tube doit être cyan tout le long », « il doit rester
+ * cyan chez tous les joueurs »): no team colour. Mostly its own light, little of the sun's: as bright, and as little
+ * haloed, on every side of the building.
+ */
+const TUBE_CYAN = 0x00f4ff;
+const tubeGlow = veinGlow(mat(new Color(TUBE_CYAN).multiplyScalar(0.3).getHex(), { roughness: 0.8, emissive: TUBE_CYAN, emissiveIntensity: 0.6 }));
 /** Light breathing along a material's emission (VEIN_PULSE). */
 function veinGlow(m: MeshStandardMaterial): MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
@@ -82,34 +89,36 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 /** Soft halo around a vein: a shell pushed out along the normals, densest where it faces the eye, added to the scene's light. */
-const veinHalo = TEAM_COLORS.map(
-  (c) =>
-    new ShaderMaterial({
-      uniforms: { color: { value: new Color(c) }, veinTime },
-      vertexShader: `uniform float veinTime;
-        varying float vEdge;
-        varying float vVein;
-        ${VEIN_PULSE}
-        void main() {
-          vec3 p = position + normal * 0.13;
-          vec4 world = modelMatrix * vec4(p, 1.0);
-          vec3 n = normalize(mat3(modelMatrix) * normal);
-          vEdge = abs(dot(n, normalize(cameraPosition - world.xyz)));
-          vVein = veinPulse(modelMatrix, position, veinTime);
-          gl_Position = projectionMatrix * viewMatrix * world;
-        }`,
-      fragmentShader: `uniform vec3 color;
-        varying float vEdge;
-        varying float vVein;
-        void main() {
-          // Thick in the middle of the tube, fading to nothing at its rim: reads as light bleeding into the air.
-          gl_FragColor = vec4(color * 1.8 * vVein, pow(vEdge, 1.5) * 0.65 * vVein);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    }),
-);
+const haloOf = (c: Color, reach: number, gain: number): ShaderMaterial =>
+  new ShaderMaterial({
+    uniforms: { color: { value: c }, reach: { value: reach }, gain: { value: gain }, veinTime },
+    vertexShader: `uniform float veinTime;
+      uniform float reach;
+      varying float vEdge;
+      varying float vVein;
+      ${VEIN_PULSE}
+      void main() {
+        vec3 p = position + normal * reach;
+        vec4 world = modelMatrix * vec4(p, 1.0);
+        vec3 n = normalize(mat3(modelMatrix) * normal);
+        vEdge = abs(dot(n, normalize(cameraPosition - world.xyz)));
+        vVein = veinPulse(modelMatrix, position, veinTime);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `uniform vec3 color;
+      uniform float gain;
+      varying float vEdge;
+      varying float vVein;
+      void main() {
+        // Thick in the middle of the tube, fading to nothing at its rim: reads as light bleeding into the air.
+        gl_FragColor = vec4(color * 1.8 * vVein, pow(vEdge, 1.5) * gain * vVein);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  });
+const veinHalo = TEAM_COLORS.map((c) => haloOf(new Color(c), 0.13, 0.65));
+const tubeHalo = haloOf(new Color(TUBE_CYAN), 0.045, 0.16);
 const teamCanvas = new Map<Texture, MeshStandardMaterial[]>();
 const cloths: MeshStandardMaterial[][] = [];
 /** Team colours of the Meshy and rigged skins, by seat: recoloured with the palette. */
@@ -3439,8 +3448,9 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
-      o.material = teamGlow[ti];
-      veins.push([o, veinHalo[ti]]);
+      const tube = type === 'metallurgie';
+      o.material = tube ? tubeGlow : teamGlow[ti];
+      veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
     }
     if (name === 'tag') {
       const tags = graffiti();
