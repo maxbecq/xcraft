@@ -6,6 +6,7 @@ import { picture } from './textures';
 import { GLTFLoader, loadPicture, SMALL as PHONE } from './gltf';
 import { PITCH } from '../camera';
 import { CLIFF_FOOT, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
+import { outOfStream } from './streams';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
@@ -875,6 +876,8 @@ export class Decor {
       const inside = tx >= 0 && ty >= 0 && tx < this.map.width && ty < this.map.height;
       // A part of the map that is not quite the turned copy of the first (a centre base, a planet's own shapes).
       if (inside && (this.map.chasm?.[ty * this.map.width + tx] || this.map.ramp[ty * this.map.width + tx] || (!p.free && keepClear.has(ty * this.map.width + tx)))) continue;
+      // Nothing standing in the strange world's streams.
+      if (inside && currentBiome().ground === 'etrange' && this.map.level[ty * this.map.width + tx] < 0 && outOfStream(this.map, x, z) < 0.15 + 0.7 * (STONE_REACH[p.type] ?? PLANT_REACH[p.type] ?? 0) * (p.size ?? this.scale(p.type, ...p.seed))) continue;
       this.place(p.type, tx, ty, x, z, p.yaw - (q * Math.PI) / 2, inside ? undefined : outskirtHeight(this.map, x, z), p.seed, p.size);
     }
   }

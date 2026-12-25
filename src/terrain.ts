@@ -10,6 +10,7 @@ export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { bridgeEdges, bridgeShade } from './render/bridgeslab';
+import { streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
@@ -907,6 +908,12 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   if (B.chasm.land) {
     const edges = bridgeEdges(map, [x0, y0, x1, y1], lipAt);
     if (edges) g.add(edges);
+    if (B.ground === 'etrange') {
+      // On the ground as drawn: its corners' bumps, evened out between them.
+      const flat = (x: number, z: number) => { const [i, k] = [Math.floor(x), Math.floor(z)]; const [u, v] = [x - i, z - k]; return (bumpAt(map, i, k) * (1 - u) + bumpAt(map, i + 1, k) * u) * (1 - v) + (bumpAt(map, i, k + 1) * (1 - u) + bumpAt(map, i + 1, k + 1) * u) * v; };
+      const run = streamMesh(map, [x0, y0, x1, y1], flat);
+      if (run) g.add(run);
+    }
   }
   if (map.chasm && B.chasm.jungle) g.add(jungleFloor(map, [x0, y0, x1, y1]));
   if (pit && map.chasm && B.chasm.mist) g.add(chasmMist(map, x0, y0, x1, y1, B.chasm.mist));
@@ -2226,8 +2233,8 @@ function strangeZones(map: GameMap): DataTexture {
           if (t && (t.level < top || pitAt(map, (z + dz) * map.width + x + dx))) brink = Math.min(brink, Math.hypot(dx + 0.5, dz + 0.5));
         }
       d[i + 2] = smooth01((1 - brink / (1 + 6 * wide) + (noise(x, z, 8, 83) - 0.55) * 1.5) / 0.3) * smooth01(wide / 0.4) * (1 - span) * 255;
-      // The low land of the chasms (landed): mostly that rock, and no glowing crack, so it is not taken for ground to walk.
-      if (top < 0) [d[i], d[i + 2]] = [0, smooth01((noise(x, z, 6, 83) - 0.36) / 0.1) * 255];
+      // The low land of the chasms (landed): mostly that rock; red, how far its own wide faults glow (strangeGround), nearly everywhere.
+      if (top < 0) [d[i], d[i + 2]] = [(0.25 + 0.75 * smooth01((noise(x, z, 9, 71) - 0.4) / 0.12)) * 255, smooth01((noise(x, z, 6, 83) - 0.36) / 0.1) * 255];
     }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
@@ -2246,14 +2253,16 @@ const strangePicture = (name: string) => strangePictures.get(name) ?? strangePic
 function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `etrange${stony ? '-bord' : ''}-${key()}`;
+  m.customProgramCacheKey = () => `etrange${stony ? '-bord' : ''}${low ? '-bas' : ''}-${key()}`;
   const zones = strangeZones(map);
   m.addEventListener('dispose', () => zones.dispose());
+  const low = !!B.chasm.land && map.level.some((l) => l < 0); // land in the chasms (landed)
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
+    if (low) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLow;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvLow = -position.y / ${LEVEL_HEIGHT.toFixed(3)};`);
     Object.assign(shader.uniforms, { zoneMap: { value: zones }, platesMap: { value: strangePicture('plaques') }, cracksMap: { value: strangePicture('fissures') }, bareMap: { value: bareRock() } });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;' + STRANGE_ROCK)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;' + (low ? '\nvarying float vLow;\nvec3 gDeep = vec3(0.0);' : '') + STRANGE_ROCK)
       .replace('diffuseColor *= texelColor;', `vec3 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rgb;
         vec3 plates = texture2D(platesMap, vGround / vec2(22.0, 15.3)).rgb;
         vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
@@ -2268,7 +2277,7 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
         overPlates *= mix(1.0, smoothstep(0.55, 0.95, zone.g + (0.24 - plateMid) * 1.5), smoothstep(0.36, 0.2, plateT));
         // Drifts of dust run out over the crust: the dust's own picture, read very large, breaks up the edge.
         float drift = dot(texture2D(map, vGround / 23.0).rgb + texture2D(map, vGround / 6.1).rgb, vec3(0.3333)) - 0.84;
-        float overCrust = smoothstep(0.36, 0.7, zone.r + (drift * 1.6 - dustT * 0.6 + (0.2 - dot(crust, vec3(0.3333))) * 0.5) * 4.0 * zone.r * (1.0 - zone.r));
+        float overCrust = ${low ? 'step(vLow, 0.7) * ' : ''}smoothstep(0.36, 0.7, zone.r + (drift * 1.6 - dustT * 0.6 + (0.2 - dot(crust, vec3(0.3333))) * 0.5) * 4.0 * zone.r * (1.0 - zone.r));
         ${stony ? `// Along the cliffs, the dust their lip and foot wear (pictureWalls), in tongues: no line where the two meet.
         float bank = 1.0 - smoothstep(0.4, 0.85, abs(vStone) + drift * 0.5 - dustT * 0.4);
         overPlates *= bank;
@@ -2282,12 +2291,27 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
         texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.3 * smoothstep(0.1, 0.5, zone.b)), bareColour(bare.z), overBare);
         gSlope = bare.xy * overBare;
         gLight *= 1.0 - overBare;
+        ${low ? `// The land in the chasms: rent all over by wide faults, their light and its halo painted on the dark rock.
+        float deep = smoothstep(0.7, 0.95, vLow);
+        if (deep > 0.0) {
+          vec2 at = vGround / vec2(17.0, 12.6) + 0.31;
+          vec3 rent = texture2D(cracksMap, at).rgb;
+          // Each fault a dark cut with a broken lip, the matter low in it: deep blue against its sides, pale along its middle.
+          float cut = smoothstep(0.2, 0.08, rent.r);
+          float heart = smoothstep(0.03, 0.17, rent.g - rent.r + dustT * 0.1);
+          float mid = smoothstep(0.05, 0.22, texture2D(cracksMap, at, 2.5).g - texture2D(cracksMap, at, 2.5).r);
+          vec3 far = texture2D(cracksMap, at, 4.0).rgb;
+          float halo = smoothstep(0.0, 0.16, far.g - far.r) * (0.3 + bare.z * 1.6);
+          float lit = zone.r * deep;
+          texelColor.rgb = mix(texelColor.rgb, vec3(0.012, 0.01, 0.04), cut * lit);
+          gDeep = (mix(vec3(0.0, 0.13, 0.22), vec3(0.01, 0.42, 0.47), mid) * heart + vec3(0.1, 0.22, 0.2) * heart * mid * mid * smoothstep(0.35, 0.6, dustT + 0.42) + vec3(0.004, 0.085, 0.13) * halo * (1.0 - heart)) * lit;
+        }` : ''}
         diffuseColor *= texelColor;`)
       // The slabs' own relief is painted: the dust's pits are not pressed into them.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(overPlates * (1.0 - overCrust) * 0.75, overBare * 0.9)) - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * 4.5);')
       // No sheen down in the cracks: the sun's turned their cold dark brown.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust)) * (1.0 - 0.6 * overBare);')
-      .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
+      .replace('totalEmissiveRadiance *= glow;', `totalEmissiveRadiance *= gLight;${low ? '\ntotalEmissiveRadiance += gDeep;' : ''}`);
   };
 }
 
