@@ -32,6 +32,19 @@ SCENE = (
     "crate. High contrast, moody, gritty realistic matte painting, cinematic concept art. No rain streaks, no falling "
     "rain drops, no smoke, no steam, no people, no vehicles."
 )
+if "VILLENUIT_MAP" in os.environ:  # the newer city (blockout.py): the megacity under a violet haze
+    SCENE = (
+        "Immense dark megacity at night after the rain, seen from above at a fixed isometric game camera, under a hazy "
+        "violet sky: a dim purple light on every roof. Tall crowded towers of near-black weathered metal and stained "
+        "concrete, square, canted and turned, their roofs cluttered with air conditioners, tanks, antennas with a red "
+        "light, cables and pipes; hundreds of tiny amber windows; tall vertical neon signs in red and in warm white with "
+        "invented unreadable characters, a few cyan and magenta ones; big glowing advertising screens with abstract "
+        "shapes; footbridges between the towers. Deep between them, the lower city drowns in violet mist, with thin "
+        "steam rising from its roofs. " + GROUNDS[os.environ.get("VILLENUIT_GROUND", "gris")] + " Straight painted "
+        "broken lines run down the middle of the roads. The open ground is bare: only its slabs, road markings, puddles "
+        "and reflections, nothing stands or lies on it, no smoke over it, no machine, no crate. High contrast, moody, "
+        "gritty realistic matte painting, cinematic concept art. No rain streaks, no people, no vehicles."
+    )
 PASS1 = (
     "Repaint this rough 3D blockout of a city as a finished, highly detailed digital painting. Strictly keep the "
     "layout: every building keeps its exact footprint, place and height; the flat grey areas are open empty ground and "
@@ -51,10 +64,16 @@ BARE = (
 )
 
 
+MODEL = "flux_2_klein_4b_q8p.ckpt"
+MODELS = os.environ.get("DRAWTHINGS_MODELS_DIR", os.path.expanduser("~/Library/Containers/com.liuliu.draw-things/Data/Documents/Models"))
+
+
 def klein(src, out, prompt, seed):
     if os.path.exists(out):
         return
-    subprocess.check_call(["python3", "tools/meshy/local3d.py", "--gpu", "draw-things-cli", "generate", "--local", "--disable-preview", "--model", "flux_2_klein_4b_q8p.ckpt", "--width", str(W), "--height", str(H), "--seed", str(seed), "--image", src, "--prompt", prompt, "-o", out], stdout=subprocess.DEVNULL)
+    if not os.path.exists(f"{MODELS}/{MODEL}"):  # draw-things-cli would fetch it by itself, gigabytes without a word
+        sys.exit(f"{MODEL} is not in {MODELS}: install it first")
+    subprocess.check_call(["python3", "tools/meshy/local3d.py", "--gpu", "draw-things-cli", "generate", "--local", "--disable-preview", "--model", MODEL, "--width", str(W), "--height", str(H), "--seed", str(seed), "--image", src, "--prompt", prompt, "-o", out], stdout=subprocess.DEVNULL)
 
 
 def like(picture, guide, radius=48):
@@ -96,9 +115,9 @@ def main(name, sx, sy, seed=3):
     os.makedirs(WORK, exist_ok=True)
     f = lambda k: f"{WORK}/{name}-{k}.png"
     if not os.path.exists(f("volumes")):
-        subprocess.check_call([os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "-P", "tools/villenuit/blockout.py", "--", "tile", str(sx), str(sy), str(PPU), str(W), str(H), f("volumes")], stdout=subprocess.DEVNULL)
+        subprocess.check_call(["python3", "tools/meshy/local3d.py", "--gpu", os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "-P", "tools/villenuit/blockout.py", "--", "tile", str(sx), str(sy), str(PPU), str(W), str(H), f("volumes")], stdout=subprocess.DEVNULL)
     if not os.path.exists(f("mask")):
-        subprocess.check_call([os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "-P", "tools/villenuit/blockout.py", "--", "mask", str(sx), str(sy), str(PPU), str(W), str(H), f("mask")], stdout=subprocess.DEVNULL)
+        subprocess.check_call(["python3", "tools/meshy/local3d.py", "--gpu", os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "-P", "tools/villenuit/blockout.py", "--", "mask", str(sx), str(sy), str(PPU), str(W), str(H), f("mask")], stdout=subprocess.DEVNULL)
     # the ground a unit walks on, away from the walls (three quarters of a tile): there the second pass may only add grain
     open_ground = Image.open(f("mask")).convert("L").filter(ImageFilter.GaussianBlur(12)).point(lambda v: 255 if v > 250 else 0)
     klein(f("volumes"), f("pass1"), PASS1, seed)

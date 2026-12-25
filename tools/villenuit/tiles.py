@@ -14,7 +14,7 @@ from PIL import Image
 PPU, SIZE = 80, 1024
 COLS, ROWS = 24, 14
 LEFT, TOP = -COLS * SIZE / PPU / 2, 3 * SIZE / PPU  # the grid's top left corner in painting space
-OUT = "public/textures/villenuit"
+OUT = os.environ.get("VILLENUIT_OUT", "public/textures/villenuit")
 Image.MAX_IMAGE_PIXELS = None
 
 

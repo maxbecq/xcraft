@@ -3,6 +3,7 @@
 and run again.
 
   python3 tools/villenuit/city.py          # work files in $VILLENUIT_WORK (default recherches-visuelles/ville-nuit/ville)
+  VILLENUIT_MAP=<map.json> ...             # another map (blockout.py): name its work folder and $VILLENUIT_OUT too
 
 1. First pass, 40 pixels per map tile: the city in pieces of 1536 x 1024 that overlap, each repainted from its plain
    volumes. Joined into one picture: the ground fades from a piece to the next across their overlap, and each
@@ -29,10 +30,14 @@ from paint import BARE, PASS1, PASS2, TUNE, klein, like, ramp, tune  # noqa: E40
 
 Image.MAX_IMAGE_PIXELS = None
 WORK = os.environ.get("VILLENUIT_WORK", "recherches-visuelles/ville-nuit/ville")
-OUT = "public/textures/villenuit"
+MAP = os.environ.get("VILLENUIT_MAP")
+OUT = os.environ.get("VILLENUIT_OUT", "public/textures/villenuit")
+assert not MAP or {"VILLENUIT_WORK", "VILLENUIT_OUT"} <= set(os.environ), "another map: its own VILLENUIT_WORK and VILLENUIT_OUT"
+N = json.load(open(MAP))["size"] if MAP else 120  # map tiles along a side
 PPU, W, H = 40, 1536, 1024
 STEP_X, STEP_Y, NX, NY = 1280, 768, 7, 7  # pieces of the first pass, in its pixels
-LEFT, TOP = -115.2, 25.6  # the painted area's top left corner in painting space (on the game's grid of pictures)
+LEFT, TOP = -115.2, 25.6 if N <= 120 else 12.8  # (a map of 128 reaches further down)
+# the painted area's top left corner in painting space (on the game's grid of pictures)
 FULL_W, FULL_H = W + (NX - 1) * STEP_X, H + (NY - 1) * STEP_Y
 PART_W, PART_H, PART_X, PART_Y = 768, 512, 640, 432  # parts of the second pass, in first pass pixels
 GRID_LEFT, GRID_TOP, SIZE, COLS, ROWS = -153.6, 38.4, 1024, 24, 14  # the game's grid (tiles.py, painted.ts)
@@ -49,14 +54,15 @@ FLAT = [
     # to the edge, then their tops, plain slabs again
     ([(28.2, 85.9), (46.4, 85.9), (46.4, 86.85), (28.2, 86.85)], (1, 1)),
     ([(27.2, 85), (46.4, 85), (46.4, 86.15), (27.2, 86.15)], (-14, -19)),
-]
+] if not MAP else []
 QUALITY = 60  # WebP: half the weight of 84, nothing lost to the eye at the closest zoom
 
 
 def near(x, y):
     """How far a first pass pixel is from the map: under 1 on its ground (a diamond on screen), more around it."""
     sx, sy = LEFT + x / PPU, TOP - y / PPU
-    return abs(sx) / 84.85 + abs(sy + 48.67) / 48.67
+    half = N * 0.40558 if MAP else 48.67  # the map's half height on screen, in tiles
+    return abs(sx) / (N * 0.70711 if MAP else 84.85) + abs(sy + half) / half
 
 
 def touches(x, y, w, h, limit):
