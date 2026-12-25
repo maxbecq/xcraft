@@ -594,9 +594,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const c = groundTone(vx, vz, Math.max(0, Math.min(2, level)));
     c.multiplyScalar(rim * (level < 0 ? LAND_LIGHT * (1 - 0.9 * bridgeShade(map, vx, vz)) : LEVEL_LIGHT[Math.min(3, level)]));
     if (level < 0) {
-      // Violet, the more so in the shade: the picture's warm shadows (render/ink.ts) turned it olive there.
-      const shade = Math.min(1, Math.max((1 - footShade(map, vx, vz, level)) / 0.8, bridgeShade(map, vx, vz)));
-      c.setRGB(c.r * (1 - 0.25 * shade), c.g * (0.92 - 0.12 * shade), c.b * (1.15 + 1.5 * shade));
+      c.setRGB(c.r, c.g * 0.92, c.b * 1.15); // a little more violet
     }
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
     if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
@@ -819,6 +817,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.ground === 'etrange') { strangeGround(groundMat, map, true); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
+  if (B.ground === 'etrange' && !isLite()) violetShade(groundMat); // (the basse level has no ink pass)
   const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
   const cliffMat = B.cliff
@@ -832,6 +831,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock);
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (B.space) cliffMat.side = DoubleSide;
+  if (B.ground === 'etrange' && !isLite()) violetShade(cliffMat);
   const cliffMesh = yield* cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed || !!B.wall);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
@@ -2267,6 +2267,19 @@ function coolSpots(m: MeshStandardMaterial, sites: NonNullable<GameMap['sites']>
       .replace('#include <common>', `#include <common>\nuniform vec2 spots[${sites.length}];`)
       .replace('totalEmissiveRadiance *= glow;', `for (int i = 0; i < ${sites.length}; i++) glow *= smoothstep(3.3, 4.3, distance(vGround, spots[i]));
         totalEmissiveRadiance *= glow;`);
+  };
+}
+
+/** The strange world's shadows kept violet: the picture's warm ones (render/ink.ts `warmShadows`, up to 0.035 of red) turned its
+ * grey dust olive wherever the sun does not reach. A floor to its blue, which that red then lands on; what is lit is above it. */
+function violetShade(m: MeshStandardMaterial): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `violet-${key()}`;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 1.2 + 0.044 * smoothstep(0.0, 0.04, dot(outgoingLight, vec3(0.299, 0.587, 0.114))));
+      #include <opaque_fragment>`);
   };
 }
 
