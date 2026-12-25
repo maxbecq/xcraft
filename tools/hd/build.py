@@ -83,6 +83,7 @@ SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-
 # Drone's done again from its Blender model (sources-3d/drone-hd-0303/refaire.sh)
 SOURCES['coleoptere'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/coleoptere-s2-2312/coleoptere-couleur.png'
 SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-hd-0303/drone-couleur.png'
+SOURCES['zespion'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/zespion-hd-0303/zespion-couleur.png'  # tools/blender/z_espion.sh
 
 
 def base_colour(path):

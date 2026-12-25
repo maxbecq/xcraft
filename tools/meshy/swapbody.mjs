@@ -38,7 +38,7 @@ for (const [name, p] of to) { // (rebake.py leaves each part in its node's own f
 
 // SIZE: the colour's size, QUALITY its webp quality; compressed once, here, unsmoothed: a second pass (compress.sh) wiped the dark paint's fine dirt
 const webp = (png, ...how) => new Uint8Array(execFileSync('magick', [png, ...how, '-quality', process.env.QUALITY ?? '95', '-define', 'webp:sns-strength=0', '-define', 'webp:filter-strength=0', '-define', 'webp:use-sharp-yuv=1', 'webp:-'], { maxBuffer: 1 << 28 }));
-const colour = webp(bodyPath.replace('.glb', '-couleur.png'), '-resize', `${process.env.SIZE ?? 4096}x>`), normal = webp(bodyPath.replace('.glb', '-normale.png'), '-resize', '1024x1024>'); // relief: half the colour's size is enough
+const colour = webp(bodyPath.replace('.glb', '-couleur.png'), '-resize', `${process.env.SIZE ?? 4096}x>`), normal = webp(bodyPath.replace('.glb', '-normale.png'), '-resize', `${process.env.RELIEF ?? 1024}x>`); // relief: half the colour's size is enough
 const [m] = to.values().map((p) => p.getMaterial());
 m.setBaseColorTexture(doc.createTexture('couleur').setImage(colour).setMimeType('image/webp'));
 m.setNormalTexture(doc.createTexture('normale').setImage(normal).setMimeType('image/webp'));
