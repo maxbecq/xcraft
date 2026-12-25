@@ -14,6 +14,7 @@ import sys
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
 dst = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -160,7 +161,11 @@ add(bpy.context.object, lambda c, n: "glow")
 HUBS = []
 for side in (-1, 1):
     y, z = side * 0.42, GZ + 0.04
-    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.018, depth=0.32, location=(-0.3, side * 0.27, z), rotation=(math.pi / 2, 0, 0))
+    # The outrigger, slanting forward into the cabin's side: straight across it passed 6 cm behind the stern, holding nothing.
+    inner, outer = Vector((-0.16, side * 0.09, z)), Vector((-0.3, side * 0.39, z))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.024, depth=(outer - inner).length, location=(inner + outer) / 2)
+    bpy.context.object.rotation_euler = (outer - inner).to_track_quat("Z", "Y").to_euler()
+    bpy.context.view_layer.update()  # paint() reads the matrix
     add(bpy.context.object, lambda c, n: "iron")
     bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.06, depth=0.24, location=(-0.3, y, z), rotation=(0, math.pi / 2, 0))
     add(bpy.context.object, lambda c, n: "brass")
