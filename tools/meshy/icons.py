@@ -8,7 +8,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 models, out, *types = sys.argv[sys.argv.index("--") + 1:]
 # Characters whose idle is not a standing pose, drawn from another clip's frame: the Légionnaire crouches behind its
@@ -18,6 +18,8 @@ models, out, *types = sys.argv[sys.argv.index("--") + 1:]
 POSE = {"legionnaire": ("die", 0), "auxiliaire": ("walk", 3), "phalangiste": ("walk", 3)}
 # How far to its right the eye stands (degrees), for a building the game turns to the player's camera (FACES_US).
 ASKEW = {"artefacterie": -11}
+# Turn (degrees) the game gives a model to face forward (models.ts STATIC_YAW), its bow towards the eye here too.
+TURN = {"bourdon": 90}
 
 for name in types:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -32,6 +34,10 @@ for name in types:
         if idle.slots:
             arm.animation_data.action_slot = idle.slots[0]
         scene.frame_set(int(idle.frame_range[0]) + frame)
+    if name in TURN:
+        for o in scene.objects:
+            if o.parent is None:
+                o.matrix_world = Matrix.Rotation(math.radians(TURN[name]), 4, "Z") @ o.matrix_world
     bpy.context.view_layer.update()
     meshes = [o for o in scene.objects if o.type == "MESH"]
     # Rigged exports carry a helper sphere: frame and show the skinned body only.
