@@ -413,7 +413,8 @@ class Site(Building):
         A storey: plan (its corners (x, z), from the right side's back round by the front), y (its boards), top (its
         poles' heads), on: 'sol', 'poteaux' (on the storey below's, same corners) or 'ouvrage' (on the building itself),
         and of its edges: open, gates {edge: (from, to)}, ladders {edge: share}, braces {edge: bay}, sheets [(edge, from,
-        to, matter)], wide (how far in its boards reach), rows of boards. Returns how many pieces stand at the end of each storey."""
+        to, matter)], wide (how far in its boards reach), rows of boards, ground (its ladders
+        go up from the ground). Returns how many pieces stand at the end of each storey."""
         rng, ends, before = self.rng, [], None
         for level, st in enumerate(storeys):
             plan, y, top = [V(x, 0, z) for x, z in st['plan']], st['y'], st['top']
@@ -475,7 +476,7 @@ class Site(Building):
             for e, a, c, n, d, far, stops, low in shut:
                 if e in st.get('ladders', {}):
                     at = a + d * st['ladders'][e] * far
-                    low_y = 0 if st['on'] == 'sol' else storeys[level - 1]['y'] if st['on'] == 'poteaux' else solid.ray_cast(at + n * 0.085 + V(0, y, 0), V(0, -1, 0))[0][1]
+                    low_y = 0 if st['on'] == 'sol' or st.get('ground') else storeys[level - 1]['y'] if st['on'] == 'poteaux' else solid.ray_cast(at + n * 0.085 + V(0, y, 0), V(0, -1, 0))[0][1]
                     self.piece()
                     self.ladder(at + n * 0.085 + V(0, low_y, 0), at + n * 0.065 + V(0, y + 0.17, 0))
             for e, a, c, n, d, far, stops, low in shut:

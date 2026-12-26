@@ -22,7 +22,7 @@ CAGE = [(CHIMNEY[0] + 0.37, CHIMNEY[1] - 0.41), (CHIMNEY[0] + 0.37, CHIMNEY[1] +
 b.node('echafaudage')
 ends = b.fit([
     dict(plan=FOOT, y=0.92, top=1.37, on='sol', wide=0.11, open=(3,), ladders={4: 0.60}, braces={0: 0, 9: 0}),
-    dict(plan=FOOT, y=1.52, top=1.98, on='poteaux', open=(0, 1, 2, 3, 4, 5, 6, 7), ladders={9: 0.50}, braces={9: 0}, sheets=[(9, 0.62, 0.96, 'toile')]),
+    dict(plan=FOOT, y=1.52, top=1.98, on='poteaux', ground=True, open=(0, 1, 2, 3, 4, 5, 6, 7), ladders={9: 0.50}, braces={9: 0}, sheets=[(9, 0.62, 0.96, 'toile')]),
     dict(plan=CAGE, y=1.98, top=2.40, on='ouvrage', open=(0, 1), wide=0.05, rows=1),
 ], solid)
 print('chantier : pièces à la fin de chaque niveau', ends)

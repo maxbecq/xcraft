@@ -25,7 +25,7 @@ RING = [(DOME[0] + 0.705 * math.cos(a), DOME[2] + 0.705 * math.sin(a)) for a in 
 b.node('echafaudage')
 ends = b.fit([
     dict(plan=ROUND, y=0.92, top=1.37, on='sol', open=(3,), ladders={0: 0.42}, braces={0: 0, 1: 0, 8: 0}, sheets=[(0, 0.70, 0.98, 'bande')]),
-    dict(plan=ROUND, y=1.56, top=2.04, on='poteaux', open=(0, 1, 2, 3, 4, 5), ladders={8: 0.45}, braces={6: 0, 8: 0}, sheets=[(6, 0.62, 0.97, 'toile'), (8, 0.04, 0.30, 'bande')]),
+    dict(plan=ROUND, y=1.56, top=2.04, on='poteaux', ground=True, open=(0, 1, 2, 3, 4, 5), ladders={8: 0.45}, braces={6: 0, 8: 0}, sheets=[(6, 0.62, 0.97, 'toile'), (8, 0.04, 0.30, 'bande')]),
     dict(plan=RING, y=1.80, top=2.16, on='ouvrage', open=(0, 1, 5, 7), wide=0.05, rows=1),
 ], solid)
 print('chantier : pièces à la fin de chaque niveau', ends)
