@@ -251,6 +251,7 @@ function armed(mesh: Mesh): Record<Side, BufferGeometry> {
     for (const [name, a] of Object.entries(rest.attributes)) g.setAttribute(name, a);
     g.setAttribute('skinIndex', new BufferAttribute(bones, 4));
     g.setAttribute('skinWeight', new BufferAttribute(shares, 4));
+    if (mesh.name !== 'fx_leaves') g.setAttribute('aUnit', new BufferAttribute(new Int8Array(pos.count).fill(-1), 1)); // bent: post.ts mends its normals
     g.setIndex(rest.index);
     for (const { start, count, materialIndex } of rest.groups) g.addGroup(start, count, materialIndex);
     g.boundingBox = rest.boundingBox;

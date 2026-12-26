@@ -136,9 +136,11 @@ export class Post {
     };
     // Units leave alpha 0.5 in the normal buffer, so the ink pass can tell them apart: animated characters
     // (skinned), and static unit models, whose geometry carries aUnit = 1 (unset elsewhere, so read as 0).
+    // aUnit = -1: the Branche's arm as it slaps (branchslap.ts). Bent, a thin claw turns inside out, its normals away from
+    // the camera: wholly occluded, it came out black. What is seen faces the camera.
     this.ao.normalMaterial.onBeforeCompile = (sh) => {
       sh.vertexShader = `attribute float aUnit;\nvarying float vUnit;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvUnit = aUnit;')}`;
-      sh.fragmentShader = `varying float vUnit;\n${sh.fragmentShader.replace(/}\s*$/, '#ifdef USE_SKINNING\n  gl_FragColor.a = 0.5;\n#endif\n  if (vUnit > 0.5) gl_FragColor.a = 0.5;\n}')}`;
+      sh.fragmentShader = `varying float vUnit;\n${sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  if (vUnit < -0.5 && normal.z < 0.0) normal = -normal;').replace(/}\s*$/, '#ifdef USE_SKINNING\n  gl_FragColor.a = 0.5;\n#endif\n  if (vUnit > 0.5) gl_FragColor.a = 0.5;\n}')}`;
     };
     composer.addPass(this.ao);
     // Its depth texture has no size until the pass first renders into it, but the ink pass samples it too: given
