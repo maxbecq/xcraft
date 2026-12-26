@@ -319,7 +319,6 @@ def ground(K, wins, nx, ny, joints):
         m = clouds(50 + i, 9, 12)
         w = (np.clip(e * 2.2, 0, 1) ** 2 * np.exp(9 * m * np.clip(e * 2.2, 0, 1)))[..., None].astype(np.float32)
         a = K.C[wy:wy + int(ph) + 2, wx:wx + int(pw) + 2].astype(np.float32)
-        if not joints: a = np.minimum(a, np.median(a, (0, 1)) * 2); a *= np.median(K.C[wins[0][1]:wins[0][1] + int(ph), wins[0][0]:wins[0][0] + int(pw)], (0, 1)) / gaussian_filter(a, (14, 14, 0), mode='wrap')  # evened: a short window's blotches would come back in rows
         tot += a[fy.round().astype(int), fx.round().astype(int)] * w; ws += w
     return tot / (ws + 1e-6)
 
@@ -338,8 +337,6 @@ def lay_ground(P, K, hole=None):
     if hole is not None: P.hole = hole
     slabs, road = ground(K, SLABS, 5, 6, True) * 1.25, ground(K, ROAD, 2, 3, False) * 1.15
     P.slabs = slabs.copy()
-    pool = grain(9, (30, 13)); wave = grain(12, (1.2, 3)); pool = np.clip((pool - pool.mean()) / pool.std() - 1.5, 0, 1.4) ** 1.5 * np.clip(.7 + (wave - wave.mean()) / wave.std() * .6, 0, 2)  # the wet road: dark blue, a few gleams strewn without order
-    road = road * np.array([.88, 1.0, 1.14]) * (.62 + .8 * clouds(78, 14, 20)[..., None]) + pool[..., None] * np.array([32, 20, 8])
     d, along = np.full((H, W), 99.), np.zeros((H, W))
     for s in json.load(open(os.environ.get('VILLENUIT_MAP', f'{HERE}/viaduc.json')))['streets']:
         for turn in (0, 1):
