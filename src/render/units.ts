@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { EVOLVED, EVOLVED_PARTS, HOIST_FIRST, OWN_PARTS, PARTS_CLEAR_S, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
+import { EVOLVED, EVOLVED_PARTS, HOIST_AT, HOIST_FIRST, HOIST_NODES, OWN_PARTS, PARTS_CLEAR_S, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -2925,6 +2925,8 @@ export class EntityRenderer {
       const o = model(scaffoldModel(to), teamMaterials[e.owner] ?? neutral, e.id);
       o.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
       o.traverse((q) => (q.userData.noPick = true));
+      const [hx, hz] = HOIST_AT[to] ?? [0, 0];
+      for (const name of HOIST_NODES) o.getObjectByName(name)?.position.add(new Vector3(hx, 0, hz));
       const scaffold = new Scaffold(o, (DEFS[to] as BuildingDef).buildTime, isLite(), scaffoldOf(to));
       occluder(o, e.owner);
       stableShadowDepth(o);

@@ -35,6 +35,10 @@ export const EVOLVED = new Set(['grandealchimisterie', 'casernevolante']);
 export const EVOLVED_PARTS: Record<string, string> = { grandealchimisterie: 'grandealchimisterie-cuves' };
 /** The same out of the evolved building's own model, these of its nodes alone: the propellers' masts and rings, not their blades yet. */
 export const OWN_PARTS: Record<string, RegExp> = { casernevolante: /^z(mast|duct)_\d+$/ };
+/** Its hoist moved [x, z] (tiles) from where it stands on that building's own site: the Caserne's wheel cut through the orb on
+ * its finished roof, there from the start of an evolution. */
+export const HOIST_AT: Record<string, [number, number]> = { casernevolante: [0.6, 0.08] };
+export const HOIST_NODES = ['roue', 'treuil', 'charge', 'corde', 'charge_haut'];
 export const PARTS_FROM = 0.5;
 /** How long its scaffolding then takes to come down round them (s of the work), its crane left at work. */
 export const PARTS_CLEAR_S = 2;

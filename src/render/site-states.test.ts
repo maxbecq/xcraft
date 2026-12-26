@@ -7,7 +7,7 @@ import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
 import { sameBody, templates } from './models';
 import { Scaffold } from './scaffold';
-import { EVOLVED, SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
+import { EVOLVED, HOIST_AT, SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
 import { siteDust } from './sites';
 import { EntityRenderer } from './units';
 import type { View } from './views';
@@ -33,8 +33,8 @@ it('each type has its states in order up to the end of the work, and their model
 });
 
 /** What a served model says of itself (its glTF header). */
-function gltf(name: string) {
-  const bytes = readFileSync(`public/models/${name}-meshy.glb`);
+function gltf(name: string, made = '-meshy') {
+  const bytes = readFileSync(`public/models/${name}${made}.glb`);
   return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
 }
 
@@ -328,6 +328,18 @@ it("the Caserne volante's masts and rings stand on the Caserne from the middle o
   b.queue = [];
   expect(draw(1).v!.morph).toBeUndefined();
   for (const name of ['zmast_0', 'echafaudage']) expect(r.views.get(b.id)!.root.getObjectByName(name)).toBeUndefined();
+});
+
+it("the hoist of the Caserne's evolution clears what stands on its finished roof: its wheel beside the orb, not in it", () => {
+  const span = (file: { nodes: any[]; meshes: any[]; accessors: any[] }, name: string, axis: number) => {
+    const n = file.nodes.find((q) => q.name === name), child = n.mesh === undefined ? file.nodes[n.children[0]] : undefined;
+    const a = file.accessors[file.meshes[(child ?? n).mesh].primitives[0].attributes.POSITION];
+    const k = a.normalized ? ({ 5122: 32767, 5120: 127 } as Record<number, number>)[a.componentType] : 1;
+    const at = (v: number) => (n.translation?.[axis] ?? 0) + (child?.translation?.[axis] ?? 0) + ((v / k) * ((child ?? n).scale?.[axis] ?? 1));
+    return [at(a.min[axis]), at(a.max[axis])];
+  };
+  const wheel = span(gltf(scaffoldModel('casernevolante')), 'roue', 0)[0] + HOIST_AT.casernevolante[0];
+  expect(span(gltf('caserne-dress', ''), 'armillary_0', 0)[1]).toBeLessThan(wheel);
 });
 
 it("the Caserne volante is the Caserne itself under its rotors: same geometry, nothing of it in its own file", () => {
