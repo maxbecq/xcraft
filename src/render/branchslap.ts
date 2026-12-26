@@ -60,10 +60,10 @@ const homeward = (t: number, from: number, to: number) => MathUtils.smoothstep(M
 const BACK = RAD(92), PAST = RAD(68), PAST_BACKHAND = RAD(40), HIGH = RAD(48), LOW = RAD(-38);
 /** The forearm's turn on itself: its claws, curled outwards at rest, curl the way it slaps, not up. */
 const ROLL = RAD(90);
-/** The left arm drawn back for a foe in front: higher, its hand over the leaves, that hide the rest from the camera. */
-const HIGH_LEFT = RAD(65);
+/** The left arm drawn back for a foe in front: higher, and not so far behind, clear of the leaves that hide it from the camera. */
+const HIGH_LEFT = RAD(62), BACK_LEFT = RAD(-8);
 /** The trunk's twist and lean, back then into the blow; the leaves after it (s), and further. */
-const TWIST = RAD(40), LEAN = RAD(20), CROWN_LAG = 0.05, CROWN_MORE = 1.35;
+const TWIST = RAD(40), LEAN = RAD(20), CROWN_LAG = 0.05, CROWN_MORE = 1.2;
 /** The trunk pressed down as the blow lands, by so much of its height, and for how long (s). */
 const PRESS = 0.07, PRESSED = 0.16;
 
@@ -98,12 +98,13 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
   const foe = clamp(Math.atan2(z, x * side), RAD(-80), RAD(85));
   const sweep = foe > RAD(side > 0 ? -25 : 30) ? 1 : -1; // from behind to the front; else backhand: the left arm drawn back behind the trunk is out of the camera's sight,
   // so is a long way past
-  const back = clamp(foe - sweep * BACK, RAD(-110), RAD(110)), swing = foe - back;
+  const front = side < 0 && sweep > 0;
+  const back = clamp(foe - sweep * BACK, front ? BACK_LEFT : RAD(-110), RAD(110)), swing = foe - back;
   const far = (clamp(foe + (sweep > 0 ? PAST : -PAST_BACKHAND), RAD(-110), RAD(130)) - foe) / swing;
 
   // the trunk: ahead of the arm
   const driven = (t: number) => {
-    const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - homeward(t, HOME + 0.04, REST); // and carried a little further
+    const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - homeward(t, HOME + 0.02, REST); // and carried a little further
     return -S(t, 0, READY) * (1 - into) + into * home;
   };
   const drive = driven(t), crown = driven(t - CROWN_LAG) * CROWN_MORE;
@@ -119,7 +120,7 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
   const rise = riseAt(at[0].y), under = Math.min(COLUMN - 2, Math.floor(rise));
   const base = HALF.slerpQuaternions(trunk.turn[under], trunk.turn[under + 1], rise - under);
 
-  const raised = side < 0 && sweep > 0 ? HIGH_LEFT : HIGH;
+  const raised = front ? HIGH_LEFT : HIGH;
   for (const [row, late] of TRAILS.entries())
     for (let i = 0; i <= NODES; i++) {
       const s = i / NODES, u = t - lagAt(s) - late, p = thrown(u, far);
