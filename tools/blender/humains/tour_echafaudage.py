@@ -1,4 +1,5 @@
-"""The Tour alchimistique's scaffolding, piece by piece as it goes up: two storeys, open to the front. What lifts: a gantry on the joists of the floors to come,
+"""The Tour alchimistique's scaffolding, piece by piece as it goes up: four storeys to the top of the tower (the user, 26/12:
+« l'échafaudage ne monte pas suffisamment haut »), open to the front. What lifts: a gantry on the joists of the floors to come,
 its peg wheel, its jib out over the front. Nodes as
 caserne_echafaudage.py.
 
@@ -17,8 +18,10 @@ PLAN = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
 b.node('echafaudage')
 ends = b.fit([
     dict(plan=PLAN, y=0.92, top=1.36, on='sol', open=(1,), wide=0.15, ladders={0: 0.62}, braces={0: 0, 3: 0}),
-    dict(plan=PLAN, y=1.56, top=2.00, on='poteaux', ground=True, open=(1,), wide=0.15, ladders={2: 0.45}, braces={3: 1}, sheets=[(2, 0.10, 0.45, 'toile')]),
-], solid, 0.8)
+    dict(plan=PLAN, y=1.60, top=2.04, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={2: 0.45}, braces={3: 1}),
+    dict(plan=PLAN, y=2.28, top=2.72, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={0: 0.40}, braces={0: 1}, sheets=[(2, 0.10, 0.45, 'toile')]),
+    dict(plan=PLAN, y=2.96, top=3.44, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={2: 0.62}, braces={3: 0}),
+], solid, 1.0)
 print('chantier : pièces à la fin de chaque niveau', ends)
 b.node('treuil')
 b.starts.append(len(b.verts))

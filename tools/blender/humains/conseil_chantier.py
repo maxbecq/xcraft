@@ -65,7 +65,8 @@ def team(x, y, z, n):
 
 def tone(P, N, mat):  # its floor and its inner faces alone, nearer the finished one's shade
     k = np.isin(mat, ('pierre', 'dalle')) & (np.maximum(np.abs(P[:, 0]), np.abs(P[:, 2])) < R - 0.05)
-    return np.where(k[:, None], np.array([0.80, 0.80, 0.80]), 1.0)
+    cool = np.where(np.isin(mat, ('pierre', 'dalle'))[:, None], np.array([0.93, 0.96, 1.01]), 1.0)  # its new stone as grey as the finished one's
+    return cool * np.where(k[:, None], 0.80, 1.0)
 
 
 b.finish(out, int(samples), None, b.team(team), tone)

@@ -59,5 +59,12 @@ def tone(P, N, mat):
     return np.where(np.isin(mat, ('pierre', 'dalle', 'copie'))[:, None], np.array([0.90, 0.89, 0.88]) * (1 - k) + np.array([0.72, 0.70, 0.66]) * k, 1.0)
 
 
-# the team's colour: its lower band
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.13) & (y < 0.34) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x / 1.22, z / 1.28) > 0.94) & ~((np.abs(x) < 0.23) & (z > 0.9))), tone)
+# the team's colour: two bands with stone between, as the finished one's, the buttresses left bare, and its gate's two piers
+def team(x, y, z, n):
+    r = np.hypot(x / 1.22, z / 1.28)
+    wall = (r > 0.94) & (np.abs(n[:, 1]) < 0.6)
+    pier = (np.abs(x) > 0.23) & (np.abs(x) < 0.44) & (z > 0.9) & (y > 0.13)
+    return wall & ~((np.abs(x) < 0.23) & (z > 0.9)) & (pier | (r < 1.045) & ((y > 0.115) & (y < 0.225) | (y > 0.30) & (y < 0.43)))
+
+
+b.finish(out, int(samples), None, b.team(team), tone)
