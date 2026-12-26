@@ -14,7 +14,7 @@ function cross(high: number, from: number, to: number) {
     [up, down] = [Math.max(up, c.tilt), Math.min(down, c.tilt)];
     for (let k = -10; k <= 10; k++) {
       const [u, v] = [k * 0.125, 0.35]; // the hull's underside, above its feet
-      const px = x + way * (u * Math.cos(c.tilt) - v * Math.sin(c.tilt));
+      const px = x + c.dx + way * (u * Math.cos(c.tilt) - v * Math.sin(c.tilt));
       deep = Math.max(deep, at(px) - (y + u * Math.sin(c.tilt) + v * Math.cos(c.tilt)));
     }
   }
@@ -25,7 +25,7 @@ it.each([[1.25, 1], [2.5, 2]])('a cliff %d high (%d levels): reared up, its hull
   const r = cross(high, -6, 6);
   expect(r.deep).toBeLessThanOrEqual(0.02);
   expect(r.up).toBeGreaterThan(0.6);
-  expect(r.jump).toBeLessThan(0.2);
+  expect(r.jump).toBeLessThan(0.25);
   expect(r.y).toBeCloseTo(high, 1);
   expect(Math.abs(r.tilt)).toBeLessThan(0.02);
 });

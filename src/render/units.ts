@@ -5724,7 +5724,8 @@ export class EntityRenderer {
         v.model.rotation.x = -c.tilt;
       } else v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       const [bx, bz] = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : [0, 0];
-      v.root.position.set(x + bx, v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + bz);
+      const [cx, cz] = rears ? [v.climb!.dx, v.climb!.dz] : [0, 0];
+      v.root.position.set(x + bx + cx, v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + bz + cz);
       const hp = e.hp + e.shield;
       // The Laser lourd's sweep flashes a unit or building when the blade reaches it (render/effects.ts).
       const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;

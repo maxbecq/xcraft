@@ -3,22 +3,29 @@
  * cabre »): the body rides a slope laid over the cliff's edge, from the ground below, instead of going through the wall;
  * nose up on the way up, nose down on the way down. Drawing only: the simulation walks on as on flat ground.
  */
+import { LEVEL_HEIGHT } from '../map';
 
-/** The slope the body rides (rise over run): clear of the wall, whose foot leans out. */
-const SLOPE = 1.45;
+/** The slope the body rides (rise over run) up to one level, clear of the wall, whose foot leans out; a higher cliff's
+ * is steeper, begun no farther from its foot. */
+const SLOPE = 1.7;
+const RUN = 0.62;
 /** How far the rock's rim bulges out of the edge the simulation knows (terrain.ts cliffWall), on the low side. */
 const RIM = 0.58;
 /** The wall itself, which the feet hold to. */
-const WALL = 3.6;
+const WALL = 6;
+/** It comes up to the wall a little ahead of its place, takes its time against it and is a little behind over the edge:
+ * by how much at most a level climbed (tiles), and round where, before the edge. Else it rose in the air before the wall. */
+const DWELL = 0.24;
+const AT_WALL = 0.55;
 /** The hull (the Hexapode's, measured): half its length, and its underside over its feet, its walk crouched (gait.ts CROUCH). */
 const HALF = 1.3;
-const BELLY = 0.17;
+const BELLY = 0.11;
 /** Where its feet bear it, each way: its tilt and its height are read there. */
 const CHORD = 0.65;
 /** How far the way is looked at, each way: a cliff of two levels and the body's length. */
 const LOOK = 3.2;
 /** How far it tilts at most (radians), and how fast it comes to its tilt (a second). */
-const STEEPEST = 1.1;
+const STEEPEST = 1.35;
 const TURN = 9;
 const STEP = 0.1;
 /** A rise between two points looked at that is a cliff, not a ramp nor the ground's swell. */
@@ -31,11 +38,14 @@ export interface Climb {
   tilt: number;
   on: number;
   /** The way's profile, from behind (negative) to ahead: distances and heights. */
+  /** How far from its place it is drawn along its way (see DWELL). */
+  dx: number;
+  dz: number;
   far: number[];
   high: number[];
 }
 
-export const newClimb = (): Climb => ({ trail: [], tilt: 0, on: 0, far: [], high: [] });
+export const newClimb = (): Climb => ({ trail: [], tilt: 0, on: 0, dx: 0, dz: 0, far: [], high: [] });
 
 /** The point `d` along a line of points starting at (x, z), its last one past its end. */
 function along(x: number, z: number, line: readonly number[], unit: number, d: number): [number, number] {
@@ -95,6 +105,8 @@ export function climbCliff(c: Climb, x: number, z: number, path: readonly number
   if (t.length > 150) t.length = 150;
   c.far.length = c.high.length = 0;
   let cliff = false;
+  let slope = SLOPE;
+  let [edge, tall, dx, dz] = [0, 0, 0, 0];
   if (moving) {
     const height = (u: number) => at(...(u < 0 ? along(x, z, t, 1, -u) : along(x, z, path, unit, u)));
     let [u0, h0] = [-LOOK, height(-LOOK)];
@@ -111,21 +123,34 @@ export function climbCliff(c: Climb, x: number, z: number, path: readonly number
           if (Math.abs(height(m) - h0) < Math.abs(height(m) - h)) lo = m;
           else hi = m;
         }
+        if (Math.abs(h - h0) > tall) [edge, tall] = [(lo + hi) / 2 + (h > h0 ? 0 : 2 * AT_WALL), Math.abs(h - h0)];
         c.far.push((lo + hi) / 2 + (h > h0 ? -RIM : RIM));
         c.high.push(Math.max(h, h0));
         cliff = true;
+        slope = Math.max(slope, Math.abs(h - h0) / RUN);
       }
       c.far.push(u);
       c.high.push(h);
       [u0, h0] = [u, h];
     }
   }
+  if (cliff) {
+    const t = -edge + AT_WALL;
+    const off = -Math.min(0.42, (DWELL * tall) / LEVEL_HEIGHT) * t * Math.exp((1 - t * t) / 2);
+    const [ax, az] = along(x, z, path, unit, 0.3);
+    const [bx, bz] = along(x, z, c.trail, 1, 0.3);
+    const way = Math.hypot(ax - bx, az - bz) || 1;
+    [dx, dz] = [((ax - bx) / way) * off, ((az - bz) / way) * off];
+    for (let i = 0; i < c.far.length; i++) c.far[i] -= off;
+  }
+  c.dx += (dx - c.dx) * Math.min(1, dt * 14);
+  c.dz += (dz - c.dz) * Math.min(1, dt * 14);
   c.on += ((cliff ? 1 : 0) - c.on) * Math.min(1, dt * 12);
   if (!cliff) {
     c.tilt -= c.tilt * Math.min(1, dt * TURN);
     return ground;
   }
-  for (let i = 0; i < RIDE.length; i++) RIDE[i] = envelope(c, (i - MID) * GRID, SLOPE);
+  for (let i = 0; i < RIDE.length; i++) RIDE[i] = envelope(c, (i - MID) * GRID, slope);
   // On its feet, and tilted as they are; more, nose up or down, when it would have to be lifted off them to clear the edge.
   const stand = (ride(CHORD) + ride(-CHORD)) / 2;
   const lean = Math.atan((ride(CHORD) - ride(-CHORD)) / (2 * CHORD));
