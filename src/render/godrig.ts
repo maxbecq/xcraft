@@ -59,9 +59,9 @@ export interface RigSpec {
   wings?: [number, number, number?];
   /** Parts fused in the mesh moved whole on bones of their own (`grig_<name>`, under the torso or an earlier piece
    * named `parent`, its pivot at `at`): every vertex inside the box lo..hi (model frame), eased over `ease` past its
-   * faces; a later piece takes its vertices from an earlier one. The Plésiosaure's crossbow, recoiling as it shoots, and
-   * its bow's two arms, let loose (units.ts crossbowKick). */
-  pieces?: { name: string; lo: [number, number, number]; hi: [number, number, number]; at: [number, number, number]; parent?: string; ease?: number }[];
+   * faces; a later piece takes its vertices from an earlier one. With no box: the meshes of its name, whole; a box
+   * under it then takes from those meshes alone. The Plésiosaure's crossbow under its belly (plesiobow.ts). */
+  pieces?: { name: string; lo?: [number, number, number]; hi?: [number, number, number]; at: [number, number, number]; parent?: string; ease?: number }[];
   /** fly: a big flyer's wingbeat, wide and fast as it sets off, slow with glides on the way, steady in a hover. */
   glide?: boolean;
   /** Ground covered in one full cycle (two steps), at most. */
@@ -525,12 +525,15 @@ export const RIGS: Record<string, RigSpec> = {
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
   plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true,
-    // its crossbow on the gunner's post (its stock at the back, its mouth forward along +z), its bow's arms across it at
-    // z ~0, the left one longer (plesio box renders, 23/12)
+    // its crossbow under its belly, level, its mouth forward along +z: the crown and its fork, the crossbow at its
+    // trunnions, its bow's two arms from their iron plate out, its string's middle (plesiobow.ts)
     pieces: [
-      { name: 'arbalete', lo: [-0.13, 0.47, -0.12], hi: [0.13, 0.6, 0.25], at: [0, 0.53, -0.1] },
-      { name: 'arc_g', lo: [-0.17, 0.47, -0.035], hi: [-0.065, 0.6, 0.035], at: [-0.065, 0.53, 0], parent: 'arbalete', ease: 0.012 },
-      { name: 'arc_d', lo: [0.025, 0.47, -0.035], hi: [0.1, 0.6, 0.035], at: [0.025, 0.53, 0], parent: 'arbalete', ease: 0.012 },
+      { name: 'couronne', at: [0, 0.058, -0.085] },
+      { name: 'fourche', at: [0, 0.058, -0.085], parent: 'couronne' },
+      { name: 'arbalete', at: [0, -0.03, -0.085], parent: 'couronne' },
+      { name: 'arc_g', lo: [-0.2, -0.08, -0.02], hi: [-0.032, 0.01, 0.09], at: [-0.027, -0.034, 0.055], parent: 'arbalete', ease: 0.004 },
+      { name: 'arc_d', lo: [0.032, -0.08, -0.02], hi: [0.2, 0.01, 0.09], at: [0.027, -0.034, 0.055], parent: 'arbalete', ease: 0.004 },
+      { name: 'corde', lo: [-0.012, -0.04, -0.06], hi: [0.012, 0.01, -0.03], at: [0, -0.02, -0.045], parent: 'arbalete', ease: 0.004 },
     ] },
   jormungandr: { kind: 'serpent', hip: 0.2 },
   // The uprooted Yggdrasills (tools/meshy/yggmob.py): the roots below the trunk's foot crawl, the trunk and crown stay.
@@ -779,6 +782,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
       const m = i ? -1 : 1;
       return new Vector3(m * el!.hand[0], el!.hand[1], el!.hand[2]).sub(arms[i].getWorldPosition(new Vector3())).normalize();
     });
+    // the piece this mesh is, whole (its node's name, or its parent's)
+    const mine = (spec.pieces ?? []).findIndex((pc) => !pc.lo && (mesh.name.startsWith(pc.name) || !!mesh.parent?.name.startsWith(pc.name)));
     const rel = new Vector3();
     const bestV = [0, 0, 0, 0];
     const bestK = [0, 0, 0, 0];
@@ -788,9 +793,13 @@ export function procRig(scene: Group, spec: RigSpec): void {
       weigh(spec, p, w, { root, hips, torso, neck, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
       // eased over a band at each box's faces: the faces joining it to the rest bend as it moves instead of tearing into
       // a long sheet (the Plésiosaure's crossbow, kicked back, drew one to its gunner)
+      if (mine >= 0) (w.fill(0), (w[index(pieces[mine])] = 1));
       (spec.pieces ?? []).forEach((pc, n) => {
+        if (!pc.lo || !pc.hi) return;
+        if (spec.pieces!.findIndex((q) => !q.lo && q.name === pc.parent) !== mine) return;
+        const [lo, hi] = [pc.lo, pc.hi];
         const e = pc.ease ?? PIECE_EASE;
-        const f = [p.x, p.y, p.z].reduce((t, v, k) => t * smooth(pc.lo[k] - e, pc.lo[k] + e, v) * (1 - smooth(pc.hi[k] - e, pc.hi[k] + e, v)), 1);
+        const f = [p.x, p.y, p.z].reduce((t, v, k) => t * smooth(lo[k] - e, lo[k] + e, v) * (1 - smooth(hi[k] - e, hi[k] + e, v)), 1);
         if (f <= 0) return;
         for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
         w[index(pieces[n])] += f;

@@ -37,6 +37,7 @@ import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
+import { bowLine, layBow, levelBow, plesioBow, type PlesioBow, stepBow } from './plesiobow';
 import { diveEnd, diveStart, diveStep } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
@@ -5376,6 +5377,9 @@ export class EntityRenderer {
         const alt: number = (d.v.model.userData.alt ??= d.v.model.position.y);
         const air = alt > 0.5 ? Math.max(0, alt - 14 * d.age * d.age) : 0;
         d.v.model.position.y = air - sink;
+        // laid on its crossbow, level again under its flattened belly
+        const bow = d.v.type === 'plesiosaure' && this.bowOf(d.v);
+        if (bow) (levelBow(bow, e), (d.v.model.position.y += PLESIO_LAID * d.v.model.scale.x * e));
       }
       // Those whose own fall ends kneeling or hunched go on over, onto their face or their back.
       const flat = FALL_FLAT.get(d.v.type);
@@ -6027,6 +6031,14 @@ export class EntityRenderer {
       if (e.type === 'pegase') {
         const gun = turretOf(v.model);
         if (gun) this.aimWeapon(v, gun, 6, e, world, foe, dt);
+      }
+      // The Plésiosaure's crossbow comes round to its foe from before its first shot, and back level to the front after.
+      if (e.type === 'plesiosaure' && v.root.visible) {
+        const bow = this.bowOf(v);
+        const on = foe && (e.cooldown > 0 || v.aimAt !== undefined) ? new Vector3(foe.x / FP, this.aimHeight(v, foe.x, foe.y, flies(foe)), foe.y / FP) : undefined;
+        const since = bow?.shot ? performance.now() - bow.shot.at : Infinity;
+        if (bow && since < 0 && since > -150) layBow(bow, bow.shot!.aim); // its bolt about to leave (loose)
+        else if (bow) stepBow(bow, on, dt, ...crossbowKick(since));
       }
       // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
       if (e.type === 'tourelle') {
@@ -6978,7 +6990,6 @@ export class EntityRenderer {
       floatBack(v);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (v.rig.spec.kind === 'roots' && v.rig.spec.sway) trunkFx(v.model, v.rig);
-      if (e.type === 'plesiosaure') crossbowKick(v, e, fighting); // after the rig's pose: its crossbow bone is not one it moves
       // An arm stretched out to cast (Effects, the Prêtresse's Dissipation): out in 0.15 s, back in 0.3.
       const casting = CASTING.get(e.id);
       if (casting && v.rig.arms[1]) v.rig.arms[1].rotation.x = -1.5 * Math.min(1, (0.8 - casting) / 0.15, casting / 0.3);
@@ -7144,6 +7155,8 @@ export class EntityRenderer {
       if (foe) this.aimBow(v!, foe);
       if (v?.type === 'auxiliaire' && s.kind === 'ranged') this.shoulder(v, s);
       if (v?.type === 'bourdon') this.bowOn(v, s);
+      const bow = v?.type === 'plesiosaure' && this.bowOf(v);
+      if (bow) this.loose(v!, bow, s);
     }
     const now = performance.now();
     for (const id of new Set(world.shots.map((s) => s.id))) {
@@ -7262,6 +7275,30 @@ export class EntityRenderer {
     // Its height above its root, measured once (a skinned body's box is costly).
     const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - y, TOP.max.y - TOP.min.y])) as number[];
     return new Vector3(x, y + span[0] + span[1] * 0.6, z);
+  }
+
+  private bowOf(v: View): PlesioBow | undefined {
+    return once(v.model.userData, 'plesioBow', () => plesioBow(v.model, v.rig)) ?? undefined;
+  }
+
+  /** The Plésiosaure's crossbow brought onto its shot; at a flyer it cannot rise to, banked as it turns, its bolt waits for
+   * its body to come round and level. */
+  private loose(v: View, bow: PlesioBow, s: Shot): void {
+    const now = performance.now();
+    const aim = new Vector3(s.x2 / FP, this.aimHeight(v, s.x2, s.y2, !!s.air2), s.y2 / FP);
+    const off = layBow(bow, aim);
+    const to = Math.atan2(s.x2 - s.x1, s.y2 - s.y1) - v.heading;
+    const turn = Math.abs(Math.atan2(Math.sin(to), Math.cos(to)));
+    const wait = off > 0.03 && (turn > 0.1 || Math.abs(v.model.rotation.z) > 0.05) ? turn / TURN_SPEED + 0.35 : 0;
+    bow.shot = { aim, at: now + wait * 1000 };
+    if (wait) FACE_TO.set(s.id!, { x: s.x2, y: s.y2, until: now / 1000 + wait + 0.3, fires: now / 1000 + wait });
+  }
+
+  /** The Plésiosaure's bolt's head and its rail's back end, as posed (world); none if it is not drawn. */
+  bowLineAt(id: number): { tip: Vector3; tail: Vector3 } | undefined {
+    const v = this.views.get(id);
+    const bow = v?.root.visible && v.type === 'plesiosaure' ? this.bowOf(v) : undefined;
+    return bow && bowLine(bow);
   }
 
   /** Turns Apollon's shot onto a foe: his body and bow (`shotYaw`), and where his arrow goes (`bowAt`, aimAt). */
@@ -10535,42 +10572,18 @@ function catapultArm(v: View, e: Entity, lobbing: boolean): void {
   tilt(driver, LEVER_LEAN * pull);
   tilt(lever, LEVER_TILT * pull); // further than his fist goes: seen from the game's height
 }
-/** The Plésiosaure's crossbow (its rig's `arbalete` piece, godrig.ts) as it shoots (backlog 407, the user 23/12:
- * « Il faudrait une animation de l'arbalète correspondante »): drawn back a little as the shot comes, kicked back
- * and up at the shot, then eased home. */
-const BOW_DRAW_MS = 500;
+/** The Plésiosaure's crossbow as it shoots (backlog 407, the user 23/12: « Il faudrait une animation de l'arbalète
+ * correspondante », « que celle-ci se détende lors du tir »): kicked back along its own line, then eased home; its bow let
+ * loose, then drawn back as it is wound again. How far of each (0..1). */
 const BOW_KICK_MS = 70;
 const BOW_HOME_MS = 700;
-function crossbowKick(v: View, e: Entity, attacking: boolean): void {
-  const bow = once(v.model.userData, 'crossbow', () => v.rig?.root.getObjectByName('grig_arbalete')); // the rig's bones hang off its skeleton, not the model
-  if (!bow) return;
-  const rest = (bow.userData.rest ??= bow.position.clone()) as Vector3;
-  let k = 0;
-  if (attacking) {
-    const { left, since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
-    if (since >= 0 && since < BOW_KICK_MS + BOW_HOME_MS) k = since < BOW_KICK_MS ? since / BOW_KICK_MS : 1 - MathUtils.smoothstep(since, BOW_KICK_MS, BOW_KICK_MS + BOW_HOME_MS);
-    else if (left < BOW_DRAW_MS) k = -0.25 * MathUtils.smoothstep(BOW_DRAW_MS - left, 0, BOW_DRAW_MS);
-  }
-  // it points along +z: back is -z, and a turn about x by a negative angle lifts its tip; drawn, it dips down at the
-  // foe below it (k < 0), so the kick swings it from aimed down to tipped up
-  bow.position.set(rest.x, rest.y, rest.z - 0.18 * k);
-  bow.rotation.x = k < 0 ? -1.0 * k : -0.6 * k;
-  // its bow let loose (the user 23/12: « que celle-ci se détende lors du tir »): both arms snap forward, their tips past
-  // the mouth's side, then are drawn back as it is wound again
-  const arms = once(v.model.userData, 'crossbowArms', () => {
-    const l = v.rig?.root.getObjectByName('grig_arc_g'), r = v.rig?.root.getObjectByName('grig_arc_d');
-    return l && r ? [l, r] : undefined;
-  });
-  if (!arms) return;
-  let loose = 0;
-  if (attacking) {
-    const { since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
-    if (since >= 0 && since < BOW_LOOSE_MS + BOW_REARM_MS) loose = since < BOW_LOOSE_MS ? since / BOW_LOOSE_MS : 1 - MathUtils.smoothstep(since, BOW_LOOSE_MS + 150, BOW_LOOSE_MS + BOW_REARM_MS);
-  }
-  // about the vertical, at each arm's root: a positive turn takes the left (-x) arm's tip forward (+z), the right's back
-  arms[0].rotation.y = 0.7 * loose;
-  arms[1].rotation.y = -0.7 * loose;
+function crossbowKick(since: number): [kick: number, loose: number] {
+  if (since < 0) return [0, 0];
+  const go = (up: number, wait: number, home: number) => (since < up ? since / up : 1 - MathUtils.smoothstep(since, up + wait, up + wait + home));
+  return [go(BOW_KICK_MS, 0, BOW_HOME_MS), go(BOW_LOOSE_MS, 150, BOW_REARM_MS - 150)];
 }
+/** How far a dead Plésiosaure's body lies off the ground (model units), its crossbow under it. */
+const PLESIO_LAID = 0.09;
 const BOW_LOOSE_MS = 50;
 const BOW_REARM_MS = 1000;
 function tilt(o: Object3D | null, angle: number): void {

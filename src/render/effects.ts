@@ -1,6 +1,7 @@
 import { TEAM_COLORS } from './models';
 import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { carreau } from './carreau';
+import { boltEnd } from './plesiobow';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { KitSparks } from './kitsparks';
@@ -258,7 +259,7 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   // Solid missiles drawn as models (Effects.missile), their trails their own (flyLob), backlog 405-407 and 424 (22/12).
   fusee: { pace: 0.05, arc: 0, size: 0.15, smoke: 34, color: 0xd8e07a },
   obusvert: { pace: 0.04, arc: 0, size: 0.3, smoke: 26, color: 0x9aff4a },
-  trait: { pace: 0.06, arc: 0.05, size: 0.12, smoke: 10, color: 0xf0e4cc },
+  trait: { pace: 0.06, arc: 0, size: 0.12, smoke: 10, color: 0xf0e4cc },
   roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 0, color: 0xffa040 },
 };
 
@@ -347,10 +348,6 @@ const OBUS_SPILL = 1.2;
 const PLESIO_SHOT = new Map<number, number>();
 /** How long its crossbow takes to be wound and loaded again after a shot (ms; render/units.ts crossbowKick rearms in 1 s). */
 const PLESIO_RELOAD_MS = 1100;
-/** The Plésiosaure's crossbow mouth at rest (model frame, plesiosaure-meshy.glb, render/godrig.ts RIGS.plesiosaure.piece). */
-const CROSSBOW_MOUTH: [number, number, number] = [-0.02, 0.52, 0.18];
-/** Its rail's back end, by the gunner (same frame): the loaded bolt lies from here to the mouth. */
-const CROSSBOW_RAIL: [number, number, number] = [-0.02, 0.535, -0.08];
 /** The bolt's own scale (the user 23/12: « Diminuer la taille du carreau »), and how far its middle sits behind its head. */
 const BOLT_SCALE = 0.7;
 const BOLT_BACK = 0.3 * BOLT_SCALE;
@@ -887,6 +884,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
   bone: (id: number, name: string) => Vector3 | undefined = () => undefined;
+  /** The Plésiosaure's crossbow as posed: its bolt's head and its rail's back end, both on the line of its shot (render/units.ts bowLineAt). */
+  bowLine: (id: number) => { tip: Vector3; tail: Vector3 } | undefined = () => undefined;
   /** Where a point of a rigged model's skin is now (world): its `material` part's vertex nearest `near` (render/units.ts skinAt). */
   skin: (id: number, material: string, near: [number, number, number]) => Vector3 | undefined = () => undefined;
   /** Z Réparateurs' beams held on what they mend, by "healer:mended": seconds left (each mend, once a second, renews it). */
@@ -3562,16 +3561,23 @@ export class Effects {
         this.hits.push({ at: to, color: 0x9aff9a, left: flight * 0.8 });
         return true;
       case 'carreau': // the Plésiosaure's ballista bolt (backlog 407, track A, the user 22/12): a wooden shaft, iron head
-        // and fletching flying in a flat arc, a thin wake of air and no glow; dust where it strikes (flyLob)
+        // and fletching, a thin wake of air and no glow; dust where it strikes (flyLob)
         // from its crossbow's mouth as posed, kicked back by the shot (render/units.ts crossbowKick; the user 23/12: the
         // crossbow's animation « correspondante »)
         // it is the bolt laid on it that flies, from where it lay (Effects.loadedBolt)
+        // straight along its line (the user 25/12: « Toujours faire en sorte que le canon soit aligné avec l'axe du tir »)
         const laid = s.id !== undefined ? this.loaded.get(s.id) : undefined;
-        const bow = laid?.visible ? laid.position.clone() : (s.id !== undefined && this.skin(s.id, 'meshy', CROSSBOW_MOUTH)) || from;
+        const line = s.id !== undefined ? this.bowLine(s.id) : undefined;
+        const way = line && line.tip.clone().sub(line.tail).normalize();
+        const bow = way ? line.tip.clone().addScaledVector(way, -BOLT_BACK) : from;
+        const end = way ? boltEnd(line.tip, way, to) : to.clone();
+        const bolt = this.missile('trait');
+        bolt.scale.setScalar(BOLT_SCALE);
+        bolt.position.copy(bow);
+        bolt.lookAt(end);
         if (s.id !== undefined) PLESIO_SHOT.set(s.id, performance.now());
         if (laid) laid.visible = false;
-        this.lobs.push({ ammo: 'trait', from: bow.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
-        this.lobs[this.lobs.length - 1].solid!.scale.setScalar(BOLT_SCALE);
+        this.lobs.push({ ammo: 'trait', from: bow.clone(), to: end, age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: 0, chem: false, spill: 0, solid: bolt });
         return true;
       case 'fusee': { // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering
         // trails, a yellow-green alchemical smoke at their tail, each bursting a beat after the last; one after the other
@@ -5041,13 +5047,12 @@ export class Effects {
       this.scene.add(bolt);
       this.loaded.set(e.id, bolt);
     }
-    const head = this.skin(e.id, 'meshy', CROSSBOW_MOUTH);
-    const tail = this.skin(e.id, 'meshy', CROSSBOW_RAIL);
-    bolt.visible = !!head && !!tail && performance.now() - (PLESIO_SHOT.get(e.id) ?? -1e9) > PLESIO_RELOAD_MS;
+    const line = this.bowLine(e.id);
+    bolt.visible = !!line && performance.now() - (PLESIO_SHOT.get(e.id) ?? -1e9) > PLESIO_RELOAD_MS;
     if (!bolt.visible) return;
-    const way = head!.clone().sub(tail!).normalize();
-    bolt.position.copy(head!).addScaledVector(way, -BOLT_BACK);
-    bolt.lookAt(head!.clone().add(way));
+    const way = line!.tip.clone().sub(line!.tail).normalize();
+    bolt.position.copy(line!.tip).addScaledVector(way, -BOLT_BACK);
+    bolt.lookAt(line!.tip.clone().add(way));
   }
 
   /**

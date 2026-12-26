@@ -86,8 +86,8 @@ SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/
 SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/podsup-texture-481/podsup-couleur.png')
 # the Ankylosaure's seat, plume and picture made again (backlog 612, sources-3d/humains-dinosaures-0303/anky.py): its own new UVs
 SOURCES['ankylosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/ankylosaure-couleur.png'
-# the Plésiosaure's picture drawn again, its left shoulder flat (same folder, ple.py): its own new UVs
-SOURCES['plesiosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/plesiosaure-couleur.png'
+# the Plésiosaure's, its crossbow under its belly painted with it (atlas.py)
+SOURCES['plesiosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-plesiosaure-rotule-0304/atlas.png'
 
 # the last Z units at 2048 px (backlog 170, 25/12), their colour on the shipped UVs: the Coléoptère's own bake, the
 # Drone's done again from its Blender model (sources-3d/drone-hd-0303/refaire.sh)

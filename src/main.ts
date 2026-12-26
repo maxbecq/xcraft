@@ -583,6 +583,7 @@ effects.mouthDir = (id) => units.mouthDir(id);
 effects.foeAt = (id) => units.foeAt(id);
 effects.gunPoint = (id) => units.gunPoint(id);
 effects.bone = (id, name) => units.boneAt(id, name);
+effects.bowLine = (id) => units.bowLineAt(id);
 effects.skin = (id, material, near) => units.skinAt(id, material, near);
 effects.player = PLAYER;
 effects.allSeeing = units.allSeeing = SPECTATE;
