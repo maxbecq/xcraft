@@ -10,8 +10,9 @@ export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.33, 
 
 /** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
 export const SCAFFOLDED = new Set(['caserne', 'forge', 'metallurgie']);
-/** Those whose hoist stands within the walls, where the finished roof is: gone as the building is finished. */
-export const HOIST_INSIDE = new Set(['forge']);
+/** Those whose hoist is gone as the building is finished: the Forge's stands within the walls, where the roof is; the
+ * Métallurgie's would double the finished building's own crane. */
+export const HOIST_FIRST = new Set(['forge', 'metallurgie']);
 export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
 
 /** The models of a type's states, in order; none for a type without. */

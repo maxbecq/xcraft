@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { HOIST_INSIDE, SCAFFOLDED, scaffoldModel, siteFiles, siteModels, siteState } from './site-states';
+import { HOIST_FIRST, SCAFFOLDED, scaffoldModel, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -2873,7 +2873,7 @@ export class EntityRenderer {
       return;
     }
     s.down += dt;
-    if (s.scaffold && !missed && inView && s.down < SCAFFOLD_DOWN_S) return s.scaffold.down(s.down / SCAFFOLD_DOWN_S, HOIST_INSIDE.has(e.type));
+    if (s.scaffold && !missed && inView && s.down < SCAFFOLD_DOWN_S) return s.scaffold.down(s.down / SCAFFOLD_DOWN_S, HOIST_FIRST.has(e.type));
     s.scaffold?.release();
     delete v.model.userData.top; // measured round the scaffolding meanwhile
     v.stages = undefined;
