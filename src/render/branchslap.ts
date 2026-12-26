@@ -53,15 +53,19 @@ const TRAILS = [0, 0.012];
 const S = MathUtils.smootherstep, { degToRad: RAD, clamp, lerp } = MathUtils;
 /** Drawn back by READY; thrown from GO, faster and faster; the shoulder passes its foe at DOWN (the hand lands at SLAP_HIT:
  * carried by the whole arm, it is about half the wrist's time late), and goes home from HOME, before it has stopped past it. */
-const READY = 0.36, GO = 0.38, DOWN = SLAP_HIT - WRIST_LAG / 2, HOME = 0.67, REST = 1;
+const READY = 0.36, GO = 0.4, DOWN = SLAP_HIT - WRIST_LAG / 2, HOME = 0.67, REST = 1;
 /** 0 to 1, off at once and slow to stop: the way home. */
 const homeward = (t: number, from: number, to: number) => MathUtils.smoothstep(Math.sqrt(clamp((t - from) / (to - from), 0, 1)), 0, 1);
 /** Where the arm points, round the tree from its foe's way: behind it, then past it; and how high, drawn back and landing. */
-const BACK = RAD(80), PAST = RAD(55), PAST_BACKHAND = RAD(30), HIGH = RAD(42), LOW = RAD(-38);
+const BACK = RAD(92), PAST = RAD(68), PAST_BACKHAND = RAD(40), HIGH = RAD(48), LOW = RAD(-38);
 /** The forearm's turn on itself: its claws, curled outwards at rest, curl the way it slaps, not up. */
 const ROLL = RAD(90);
-/** The trunk's twist and lean, back then into the blow. */
-const TWIST = RAD(32), LEAN = RAD(15);
+/** The left arm drawn back for a foe in front: higher, its hand over the leaves, that hide the rest from the camera. */
+const HIGH_LEFT = RAD(65);
+/** The trunk's twist and lean, back then into the blow; the leaves after it (s), and further. */
+const TWIST = RAD(40), LEAN = RAD(20), CROWN_LAG = 0.05, CROWN_MORE = 1.35;
+/** The trunk pressed down as the blow lands, by so much of its height, and for how long (s). */
+const PRESS = 0.07, PRESSED = 0.16;
 
 /** The throw: 0 drawn back, 1 on its foe, more past it (`far` at most), slowing from its full speed there. */
 function thrown(u: number, far: number): number {
@@ -71,9 +75,11 @@ function thrown(u: number, far: number): number {
   return 1 + far * k * (2 - k);
 }
 
-/** The trunk's column: its points' heights evenly from the roots (still) to under its boughs, carried whole above. */
-const COLUMN = 7, ROOT = 0.35, TOP = 1.95;
-const heightAt = (j: number) => lerp(ROOT, TOP, j / (COLUMN - 1));
+/** The trunk's column: its points' heights evenly from the roots (still) to under its boughs, then one amid its leaves. */
+const COLUMN = 8, BOUGHS = COLUMN - 2, ROOT = 0.35, TOP = 1.95, CROWN = 2.7;
+const heightAt = (j: number) => (j > BOUGHS ? CROWN : lerp(ROOT, TOP, j / BOUGHS));
+/** Where a height is up the column, between two of its points. */
+const riseAt = (y: number) => (y < TOP ? clamp((y - ROOT) / (TOP - ROOT), 0, 1) * BOUGHS : BOUGHS + clamp((y - TOP) / (CROWN - TOP), 0, 1));
 
 /** The tree at one moment: for each of the arm's points where it is and, for each of TRAILS, how it is turned from rest;
  * the same for the trunk's column. */
@@ -96,25 +102,30 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
   const far = (clamp(foe + (sweep > 0 ? PAST : -PAST_BACKHAND), RAD(-110), RAD(130)) - foe) / swing;
 
   // the trunk: ahead of the arm
-  const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - homeward(t, HOME + 0.04, REST); // and carried a little further
-  const drive = -S(t, 0, READY) * (1 - into) + into * home;
+  const driven = (t: number) => {
+    const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - homeward(t, HOME + 0.04, REST); // and carried a little further
+    return -S(t, 0, READY) * (1 - into) + into * home;
+  };
+  const drive = driven(t), crown = driven(t - CROWN_LAG) * CROWN_MORE;
+  const press = 1 - PRESS * Math.sin(Math.PI * Math.sqrt(clamp((t - SLAP_HIT) / PRESSED, 0, 1)));
   const { trunk } = out;
   AXIS.set(z, 0, -x).normalize();
   for (let j = 0; j < COLUMN; j++) {
-    const share = S(j / (COLUMN - 1), 0, 1) * drive;
+    const share = j > BOUGHS ? crown : S(j / BOUGHS, 0, 1) * drive;
     trunk.turn[j].setFromAxisAngle(AXIS, LEAN * share).multiply(YAW.setFromAxisAngle(Y, -side * sweep * TWIST * share));
     if (k < 1) trunk.turn[j].slerp(from.trunk.turn[j], 1 - k);
-    if (j) trunk.at[j].set(0, heightAt(j) - heightAt(j - 1), 0).applyQuaternion(HALF.slerpQuaternions(trunk.turn[j - 1], trunk.turn[j], 0.5)).add(trunk.at[j - 1]);
+    if (j) trunk.at[j].set(0, (heightAt(j) - heightAt(j - 1)) * press, 0).applyQuaternion(HALF.slerpQuaternions(trunk.turn[j - 1], trunk.turn[j], 0.5)).add(trunk.at[j - 1]);
   }
-  const rise = clamp((at[0].y - ROOT) / (TOP - ROOT), 0, 1) * (COLUMN - 1), under = Math.min(COLUMN - 2, Math.floor(rise));
+  const rise = riseAt(at[0].y), under = Math.min(COLUMN - 2, Math.floor(rise));
   const base = HALF.slerpQuaternions(trunk.turn[under], trunk.turn[under + 1], rise - under);
 
+  const raised = side < 0 && sweep > 0 ? HIGH_LEFT : HIGH;
   for (const [row, late] of TRAILS.entries())
     for (let i = 0; i <= NODES; i++) {
       const s = i / NODES, u = t - lagAt(s) - late, p = thrown(u, far);
       const round = back + swing * p;
       // the forearm folded up as it is drawn back, straight as it lands
-      const high = lerp(HIGH + RAD(35) * MathUtils.smoothstep(s, ELBOW - 0.15, ELBOW + 0.15), LOW, Math.min(1, p)) + RAD(16) * Math.max(0, p - 1);
+      const high = lerp(raised + RAD(35) * MathUtils.smoothstep(s, ELBOW - 0.15, ELBOW + 0.15), LOW, Math.min(1, p)) + RAD(16) * Math.max(0, p - 1);
       WAY.set(side * Math.cos(round) * Math.cos(high), Math.sin(high), Math.sin(round) * Math.cos(high));
       // let go from the trunk little by little, so the shoulder's wood bends too
       const lifted = S(u, 0, READY) * (1 - homeward(u, HOME, REST - WRIST_LAG)) * S(s, 0, 0.2);
@@ -184,7 +195,7 @@ const held = (mid: Vector3, side: Side) => mid.x * side >= 0.34 && mid.y <= 1.75
  * (a twig, a leaf: turned as one); the trunk's own mass only from the shoulder out. */
 function carry(p: Vector3, side: Side, i: number, index: Uint8Array, weight: Float32Array, mid?: Vector3, stiff = false): void {
   // up the trunk, between two points of its column
-  const rise = clamp((p.y - ROOT) / (TOP - ROOT), 0, 1) * (COLUMN - 1), under = Math.min(COLUMN - 2, Math.floor(rise));
+  const rise = riseAt(p.y), under = Math.min(COLUMN - 2, Math.floor(rise));
   const { at } = SPINES[side], trunk = [[TRUNK + under, 1 - rise + under], [TRUNK + under + 1, rise - under]];
   const put = (bones: number[][]) => {
     const kept = bones.sort((a, b) => b[1] - a[1]).slice(0, 4), sum = kept.reduce((n, b) => n + b[1], 0);
