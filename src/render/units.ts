@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { EVOLVED, EVOLVED_PARTS, HOIST_FIRST, PARTS_CLEAR_S, PARTS_FROM, SCAFFOLDED, scaffoldModel, siteFiles, siteModels, siteState } from './site-states';
+import { EVOLVED, EVOLVED_PARTS, HOIST_FIRST, OWN_PARTS, PARTS_CLEAR_S, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -2925,13 +2925,19 @@ export class EntityRenderer {
       const o = model(scaffoldModel(to), teamMaterials[e.owner] ?? neutral, e.id);
       o.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
       o.traverse((q) => (q.userData.noPick = true));
-      const scaffold = new Scaffold(o, (DEFS[to] as BuildingDef).buildTime, isLite(), to);
+      const scaffold = new Scaffold(o, (DEFS[to] as BuildingDef).buildTime, isLite(), scaffoldOf(to));
       occluder(o, e.owner);
       stableShadowDepth(o);
       v.root.add(o);
       let parts: Object3D | undefined;
-      if (EVOLVED_PARTS[to] && hasModel(EVOLVED_PARTS[to])) {
-        parts = model(EVOLVED_PARTS[to], teamMaterials[e.owner] ?? neutral, e.id);
+      const own = OWN_PARTS[to], from = own ? to : EVOLVED_PARTS[to];
+      if (from && hasModel(from)) {
+        parts = model(from, teamMaterials[e.owner] ?? neutral, e.id);
+        if (own) {
+          const kept = new Set<Object3D>(), rest: Object3D[] = [];
+          parts.traverse((q) => (own.test(q.name) || kept.has(q.parent!) ? kept.add(q) : q instanceof Mesh && rest.push(q)));
+          for (const q of rest) q.removeFromParent();
+        }
         parts.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
         parts.traverse((q) => (q.userData.noPick = true));
         occluder(parts, e.owner);
@@ -2966,7 +2972,8 @@ export class EntityRenderer {
         const p = 1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime);
         if (m.parts && !m.parts.visible && p >= PARTS_FROM) {
           m.parts.visible = true;
-          if (this.inView(v.root.position.x, v.root.position.z)) this.raiseDust(v, e);
+          // dust at its foot for what stands there, none for what comes on its roof (OWN_PARTS)
+          if (!OWN_PARTS[to] && this.inView(v.root.position.x, v.root.position.z)) this.raiseDust(v, e);
         }
         // whole as they come, then down again but for its crane, or it would hide them
         return m.scaffold.work(p, !m.parts ? p : p < PARTS_FROM ? p / PARTS_FROM : Math.max(0, 1 - ((p - PARTS_FROM) * (DEFS[to] as BuildingDef).buildTime) / PARTS_CLEAR_S));

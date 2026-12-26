@@ -16,7 +16,11 @@ export const SCAFFOLDED = new Set(Object.keys(SITE_STATES));
 /** Those whose hoist is gone as the building is finished: it stands where the roof is, or, the
  * Métallurgie's, would double the finished building's own crane. */
 export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil']);
-export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
+/** Evolutions whose building starts and ends on the same walls: the scaffolding of the one it starts from serves again. */
+const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne' };
+/** The type whose scaffolding goes up for `type`. */
+export const scaffoldOf = (type: string): string => SAME_WALLS[type] ?? type;
+export const scaffoldModel = (type: string): string => `${scaffoldOf(type)}-echafaudage`;
 
 /** The models of a type's states, in order; none for a type without. */
 export const siteModels = (type: string): string[] => (SITE_STATES[type] ?? []).map((_, i) => `${type}-etat${i + 1}`);
@@ -24,11 +28,13 @@ export const siteModels = (type: string): string[] => (SITE_STATES[type] ?? []).
 /** Evolutions with a scaffolding model of their own, going up round the building they start from, which stands until the
  * evolved one takes its place (the user 26/12: « Pour une évolution de bâtiment, il ne faut pas que le bâtiment soit
  * repris de zéro. On peut garder la logique des échafaudages. »): no walls of theirs. */
-export const EVOLVED = new Set(['grandealchimisterie']);
+export const EVOLVED = new Set(['grandealchimisterie', 'casernevolante']);
 /** What such an evolution adds round the standing building from the middle of the work on: the evolved one's own parts,
  * half built (the user 26/12: « On peut ajouter une image intermédiaire entre les deux états du bâtiment avec les cuves
  * en construction par exemple »). */
 export const EVOLVED_PARTS: Record<string, string> = { grandealchimisterie: 'grandealchimisterie-cuves' };
+/** The same out of the evolved building's own model, these of its nodes alone: the propellers' masts and rings, not their blades yet. */
+export const OWN_PARTS: Record<string, RegExp> = { casernevolante: /^z(mast|duct)_\d+$/ };
 export const PARTS_FROM = 0.5;
 /** How long its scaffolding then takes to come down round them (s of the work), its crane left at work. */
 export const PARTS_CLEAR_S = 2;

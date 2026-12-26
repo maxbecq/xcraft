@@ -307,6 +307,29 @@ it("an evolution's scaffolding goes up round the building it starts from, never 
   expect(w.entities.has(b.id)).toBe(true);
 });
 
+it("the Caserne volante's masts and rings stand on the Caserne from the middle of the work, nothing else of it, no blade; gone if cancelled", () => {
+  const part = (name: string) => Object.assign(new Group().add(Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name: `${name}_geo` })), { name });
+  const { b, r, draw } = site('caserne', true);
+  Object.assign(b, { buildLeft: 0 });
+  for (let i = 0; i < 80; i++) draw(1);
+  templates.set('casernevolante', new Group().add(Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name: 'corps' }), ...['zmast_0', 'zduct_0', 'zrotor_0'].map(part)));
+  const to = DEFS.casernevolante as BuildingDef;
+  const at = (p: number) => {
+    b.queue = ['casernevolante'];
+    b.trainLeft = Math.round((1 - p) * ticks(to.buildTime));
+    const m = draw(1).v!.morph!, meshes: string[] = [];
+    m.parts!.traverse((o) => o instanceof Mesh && meshes.push(o.name));
+    return { shown: m.parts!.visible, meshes, up: m.scaffold!.up };
+  };
+  const [a, c] = [at(0.4), at(0.9)];
+  expect(a).toMatchObject({ shown: false });
+  expect(a.up).toBeGreaterThan(0);
+  expect(c).toEqual({ shown: true, meshes: ['zmast_0_geo', 'zduct_0_geo'], up: 0 });
+  b.queue = [];
+  expect(draw(1).v!.morph).toBeUndefined();
+  for (const name of ['zmast_0', 'echafaudage']) expect(r.views.get(b.id)!.root.getObjectByName(name)).toBeUndefined();
+});
+
 it("a type's site pictures are let go once none has stood for a while, never the finished building's", () => {
   const { r, draw } = site('caserne', true);
   const freed: string[] = [];
