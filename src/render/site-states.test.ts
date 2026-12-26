@@ -76,7 +76,10 @@ function scaffolding(): Group {
 const part = (o: Object3D, name: string) => o.getObjectByName(name) as Mesh;
 
 it('the scaffolding goes up piece by piece from the bottom, each rising to its place at its own size', () => {
-  const root = scaffolding();
+  const file = scaffolding();
+  const before = new Scaffold(file.clone(), 20);
+  before.work(1), before.release(); // its geometries lent again
+  const root = file.clone();
   const s = new Scaffold(root, 20);
   const body = part(root, 'echafaudage');
   const movers = root.children.filter((o): o is Mesh => o instanceof Mesh && !o.name);
@@ -88,6 +91,7 @@ it('the scaffolding goes up piece by piece from the bottom, each rising to its p
     if (s.up !== last) seen.clear();
     last = s.up;
     // the health bar stands over it: its highest piece, or the wheel's top (1.5), whichever way the wheel is turned
+    root.updateMatrixWorld(true);
     expect(new Box3().setFromObject(root).max.y).toBeCloseTo(Math.max(3, 0.2 + (s.up - 1) * 0.3));
     expect(body.geometry.boundingBox!.max.y).toBeCloseTo(Math.max(1.5, 0.2 + (s.up - 1) * 0.3));
     movers.forEach((m, k) => {

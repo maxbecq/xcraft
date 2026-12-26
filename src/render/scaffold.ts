@@ -77,7 +77,7 @@ function piecesOf(mesh: Mesh, wheel?: Mesh): Pieces {
 /** A geometry of one view's own on the model's buffers: what it draws of them is its own. */
 function lend(source: BufferGeometry, pieces: Pieces): BufferGeometry {
   const spare = pieces.spare.pop();
-  if (spare) return spare;
+  if (spare) return spare.boundingBox!.makeEmpty(), spare; // the last site's bounds not kept by a rising piece
   const g = new BufferGeometry();
   for (const name of Object.keys(source.attributes)) if (name !== '_piece') g.setAttribute(name, source.getAttribute(name));
   g.setIndex(pieces.index);
