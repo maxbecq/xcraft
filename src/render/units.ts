@@ -1234,8 +1234,8 @@ const FOREGRIP = { at: new Vector3(0, -0.062, 0.335), up: new Vector3(0, 1, 0) }
 const BUTT = new Vector3(0, -0.03, -0.325);
 /** How the gun is held, carried then fired: where its butt sits from the right shoulder (out, up, on), beside it and not in it
  * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
- * barrels lie (radians to the left, slope), those of a gun fired being along its shot; how far the chest turns to the right
- * behind the gun to fire, the head staying on the foe (radians). */
+ * barrels lie (radians to the left, slope), those of a gun fired being along its shot; how far the body turns to the right
+ * behind the gun to fire, its left foot thus ahead, the head staying on the foe (radians). */
 const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
 const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [1.93, -1.5, 0.3], turn: 0.66 };
 
@@ -6677,7 +6677,7 @@ export class EntityRenderer {
 
   /**
    * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): its butt beside
-   * the right shoulder, one fist on the pistol grip, the other under the barrels; to fire, the chest turns behind the gun,
+   * the right shoulder, one fist on the pistol grip, the other under the barrels; to fire, the body turns behind the gun,
    * the butt goes down before the shoulder and the barrels up along the lob. False: no such hands.
    */
   private holdFists(v: View, kick: number, dt: number): boolean {
@@ -6688,22 +6688,22 @@ export class EntityRenderer {
         return arm && fore && hand && grip ? { arm, fore, hand, grip } : undefined;
       });
       if (!r || !l) return null;
-      const chest = ['Spine02', 'Spine01', 'Spine', 'Head'].map((n) => m.getObjectByName(n)!);
-      return { r, l, chest, fire: 0, clip: [...chest, r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
+      const turn = ['Hips', 'Head'].map((n) => m.getObjectByName(n)!);
+      return { r, l, turn, fire: 0, clip: [...turn, r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
     })(v.model);
     const h = this.heldOf(v);
     if (!v.fists || !h) return false;
-    const { r, l, chest, clip } = v.fists;
+    const { r, l, turn, clip } = v.fists;
     for (const c of clip) c.q.copy(c.bone.quaternion);
     const firing = kick > 0 && v.aimAt !== undefined;
     const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / 0.18)));
     if (!this.inView(v.root.position.x, v.root.position.z)) return true;
     if (fire > 0) {
-      chest[3].parent!.updateWorldMatrix(true, false);
+      turn[1].parent!.updateWorldMatrix(true, false);
       // About the world's upright, which such a turn leaves as it is in every bone's space: the order does not matter.
-      for (const [i, b] of chest.entries()) {
+      for (const [i, b] of turn.entries()) {
         const m = b.parent!.matrixWorld.elements;
-        b.quaternion.premultiply(GUN_Q.setFromAxisAngle(FIST_X.set(m[1], m[5], m[9]).normalize(), GUN_FIRED.turn * fire * (i < 3 ? -1 / 3 : 1)));
+        b.quaternion.premultiply(GUN_Q.setFromAxisAngle(FIST_X.set(m[1], m[5], m[9]).normalize(), GUN_FIRED.turn * fire * (i ? 1 : -1)));
       }
     }
     // Each matrix read here worked out once, then read as it stands: getWorldPosition and its like go up the whole chain
