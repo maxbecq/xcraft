@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Material, Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
-import { BRIDGE_FLANK_DEPTH, buildTerrain, desertZones, quakeFadeAt, rimTexture, setBiome } from './terrain';
+import { BRIDGE_FLANK_DEPTH, buildTerrain, desertZones, inlandOf, quakeFadeAt, rimTexture, setBiome } from './terrain';
 import { BRIDGE_JOINT_FUSE } from './render/bridgewing';
 import { BIOMES } from './render/biome';
 
@@ -371,6 +371,17 @@ describe('the ground under Thor\'s blow (backlog 474)', () => {
 });
 
 describe('the volcano\'s basalt', () => {
+  it('of the upper plateaus is measured in from a lower level, a ramp and the map\'s edge alike', () => {
+    const [W, H] = [30, 30];
+    const level = Uint8Array.from({ length: W * H }, (_, i) => (i % W < 10 ? 1 : 2));
+    const ramp = Array.from({ length: W * H }, (_, i) => (i % W === 10 && i >= 12 * W && i < 18 * W ? 'e' : null));
+    const d = inlandOf({ width: W, height: H, level, ramp, rampStep: new Uint8Array(W * H) } as never);
+    const at = (x: number, y: number) => Math.round((d[y * (W + 1) + x] / 255) * 5);
+    expect([at(5, 8), at(10, 8), at(12, 8), at(20, 8)]).toEqual([0, 0, 2, 5]);
+    expect([at(11, 15), at(13, 15)]).toEqual([0, 2]);
+    expect([at(30, 8), at(28, 8), at(20, 0), at(20, 3)]).toEqual([0, 2, 0, 3]);
+  });
+
   it('keeps to the walls of the middle level: none in its middle, none on the other levels, none by a ramp', () => {
     // From west to east: 10 tiles low, 20 middle, 10 high; a ramp on the low side, rows 14 to 25.
     const [W, H] = [40, 40];

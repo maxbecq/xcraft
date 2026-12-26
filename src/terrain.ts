@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
-  type Object3D, RedFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
+  type Object3D, RedFormat, RGFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { type Steps, whole } from './render/slices';
@@ -1179,6 +1179,7 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     return mix(ground * (1.0 - 0.35 * smoothstep(-0.45, 0.05, bank)), bareColour(rock.z) * 1.15, gBare);
   }` : B.ground === 'volcan' ? `// Between the plateau and the brink (the user, 26/12: « il manque un terrain intermédiaire »): the cliff's own basalt,
   // cracked, whole on the very edge and in tongues further in, then its broken pieces, finer and finer over the ash.
+  float gDust = 1.0; // 0 in the heart of the upper plateaus' own ground (basalt): the pieces take its cold grey there
   vec3 lipOver(vec3 ground, vec2 at, float a) {
     const mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
     vec3 bare = mix(texture2D(${rock}, at / vec2(4.2, 3.1)).rgb, texture2D(${rock}, turn * at / vec2(3.4, 2.5) + 0.4).rgb, smoothstep(0.45, 0.55, lNoise(at * 0.6 + 3.0)));
@@ -1191,7 +1192,7 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     float strewn = bank + (lNoise(at * 2.3 + 40.0) - 0.5) * 0.5;
     float piece = mix(fine, coarse, smoothstep(-0.55, -0.3, strewn + (lNoise(at * 1.1 + 70.0) - 0.5) * 0.4));
     float lies = smoothstep(-0.95, -0.45, strewn) * smoothstep(0.0, 0.12, a);
-    ground = mix(ground * (1.0 - 0.3 * lies), vec3(0.054, 0.05, 0.047) * clamp(piece, 0.25, 1.9), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
+    ground = mix(ground * (1.0 - 0.3 * lies), mix(vec3(0.034, 0.036, 0.039), vec3(0.054, 0.05, 0.047), gDust) * clamp(piece, 0.25, 1.9), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
     // Its palest faces held back: in the sun they stood out as snow.
     return mix(ground, bare * pow(0.14 / max(high, 0.02), 0.45) * vec3(0.44, 0.415, 0.4), gBare);
   }` : `vec3 lipOver(vec3 ground, vec2 at, float a) {
@@ -2229,6 +2230,28 @@ export function rimTexture(map: GameMap): DataTexture {
     }
   return fadeTexture(d, w, h);
 }
+/** How far in basalt's `inland` counts, in tiles. */
+const INLAND = 5;
+const inlands = new WeakMap<GameMap, Uint8Array>();
+/** How far each tile corner of the upper plateaus lies from their end (a lower level, a ramp, the map's edge): 0 there and everywhere else, 255 from INLAND tiles in. Once per map. */
+export function inlandOf(map: GameMap): Uint8Array {
+  const known = inlands.get(map);
+  if (known) return known;
+  const w = map.width + 1, h = map.height + 1;
+  const top = (x: number, y: number) => { const t = tileAt(map, x, y); return !!t && t.level > 1 && !t.ramp; };
+  const d = new Uint8Array(w * h);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      if (!(top(x, z) && top(x - 1, z) && top(x, z - 1) && top(x - 1, z - 1))) continue;
+      let far = INLAND;
+      for (let ty = z - INLAND; ty < z + INLAND; ty++)
+        for (let tx = x - INLAND; tx < x + INLAND; tx++)
+          if (!top(tx, ty)) far = Math.min(far, Math.hypot(Math.max(tx - x, x - tx - 1), Math.max(ty - z, z - ty - 1)));
+      d[z * w + x] = Math.round((far / INLAND) * 255);
+    }
+  inlands.set(map, d);
+  return d;
+}
 let columnsPicture: Texture | undefined;
 /** The volcano's columns, loaded once (its rocks wear it too: decor.ts). */
 export const basaltPicture = (): Texture => (columnsPicture ??= picture('volcan-orgues', true));
@@ -2245,7 +2268,13 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `orgues-${key()}`;
-  const [pic, rim] = [basaltPicture(), rimTexture(map)];
+  const [pic, near] = [basaltPicture(), rimTexture(map)];
+  const walls = near.image.data as Uint8Array, inland = inlandOf(map);
+  near.dispose();
+  const rim = new DataTexture(Uint8Array.from({ length: walls.length * 2 }, (_, i) => (i % 2 ? inland : walls)[i >> 1]), map.width + 1, map.height + 1, RGFormat);
+  rim.magFilter = rim.minFilter = LinearFilter;
+  rim.unpackAlignment = 1;
+  rim.needsUpdate = true;
   m.addEventListener('dispose', () => rim.dispose());
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
@@ -2273,13 +2302,17 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         vec3 hi = texture2D(highMap, sc).rgb, lo = texture2D(highMap, sc * 1.18 + vec2(0.37, 0.61)).rgb;
         float swap = smoothstep(0.42, 0.58, gFbm(vGround * 0.19 + 53.0) + (dot(hi - lo, vec3(0.3333))) * 0.6);
         vec3 high = mix(hi, lo, swap)${isLite() ? ' * vec3(1.3, 0.97, 0.69)' : ''}; // painted cold, against the warm grade the basse level has not
-        float ragged = (gFbm(vGround * 0.55 + 17.0) - 0.5) * 0.9 + (dot(high, vec3(0.3333)) - ${B.high.mean.toFixed(3)}) * 1.5;
-        gHigh = smoothstep(1.35, 1.65, vLevel + ragged * 0.5 * (1.0 - smoothstep(1.7, 1.95, vLevel)));
-        // The land beyond the map is ash: the rock gives way before the map's edge, ragged, under a bank of its own broken pieces (rubbleEdge).
-        vec2 toEdge = min(vGround, mapSize - vGround);
-        float inland = min(toEdge.x, toEdge.y) - 1.7 + (gFbm(vGround * 0.45 + 61.0) - 0.5) * 3.4 + (gNoise(vGround * 2.1 + 9.0) - 0.5) * 0.5;
-        gBank = gHigh * (1.0 - smoothstep(0.3, 1.9, abs(inland - 0.1))) * smoothstep(0.0, 0.9, min(toEdge.x, toEdge.y));
-        gHigh *= smoothstep(-0.15, 0.35, inland);
+        // Between it and all that ends it (its cliff's top, the ramps, the ash beyond the map; the user, 26/12: « la transition vers sa
+        // falaise et les autres terrains ne se fait pas bien »): the ash bites its slabs, their joints first, paler and paler, then
+        // its broken pieces lie on the ash (rubbleEdge), and no line follows the grid. off: tiles in from that end, below 0 down a ramp.
+        float off = texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).g * ${INLAND.toFixed(1)} - 1.8 * clamp(1.9 - vLevel, 0.0, 1.0);
+        off += ((gFbm(vGround * 0.45 + 61.0) - 0.5) * 2.6 + (gNoise(vGround * 2.1 + 9.0) - 0.5) * 0.6) * smoothstep(-0.6, 1.0, off);
+        float tone = dot(high, vec3(0.3333)) / ${B.high.mean.toFixed(3)} - 1.0;
+        gDust = 1.0 - smoothstep(0.3, 4.4, off);
+        float grit = (gNoise(vGround * 5.3 + 2.0) - 0.5) * 0.5 + (gNoise(vGround * 13.0) - 0.5) * 0.3;
+        gHigh = smoothstep(0.0, 0.3, off - 1.15 + clamp(tone, -1.0, 0.8) * 0.8 + grit * 0.5); // whole slabs of it left alone in the ash
+        gBank = 1.0 - smoothstep(0.3, 1.8, abs(off - 0.9));
+        high = mix(high * mix(vec3(1.0), vec3(1.6, 1.36, 1.1), gDust), texelColor.rgb * 0.9, 0.9 * smoothstep(0.0, 0.35, gDust * 1.55 - 0.72 - clamp(tone, -1.0, 1.0) * 0.55 + grit) + 0.7 * gDust * (1.0 - gDust));
         texelColor.rgb = mix(texelColor.rgb, high, gHigh);` : ''}
         diffuseColor *= texelColor;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
