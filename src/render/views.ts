@@ -117,8 +117,8 @@ export interface View {
   claw?: Object3D;
   /** A two-handed gunner's aim pose for its spine and arms (render/units.ts aimArms), laid over its walk. */
   aimPose?: [Object3D, Quaternion][];
-  /** Which way its head looks in the aim pose, in its model's space (the Phalange walking, stillHead). */
-  headAim?: Quaternion;
+  /** The Phalange's head and the bones above it, its look aside (standing) and ahead (walking) in its model's space, and how far it is ahead, 0 to 1 (lookAhead). */
+  look?: { head: Object3D; above: Object3D[]; aside: Quaternion; ahead: Quaternion; on: number };
   /** Toward its foe (yaw, as `heading`) while one is within reach, for a gunner's barrel. */
   aimAt?: number;
   /** Where that foe is (world, as a shot aims at it), for a lobbing gun's raised barrel. */

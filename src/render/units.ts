@@ -1236,7 +1236,9 @@ const BUTT = new Vector3(0, -0.03, -0.325);
  * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
  * barrels lie (radians to the left, slope), those of a gun fired being along its shot. */
 const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
-const HEAD_Q = new Quaternion();
+/** How long (s) the Phalange's head takes to come round ahead as it sets off, and back aside as it stops. */
+const LOOK_S = 0.5;
+const LOOK_Q = new Quaternion();
 /** How long (s) its barrel takes to go up to fire, and down again. */
 const GUN_UP = 0.18;
 const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [2.8, -1.2, -0.4] };
@@ -6655,29 +6657,36 @@ export class EntityRenderer {
       return out;
     })();
     for (const [o, q] of v.aimPose) o.quaternion.copy(q);
-    if (v.fists) this.stillHead(v);
   }
 
   /**
-   * The Phalange's head, held on its way as it walks, as the aim pose has it (the user 26/12: « Pas de mouvement de la
-   * tête »): the walk's own turns of it made up for a chest's swing that aimArms has taken away, and swung it instead.
+   * The Phalange's head as it walks: still, its eyes straight ahead (the user 26/12: « Pas de mouvement de la tête », « La
+   * tête doit regarder devant, pas de biais »), whatever its body does below. Standing, it goes back to the aim pose's
+   * look, aside, in LOOK_S; the walk's own turns of it made up for a chest's swing that aimArms takes away.
    */
-  private stillHead(v: View): void {
-    const head = v.model.getObjectByName('Head');
-    if (!head) return;
-    const above: Object3D[] = [];
-    for (let o = head.parent; o && o !== v.model; o = o.parent) above.push(o);
-    v.headAim ??= (() => {
+  private lookAhead(v: View, moving: boolean, dt: number): void {
+    const was = v.look?.on ?? 0;
+    if (!moving && !was) return;
+    const look = (v.look ??= (() => {
+      const head = v.model.getObjectByName('Head')!;
+      const above: Object3D[] = [];
+      for (let o = head.parent; o && o !== v.model; o = o.parent) above.push(o);
       const clip = v.clips!.get(CLIP.aim)!.getClip();
       const aimed = (o: Object3D) => {
         const t = clip.tracks.find((k) => k.name === `${o.name}.quaternion`);
         return t ? new Quaternion().fromArray(t.values as unknown as number[], 0) : o.quaternion;
       };
-      return [head, ...above].reduce((q, o) => q.premultiply(aimed(o)), new Quaternion());
-    })();
-    HEAD_Q.identity();
-    for (const o of above) HEAD_Q.premultiply(o.quaternion);
-    head.quaternion.copy(HEAD_Q.invert()).multiply(v.headAim);
+      const aside = [head, ...above].reduce((q, o) => q.premultiply(aimed(o)), new Quaternion());
+      // Its bearing as modelled: the face straight ahead.
+      const { bones, boneInverses } = (v.model.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh).skeleton;
+      const ahead = new Quaternion();
+      boneInverses[bones.indexOf(head as (typeof bones)[number])].clone().invert().decompose(new Vector3(), ahead, new Vector3());
+      return { head, above, aside, ahead, on: 0 };
+    })());
+    look.on = Math.max(0, Math.min(1, was + (moving ? dt : -dt) / LOOK_S));
+    LOOK_Q.identity();
+    for (const o of look.above) LOOK_Q.premultiply(o.quaternion);
+    look.head.quaternion.copy(look.aside).slerp(look.ahead, MathUtils.smoothstep(look.on, 0, 1)).premultiply(LOOK_Q.invert());
   }
 
   /**
@@ -6968,6 +6977,7 @@ export class EntityRenderer {
         if (v.fists) for (const c of v.fists.clip) c.bone.quaternion.copy(c.q);
         this.pose(v, dt);
         if (moving) this.aimArms(v);
+        if (v.fists) this.lookAhead(v, moving, dt);
         const kick = attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0;
         if (!hast && this.holdFists(v, e, moving ? 0 : kick, dt)) return;
         if (hast) this.holdHast(v);
