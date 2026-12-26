@@ -56,5 +56,11 @@ for i in range(4):
     b.beam((0.30 + 0.14 * i, TOP + 0.182, -0.95 + 0.06 * (i % 2)), (0.30 + 0.14 * i, TOP + 0.182, 0.35 + 0.18 * (i % 3)), 0.125, 0.024)
 b.stones(0.55, 0.55, 0.10, 5, 0.17)
 b.unseen()
-# the team's colour: its corner turrets' panels
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.50) & (np.minimum(np.abs(x), np.abs(z)) > 1.42) & (np.maximum(np.abs(x), np.abs(z)) > R - 0.05) & (np.abs(n[:, 1]) < 0.6)))
+# the team's colour: its corner turrets' panels, the band where its line of energy will run
+def team(x, y, z, n):
+    far, near = np.maximum(np.abs(x), np.abs(z)), np.minimum(np.abs(x), np.abs(z))
+    door = (z > 1.4) & (np.abs(x) < 0.46)
+    return (far > R - 0.05) & (np.abs(n[:, 1]) < 0.6) & ~door & ((y > 0.55) & (near > 1.42) | (y > 0.35) & (y < 0.46))
+
+
+b.finish(out, int(samples), None, b.team(team))

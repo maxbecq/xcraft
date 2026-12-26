@@ -61,5 +61,12 @@ for x in (L, R):
     b.beam(at(m, B - 0.05), at(m, F + 0.05), 0.035, 0.03)
 b.stones(0.08, -0.05, 0.06, 4, 0.13)
 b.unseen(back=True)
-# the team's colour: a band low on its walls
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.27) & (y < 0.41) & (np.abs(n[:, 1]) < 0.6) & ((x > X1 - 0.03) | (x < X0 + 0.03) | (z > Z1 - 0.03) | (z < Z0 + 0.03)) & ~((z > Z1 - 0.03) & (np.abs(x) < 0.33))))
+# the team's colour: a band low on its walls, its corner blocks above it
+def team(x, y, z, n):
+    out = (x > X1 - 0.03) | (x < X0 + 0.03) | (z > Z1 - 0.03) | (z < Z0 + 0.03)
+    door = (z > Z1 - 0.03) & (np.abs(x) < 0.33)
+    corner = ((x > 0.54) | (x < -0.40)) & ((z > 0.39) | (z < -0.57))
+    return (y > 0.24) & out & ~door & ((y < 0.44) | corner)
+
+
+b.finish(out, int(samples), None, b.team(team))

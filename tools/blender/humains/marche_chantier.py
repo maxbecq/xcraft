@@ -59,4 +59,10 @@ for s in (-1, 1):
     b.beam(on(0, TOP + 0.12, s * E), on(0, 2.10, s * 0.24), 0.045)
 b.stones(0.30, 0.10, FLOOR, 4, 0.14)
 b.unseen(back=True)
-b.finish(out, int(samples))
+# the team's colour: its plinth
+def team(x, y, z, n):
+    goods = (z > 0.965) & (x > -0.2) & (x < 0.75)
+    return ~goods & (y > 0.135) & (y < 0.32) & (np.abs(n[:, 1]) < 0.6)
+
+
+b.finish(out, int(samples), None, b.team(team))

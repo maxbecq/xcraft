@@ -25,7 +25,7 @@ def ring(y):
 
 
 stretch = lambda c: int((math.atan2(c[2] / 1.28, c[0] / 1.22) / (2 * math.pi) * N + 0.5) % N)
-H = [0.40, 0.34, 0.34, 0.40, 0.48, 0.48, 0.40, 0.46, 0.46, 0.52, 0.56, 0.56, 0.56, 0.56, 0.50, 0.46]
+H = [0.40, 0.34, 0.34, 0.40, 0.48, 0.48, 0.40, 0.46, 0.46, 0.50, 0.50, 0.50, 0.50, 0.50, 0.48, 0.46]
 
 
 def height(lo, hi, c, mat):
@@ -40,7 +40,7 @@ b.take(full, height)
 b.inside(ring, H, 0.14, 0.17, ground='dalle')
 b.backing(ring, H, 0.03, (4,))
 b.crown(solid, ring, H)
-b.course(ring, H, 0.15, chance=0.4, most=0.62)
+b.course(ring, H, 0.15, chance=0.4, most=0.52)
 # the den's kerb and the timber ribs its cage is bent over
 DEN = V(0, 0.19, 0.16)
 b.lathe(DEN * (1, 0, 1), [(0.40, 0.17), (0.54, 0.17), (0.54, 0.27), (0.42, 0.27), (0.40, 0.17)], 16, 'pierre')
@@ -54,4 +54,4 @@ b.stones(-0.55, -0.45, 0.14, 4, 0.14)
 b.stones(0.62, -0.30, 0.14, 3, 0.13)
 b.unseen()
 # the team's colour: its lower band
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.17) & (y < 0.31) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x / 1.22, z / 1.28) > 0.94) & ~((np.abs(x) < 0.23) & (z > 0.9))))
+b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.13) & (y < 0.34) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x / 1.22, z / 1.28) > 0.94) & ~((np.abs(x) < 0.23) & (z > 0.9))))

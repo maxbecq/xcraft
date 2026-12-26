@@ -62,8 +62,8 @@ for z in (-0.66, 0.46):
 for z in (-0.72, -0.52, -0.32, -0.14, 0.02, 0.18, 0.34, 0.50):
     b.beam((-E - 0.12, TOP + 0.10, z), (E + 0.12, TOP + 0.10, z), 0.05, 0.06)
 for i in range(4):
-    b.beam((0.34 + 0.095 * (i % 3), TOP + 0.142, -0.74 + 0.05 * i), (0.34 + 0.095 * (i % 3), TOP + 0.142, 0.10 + 0.12 * i), 0.085, 0.022) if i < 3 else None
+    b.beam((0.39 + 0.095 * (i % 3), TOP + 0.142, -0.74 + 0.05 * i), (0.39 + 0.095 * (i % 3), TOP + 0.142, 0.10 + 0.12 * i), 0.085, 0.022) if i < 3 else None
 b.stones(0.10, 0.20, 0.06, 4, 0.14)
 b.unseen(back=True)
 # the team's colour: its lower band
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.42) & (y < 0.60) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x, (z + 0.10) / 1.05) > 0.93) & ~((np.abs(x) < 0.34) & (z > 0.6))))
+b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.34) & (y < 0.66) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x, (z + 0.10) / 1.05) > 0.93) & ~((np.abs(x) < 0.34) & (z > 0.6))))

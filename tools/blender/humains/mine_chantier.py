@@ -61,5 +61,11 @@ for z in (-0.95, -0.76, -0.57):
     b.beam((0.36, 0.76, z), (0.97, 0.76, z), 0.06, 0.07)
 b.stones(0.62, 0.20, 0.05, 4, 0.14)
 b.unseen(back=True)
-# the team's colour: the band under its timber storey
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.41) & (y < 0.54) & (np.abs(n[:, 1]) < 0.6) & ((x > 0.97) | (x < -0.99) | (z > 0.63) & (np.abs(x + 0.07) > 0.36) | (z < -0.36) & (x < 0.33) | (z < -1.08))))
+# the team's colour: a wide band under its timber storey
+def team(x, y, z, n):
+    out = (x > 0.97) | (x < -0.99) | (z > 0.63) & (np.abs(x + 0.07) > 0.36) | (z < -0.36) & (x < 0.33) | (z < -1.08)
+    corner = (np.abs(x) > 0.80) & (z > 0.44)
+    return out & (y > 0.24) & ((y < 0.56) & (np.abs(n[:, 1]) < 0.6) | corner)
+
+
+b.finish(out, int(samples), None, b.team(team))

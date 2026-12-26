@@ -383,6 +383,10 @@ def cook(b, out, lines, samples=48, marks=None):
         f = np.clip(q - i, 0, 1)
         at = lambda dx, dy: src[i[:, 1] + dy, i[:, 0] + dx]
         col[k] = ((at(0, 0) * (1 - f[:, :1]) + at(1, 0) * f[:, :1]) * (1 - f[:, 1:]) + (at(0, 1) * (1 - f[:, :1]) + at(1, 1) * f[:, :1]) * f[:, 1:])
+        for kinds, w, c in marks(P, N) if marks else ():  # painted over it too
+            if 'copie' in kinds:
+                worn = np.clip(0.45 + 1.25 * col[k].mean(1), 0.62, 1.25)  # the stone's joints and wear show through
+                col[k] = mix(col[k], (np.broadcast_to(c, P.shape) * (0.5 + 0.5 * ao[ys, xs])[:, None])[k] * worn[:, None], w[k])
     full = np.zeros((PX, PX, 4), np.float32)
     full[ys, xs, :3], full[ys, xs, 3] = np.clip(col, 0, 1), 1
     for _ in range(6):

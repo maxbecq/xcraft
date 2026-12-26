@@ -48,4 +48,11 @@ for z in (-0.38, -0.24, -0.08, 0.08, 0.24, 0.38):
     b.beam((-E - 0.10, TOP + 0.098, z), (E + 0.10, TOP + 0.098, z), 0.05, 0.06)
 b.stones(0.02, 0.05, 0.06, 3, 0.12)
 b.unseen(back=True)
-b.finish(out, int(samples))
+# the team's colour: its low band, its buttresses' heads
+def team(x, y, z, n):
+    side = np.maximum(np.abs(x), np.abs(z)) > 0.45
+    door = (z > 0.4) & (np.abs(x) < 0.30)
+    return side & ~door & ((y > 0.16) & (y < 0.28) & (np.abs(n[:, 1]) < 0.6) | (y > 0.66) & (np.minimum(np.abs(x), np.abs(z)) > 0.37))
+
+
+b.finish(out, int(samples), None, b.team(team))
