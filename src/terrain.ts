@@ -2742,7 +2742,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   const b = new Builder();
   const up = new Vector3(0, 1, 0);
   const OUT = landOut(map);
-  const STEP = 1; // the map's own step, so each vertex on the edge is one of the ground's
+  const STEP = lavaFlows(map) ? 0.5 : 1; // the map's own step, so each vertex on the edge is one of the ground's (or halfway between two: the edge is straight there); finer for a river's broken banks
   const cache = new Map<number, [Vector3, Color]>();
   const vert = (x: number, z: number): [Vector3, Color] => {
     const key = (z + OUT) * 4096 + x + OUT;
@@ -2787,7 +2787,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   g.add(land, sheet);
   if (lavaFlows(map)) {
     // On the land as drawn, its corners' heights evened out between them.
-    const flat = (x: number, z: number) => { const [i, k] = [Math.floor(x), Math.floor(z)]; const [u, v] = [x - i, z - k]; const y = (a: number, b: number) => vert(a, b)[0].y; return (y(i, k) * (1 - u) + y(i + 1, k) * u) * (1 - v) + (y(i, k + 1) * (1 - u) + y(i + 1, k + 1) * u) * v; };
+    const flat = (x: number, z: number) => { const [i, k] = [Math.floor(x / STEP) * STEP, Math.floor(z / STEP) * STEP]; const [u, v] = [(x - i) / STEP, (z - k) / STEP]; const y = (a: number, b: number) => vert(a, b)[0].y; return (y(i, k) * (1 - u) + y(i + STEP, k) * u) * (1 - v) + (y(i, k + STEP) * (1 - u) + y(i + STEP, k + STEP) * u) * v; };
     const lava = lavaMesh(map, flat);
     if (lava) g.add(lava);
   }

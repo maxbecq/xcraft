@@ -1,6 +1,9 @@
 import type { Mesh } from 'three';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
 import { BED, carved, looked, MATTER_FLOW, type Point, ribbon } from './streams';
+import { fbm } from './textures';
+
+const noise = (x: number, z: number, scale: number, seed: number) => fbm((x / scale) / 1024, (z / scale) / 1024, 3, 1024, seed);
 
 /**
  * Le Col remastered's rivers of lava (the user, 26/12: « la création de rivières de lave avec tourbillons lents, pour le niveau
@@ -35,7 +38,7 @@ export function lavaRivers(map: GameMap): Point[][] {
       const line = way.map(([x, z], i): Point => {
         const sway = 1 + (0.12 + 0.32 * Math.sin(i * 0.17) + 0.2 * Math.sin(i * 0.071 + 2)) / OUT; // never so near that its bed bites the map's edge
         const [cx, cz] = [Math.min(W, Math.max(0, x)), Math.min(W, Math.max(0, z))];
-        const end = Math.min(1, Math.min(i, way.length - 1 - i) / 9) ** 0.6;
+        const end = Math.sqrt(1 - (1 - Math.min(1, Math.min(i, way.length - 1 - i) / 12)) ** 2); // rounded, never a point
         return [cx + (x - cx) * sway, cz + (z - cz) * sway, (0.84 + 0.2 * Math.sin(i * 0.115 + 1) + 0.1 * Math.sin(i * 0.31)) * end];
       });
       lines.push(line, line.map(([x, z, h]): Point => [W - x, map.height - z, h]));
@@ -50,9 +53,11 @@ export function lavaBed(map: GameMap, x: number, z: number): [deep: number, near
   let [d, half] = [Infinity, 0];
   for (const l of lavaRivers(map)) for (const [px, pz, h] of l) { const e = Math.hypot(px - x, pz - z); if (e < d) [d, half] = [e, h]; }
   if (d > RIM + 2) return [0, 0];
-  const t = Math.min(1, Math.max(0, (RIM - d) / (RIM - FLOOR)));
-  const whole = Math.min(1, half / 0.6); // shallower where it rises
-  return [t * t * (3 - 2 * t) * whole, Math.exp(-((Math.max(0, d - half) / 1.1) ** 1.4)) * whole];
+  const whole = Math.min(1, half / 0.6); // shallower and narrower where it rises
+  // Its banks jut out and draw back as broken rock does, only ever inwards: the map's edge stays whole.
+  const jut = noise(x, z, 1.7, 91) * 0.75 + noise(x, z, 0.8, 92) * 0.35;
+  const t = Math.min(1, Math.max(0, (RIM - (d + jut * (d / RIM) ** 2) / (0.35 + 0.65 * whole)) / (RIM - FLOOR)));
+  return [t * t * (3 - 2 * t) * whole, Math.exp(-((Math.max(0, d - half) / 1.1) ** 1.4)) * whole * (0.7 + 0.6 * noise(x, z, 1.3, 93))];
 }
 
 /** The lava itself, laid on the land whose height is `ground`. */
@@ -64,8 +69,8 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number)
     // The crust, near black and rough, reddening as it thins; under it the heart, orange to yellow, whitest where it wells up.
     vec3 matter = vec3(0.030, 0.021, 0.019) * (0.45 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.0);
     matter += vec3(0.30, 0.028, 0.0) * smoothstep(0.52, 0.26, skin);
-    float heat = clamp(smoothstep(0.2, 0.8, a.g * 0.55 + a.r * 0.5) * 0.75 + smoothstep(0.24, 0.06, skin) * 0.35, 0.0, 1.0);
-    vec3 deep = mix(vec3(0.62, 0.060, 0.002), vec3(1.0, 0.36, 0.030), heat) + vec3(0.0, 0.26, 0.14) * smoothstep(0.75, 1.0, heat);
+    float heat = clamp(smoothstep(0.35, 0.9, a.g * 0.55 + a.r * 0.5) * 0.55 + smoothstep(0.22, 0.04, skin) * 0.45, 0.0, 1.0);
+    vec3 deep = mix(vec3(0.66, 0.055, 0.001), vec3(1.0, 0.31, 0.020), heat) + vec3(0.0, 0.18, 0.05) * smoothstep(0.8, 1.0, heat);
     matter = mix(matter, deep, open_);`, `
     // Its walls: basalt, lit from the sun's side above, by the lava from below.
     vec4 bare = bareRock(vAt + look * (1.0 - down));
