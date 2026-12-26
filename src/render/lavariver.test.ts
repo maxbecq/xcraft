@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildMap, mapFile } from '../maps';
 import { outskirtHeight, setBiome } from '../terrain';
 import { BIOMES } from './biome';
-import { lavaBed, lavaRivers } from './lavariver';
+import { lavaBed, lavaRivers, POOL } from './lavariver';
 import { whirls } from './streams';
 
 describe('the rivers of lava', () => {
@@ -14,7 +14,7 @@ describe('the rivers of lava', () => {
     const [a, b, c, d] = lavaRivers(map);
     for (const [one, two] of [[a, b], [c, d]]) one.forEach(([x, z], i) => { expect(two[i][0]).toBeCloseTo(map.width - x); expect(two[i][1]).toBeCloseTo(map.height - z); });
     for (const [x, z, half] of [...a, ...b, ...c, ...d]) expect(Math.max(-x, -z, x - map.width, z - map.height)).toBeGreaterThan(half);
-    expect(whirls(a).length).toBeGreaterThan(5);
+    expect(whirls(a, POOL).length).toBeGreaterThan(5);
   });
 
   it('leave the map\'s own edge where it was, and lie a level down', () => {

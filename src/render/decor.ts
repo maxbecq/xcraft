@@ -10,7 +10,7 @@ import { lowLight, outOfStream } from './streams';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
-import { lavaBed } from './lavariver';
+import { lavaBed, lavaLips } from './lavariver';
 import { basaltPicture, currentBiome, lavaFlows, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
 import type { World } from '../sim/world';
 
@@ -468,6 +468,7 @@ export class Decor {
     const R = 4; // further out it is dark
     // The planet's own border pieces (Mars: mesas, ridges) out there too.
     const own = this.border.filter(([t]) => !BORDER.some(([b]) => b === t));
+    if (lavaFlows(this.map)) lavaLips(this.map).forEach(([x, z, big], i) => this.first(x, z) && spots.push({ type: big > 1.05 ? 'rocks_b' : big > 0.9 ? 'rocks_a' : 'pebbles', x, z, yaw: rand(i, 7, 43) * Math.PI * 2, seed: [i + 700, 700] }));
     for (let y = -R; y < H + R; y += 2) {
       for (let x = -R; x < W + R; x += 2) {
         if (x >= -1 && y >= -1 && x <= W && y <= H) continue;

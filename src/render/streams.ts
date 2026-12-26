@@ -118,10 +118,10 @@ let pictures: [bed: Texture, matter: Texture] | undefined;
 const streamPictures = () => (pictures ??= [picture('etrange-ruisseau-lit', false, 1, 'webp'), picture('etrange-ruisseau', false)]);
 
 /** Ribbons laid along `lines` on the ground, as wide on each side as `reach` says. At each point: how far along and across it lies (tiles), which way the line goes, half its width and the ribbon's. */
-export function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number, whirling = false): BufferGeometry | null {
+export function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number, whirling: boolean | number = false): BufferGeometry | null {
   const [pos, lie, wide, whirl, index]: number[][] = [[], [], [], [], []];
   for (const line of lines) {
-    const turning = whirling ? whirls(line) : [];
+    const turning = whirling ? whirls(line, whirling === true ? undefined : whirling) : [];
     let along = 0;
     let before = -1;
     line.forEach(([x, z, half], i) => {
@@ -181,16 +181,16 @@ export function carved(g: BufferGeometry, key: string, over: number, body: strin
   return m;
 }
 
-/** The slow whirls of a stream, few, where it widens and in the crook of its bends: how far along it and to its side each turns, how far it reaches (tiles), and which way round. */
+/** The slow whirls of a stream, few, where it widens and in the crook of its bends: how far along it and to its side each turns, how far it reaches (tiles), and which way round. None where half its width is under `least`. */
 type Whirl = [along: number, side: number, reach: number, spin: number];
-export function whirls(line: Point[]): Whirl[] {
+export function whirls(line: Point[], least = 0.5): Whirl[] {
   let along = 0;
   const seats = line.map(([x, z, half], i): [score: number, whirl: Whirl] => {
     if (i) along += Math.hypot(x - line[i - 1][0], z - line[i - 1][1]);
     const [a, b] = [line[Math.max(0, i - 4)], line[Math.min(line.length - 1, i + 4)]];
     const bend = Math.atan2((x - a[0]) * (b[1] - z) - (z - a[1]) * (b[0] - x), (x - a[0]) * (b[0] - x) + (z - a[1]) * (b[1] - z));
     const side = bend < 0 ? -1 : 1;
-    return [half < 0.5 ? 0 : half + Math.abs(bend) * 0.5, [along, side * half * 0.22, half * 1.3, side]];
+    return [half < least ? 0 : half + Math.abs(bend) * 0.5, [along, side * half * 0.22, half * 1.3, side]];
   });
   const kept: Whirl[] = [];
   for (const [score, w] of seats.sort((a, b) => b[0] - a[0])) if (score && kept.length < Math.ceil(along / 7) && kept.every((k) => Math.abs(k[0] - w[0]) > 4 + Math.abs(Math.sin(w[0] * 3)) * 2)) kept.push(w);

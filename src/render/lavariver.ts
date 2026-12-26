@@ -32,6 +32,8 @@ const NORTH: Stage[] = [
 /** Down the west edge past the natural base, a pool by each base. */
 const WEST: Stage[] = [[7, 3.4, 1.05], [14, 4.4, 2.1], [21, 5.6, 1.1], [28, 2.8, 1.05], [35, 5.4, 1.2], [43, 4.5, 2.1], [50, 5.5, 1.05], [57, 3.2, 1.05]];
 const BEND = 4;
+/** Half a pool's width at least: a whirl turns there alone. */
+export const POOL = 1.35;
 
 const linesOf = new WeakMap<GameMap, Point[][]>();
 /** The rivers' ways, a point every half tile, each followed by the same turned half a turn. */
@@ -78,7 +80,7 @@ export function lavaBed(map: GameMap, x: number, z: number): [deep: number, near
   if (d > RIM) return [0, 0];
   const whole = Math.min(1, half / 0.8); // shallower and narrower where it rises
   // Its banks jut out and draw back as broken rock does, only ever inwards: the map's edge stays whole.
-  const jut = noise(x, z, 1.7, 91) * 0.75 + noise(x, z, 0.9, 92) * 0.12;
+  const jut = noise(x, z, 1.7, 91) * 0.95 + noise(x, z, 0.9, 92) * 0.25;
   const t = Math.min(1, Math.max(0, (RIM - (d + jut * Math.max(0, d / RIM) ** 2) / (0.35 + 0.65 * whole)) / (RIM - FLOOR)));
   return [t * t * (3 - 2 * t) * whole, Math.exp(-((Math.max(0, d) / 0.45) ** 2)) * whole * (0.6 + 0.8 * noise(x, z, 1.3, 93))];
 }
@@ -86,17 +88,18 @@ export function lavaBed(map: GameMap, x: number, z: number): [deep: number, near
 /** The lava itself, laid on the land whose height is `ground`. */
 export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number): Mesh | null {
   const across = Array.from({ length: 9 }, (_, i) => i / 4 - 1);
-  const g = ribbon(lavaRivers(map), [-99, -99, 999, 999], (x, z) => ground(x, z) + LEVEL_HEIGHT, 0.05, across, (half) => (half / BED[2]) * (BED[1] / 2), true);
+  const g = ribbon(lavaRivers(map), [-99, -99, 999, 999], (x, z) => ground(x, z) + LEVEL_HEIGHT, 0.05, across, (half) => (half / BED[2]) * (BED[1] / 2), POOL);
   return g && carved(g, 'lava-river', 3, looked(`
-    ${MATTER_FLOW.replaceAll('lavaTime', '(lavaTime * 0.62)')}
+    ${MATTER_FLOW.replaceAll('lavaTime', '(lavaTime * 0.62)').replace('vWhirl.w * 0.75', 'vWhirl.w * 0.45')} // (a whirl's turn: 24 s, 22 at its eye)
     // Its heart shows seldom, and wide: the crust holds over long stretches, whole along the rock, then gives way.
     float gives = texture2D(matterMap, hit * vec2(0.36, 0.13) + vec2(0.31 - lavaTime * 0.003, 0.17)).g;
-    float rare = 0.12 * texture2D(matterMap, vec2(hit.x * 0.17 + 0.4, 0.63)).r;
-    float heart = smoothstep(0.48 + rare, 0.66 + rare, gives), rim = 1.0 - smoothstep(0.02, 0.24, d);
-    open_ = smoothstep(0.32, 0.18, skin + mix(0.24, -0.16, heart) * (1.0 - 0.7 * hold) + rim * mix(0.5, 0.08, heart));
+    float rare = 0.13 * (sin(hit.x * 3.4 + 0.6) + sin(hit.x * 8.5 + 1.9)); // here a long glowing stretch, there none
+    float heart = max(smoothstep(0.48 + rare, 0.66 + rare, gives), 0.62 * smoothstep(1.2, 1.7, vWide.x)), // (the pools always hot)
+      rim = 1.0 - smoothstep(0.02, 0.24, d);
+    open_ = smoothstep(0.32, 0.18, skin + mix(0.46, -0.16, heart) * (1.0 - 0.7 * hold) + rim * mix(0.5, 0.08, heart));
     // The crust, near black and rough, reddening as it thins; under it the heart, orange to yellow, whitest where it wells up.
     vec3 matter = vec3(0.030, 0.021, 0.019) * (0.45 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.0);
-    matter += vec3(0.30, 0.028, 0.0) * smoothstep(0.52, 0.26, skin + rim * 0.4 * (1.0 - heart));
+    matter += vec3(0.30, 0.028, 0.0) * smoothstep(0.52, 0.26, skin + (0.16 + rim * 0.4) * (1.0 - heart));
     float heat = clamp(smoothstep(0.35, 0.9, a.g * 0.55 + a.r * 0.5) * 0.55 + smoothstep(0.22, 0.04, skin) * 0.32, 0.0, 1.0);
     vec3 deep = mix(vec3(0.66, 0.055, 0.001), vec3(1.0, 0.31, 0.020), heat) + vec3(0.0, 0.18, 0.05) * smoothstep(0.72, 0.95, heat);
     matter = mix(matter, deep, open_);`, `
@@ -106,4 +109,15 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number)
     vec3 stone = vec3(0.105, 0.095, 0.088) * max(0.12, 3.6 * bare.z - 0.1);
     vec3 rock = stone * (0.10 + 0.55 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
     rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * (0.12 + 0.88 * heart) * exp(-down / 0.2);`));
+}
+
+/** Where broken stones lie on the rivers' lips, on the map's side, which hides their bed from the game's one angle: by handfuls, else its edge is a clean cut. */
+export function lavaLips(map: GameMap): Point[] {
+  return lavaRivers(map).flatMap((l) => l.flatMap(([x, z, half], i): Point[] => {
+    const pick = noise(i, 0, 5, 95) + noise(i, 0, 1.1, 96) * 0.6;
+    if (i % 2 || half < 0.8 || pick < 0.68) return [];
+    const [cx, cz] = [Math.min(map.width, Math.max(0, x)), Math.min(map.height, Math.max(0, z))], far = Math.hypot(x - cx, z - cz) || 1;
+    const off = half + 0.55 + noise(i, 0, 0.7, 97) * 0.6;
+    return [[x + ((cx - x) / far) * off, z + ((cz - z) / far) * off, pick]];
+  }));
 }
