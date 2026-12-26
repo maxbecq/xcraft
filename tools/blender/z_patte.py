@@ -21,6 +21,21 @@ HALO = True
 GRADE = None
 PBR = (0.0, 0.0, 0.9)
 RUST, HULLG, DARK, STEELC, GUN, BLUEP = quadri_paints(1, "patte")
+
+
+def paler(m, k):
+    """Its paint k times lighter: brown on the hull's brown, the arm was lost from the game's camera."""
+    N, L, p = m.node_tree.nodes, m.node_tree.links, m.node_tree.nodes["Principled BSDF"]
+    x = N.new("ShaderNodeMix")
+    x.data_type, x.blend_type = "RGBA", "MULTIPLY"
+    x.inputs["Factor"].default_value = 1.0
+    L.new(p.inputs["Base Color"].links[0].from_socket, x.inputs[6])
+    x.inputs[7].default_value = (k, k, k, 1)
+    L.new(x.outputs[2], p.inputs["Base Color"])
+
+
+for m_, k_ in ((HULLG, 2.0), (RUST, 1.3), (STEELC, 1.8)):
+    paler(m_, k_)
 NOIR = plain("noir_patte", (0.012, 0.012, 0.012), rough=0.9)
 CY = plain("cyan_patte", (0.0, 0.05, 0.08), glow=0.9)
 CYAN_NAMES = (CY.name,)
@@ -105,9 +120,9 @@ def rod_aside(k, length, r):
 
 
 # ---------------------------------------------------------------- the cradle on the hull, on a round base it turns on
-cyl(0.128, 0.05, frame(P(0, -0.125, 0), Zp), DARK, 32, 0.005)
-cyl(0.116, 0.016, frame(P(0, -0.099, 0), Zp), RUST, 32, 0.003)
-plate(-0.074, 0.074, [(-0.13, -0.12), (-0.13, 0.12), (-0.105, 0.13), (-0.078, 0.112), (-0.078, -0.112), (-0.105, -0.13)], DARK, 0.005)
+cyl(0.118, 0.05, frame(P(0, -0.125, 0), Zp), DARK, 32, 0.005)
+cyl(0.108, 0.016, frame(P(0, -0.099, 0), Zp), RUST, 32, 0.003)
+plate(-0.074, 0.074, [(-0.13, -0.092), (-0.13, 0.092), (-0.105, 0.1), (-0.078, 0.097), (-0.078, -0.097), (-0.105, -0.1)], DARK, 0.005)
 plate(-0.062, 0.062, [(-0.082, -0.1), (-0.082, 0.1), (-0.07, 0.092), (-0.07, -0.092)], HULLG)
 for s in (-1, 1):
     a, b = sorted((s * 0.049, s * 0.074))
@@ -116,8 +131,6 @@ for s in (-1, 1):
     plate(a, b, [(-0.095, -0.083), (-0.095, 0.083), (-0.058, 0.066), (-0.058, -0.066)], RUST)
     for z in (-0.06, 0.06):
         disc(s * 0.078, s * 0.084, -0.079, z, 0.0085, STEELC, 8, 0.001)
-    for z in (-0.115, 0.115):
-        cyl(0.011, 0.012, frame(P(s * 0.05, -0.088, z * 0.97), Zp), STEELC, 8, 0.001)
 mark("corps")
 
 # ---------------------------------------------------------------- the upper arm: a fork for the forearm to fold into
@@ -144,9 +157,9 @@ A0 = (-0.094, 0.13, -0.06)                                                   # t
 disc(-0.04, -0.1, A0[1], A0[2] + 0.012, 0.02, DARK, 16, 0.003)
 hose([(0.05, 0.1, 0.0), (0.066, 0.15, 0.012), (0.07, 0.24, 0.016), (0.074, 0.33, 0.004), (0.068, 0.38, -0.02)])
 mark("clawShoulder")
-ram(A0[1], A0[2], A0[0], 0.3, 0.0155)
+ram(A0[1], A0[2], A0[0], 0.3, 0.021)
 mark("clawRam0")
-ROD0 = rod_aside(0, 0.3, 0.0085)
+ROD0 = rod_aside(0, 0.3, 0.0125)
 
 # ---------------------------------------------------------------- the forearm: the walkers' shin
 disc(-0.043, 0.043, E, 0, 0.056, DARK, 28, 0.004)
@@ -163,15 +176,15 @@ F = lambda y, z: (E + y, z)
 for s in (-1, 1):
     a, b = sorted((s * 0.033, s * 0.0435))
     plate(a, b, [F(0.075, -0.034), F(0.075, 0.03), F(0.19, 0.027), F(0.215, -0.033)], RUST)
-    plate(a, b, [F(0.222, -0.033), F(0.197, 0.027), F(0.285, 0.025), F(0.285, -0.031)], HULLG)
+    plate(a, b, [F(0.222, -0.033), F(0.197, 0.027), F(0.258, 0.026), F(0.258, -0.032)], HULLG)
     a, b = sorted((s * 0.0425, s * 0.0455))
     plate(a, b, [F(0.105, -0.008), F(0.105, 0.004), F(0.165, 0.004), F(0.165, -0.008)], CY, 0)  # a lit slot, as the shins'
 # its back, turned up when folded: the shin guard in two plates, a rib between
 plate(-0.036, 0.036, [F(0.055, -0.034), F(0.075, -0.054), F(0.185, -0.051), F(0.185, -0.034)], RUST, 0.004)
-plate(-0.034, 0.034, [F(0.192, -0.034), F(0.192, -0.05), F(0.288, -0.046), F(0.288, -0.03)], HULLG, 0.004)
+plate(-0.034, 0.034, [F(0.192, -0.034), F(0.192, -0.05), F(0.258, -0.0475), F(0.258, -0.03)], HULLG, 0.004)
 plate(-0.011, 0.011, [F(0.09, -0.05), F(0.1, -0.06), F(0.17, -0.058), F(0.18, -0.049)], DARK)
 plate(-0.006, 0.006, [F(0.108, -0.056), F(0.108, -0.0615), F(0.162, -0.06), F(0.162, -0.055)], CY, 0)
-plate(-0.0445, 0.0445, [F(0.292, -0.049), F(0.292, 0.036), F(0.338, 0.035), F(0.338, -0.047)], BLUEP, 0.004)   # the player's band
+plate(-0.0445, 0.0445, [F(0.262, -0.052), F(0.262, 0.038), F(0.338, 0.036), F(0.338, -0.049)], BLUEP, 0.004)   # the player's band
 up(E + 0.335, E + 0.5, 0.037 if LOW else 0.03, NOIR, n=16)  # the neck: a ribbed dark sleeve
 for k in range(0 if LOW else 5):
     up(E + 0.352 + k * 0.026, E + 0.366 + k * 0.026, 0.038 - 0.001 * k, GUN, n=20)
@@ -183,9 +196,9 @@ A1 = (-0.06, E + 0.15, -0.03)                                                # t
 disc(-0.04, -0.066, A1[1], A1[2], 0.014, DARK, 14, 0.002)
 hose([(0.04, E + 0.09, 0.018), (0.056, E + 0.14, 0.02), (0.058, E + 0.25, 0.018), (0.054, E + 0.36, 0.014), (0.045, E + 0.44, 0.008)], 0.008)
 mark("clawElbow")
-ram(A1[1], A1[2], A1[0], 0.24, 0.0105)
+ram(A1[1], A1[2], A1[0], 0.24, 0.0125)
 mark("clawRam1")
-ROD1 = rod_aside(1, 0.24, 0.006)
+ROD1 = rod_aside(1, 0.24, 0.0075)
 
 # ---------------------------------------------------------------- the wrist and its turntable
 disc(-0.029, 0.029, W, 0, 0.034, DARK, 24, 0.003)
@@ -211,18 +224,18 @@ for i in range(3):                                                             #
     t = i * 2 * math.pi / 3
     R = lambda x, y, z: P(x * math.cos(t) + z * math.sin(t), W + y, -x * math.sin(t) + z * math.cos(t))
     for s in (-1, 1):
-        solid([R(s * x, y, z) for x in (0.026, 0.038) for y, z in ((0.07, 0.028), (0.07, 0.07), (0.1, 0.068), (0.108, 0.05), (0.1, 0.032))], HULLG, 0.002)
+        solid([R(s * x, y, z) for x in (0.031, 0.044) for y, z in ((0.07, 0.028), (0.07, 0.07), (0.1, 0.068), (0.108, 0.05), (0.1, 0.032))], HULLG, 0.002)
 mark("clawWrist")
 
 # ---------------------------------------------------------------- one finger, hung at (0, 0.09, 0.05) from the wrist
 f0 = W + 0.09
-KX = 1.25
+KX = 1.5
 G = lambda y, z: (f0 + y, 0.05 + z)
 disc(-0.0205, 0.0205, *G(0, 0), 0.021, DARK, 20, 0.002)
 disc(-0.034, 0.034, *G(0, 0), 0.0085, STEELC, 12, 0.001)
 plate(-0.018, 0.018, [G(0.0, -0.013), G(0.0, 0.013), G(0.19, 0.012), G(0.19, -0.011)], DARK, 0.003)
-plate(-0.0225, 0.0225, [G(0.026, 0.006), G(0.034, 0.021), G(0.1, 0.02), G(0.1, 0.006)], HULLG, 0.003)     # plated on its back
-plate(-0.021, 0.021, [G(0.104, 0.006), G(0.104, 0.0195), G(0.168, 0.018), G(0.178, 0.006)], RUST, 0.003)
+plate(-0.0225, 0.0225, [G(0.026, 0.006), G(0.034, 0.026), G(0.1, 0.025), G(0.1, 0.006)], HULLG, 0.003)     # plated on its back
+plate(-0.021, 0.021, [G(0.104, 0.006), G(0.104, 0.0245), G(0.168, 0.022), G(0.178, 0.006)], RUST, 0.003)
 for s in (-1, 1):
     rod(P(s * 0.013, *G(0.03, -0.017)), P(s * 0.011, *G(0.165, -0.015)), 0.0045, STEELC, 8, 0)
     a, b = sorted((s * 0.0165, s * 0.023))
@@ -234,10 +247,10 @@ for k in range(6):
     y, z = 0.2 * (1 - t) ** 2 + 0.292 * 2 * t * (1 - t) + 0.287 * t * t, 0.0 * (1 - t) ** 2 + 0.004 * 2 * t * (1 - t) - 0.11 * t * t
     dy, dz = 2 * (1 - t) * 0.092 - 2 * t * 0.005, 2 * (1 - t) * 0.004 - 2 * t * 0.114
     n = math.hypot(dy, dz)
-    hook.append((y, z, dy / n, dz / n, 0.018 * (1 - t) + 0.002, 0.02 * (1 - t) + 0.0025))
+    hook.append((y, z, dy / n, dz / n, 0.02 * (1 - t) + 0.002, 0.024 * (1 - t) + 0.003))
 for k, (a, b) in enumerate(zip(hook, hook[1:])):
     solid([P(s * w, *G(y - q * nz * d, z + q * ny * d)) for y, z, ny, nz, w, d in (a, b) for s in (-1, 1) for q in (-1, 1)],
-          GUN if k < 3 else STEELC, 0.0)
+          GUN if k < 1 else STEELC, 0.0)
 mark("clawFinger")
 
 RIG = [("clawShoulder", P(0, 0, 0), None), ("clawElbow", P(0, E, 0), "clawShoulder"), ("clawWrist", P(0, W, 0), "clawElbow"),
