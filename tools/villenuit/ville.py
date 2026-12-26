@@ -10,7 +10,7 @@ then joins them in <dir>/ville.png; it prints that picture's centre, for tiles.p
 import json, os, sys
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, grey_dilation
+from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_dilation
 os.environ['VILLENUIT_VIEW'] = 'canyon'
 import canyon as c, quarter as q
 from canyon import B, D, G, L, R2, ST, UP, V, at, box, houses, nearness
@@ -79,8 +79,10 @@ def raised(P):
         m = 1.5 if upper else 3; a, b = np.abs((x + 2) % (2 * m) - m), np.abs((z + 2) % (2 * m) - m)  # and its plates half as large
         seam = np.minimum(m - a, m - b); t[seam < .05] *= .55 if upper else .35; t[(seam >= .05) & (seam < .085)] *= 1.15 if upper else 1.5  # great plates, their joints in the light
         if upper:  # the edge of it: the floor below in its shade, a wide steel kerb all along but at the ramps' heads
+            soft = fittings(t, x, z)
             low = (P.y == 1.25) & (P.walk == P.depth) & ~on; P.rgb[low] *= (1 - .55 * np.exp(-distance_transform_edt(~on) / 42))[low][:, None]
-            e = distance_transform_edt(on | on_slant(x, z, .4)); steel = t.mean(-1, keepdims=True) * np.array([1.5, 1.6, 1.68]); kerb = e < 34; t[kerb] = steel[kerb]; t[kerb & (x / 1.5 % 1 < .025)] *= .4; t[(e >= 34) & (e < 41)] *= .3; t[(e >= 28) & (e < 34)] *= 1.35; t[e < 5] = (138, 147, 152)
+            e = distance_transform_edt(on | on_slant(x, z, .4)); band = (e >= 41) & (e < 104); t[band] = (soft * np.where(((x * 2) % 1 < .08) | ((z * 2 + .5 * (np.floor(x * 2) % 2)) % 1 < .08), .4, .8)[..., None])[band]; t[(e >= 104) & (e < 109)] = soft[(e >= 104) & (e < 109)] * 1.3; t[(e >= 109) & (e < 113)] *= .5  # within the kerb, a border of small setts to walk on
+            steel = t.mean(-1, keepdims=True) * np.array([1.5, 1.6, 1.68]); kerb = e < 34; t[kerb] = steel[kerb]; t[kerb & (x / 1.5 % 1 < .025)] *= .4; t[(e >= 34) & (e < 41)] *= .3; t[(e >= 28) & (e < 34)] *= 1.35; t[e < 5] = (138, 147, 152)
         else: gone = ~on; rim = grey_dilation(gone.astype(np.uint8), size=(15, 15)) > gone; thin = grey_dilation(gone.astype(np.uint8), size=(3, 3)) > gone; t[rim] *= .62; t[grey_dilation(gone.astype(np.uint8), size=(9, 9)) > gone] *= 1.9; t[thin] = (104, 112, 118)
         P.rgb[on] = t[on]; P.depth[on] = d[on]; P.y[on] = y; P.walk[on] = d[on]
     slope = (CORNERS.max(-1) - CORNERS.min(-1) > .01) & (CUT < 0); y = np.full(x.shape, 1.25)
@@ -88,6 +90,94 @@ def raised(P):
     for _ in range(14): x, z = c.mapped(y); y = np.where((x > 0) & (z > 0) & (x < N) & (z < N), high(x, z), 1.25)
     x, z = c.mapped(y); i, j = np.floor(x).astype(int), np.floor(z).astype(int); on = (i >= 0) & (i < N) & (j >= 0) & (j < N); on &= slope[j.clip(0, N - 1), i.clip(0, N - 1)] & (np.abs(high(x, z) - y) < .02); d = nearness(x, y, z); on &= (d > P.depth - .02) & ~on_slant(x, z)
     if on.any(): t = P.slabs * np.array([.86, .92, 1.0]); s = (y / .16) % 1; t[s < .16] *= 1.5; t[s > .8] *= .55; P.rgb[on] = t[on]; P.depth[on] = d[on]; P.y[on] = y[on]; P.walk[on] = d[on]
+
+
+# ---- what breaks the even floors: fittings on the upper plateau, the ground torn open round the energy wells -------
+HASH = np.random.default_rng(71).random((4, 64, 64))
+RIP = os.environ.get('VILLENUIT_RIP', 'ab')  # which wound each base's wells get, one after the other: a (burst slabs), b (a gutted floor)
+
+
+def fittings(t, x, z):
+    """Manhole covers, technical plates, drains, mended plates and lanes of tread plate on the upper plateau's paving:
+    painted flat, their grooves lit from the upper left like every relief here; a unit feels none of them. The same on
+    both players' sides."""
+    far = x + z > N; x, z = np.where(far, N - x, x), np.where(far, N - z, z); soft = gaussian_filter(t, (6, 6, 0)); put = lambda on, v: t.__setitem__(on, v[on])  # soft: the paving without its joints, what steel is made of here
+    steel = soft * np.array([.74, .8, .9]); tread = (((x + z) * 4 % 1 < .5) ^ ((x - z) * 4 % 1 < .5))[..., None]
+    for u in (x, z):  # lanes of tread plate, a tile wide, every twelve tiles both ways
+        d = np.abs((u - 1) % 12 - 6); put(d < .5, steel * (1 + .1 * tread)); put((d >= .42) & (d < .5), soft * 1.25); put((d >= .5) & (d < .56), soft * .4)
+    ci, cj = np.floor(x / 6).astype(int), np.floor(z / 6).astype(int); kind, r1, r2, r3 = (HASH[k][cj % 64, ci % 64] for k in range(4))  # one thing at most to six tiles by six, in the middle of a plate
+    dx, dz = x - (ci * 6 + 2.5 + 3 * (r1 > .5)), z - (cj * 6 + 2.5 + 3 * (r2 > .5)); rad = np.hypot(dx, dz) + 1e-6; ax, az = np.abs(dx), np.abs(dz); sun = lambda v: (.25 + 1.3 * np.clip(v, 0, 1) ** 2)[..., None]  # a groove's far wall takes the light
+    m = kind < .3; sq = np.maximum(ax, az)  # a manhole: its collar, its groove, a ribbed cover
+    put(m & (sq < .64), soft * 1.2); put(m & (sq < .64) & (sq > .59), soft * .45)
+    ribs = 1 + .12 * np.sign(np.sin(rad * 44)) * (rad > .1) + .1 * ((np.arctan2(dz, dx) * 12 / np.pi) % 2 < 1) * (rad > .2)
+    put(m & (rad < .47), soft * sun(dx / rad)); put(m & (rad < .4), steel * (ribs * (1.05 - .3 * dx / .4))[..., None]); put(m & (np.hypot(ax - .22, dz) < .04), soft * .2)
+    m = (kind >= .3) & (kind < .56); wide = r3 > .5; hx, hz = np.where(wide, .9, .55), np.where(wide, .55, .9); q = np.minimum(hx - ax, hz - az)  # a technical plate: tread, bolts, two grips, a worn warning end
+    put(m & (q > 0), steel * (1 + .12 * (((dx + dz) * 8 % 1 < .5) ^ ((dx - dz) * 8 % 1 < .5)))[..., None]); put(m & (q > 0) & (q < .05), soft * sun(dx / hx))
+    put(m & (dx > hx - .24) & (q >= .05), np.where(((dx - dz) * 8 % 1 < .5)[..., None], np.array([118, 84, 34.]), np.array([27, 27, 31.])) * (.75 + .25 * r1)[..., None])
+    put(m & (np.hypot(ax - (hx - .14), az - (hz - .14)) < .05), soft * 1.8); put(m & (ax < .16) & (np.abs(az - (hz - .27)) < .035) & (hz > .6), soft * .25); put(m & (az < .16) & (np.abs(ax - (hx - .36)) < .035) & (hx > .6), soft * .25)
+    m = (kind >= .56) & (kind < .68); a, b = np.where(wide, dx, dz), np.where(wide, dz, dx)  # a drain: a long grating in its frame
+    put(m & (np.abs(a) < .22) & (np.abs(b) < 1.36), soft * .45); put(m & (np.abs(a) < .18) & (np.abs(b) < 1.32), np.where((((b * 6) % 1 < .55) & (np.abs(a) < .13))[..., None], soft * .16, soft * np.array([1.1, 1.17, 1.28])))
+    m = (kind >= .68) & (kind < .82) & (ax < 1.47) & (az < 1.47)  # a mended plate: four smaller ones, another grey
+    put(m, t * np.array([.9, .87, .83])); put(m & (np.minimum(ax, az) < .035), soft * .4)
+    return soft
+
+
+def under(x, z, cx, cz):
+    """What lies under the city's floor round a well: two beds of girders, a pipe, the well's violet light on them."""
+    dx, dz = x - cx, z - cz; out = np.zeros(x.shape + (3,), np.float32) + (9, 8, 13); v = (dx - dz) / R2 - .5; pipe = np.abs(v) < .13; out[pipe] = (np.array([70, 46, 32.]) * (.3 + .9 * (1 - (v / .13) ** 2))[..., None])[pipe]
+    for u, tone, step, wide in ((x, (22, 25, 32), .8, .13), (z, (40, 45, 54), 1.1, .17)):  # the upper bed in the light
+        v = (u * step + .3) % 1; out[v < wide] = tone; out[v < .035] = np.array(tone) * 2.0; out[(v >= wide) & (v < wide + .1)] *= .35
+    return out + np.array([70, 34, 110.]) * (.3 * np.exp(-(np.hypot(dx, dz) / 1.5) ** 2))[..., None] * np.clip(out.max(-1, keepdims=True) / 40, .3, 1.2)
+
+
+def wound(P, kind, cx, cz, y, seed):
+    """The city's floor torn open round an energy well, what the well itself (three tiles wide) leaves to see of it.
+    a: burst from below, the slabs broken into shards lifted round a ragged hole, cracks running far out. b: gutted,
+    whole plates torn off over the girders, some bent down into the pit, two thrown aside.
+    A small relief seen as the camera sees it, then painted: light from the upper left, shadows away from it."""
+    a0, b0 = at(cx, y, cz); x0, y0, x1, y1 = (int(v) for v in (max(0, a0 - 340), max(0, b0 - 240), min(c.W, a0 + 340), min(c.H, b0 + 240)))
+    if x1 <= x0 or y1 <= y0: return
+    k = np.s_[y0:y1, x0:x1]; yy, xx = np.mgrid[k]; a = ((xx + .5 - c.W / 2) / 80 + c.CX) * R2; b = ((yy + .5 - c.H / 2) / 80 - c.CY + y * c.C35) / c.S35 * R2; x, z = (a + b) / 2, (b - a) / 2
+    d = np.random.default_rng(seed); g = P.rgb[k]; was = g.copy(); on = (np.abs(P.y[k] - y) < .01) & ~P.hole[k]; D = 1.1; n = 10; ph = d.uniform(0, 6.28, 8); fr = d.integers(2, 9, 4); top = d.uniform(.3, .62, n); loose = [(d.uniform(0, 6.28), d.uniform(0, 3.14)) for _ in range(2)]
+
+    def polar(x, z): dx, dz = x - cx, z - cz; return np.hypot(dx, dz) + 1e-6, np.arctan2(dz, dx)
+
+    def rim(th): return 1.5 + sum(.16 / (i + 1) * np.sin(th * f + ph[i]) for i, f in enumerate(fr)) + .22 * (np.abs((th / (2 * np.pi) * 11 + ph[4]) % 1 - .5) * 2 - .5)
+
+    def burst(x, z):  # the height of what stands at a point: the shards rise towards the hole, open gaps between them
+        r, th = polar(x, z); e = rim(th); u = th / (2 * np.pi) * n + .3 * np.sin(3 * th + ph[5]); arc = np.minimum(u % 1, 1 - u % 1) * 2 * np.pi / n * r; f = np.clip((e + 1.3 - r) / 1.3, 0, 1)
+        return np.where((r < e) | ((f > 0) & (arc < .015 + .1 * f)), -D, top[np.floor(u).astype(int) % n] * f ** 1.3)
+
+    def gutted(x, z):  # whole tiles of the floor gone, their edges torn rather than sawn
+        r, _ = polar(x, z); i, j = np.floor(x + .09 * np.sin(z * 7 + ph[6]) * np.sin(z * 2.3)).astype(int), np.floor(z + .09 * np.sin(x * 8 + ph[7]) * np.sin(x * 2.9)).astype(int); rc = np.hypot(i + .5 - cx, j + .5 - cz); pit = rc < 1.7 + .8 * HASH[1][(j + seed) % 64, (i + seed) % 64]
+        h = np.where(pit, np.where((rc > 1.6) & (HASH[2][(j + seed) % 64, (i + seed) % 64] > .5), -np.clip((2.7 - r) * 1.1, .04, D), -D), 0.)
+        for phi, turn in loose:  # two plates thrown aside
+            u, v = x - cx - 3.3 * np.cos(phi), z - cz - 3.3 * np.sin(phi); h = np.where((np.abs(u * np.cos(turn) + v * np.sin(turn)) < .75) & (np.abs(v * np.cos(turn) - u * np.sin(turn)) < .48), .1, h)
+        return h
+
+    high_ = burst if kind == 'a' else gutted; hit = np.full(x.shape, -D, np.float32); roof_ = hit.copy(); found = np.zeros(x.shape, bool)
+    for i in range(30, -45, -1):  # along each pixel's line of sight, from the camera down: the first thing it meets
+        t = i * .025; h = high_(x + t, z + t); new = ~found & (h >= t - 1e-6); hit[new] = t; roof_[new] = h[new]; found |= new
+    lo, hi = hit.copy(), hit + .025
+    for _ in range(4): mid = (lo + hi) / 2; h = high_(x + mid, z + mid); up = h >= mid; lo, hi = np.where(up, mid, lo), np.where(up, hi, mid); roof_ = np.where(up, h, roof_)  # where exactly: a tilted slab's face is no stair
+    hit = np.where(np.abs(roof_) < 1e-4, 0, lo)
+    xh, zh = x + hit, z + hit; rows = (np.arange(y1 - y0)[:, None] + np.round(hit * R2 * c.S35 * 80).astype(int)).clip(0, y1 - y0 - 1); tex = was[rows, np.arange(x1 - x0)[None]]  # the floor's own picture, carried with what it lies on
+    slope = np.clip((high_(xh + .04, zh) - high_(xh - .04, zh)) / .08, -.5, .55); r, th = polar(xh, zh); flat_ = np.abs(roof_) < 1e-4
+    out = tex * (1 + .9 * slope)[..., None]; pit = roof_ <= -D + .01; out[pit] = (under(xh, zh, cx, cz) * (.55 if kind == 'a' else 1))[pit]
+    deep = roof_ - hit - .02 * (roof_ > .01); cut = np.where(deep < .09, 1.0, np.where(deep < .13, .16, np.where(deep < .26, .5 + .14 * (((xh - zh) * 9) % 1 < .5), .14)))[..., None] * np.array([112, 116, 124.]); side = deep > .035; out[side] = cut[side]  # the slab cut through: concrete, a gap, steel decking, the dark
+    shade = np.zeros(x.shape, bool)
+    for s in (.08, .18, .32, .5, .75): shade |= high_(xh - s, zh - .2 * s) > hit + s * .55 + .03
+    out[shade] *= .5
+    speck = HASH[0][np.floor(zh * 9).astype(int) % 64, np.floor(xh * 9).astype(int) % 64]; m = flat_ & (speck > .945) & (r > 1.3) & (r < 3.4); out[m] *= np.where(speck > .972, 1.4, .5)[m][:, None]  # rubble
+    for phi, p in zip(d.uniform(0, 2 * np.pi, 7), d.uniform(0, 6, 7)):  # fissures that run out from it, thinner and thinner
+        off = np.abs((th - phi - .05 * (np.abs((r * 1.7 + p) % 1 - .5) - .25) + np.pi) % (2 * np.pi) - np.pi) * r; w = .045 * np.clip((4 - r) / 1.6, 0, 1); m = flat_ & (off < w) & (r > 2.2); out[m] *= .25; m = flat_ & (off >= w) & (off < w + .02) & (r > 2.2) & (r < 4); out[m] *= 1.25
+    g[on] = out[on]
+
+
+def wounds(P):
+    for base in json.load(open(MAP))['bases']:
+        for n, (wx, wz) in enumerate(base['wells']):
+            for cx, cz in ((wx + 1.5, wz + 1.5), (N - wx - 1.5, N - wz - 1.5)): wound(P, RIP[n % len(RIP)], cx, cz, round(float(high(np.array(cx), np.array(cz))) / 1.25) * 1.25, round(wx * 131 + wz))
 
 
 # ---- simple volumes ---------------------------------------------------------------------------------------------------
@@ -297,7 +387,7 @@ def future(P, K, folder):
 
 
 def city(P, K, path, folder):
-    K.awake = .16; raised(P)
+    K.awake = .16; raised(P); wounds(P)
     if seen(True): c.canyon(P, K); K.awake = .16; q.beside(P, K)
     elif seen(False): c.lower_city(P, K); P.kept[P.hole] = P.depth[P.hole]
     K.awake = .16; a, b = c.grain(14, 1), c.grain(5, 2); rust = np.clip((a - a.mean()) / a.std() * .5 + (b - b.mean()) / b.std() * .3 - .1, 0, 1)[..., None]
