@@ -862,7 +862,7 @@ function turnSpindle(v: View, s: Spindle, id: number, dt: number, now: number): 
 }
 
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
-function weaponModule(e: Entity, _world?: World): string {
+function weaponModule(e: Entity): string {
   // The Scarabée armed (Scarabée d'assaut) shows the turret of its own model instead (render/units.ts, scarabparts.py).
   if (e.type === 'scarabee') return '';
   if (!(e.def as { weapons?: string[] }).weapons) return '';
@@ -6232,7 +6232,7 @@ export class EntityRenderer {
         const link = LINKS.get(v.model);
         if (link) link.visible = !world.unplugged(e);
       }
-      const wanted = weaponModule(e, world);
+      const wanted = weaponModule(e);
       // A held prop swapped by a research (models.ts CHARACTERS researched): the Légionnaire's scie-masse once Scie d'assaut is.
       if (CHARACTERS[e.type]?.researched) showResearched(v.model, hasResearched(world, e.type, e.owner));
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.

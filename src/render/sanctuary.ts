@@ -554,7 +554,7 @@ export class Sanctuary {
     }
 
     /** A roofless nave: two rows of slender piers under pointed arches, an end wall with a tall window, a tree grown inside. */
-    function nave(cx: number, cz: number, r: number, _fires: unknown): void {
+    function nave(cx: number, cz: number, r: number): void {
       const y = h(cx, cz);
       const b = under(cx, y, cz, 5.4); // its piers' caps
       const [L, Wd] = [Math.min(2 * r - 0.6, 8), Math.min(r * 1.1, 4)];

@@ -149,7 +149,7 @@ export function buttonsFor(h: Hud): Button[] {
         const d = DEFS[t] as BuildingDef;
         // An Isdaris robot beams it down on itself for a third more (fiche 2010); the Obélisque at its price.
         const beacon = d.faction === 'isdaris' && !h.workers().some((w) => w.def.kind === 'building');
-        const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
+        const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(t) : undefined;
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || (resting ? MAT_RESTING : undefined), recharge, dial: restDial, action: () => (h.placing = t) };
       });
     // « Autres commandes » (the user's remark on 0.9.212: « Retour » said nothing of where it went): the worker's orders.
@@ -504,7 +504,7 @@ export function matDial(w: World, obelisks: Entity[]): number {
 }
 
 /** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it. */
-function materialiseRest(_w: World, _player: number, type: string): number | undefined {
+function materialiseRest(type: string): number | undefined {
   return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }
 
