@@ -1236,15 +1236,15 @@ const BUTT = new Vector3(0, -0.03, -0.325);
  * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
  * barrels lie (radians to the left, slope), those of a gun fired being along its shot. */
 const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
-/** How long (s) the Phalange's head takes to turn to its barrels as it fires, and back ahead; its chest to settle once stopped. */
-const [LOOK_S, SETTLE_S] = [0.5, 2];
+/** How long (s) the Phalange's chest takes to settle once stopped. */
+const SETTLE_S = 2;
 const [LOOK_Q, LOOK_C] = [new Quaternion(), new Quaternion()];
 /** How long (s) its barrel takes to go up to fire, and down again. */
 const GUN_UP = 0.18;
 const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [2.8, -1.2, -0.4] };
-/** How it stands to fire (bone, axis, radians): the body turned to the right behind the gun, the head staying on the foe, the
+/** How it stands to fire (bone, axis, radians): the body turned to the right behind the gun, the neck keeping the head on the foe, the
  * left leg ahead with its knee bent, the right one braced behind, both feet flat; and how much lower that puts it. */
-const STANCE = [['Hips', 'up', -0.66], ['Head', 'up', 0.66], ['LeftUpLeg', 'side', -0.38], ['LeftLeg', 'side', 0.45], ['LeftFoot', 'side', -0.07], ['RightUpLeg', 'side', 0.14], ['RightLeg', 'side', 0.1], ['RightFoot', 'side', -0.24]] as const;
+const STANCE = [['Hips', 'up', -0.66], ['neck', 'up', 0.66], ['LeftUpLeg', 'side', -0.38], ['LeftLeg', 'side', 0.45], ['LeftFoot', 'side', -0.07], ['RightUpLeg', 'side', 0.14], ['RightLeg', 'side', 0.1], ['RightFoot', 'side', -0.24]] as const;
 const STANCE_LOW = 0.024;
 
 /** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
@@ -6660,28 +6660,22 @@ export class EntityRenderer {
   }
 
   /**
-   * The Phalange's head, still, its eyes straight ahead whatever its body does below, walking or standing (the user 26/12:
-   * « Pas de mouvement de la tête », « La tête doit toujours regarder devant »); as it fires, the aim pose's look, aside at
-   * its barrels, in LOOK_S. Its chest (« pas de mouvement du buste non plus ») stays where the walk left it as it stops,
-   * and settles in SETTLE_S while its hips come to rest at once.
+   * The Phalange's head, still, its eyes straight ahead whatever its body does below, walking, standing or firing (the
+   * user 26/12: « Pas de mouvement de la tête », « La tête doit toujours regarder devant », « Lors du tir, la tête doit être
+   * dans l'axe du tir »). Its chest (« pas de mouvement du buste non plus ») stays where the walk left it as it stops, and
+   * settles in SETTLE_S while its hips come to rest at once.
    */
   private lookAhead(v: View, moving: boolean, dt: number): void {
     const look = (v.look ??= (() => {
       const head = v.model.getObjectByName('Head')!;
       const above: Object3D[] = [];
       for (let o = head.parent; o && o !== v.model; o = o.parent) above.push(o);
-      const clip = v.clips!.get(CLIP.aim)!.getClip();
-      const aimed = (o: Object3D) => {
-        const t = clip.tracks.find((k) => k.name === `${o.name}.quaternion`);
-        return t ? new Quaternion().fromArray(t.values as unknown as number[], 0) : o.quaternion;
-      };
-      const aside = [head, ...above].reduce((q, o) => q.premultiply(aimed(o)), new Quaternion());
       // Its bearing as modelled: the face straight ahead.
       const { bones, boneInverses } = (v.model.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh).skeleton;
       const ahead = new Quaternion();
       boneInverses[bones.indexOf(head as (typeof bones)[number])].clone().invert().decompose(new Vector3(), ahead, new Vector3());
       const hips = above.findIndex((o) => o.name === 'Hips');
-      return { head, above, aside, ahead, on: 1, hips, chest: new Quaternion(), from: new Quaternion(), moving, t: SETTLE_S };
+      return { head, above, ahead, hips, chest: new Quaternion(), from: new Quaternion(), moving, t: SETTLE_S };
     })());
     // The chest's bearing in its model's space: its lowest bone's, the others being the aim pose's.
     const low = look.above[look.hips - 1];
@@ -6698,10 +6692,9 @@ export class EntityRenderer {
     look.chest.copy(look.from).slerp(LOOK_C, MathUtils.smoothstep(look.t, 0, moving ? 0.2 : SETTLE_S));
     low.quaternion.copy(LOOK_Q.invert()).multiply(look.chest);
 
-    look.on = Math.max(0, Math.min(1, look.on + (moving || !v.fists!.fire ? dt : -dt) / LOOK_S));
     LOOK_Q.identity();
     for (const o of look.above) LOOK_Q.premultiply(o.quaternion);
-    look.head.quaternion.copy(look.aside).slerp(look.ahead, MathUtils.smoothstep(look.on, 0, 1)).premultiply(LOOK_Q.invert());
+    look.head.quaternion.copy(look.ahead).premultiply(LOOK_Q.invert());
   }
 
   /**
