@@ -15,7 +15,7 @@ import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
-import { highGround, highName } from './render/highground';
+import { highGround } from './render/highground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures, wornBy } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -853,16 +853,14 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
-  const high = B.wall?.rubble ? highName(B.id) : null; // the upper plateaus' own ground (render/highground.ts)
-  const heights = () => high && highGround(groundMat, high, LEVEL_HEIGHT);
-  if (B.ground !== 'etrange') heights();
+  if (B.ground !== 'etrange') highGround(groundMat, B.id, LEVEL_HEIGHT);
   if (B.wall?.rubble && B.ground !== 'etrange' && B.ground !== 'volcan') rubbleEdge(groundMat, B.wall.rubble);
   if (B.ground === 'volcan') {
     basalt(groundMat, map);
     if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble); // over the columns' heads, which stopped dead at the brink
   }
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
-  if (B.ground === 'etrange') { strangeGround(groundMat, map, true); heights(); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
+  if (B.ground === 'etrange') { strangeGround(groundMat, map, true); highGround(groundMat, B.id, LEVEL_HEIGHT); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
   if (B.ground === 'etrange' && !isLite()) violetShade(groundMat); // (the basse level has no ink pass)
   const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
