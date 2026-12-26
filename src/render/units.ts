@@ -51,6 +51,7 @@ import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
+import { climbCliff, newClimb } from './cliffclimb';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
@@ -192,6 +193,9 @@ function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: num
   // bright all the while its laser is on, back the frame it goes (effects.ts LASER_ON), not a glow fading on its own
   rings.forEach((m, k) => (m.emissiveIntensity = lasing ? 3 : !fighting ? 1 : charge > k ? 1.2 + 1.3 * Math.min(1, charge - k) : 0.35));
 }
+
+/** The socles that rear up as they climb a cliff (render/cliffclimb.ts); the others as before, until the user has seen it. */
+const REARS = new Set(['hexapode']);
 
 /**
  * Z socle weapons: one module per weapon, public/models/zw_<weapon>.glb, the same on every socle; a socle built
@@ -5711,7 +5715,14 @@ export class EntityRenderer {
       // Taking a flying form or a walking one (an Élémentaire, the user 11/12), a Pégase taking off or landing: up or down as gently.
       const fly = soars(e) ? 1 : 0;
       v.fly = v.fly === undefined || Math.abs(fly - v.fly) < 0.005 ? fly : v.fly + (fly - v.fly) * Math.min(1, dt * 3);
-      v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
+      // The Hexapode rears up along the cliff (the user, 26/12: « l'unité entre dedans, il faudrait qu'elle se cabre »).
+      const rears = climber && REARS.has(e.type);
+      if (rears) {
+        const c = (v.climb ??= newClimb());
+        v.ground = climbCliff(c, x, z, e.path, FP, e.x !== e.px || e.y !== e.py, v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * 8), dt, (a, b) => heightAt(this.map, a, b));
+        v.model.rotation.order = 'YXZ';
+        v.model.rotation.x = -c.tilt;
+      } else v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       const [bx, bz] = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : [0, 0];
       v.root.position.set(x + bx, v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + bz);
       const hp = e.hp + e.shield;
@@ -5766,7 +5777,7 @@ export class EntityRenderer {
         v.claw = undefined;
       }
       if (fitted && claw) {
-        const climbing = Math.abs(ground - v.ground) > 0.06 ? 1 : 0;
+        const climbing = Math.abs(ground - v.ground) > 0.06 || Math.abs(v.climb?.tilt ?? 0) > 0.15 ? 1 : 0;
         claw.userData.reach += (climbing - claw.userData.reach) * Math.min(1, dt * (climbing ? 10 : 3));
         poseClaw(claw, now / 1000, claw.userData.reach);
       }

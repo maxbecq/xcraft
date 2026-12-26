@@ -1,3 +1,4 @@
+import type { Climb } from './cliffclimb';
 import type { Reshape } from './reshape';
 import type { ZMorph } from './zmorph';
 import type { Rig } from './godrig';
@@ -231,6 +232,8 @@ export interface View {
   heading: number;
   /** Flyers: ground height under them, eased so they glide over cliffs instead of jumping. */
   ground?: number;
+  /** A socle climbing cliffs: the way it takes over them (cliffclimb.ts). */
+  climb?: Climb;
   /** How far up its flying height a flyer is (0 on the ground, 1 aloft), eased: kept through a change of form, a body rises or sets down gently. */
   fly?: number;
   /** Direction the unit wants to face; `heading` turns towards it. */

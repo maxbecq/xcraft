@@ -1,5 +1,6 @@
 import { Box3, Vector3, Mesh, Object3D, Matrix4, Quaternion } from 'three';
 import type { View } from './views';
+import { footing } from './cliffclimb';
 
 /** A Z walker's leg (zleg_<pair>_<l|r>), pivoting at the hip, its shin (zshin_) at the knee; legs of one group step together. */
 export interface InsectLeg {
@@ -355,7 +356,8 @@ export function play(v: View, name: string, timeScale = 1): void {
 export function stepGait(v: View, dt = 0): number {
   const { x, z } = v.root.position;
   const g = v.gait!;
-  const moved = Math.hypot(x - g.x, z - g.z);
+  // (up a cliff, the ground covered is the slope's)
+  const moved = Math.hypot(x - g.x, z - g.z) / Math.cos(v.climb?.tilt ?? 0);
   if (moved < 1) g.phase += (moved / g.cycle) * Math.PI * 2; // a longer jump is a teleport, not a step
   if (dt > 0 && moved < 1) g.speed += (moved / dt - g.speed) * Math.min(1, dt * 4);
   g.x = x;
@@ -383,6 +385,13 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
   }
   v.root.updateMatrixWorld(true);
   const fwd = _th.set(Math.sin(v.model.rotation.y), 0, Math.cos(v.model.rotation.y));
+  // Over a cliff each foot holds to the wall or to the ground where it stands, its strides along the slope.
+  const c = v.climb && v.climb.on > 0.02 && v.climb.far.length ? v.climb : undefined;
+  const stride = g.stride * Math.cos(v.climb?.tilt ?? 0);
+  const hold = (p: Vector3) => {
+    if (c) p.y += (footing(c, (p.x - v.root.position.x) * fwd.x + (p.z - v.root.position.z) * fwd.z) - p.y) * c.on;
+    return p;
+  };
   const step = g.stride * 0.35 + reach * 0.06;
   const phase = g.phase / (Math.PI * 2);
   for (const l of legs) {
@@ -392,6 +401,7 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
     if (moving) _ta.z += (ik.root.z - ik.home.z) * ik.gather;
     const home = v.model.localToWorld(_ta);
     home.y -= v.model.position.y;
+    hold(home);
     if (!ik.ready || ik.at.distanceTo(home) > 1.5 * reach) {
       ik.at.copy(home);
       ik.lift.copy(home);
@@ -412,8 +422,8 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
       // While a foot is planted the body goes one stride over it, from half a stride ahead to half behind; while it
       // swings the body goes another stride, so it aims where its spot will be when it lands.
       const p = swing ? (f - 0.5) * 2 : f * 2;
-      const ahead = swing ? g.stride * (1.5 - p) : g.stride * (0.5 - p);
-      const spot = _tc.copy(home).addScaledVector(fwd, ahead);
+      const ahead = swing ? stride * (1.5 - p) : stride * (0.5 - p);
+      const spot = hold(_tc.copy(home).addScaledVector(fwd, ahead));
       if (swing && !ik.swing) ik.lift.copy(ik.at);
       if (!swing && ik.swing) ik.at.copy(spot); // plants it, as far behind as the stance has already gone
       ik.swing = swing;
