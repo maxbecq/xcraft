@@ -18,14 +18,13 @@ const { existsSync, readFileSync } = (await import(/* @vite-ignore */ fs)) as { 
 
 afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear()));
 
-it('the state follows the work: the first to 45 %, the second after, the building only once finished', () => {
-  expect([0, 0.2, 0.4499, 0.45, 0.8, 0.9999, 1].map((p) => siteState('caserne', p))).toEqual([0, 0, 0, 1, 1, 1, 2]);
+it('the state follows the work, one third each, the building only once finished', () => {
+  expect([0, 0.2, 0.3299, 0.33, 0.6599, 0.66, 0.9999, 1].map((p) => siteState('caserne', p))).toEqual([0, 0, 0, 1, 1, 2, 2, 3]);
   expect(siteState('grenier', 0.3)).toBe(0);
 });
 
-it('each type has one or two states, in order up to the end of the work, and their models', () => {
+it('each type has its states in order up to the end of the work, and their models', () => {
   for (const [type, ends] of Object.entries(SITE_STATES)) {
-    expect([1, 2]).toContain(ends.length);
     expect(ends.at(-1)).toBe(1);
     expect([...ends].sort((a, b) => a - b)).toEqual(ends);
     for (const m of siteFiles(type)) expect(existsSync(`public/models/${m}-meshy.glb`)).toBe(true);
@@ -152,7 +151,7 @@ function site(type = 'caserne', faction: 'humains' | 'z' = 'humains') {
   vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => ctx }) });
   let clock = 1000;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
-  for (const [name, h] of [['caserne', 3], ['caserne-etat1', 1], ['caserne-etat2', 2], ['grenier', 2]] as const) {
+  for (const [name, h] of [['caserne', 3], ['caserne-etat1', 1], ['caserne-etat2', 1.5], ['caserne-etat3', 2], ['grenier', 2]] as const) {
     const mesh = new Mesh(new BoxGeometry(name.includes('etat') ? 3.2 : 2.6, h, 2.6).translate(0, h / 2, 0), new MeshStandardMaterial());
     mesh.name = name;
     templates.set(name, new Group().add(mesh));
@@ -178,11 +177,11 @@ function site(type = 'caserne', faction: 'humains' | 'z' = 'humains') {
 it('one state alone in the view, at its own size, a little dust as it passes to the next and at the end', () => {
   const { draw } = site();
   expect(draw(0.1)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
-  expect(draw(0.44)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
+  expect(draw(0.32)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
   expect(draw(0.5)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 1 });
-  expect(draw(0.9)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 1 });
+  expect(draw(0.7)).toMatchObject({ names: ['caserne-etat3'], scale: 1, dusts: 2 });
   const end = draw(1);
-  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 2 });
+  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 3 });
   expect(end.v!.stages).toBeUndefined();
 });
 
@@ -191,7 +190,7 @@ it('out of sight the state last seen stays; seen again, the present one shows wi
   draw(0.3);
   expect(draw(0.8, false).names).toEqual(['caserne-etat1']);
   wait(3000);
-  expect(draw(0.8)).toMatchObject({ names: ['caserne-etat2'], dusts: 0 });
+  expect(draw(0.8)).toMatchObject({ names: ['caserne-etat3'], dusts: 0 });
 });
 
 it('destroyed, the state standing breaks up; cancelled, nothing does', () => {
@@ -219,7 +218,7 @@ it('a type without states keeps the common scaffolding', () => {
 it('with a scaffolding of its own: round the walls as the work goes, off the finished building at once taken down', () => {
   const { b, w, r, draw, wait } = site();
   templates.set(scaffoldModel('caserne'), scaffolding());
-  const near = draw(0.4);
+  const near = draw(0.32);
   expect(near.names).toEqual(expect.arrayContaining(['caserne-etat1', 'echafaudage', 'roue', 'charge', 'corde']));
   const s = near.v!.stages!.scaffold!;
   expect(s.up).toBeGreaterThan(2);

@@ -1,11 +1,12 @@
 /**
- * Building sites modelled state by state, their scaffolding in the model (the user 25/12: « ne surtout pas les faire en
- * gonflement. Mais prévoir deux images intermédiaires de la construction avec les échafaudages intégrés »): for each
- * type, the share of the work at which each of its states ends (one or two of them), the finished building after the
- * last. State k is public/models/<type>-etat<k>-meshy.glb, in the finished model's own frame. A type not listed here
- * keeps the common scaffolding (sites.ts buildingSite).
+ * Building sites modelled state by state (the user 25/12: « ne surtout pas les faire en gonflement. Mais prévoir deux
+ * images intermédiaires de la construction avec les échafaudages intégrés »): for each type, the share of the work at
+ * which each of its states ends, the finished building after the last. As many states as it needs: one for a small
+ * building, three for the Caserne (the user 26/12: « une étape intermédiaire de plus »). State k is
+ * public/models/<type>-etat<k>-meshy.glb, in the finished model's own frame. A type not listed here keeps the common
+ * scaffolding (sites.ts buildingSite).
  */
-export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.45, 1] };
+export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.33, 0.66, 1] };
 
 /** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
 export const SCAFFOLDED = new Set(['caserne']);
