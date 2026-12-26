@@ -15,7 +15,7 @@ import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
-import { highGround, highTrial } from './render/highground';
+import { highGround, highName } from './render/highground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures, wornBy } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -853,8 +853,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
-  const trial = B.wall?.rubble ? highTrial(B.id) : null; // the upper plateaus' trial grounds (render/highground.ts)
-  const heights = () => trial && highGround(groundMat, trial, picture(`sol-haut-${trial}`, true, 1, 'webp'), LEVEL_HEIGHT);
+  const high = B.wall?.rubble ? highName(B.id) : null; // the upper plateaus' own ground (render/highground.ts)
+  const heights = () => high && highGround(groundMat, high, LEVEL_HEIGHT);
   if (B.ground !== 'etrange') heights();
   if (B.wall?.rubble && B.ground !== 'etrange' && B.ground !== 'volcan') rubbleEdge(groundMat, B.wall.rubble);
   if (B.ground === 'volcan') {
