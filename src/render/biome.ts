@@ -43,6 +43,8 @@ export interface Biome {
    * `deep`: the walls' tint going down a bottomless chasm.
    */
   wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean; deep?: Color; ember?: Color };
+  /** The upper plateaus' own ground (terrain.ts basalt): its picture (public/textures/sol-volcan-<picture>.webp), its size in tiles, its mean light. */
+  high?: { picture: string; size: [number, number]; mean: number };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -231,6 +233,7 @@ export const BIOMES: Record<string, Biome> = {
     rock: new Color(0x403a38),
     rockDark: new Color(0x0e0c0c),
     wall: { picture: 'volcan', size: [4.2, 3.1], top: new Color(0.55, 0.5, 0.47), foot: new Color(0.15, 0.125, 0.12), rubble: 'volcan-eboulis', follow: true, ember: new Color(0xff5a14) },
+    high: { picture: 'basalte', size: [11, 8.25], mean: 0.02 },
     veins: new Color(0xff5a14),
     sun: { color: 0xffe0cc, intensity: 2.8 },
     sky: { color: 0x8a7a80, ground: 0x4a1c0c, intensity: 0.9 },

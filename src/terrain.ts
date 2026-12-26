@@ -1230,7 +1230,7 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
       .replace('float slab = ', `${B.wall?.follow ? 'n -= smoothstep(0.35, 0.9, vStone) * 0.3;\n        ' : ''}float slab = `)
       .replace('diffuseColor *= texelColor;', `float heap = 0.0;
         for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
-        ${B.wall?.follow ? 'if (vStone > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, vStone); else ' : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
+        ${B.wall?.follow ? `if (vStone > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, ${B.high ? 'pow(vStone, mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0))))' : 'vStone'}); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
         diffuseColor *= texelColor;`);
     // At the edge, lit as the wall's top row is (pictureWalls): the two meshes' slopes and relief drew a line where they meet.
     if (B.wall?.follow) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -2233,6 +2233,9 @@ let columnsPicture: Texture | undefined;
 /** The volcano's columns, loaded once (its rocks wear it too: decor.ts). */
 export const basaltPicture = (): Texture => (columnsPicture ??= picture('volcan-orgues', true));
 
+const highPictures = new Map<string, Texture>();
+const highPicture = (name: string) => highPictures.get(name) ?? highPictures.set(name, picture(`sol-volcan-${name}`, true, 1, 'webp')).get(name)!;
+
 /**
  * The volcano's middle level (N2): basalt columns' heads mixed with the plateau's own ground, as StarCraft II's maps mix
  * theirs: a ragged band of rock along the walls, a few lone patches in the middle, never the whole plateau (the user,
@@ -2248,11 +2251,12 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
     prev?.call(m, shader, r);
     shader.uniforms.basaltMap = { value: pic };
     shader.uniforms.rimMap = { value: rim };
+    if (B.high) shader.uniforms.highMap = { value: highPicture(B.high.picture) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vLevel;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLevel = position.y / ${LEVEL_HEIGHT.toFixed(3)};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;')
+      .replace('#include <common>', `#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;\nfloat gHigh = 0.0;${B.high ? '\nuniform sampler2D highMap;' : ''}`)
       .replace('diffuseColor *= texelColor;', `vec3 columns = texture2D(basaltMap, vGround / 10.0).rgb;
         float heads = smoothstep(0.1, 0.42, dot(columns, vec3(0.3333)));
         float nearWall = texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).r;
@@ -2262,9 +2266,21 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         float stand = max(band, patches) + (gNoise(vGround * 2.3) - 0.5) * 0.22 - smoothstep(0.12, 0.4, abs(vLevel - 1.0)) * 2.0;
         gBasalt = smoothstep(0.0, 0.3, stand + (heads - 0.6) * 0.34);
         texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.18 * smoothstep(-0.25, 0.0, stand)), mix(texelColor.rgb, columns, 0.55 + 0.45 * smoothstep(0.1, 0.5, stand)), gBasalt);
+        ${B.high ? `// The heights' own ground (the user, 26/12: « il nous manque un terrain spécifique pour les niveaux supérieurs »): the
+        // whole of the upper plateaus, its first patches on the middle level, between the columns. Its light is painted,
+        // from the screen's upper left: laid along the screen's axes (45° yaw), two samples by patches, never turned.
+        vec2 sc = vec2(vGround.x - vGround.y, -vGround.x - vGround.y) * 0.70711 / vec2(${B.high.size.map((n) => n.toFixed(2)).join(', ')});
+        vec3 hi = texture2D(highMap, sc).rgb, lo = texture2D(highMap, sc * 1.18 + vec2(0.37, 0.61)).rgb;
+        float swap = smoothstep(0.42, 0.58, gFbm(vGround * 0.19 + 53.0) + (dot(hi - lo, vec3(0.3333))) * 0.6);
+        vec3 high = mix(hi, lo, swap);
+        float ragged = (gFbm(vGround * 0.55 + 17.0) - 0.5) * 0.9 + (dot(high, vec3(0.3333)) - ${B.high.mean.toFixed(3)}) * 1.5;
+        float upper = smoothstep(1.35, 1.65, vLevel + ragged * 0.5 * (1.0 - smoothstep(1.7, 1.95, vLevel)));
+        float middle = (1.0 - smoothstep(0.1, 0.35, abs(vLevel - 1.0))) * smoothstep(0.02, 0.12, gFbm(vGround * 0.21 + 71.0) - 0.56 + ragged * 0.08) * (1.0 - gBasalt);
+        gHigh = max(upper, middle * 0.9);
+        texelColor.rgb = mix(texelColor.rgb, high, gHigh);` : ''}
         diffuseColor *= texelColor;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(mix(normal, nonPerturbedNormal, gBasalt * 0.85));`)
+        normal = normalize(mix(normal, nonPerturbedNormal, max(gBasalt, gHigh) * 0.85));`)
       .replace('totalEmissiveRadiance *= glow;', 'glow *= 1.0 - gBasalt;\n        totalEmissiveRadiance *= glow;');
   };
 }

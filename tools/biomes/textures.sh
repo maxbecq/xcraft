@@ -125,6 +125,12 @@ wall "$TMP/asteroides-eclats.png" "$OUT/falaise-asteroides-eclats.webp"
 magick "$FAL/../../cartes-soir-0304/matieres/basalte-1.png" -modulate 100,55 -colorspace RGB -evaluate multiply 2.6 -channel G -evaluate multiply 0.95 -channel B -evaluate multiply 0.84 +channel -colorspace sRGB "$TMP/volcan.png"
 wall "$TMP/volcan.png" "$OUT/falaise-volcan.webp"
 magick "$OUT/falaise-asteroides-eclats.webp" -evaluate multiply 0.45 -quality 82 "$OUT/falaise-volcan-eboulis.webp"
+# Its upper plateaus' ground: dark matte slabs of cooled lava (prompt beside the source), their broad shades evened out so the
+# repeat does not show, a cold grey the biome's warm light brings back to charcoal.
+magick "$FAL/../../decors-0304/sols-hauts-volcans/matieres/basalte-coulees-2.png" -resize 1024x768! \( +clone -virtual-pixel mirror -blur 0x70 \) \
+  -compose Mathematics -define compose:args="0,-0.85,1,0.187" -composite -modulate 100,12 "$TMP/basalte.png"
+magick "$TMP/basalte.png" -colorspace RGB -evaluate multiply 0.38 -channel R -evaluate multiply 0.90 -channel B -evaluate multiply 1.28 +channel -colorspace sRGB "$TMP/basalte-gris.png"
+wall "$TMP/basalte-gris.png" "$OUT/sol-volcan-basalte.webp"
 rm -r "$TMP"
 # The asteroids' other grounds (render/asteroidground.ts), drawn by Mistral's image tool (prompts beside the sources): fine
 # dust and veined rock, their broad shades evened out so the repeat does not show, as bright as the slabs.
