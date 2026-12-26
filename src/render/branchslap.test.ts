@@ -30,7 +30,6 @@ const middle = (mesh: Mesh, from: number, n: number) => {
 it("the Branche slaps the foe on its side, its roots still, then is the shared still tree again", () => {
   const { model, mesh, trunk } = tree();
   const still = mesh.geometry;
-  const rest = middle(mesh, trunk + 24, 24); // the other arm
   const lunges = new Map([[7, { x: 1, z: 0, t: 0 }]]);
   branchSlap(model, 7, lunges, SLAP_HIT - 0.16); // raised
   const up = middle(mesh, trunk, 24);
@@ -39,8 +38,7 @@ it("the Branche slaps the foe on its side, its roots still, then is the shared s
   expect(up.y).toBeGreaterThan(1.9);
   expect(down.x).toBeGreaterThan(1.1);
   expect(down.y).toBeLessThan(1.4);
-  expect(middle(mesh, trunk + 24, 24).distanceTo(rest)).toBeLessThan(1e-6);
-  const roots = [...Array(trunk).keys()].filter((i) => still.getAttribute('position').getY(i) < 0.9);
+  const roots = [...Array(trunk).keys()].filter((i) => still.getAttribute('position').getY(i) < 0.3);
   for (const i of roots) expect(drawn(mesh, i).distanceTo(new Vector3().fromBufferAttribute(still.getAttribute('position') as BufferAttribute, i))).toBeLessThan(1e-5);
   branchSlap(model, 7, lunges, SLAP_END);
   expect(mesh.geometry).toBe(still);
@@ -48,19 +46,25 @@ it("the Branche slaps the foe on its side, its roots still, then is the shared s
   expect(lunges.size).toBe(0);
 });
 
-it('bends as it comes down: the hand behind the forearm, not one block', () => {
+it('is a real slap: drawn back, trunk and arm, then past its foe, then straight back to rest', () => {
   const { model, mesh, trunk } = tree();
+  const top = [...Array(trunk).keys()].filter((i) => mesh.geometry.getAttribute('position').getY(i) > 1.9);
+  const crown = () => top.reduce((m, i) => m.add(drawn(mesh, i)), new Vector3()).divideScalar(top.length).x;
   const lunges = new Map([[7, { x: 1, z: 0, t: 0 }]]);
-  const ends = () => [0, 1].map((top) => {
-    const all = Array.from({ length: 24 }, (_, i) => new Vector3().fromBufferAttribute(TREE.getAttribute('position') as never, trunk + i).y > 0.7 === !!top ? drawn(mesh, trunk + i) : undefined).filter((v) => v !== undefined);
-    return all.reduce((a, v) => a.add(v), new Vector3()).divideScalar(all.length);
-  });
-  const TREE = mesh.geometry;
-  const slope = () => { const [hand, elbow] = ends(); return Math.atan2(hand.y - elbow.y, hand.x - elbow.x); };
-  branchSlap(model, 7, lunges, SLAP_HIT - 0.08);
-  const falling = slope();
-  branchSlap(model, 7, lunges, 0.2);
-  expect(falling - slope()).toBeGreaterThan(0.5); // still up as it falls, whipped down after
+  const round = () => { const h = middle(mesh, trunk, 24); return Math.atan2(h.z, h.x); }; // 0: on its foe
+  branchSlap(model, 7, lunges, 0.36);
+  const back = [round(), crown()];
+  branchSlap(model, 7, lunges, SLAP_HIT - 0.36);
+  const hit = round();
+  branchSlap(model, 7, lunges, 0.12);
+  const past = [round(), crown()];
+  expect(back[0]).toBeLessThan(-0.7);
+  expect(back[1]).toBeLessThan(-0.1);
+  expect(Math.abs(hit)).toBeLessThan(0.45);
+  expect(past[0]).toBeGreaterThan(hit + 0.3);
+  expect(past[1]).toBeGreaterThan(0.1);
+  branchSlap(model, 7, lunges, SLAP_END - SLAP_HIT - 0.13);
+  for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) expect(drawn(mesh, i).distanceTo(new Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position') as BufferAttribute, i))).toBeLessThan(1e-3);
 });
 
 it("its arm is back at rest before its next blow (cooldown 2.5: 36 ticks, 1.8 s)", () => {

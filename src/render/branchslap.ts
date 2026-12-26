@@ -1,24 +1,26 @@
-import { Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, DataTexture, FloatType, type Material, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, RGBAFormat, Skeleton, type SkinnedMesh, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, DataTexture, FloatType, type Material, MathUtils, Mesh, type Object3D, Quaternion, RGBAFormat, Skeleton, type SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { LUNGES } from './effects';
 import { SHARED } from './models';
 import { depthFor } from './shadowdepth';
 
 /**
- * The planted Branche striking with its arms (Adrien 25/12: « Animer l'attaque avec ses bras »): the one on its foe's side
- * is drawn back and up, then whipped down on it, landing on the tick of the blow. A foe right before it gets one arm,
- * then the other. It moves as an arm does, not as a block (the user 26/12: « il faut qu'il ait une inertie, qu'il ne
- * soit pas solide comme un bloc, mais bouge comme un vrai bras, notamment les branches du bout »): the shoulder leads,
- * the elbow, the wrist, then the claws follow, each later than the one before, go past and settle.
- * The model has no bones there: its points are carried by a curve from the shoulder to the claws' tips, so the wood
- * bends and never breaks at a joint. The graphics chip bends it: for the time of the slap, and then only, the tree's
- * meshes are drawn as skinned ones, their bones the curve's points (ArmBones), in the programs its walking form, on
- * bones and wearing the same materials, already has.
+ * The planted Branche striking with its arms (Adrien 25/12: « Animer l'attaque avec ses bras »): a real slap (the user
+ * 26/12: « le tronc doit également bouger. Comme une vraie claque : prise d'élan, aller plus loin que la cible, revenir
+ * immédiatement à la pose de départ »). The trunk twists and leans back, the arm drawn behind it; both swing round, the
+ * trunk first, the hand at its fastest as it lands, on the tick of the blow; on past its foe, and straight back to rest.
+ * It bends as an arm does, the shoulder leading, then the elbow, then the wrist, but the hand and its claws are stiff
+ * (« Le bout des bras est trop souple et paraît mou »): one with the wrist, or nearly.
+ * A foe right before it gets one arm, then the other.
+ * The model has no bones there: the arm's points are carried by a curve from the shoulder to the claws' tips, the
+ * others by a column up the trunk, its roots still. The graphics chip bends it: for the time of the slap, and then only,
+ * the tree's meshes are drawn as skinned ones, their bones the curve's and the column's points (ArmBones), in the
+ * programs its walking form, on bones and wearing the same materials, already has.
  */
 
 /** When the hand lands, and when the arm hangs at rest again (s from the start; effects.ts AHEAD starts it that long before the blow). */
 export const SLAP_HIT = 0.62;
 /** Within its time from blow to blow (1.8 s, cooldown 2.5); a blow sooner than that takes the arm on from where it is (BLEND). */
-export const SLAP_END = 1.75;
+export const SLAP_END = 1.1;
 const BLEND = 0.12;
 
 /** Its arms as they hang once planted, in the model's units (y up), measured on the model: from inside the trunk to the
@@ -36,70 +38,87 @@ const spine = (side: Side): Spine => ({ at: new CatmullRomCurve3(ARM[side].map((
 const SPINES: Record<Side, Spine> = { 1: spine(1), [-1]: spine(-1) };
 const ELBOW = 0.38, WRIST = 0.68;
 
-/** How late (s) each part goes after the shoulder: the elbow and the wrist, then more and more to the claws' tips. */
-const WRIST_LAG = 0.12;
-const lagAt = (s: number) => WRIST_LAG * (s / WRIST) ** 1.2 * (s < WRIST ? 1 : 1 + 1.1 * ((s - WRIST) / (1 - WRIST)));
+/** How late (s) each part goes after the shoulder, up to the wrist; the hand hardly more. */
+const WRIST_LAG = 0.06;
+const lagAt = (s: number) => WRIST_LAG * (s < WRIST ? s / WRIST : 1 + 0.25 * ((s - WRIST) / (1 - WRIST)));
 /** Rows of the pose's table: a point off the wood (a twig, a leaf, a claw to the side) trails its place on it by so many. */
-const TRAILS = [0, 0.03, 0.07];
+const TRAILS = [0, 0.012];
 
-const S = MathUtils.smootherstep;
-/** `q` turned `k` times as far (past 1: beyond it), into `out`. */
-function times(q: Quaternion, k: number, out: Quaternion): Quaternion {
-  const w = MathUtils.clamp(q.w, -1, 1), half = Math.acos(Math.abs(w)), sin = Math.sin(half);
-  if (sin < 1e-6) return out.identity();
-  const f = (Math.sin(half * k) / sin) * Math.sign(w || 1);
-  return out.set(q.x * f, q.y * f, q.z * f, Math.cos(half * k));
+const S = MathUtils.smootherstep, { degToRad: RAD, clamp, lerp } = MathUtils;
+/** Drawn back by READY; thrown from GO, faster and faster; the shoulder passes its foe at DOWN, stops FAR past it, goes home. */
+const READY = 0.36, GO = 0.38, DOWN = SLAP_HIT - WRIST_LAG, HOME = 0.7, REST = 1.02;
+/** Where the arm points, round the tree from its foe's way: behind it, then past it; and how high, drawn back and landing. */
+const BACK = RAD(80), PAST = RAD(55), PAST_BACKHAND = RAD(30), HIGH = RAD(42), LOW = RAD(-26);
+/** The trunk's twist and lean, back then into the blow. */
+const TWIST = RAD(32), LEAN = RAD(15);
+
+/** The throw: 0 drawn back, 1 on its foe, more past it (`far` at most), slowing from its full speed there. */
+function thrown(u: number, far: number): number {
+  const t = (u - GO) / (DOWN - GO), v = 2.2;
+  if (t <= 1) return Math.max(0, t) ** v;
+  const stop = (2 * far) / v, k = Math.min(1, (t - 1) / stop);
+  return 1 + far * k * (2 - k);
 }
 
-/** When the shoulder starts to come down, and is down; its hold there, then its way home. */
-const DOWN = SLAP_HIT - WRIST_LAG, DROP = 0.17, HOLD = 0.24, HOME = 0.56;
-/** A swing that dies out, `t` seconds after what set it going. */
-const settle = (t: number, hz: number, fade: number) => (t <= 0 ? 0 : Math.exp(-t / fade) * Math.sin(2 * Math.PI * hz * t));
+/** The trunk's column: its points' heights evenly from the roots (still) to under its boughs, carried whole above. */
+const COLUMN = 7, ROOT = 0.35, TOP = 1.95;
+const heightAt = (j: number) => lerp(ROOT, TOP, j / (COLUMN - 1));
 
-const A = new Quaternion(), B = new Quaternion();
-/** The turn from rest of the arm's part at `s` (0 shoulder, 1 claws' tips), `t` seconds in, `late` more behind. */
-function turnAt(t: number, s: number, late: number, up: Quaternion, down: Quaternion, out: Quaternion): Quaternion {
-  const u = t - lagAt(s) - late;
-  const soft = MathUtils.smoothstep(s, WRIST - 0.12, 1); // how much a part swings of itself: the hand a little, its claws most
-  // drawn a little the other way first, then up, the forearm folded back further than the arm
-  const raise = -0.1 * S(u, 0, 0.09) * (1 - S(u, 0.07, 0.22)) + S(u, 0.07, DOWN - DROP + 0.03) * (0.92 + 0.26 * MathUtils.smoothstep(s, ELBOW - 0.12, ELBOW + 0.12));
-  // thrown down faster and faster; past its foe and back as it lands, the claws the most
-  const fall = MathUtils.clamp((u - DOWN + DROP) / DROP, 0, 1) ** 2.4 + settle(u - DOWN, 3.4, 0.13) * (0.05 + 0.34 * soft);
-  // home, a little past its rest, and still
-  const back = u - DOWN - HOLD;
-  const home = 1 - S(back, 0, HOME) + settle(back - HOME * 0.72, 1.9, 0.17) * (0.05 + 0.13 * soft) * -1;
-  times(up, raise, A);
-  B.copy(A).invert().premultiply(down);
-  times(B, fall, out).multiply(A);
-  times(A.copy(out), home, out);
-  // let go from the trunk little by little, so the shoulder's wood bends too; at rest for good at the end
-  return times(A.copy(out), S(s, 0, 0.2) * (1 - S(t, SLAP_END - 0.2, SLAP_END)), out);
-}
+/** The tree at one moment: for each of the arm's points where it is and, for each of TRAILS, how it is turned from rest;
+ * the same for the trunk's column. */
+type Pose = { at: Vector3[]; turn: Quaternion[][]; trunk: { at: Vector3[]; turn: Quaternion[] } };
+const pose = (side: Side): Pose => ({
+  at: SPINES[side].at.map((p) => p.clone()),
+  turn: TRAILS.map(() => SPINES[1].at.map(() => new Quaternion())),
+  trunk: { at: Array.from({ length: COLUMN }, (_, j) => new Vector3(0, heightAt(j), 0)), turn: Array.from({ length: COLUMN }, () => new Quaternion()) },
+});
 
-/** The arm at one moment: for each of its curve's points where it is and, for each of TRAILS, how it is turned from rest. */
-type Pose = { at: Vector3[]; turn: Quaternion[][] };
-const pose = (side: Side): Pose => ({ at: SPINES[side].at.map((p) => p.clone()), turn: TRAILS.map(() => SPINES[1].at.map(() => new Quaternion())) });
-
-const UP = new Quaternion(), LOW = new Quaternion(), STEP = new Vector3();
-/** The arm `t` seconds into its slap, its foe's way (`x`, `z`, unit) in the tree's own frame, taken on from the pose `from`, `k` of the way (0 to 1). */
+const STEP = new Vector3(), WAY = new Vector3(), AXIS = new Vector3(), HALF = new Quaternion(), YAW = new Quaternion(), Y = new Vector3(0, 1, 0);
+/** The tree `t` seconds into its slap, its foe's way (`x`, `z`, unit) in its own frame, taken on from the pose `from`, `k` of the way (0 to 1). */
 function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: Pose, k: number): void {
   const { at, hand } = SPINES[side];
-  const rest = hand.clone().sub(at[0]).normalize();
-  // never through the trunk: kept on its own side
-  const way = new Vector3(side * Math.max(0.25, x * side), 0, z).normalize();
-  UP.setFromUnitVectors(rest, way.clone().setY(0.6).normalize());
-  LOW.setFromUnitVectors(rest, way.clone().setY(-0.75).normalize());
+  // round the tree, 0 out on the arm's side, a quarter turn in front: never far across the trunk
+  const foe = clamp(Math.atan2(z, x * side), RAD(-80), RAD(85));
+  const sweep = foe > RAD(side > 0 ? -25 : 30) ? 1 : -1; // from behind to the front; else backhand: the left arm drawn back behind the trunk is out of the camera's sight,
+  // so is a long way past
+  const back = clamp(foe - sweep * BACK, RAD(-110), RAD(110)), swing = foe - back;
+  const far = (clamp(foe + (sweep > 0 ? PAST : -PAST_BACKHAND), RAD(-110), RAD(110)) - foe) / swing;
+
+  // the trunk: ahead of the arm
+  const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - S(t, HOME, REST);
+  const drive = -S(t, 0, READY) * (1 - into) + into * home;
+  const { trunk } = out;
+  AXIS.set(z, 0, -x).normalize();
+  for (let j = 0; j < COLUMN; j++) {
+    const share = S(j / (COLUMN - 1), 0, 1) * drive;
+    trunk.turn[j].setFromAxisAngle(AXIS, LEAN * share).multiply(YAW.setFromAxisAngle(Y, -side * sweep * TWIST * share));
+    if (k < 1) trunk.turn[j].slerp(from.trunk.turn[j], 1 - k);
+    if (j) trunk.at[j].set(0, heightAt(j) - heightAt(j - 1), 0).applyQuaternion(HALF.slerpQuaternions(trunk.turn[j - 1], trunk.turn[j], 0.5)).add(trunk.at[j - 1]);
+  }
+  const rise = clamp((at[0].y - ROOT) / (TOP - ROOT), 0, 1) * (COLUMN - 1), under = Math.min(COLUMN - 2, Math.floor(rise));
+  const base = HALF.slerpQuaternions(trunk.turn[under], trunk.turn[under + 1], rise - under);
+
+  const rest = WAY.copy(hand).sub(at[0]).normalize().clone();
   for (const [row, late] of TRAILS.entries())
     for (let i = 0; i <= NODES; i++) {
-      const q = turnAt(t, i / NODES, late, UP, LOW, out.turn[row][i]);
+      const s = i / NODES, u = t - lagAt(s) - late, p = thrown(u, far);
+      const round = back + swing * p;
+      // the forearm folded up as it is drawn back, straight as it lands
+      const high = lerp(HIGH + RAD(35) * MathUtils.smoothstep(s, ELBOW - 0.15, ELBOW + 0.15), LOW, Math.min(1, p)) + RAD(16) * Math.max(0, p - 1);
+      WAY.set(side * Math.cos(round) * Math.cos(high), Math.sin(high), Math.sin(round) * Math.cos(high));
+      // let go from the trunk little by little, so the shoulder's wood bends too
+      const lifted = S(u, 0, READY) * (1 - S(u, HOME - 0.02, REST - WRIST_LAG)) * S(s, 0, 0.2);
+      const q = out.turn[row][i].setFromUnitVectors(rest, WAY);
+      q.slerpQuaternions(base, YAW.copy(q), lifted);
       if (k < 1) q.slerp(from.turn[row][i], 1 - k);
     }
-  out.at[0].copy(at[0]);
+  // its shoulder where the trunk has it
+  out.at[0].copy(at[0]).sub(STEP.set(0, lerp(heightAt(under), heightAt(under + 1), rise - under), 0)).applyQuaternion(base).add(STEP.lerpVectors(trunk.at[under], trunk.at[under + 1], rise - under));
   for (let i = 1; i <= NODES; i++) out.at[i].copy(out.at[i - 1]).add(STEP.copy(at[i]).sub(at[i - 1]).applyQuaternion(out.turn[0][i]));
 }
 
-/** Rows of bones, one a curve's point each (a row per TRAILS), then one that never moves, for the trunk. */
-const ROW = NODES + 1, STILL = TRAILS.length * ROW, SIDE = Math.ceil(Math.sqrt((STILL + 1) * 4) / 4) * 4;
+/** Rows of bones, one a curve's point each (a row per TRAILS), then the trunk's column, the first of it still. */
+const ROW = NODES + 1, TRUNK = TRAILS.length * ROW, SIDE = Math.ceil(Math.sqrt((TRUNK + COLUMN) * 4) / 4) * 4;
 
 /**
  * An arm's bones: no objects in a scene, only their matrices in the picture three's skinning reads, written by `set`.
@@ -111,27 +130,27 @@ class ArmBones extends Skeleton {
     super([], []);
     this.boneMatrices = this.m;
     this.boneTexture = new DataTexture(this.m, SIDE, SIDE, RGBAFormat, FloatType);
-    new Matrix4().toArray(this.m, STILL * 16);
   }
   override update(): void {}
-  /** Each bone from the curve at rest to the curve as `p` has it. */
+  /** Each bone from its point at rest to where `p` has it. */
   set(p: Pose, side: Side): void {
-    const rest = SPINES[side].at, m = this.m;
-    for (let row = 0, o = 0; row < TRAILS.length; row++)
-      for (let i = 0; i < ROW; i++, o += 16) {
-        const { x, y, z, w } = p.turn[row][i], r = rest[i], at = p.at[i];
-        const a = 1 - 2 * (y * y + z * z), b = 2 * (x * y + w * z), c = 2 * (x * z - w * y);
-        const d = 2 * (x * y - w * z), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z + w * x);
-        const g = 2 * (x * z + w * y), h = 2 * (y * z - w * x), k = 1 - 2 * (x * x + y * y);
-        m[o] = a, m[o + 1] = b, m[o + 2] = c;
-        m[o + 4] = d, m[o + 5] = e, m[o + 6] = f;
-        m[o + 8] = g, m[o + 9] = h, m[o + 10] = k;
-        m[o + 12] = at.x - a * r.x - d * r.y - g * r.z;
-        m[o + 13] = at.y - b * r.x - e * r.y - h * r.z;
-        m[o + 14] = at.z - c * r.x - f * r.y - k * r.z;
-        m[o + 15] = 1;
-      }
+    const rest = SPINES[side].at;
+    for (let row = 0; row < TRAILS.length; row++) for (let i = 0; i < ROW; i++) this.bone(row * ROW + i, p.turn[row][i], rest[i], p.at[i]);
+    for (let j = 0; j < COLUMN; j++) this.bone(TRUNK + j, p.trunk.turn[j], STEP.set(0, heightAt(j), 0), p.trunk.at[j]);
     this.boneTexture!.needsUpdate = true;
+  }
+  private bone(n: number, { x, y, z, w }: Quaternion, r: Vector3, at: Vector3): void {
+    const m = this.m, o = n * 16;
+    const a = 1 - 2 * (y * y + z * z), b = 2 * (x * y + w * z), c = 2 * (x * z - w * y);
+    const d = 2 * (x * y - w * z), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z + w * x);
+    const g = 2 * (x * z + w * y), h = 2 * (y * z - w * x), k = 1 - 2 * (x * x + y * y);
+    m[o] = a, m[o + 1] = b, m[o + 2] = c;
+    m[o + 4] = d, m[o + 5] = e, m[o + 6] = f;
+    m[o + 8] = g, m[o + 9] = h, m[o + 10] = k;
+    m[o + 12] = at.x - a * r.x - d * r.y - g * r.z;
+    m[o + 13] = at.y - b * r.x - e * r.y - h * r.z;
+    m[o + 14] = at.z - c * r.x - f * r.y - k * r.z;
+    m[o + 15] = 1;
   }
 }
 /** Bones no arm uses now, their pictures kept on the graphics chip for the next slap. */
@@ -154,20 +173,24 @@ const held = (mid: Vector3, side: Side) => mid.x * side >= 0.34 && mid.y <= 1.75
  * of its piece, when that is one of its own (forearm and hand, cuff, twig, leaf), carried whole, and `stiff` when small
  * (a twig, a leaf: turned as one); the trunk's own mass only from the shoulder out. */
 function carry(p: Vector3, side: Side, i: number, index: Uint8Array, weight: Float32Array, mid?: Vector3, stiff = false): void {
-  index[i * 4] = STILL;
-  weight[i * 4] = 1;
-  const { at } = SPINES[side];
+  // up the trunk, between two points of its column
+  const rise = clamp((p.y - ROOT) / (TOP - ROOT), 0, 1) * (COLUMN - 1), under = Math.min(COLUMN - 2, Math.floor(rise));
+  const { at } = SPINES[side], trunk = [[TRUNK + under, 1 - rise + under], [TRUNK + under + 1, rise - under]];
+  const put = (bones: number[][]) => {
+    const kept = bones.sort((a, b) => b[1] - a[1]).slice(0, 4), sum = kept.reduce((n, b) => n + b[1], 0);
+    kept.forEach(([bone, share], n) => ((index[i * 4 + n] = bone), (weight[i * 4 + n] = share / sum)));
+  };
   let w = 1;
   if (mid) {
-    if (!held(mid, side)) return;
+    if (!held(mid, side)) return put(trunk);
   } else {
-    if (p.x * side < 0.28 || p.y > 1.85 || p.y < 0.85) return;
+    if (p.x * side < 0.28 || p.y > 1.85 || p.y < 0.85) return put(trunk);
     // measured on the model: down by the belt a clear gap parts the arm (from 0.4 out) from the trunk, whose foot
     // spreads again under it (to 0.42); up at the shoulder they are one, the wood bending over a wider band
     const high = MathUtils.clamp((p.y - 1.2) / 0.3, 0, 1);
     const inner = p.y < 1.02 ? 0.44 : MathUtils.lerp(0.35, 0.28, high);
     w = MathUtils.smoothstep(p.x * side, inner, inner + MathUtils.lerp(0.06, 0.14, high));
-    if (w <= 0) return;
+    if (w <= 0) return put(trunk);
   }
   if (stiff) p = mid!;
   const [k, far] = nearest(p, side), off = stiff ? 0 : far; // a twig or a leaf goes with the wood it is on, never away from it
@@ -177,15 +200,13 @@ function carry(p: Vector3, side: Side, i: number, index: Uint8Array, weight: Flo
   // between the curve's two points beside it, and between the two trails either side of its own
   const trail = MathUtils.clamp((off - 0.24) / 0.22, 0, 1) * (TRAILS.length - 1);
   const row = Math.min(TRAILS.length - 2, Math.floor(trail)), late = trail - row;
-  const bones = [
+  put([
     [row * ROW + node, w * (1 - late) * (1 - next)],
     [row * ROW + node + 1, w * (1 - late) * next],
     [(row + 1) * ROW + node, w * late * (1 - next)],
     [(row + 1) * ROW + node + 1, w * late * next],
-    [STILL, 1 - w],
-  ].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const sum = bones.reduce((n, b) => n + b[1], 0);
-  bones.forEach(([bone, share], n) => ((index[i * 4 + n] = bone), (weight[i * 4 + n] = share / sum)));
+    ...trunk.map(([bone, share]) => [bone, share * (1 - w)]),
+  ]);
 }
 
 /** Points under which a loose piece is a twig, a leaf: turned as one, never bent. */
