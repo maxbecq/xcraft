@@ -3,8 +3,9 @@ approved), the canyon's other half, every house, cliff and ramp of the map, and 
 Every pattern is tied to the map, never to the picture, so neighbouring pictures meet.
 
   VILLENUIT_MAP=<plan.json> python3 ville.py <out.png> <sx> <sy> <lots.json> <futur dir> <mosaic.png> <frontal paintings dir> <drawn pieces dir> <elements dir>
-<sx> <sy>: the picture's centre in painting space; lots.json: `blockout.py -- lots`. FUTUR=trone,nef,...: which of the
-futuristic buildings stand (all by default, `-` none: their places stay paved).
+<sx> <sy>: the picture's centre in painting space; lots.json: `blockout.py -- lots`.
+  ... python3 ville.py whole <dir> <lots.json> ...   paints the map in pieces into <dir> (those already there are kept),
+then joins them in <dir>/ville.png; it prints that picture's centre, for tiles.py.
 """
 import json, os, sys
 import numpy as np
@@ -16,7 +17,8 @@ from canyon import B, D, G, L, R2, ST, UP, V, at, box, houses, nearness
 
 MAP = os.environ.get('VILLENUIT_MAP', f'{c.HERE}/viaduc.json'); N = 128
 GRID = json.load(open(MAP.replace('.json', '-grid.json'))); CORNERS = np.array(GRID['corners'], np.float32).reshape(N, N, 4); CUT = np.array(GRID['cut']).reshape(N, N); KIND = np.array(GRID['kind']).reshape(N, N)
-SITES = json.load(open(f'{c.HERE}/futur.json'))['sites']
+SITES = json.load(open(f'{c.HERE}/futur.json'))['sites']  # each stands once more where the map turned by half puts it, facing the camera all the same
+ISLES = [[tuple(p) for p in o] for t in json.load(open(f'{c.HERE}/futur.json'))['islands'] for o in (t['points'], [(N - x, N - z) for x, z in t['points']])]
 turned = lambda pts: [(N - x, N - z) for x, z in pts]
 VOID = [(87, -64), (101, -64), (101, 34), (67.5, 67.5), (70, 70), (60, 80), (56, 80), (45, 91), (45, 95), (41, 99), (41, 192), (27, 192), (27, 94), (60.5, 60.5), (58, 58), (68, 48), (72, 48), (83, 37), (83, 33), (87, 29)]
 
@@ -117,7 +119,7 @@ def house(P, K, steps, floor, look, dice, signs=True, shop=False):
                 o = (p[0] + t[0] * (u - a), p[1] + t[1] * (u - a)); parts = max(1, round((v - u) / dice.uniform(3.2, 4.6))); w = (v - u) / parts
                 if v - u < .5: c.flat(s, o, 0, v - u, 0, floor, top, P, c.plate(max(2, round((v - u) * c.SIDE[s][2])), round((top - floor) * UP)), c.SIDE[s][3]); continue
                 shift = 1 if s == 'E' else 0; houses(P, K, s, o, [(w, look[(i + shift) % 3], top / ST) for i in range(parts)], floor)
-                if shop and s != 'E' and v - u > 2.6 and floor < .1: c.stall(P, K, int(dice.integers(51, 56)), s, o, .3, min(v - u - .6, dice.uniform(1.8, 3.2)), 0, floor)
+                if shop and s != 'E' and v - u > 2.6 and floor < .1: c.stall(P, K, int(dice.integers(51, 56)), s, o, .3, min(v - u - .6, dice.uniform(1.8, 3.2)), 0, floor + .002)  # just over 0: its light stays on the ground, never over what stands before it
                 if signs and v - u > 2.5 and up >= 3 and dice.random() < .5: c.sign(P, K, int(dice.integers(0, 11)), s, o, dice.uniform(.5, v - u - 1.4), top - dice.uniform(-.1, .5) * ST, min(up - 1, dice.uniform(1.8, 2.8))); signs = False
             done.setdefault(plane, []).append((a, a + l))
         ends = {}
@@ -160,9 +162,9 @@ def lots(P, K, path):
         if not s: continue
         pts = s[0][0]; x, z = np.mean(pts, 0); top = s[-1][1]; far = [(a, y, b) for a, b in pts for y in (lot['floor'], top + 2)]; f = np.array([at(*p) for p in far])
         if f[:, 0].max() < -60 or f[:, 0].min() > c.W + 60 or f[:, 1].max() < -60 or f[:, 1].min() > c.H + 60: continue
-        if any(within(o, x, z) for o in mine) or any(within([tuple(p) for p in t['points']], x, z) for t in SITES): continue
+        if any(within(o, x, z) for o in mine) or any(within(o, x, z) for t in SITES for o in ([tuple(p) for p in t['clear']], turned(t['clear']))): continue
         seed = round((x + 200) * 10) * 7919 + round((z + 200) * 10); dice = np.random.default_rng(seed); look = LOOKS[dice.integers(0, len(LOOKS))]
-        with c.apart(K, seed): house(P, K, s, lot['floor'], look, dice, dice.random() < .3, dice.random() < .22)
+        with c.apart(K, seed): isle = any(within(o, x, z) for o in ISLES); house(P, K, s, lot['floor'], look, dice, dice.random() < .3, dice.random() < .22 or isle)
 
 
 # ---- cliffs, ramps' sides ----------------------------------------------------------------------------------------------
@@ -184,7 +186,7 @@ def cliffs(P, K, path):
         if what != 'cliff' or n[0] + n[1] < .25: continue
         s = 'F' if min(n) > .1 else 'S' if n[1] > .9 else 'E'; d = c.SIDE[s][0]; o = p if t[0] * d[0] + t[1] * d[1] > 0 else (p[0] + t[0] * l, p[1] + t[1] * l)
         if frame([(o[0] + d[0] * u, y, o[1] + d[1] * u) for u in (0, l) for y in (low, top)]):
-            with c.apart(K, round(p[0] * 131 + p[1] * 7 + top * 3)): cliff(P, K, s, tuple(o), l, top, low)
+            with c.apart(K, round(p[0] * 131 + p[1] * 7 + top * 3) + 90000): cliff(P, K, s, tuple(o), l, top, low)
     for t in [t for t in json.load(open(MAP))['terrain'] if t['shape'] == 'ramp' and len(t['up']) == 2]:
         for turn in (0, 1):  # the cheeks of a slanted ramp, as blockout.py raises them
             d = (-1 if 'E' in t['up'] else 1, -1 if 'S' in t['up'] else 1); o = (t['at'][0] + .5, t['at'][1] + .5)
@@ -205,6 +207,9 @@ def north(P, K):
     houses(P, K, 'E', e1, [(3.2, 'lignes', 2), (1.8, 'nu', 2, o[1]), (2.6, 'nu', 0, o[2]), (3.0, 'nervures', 0), (3.4, [(V, 1.4), (B, 1.1), (V, 1)], 0)])
     houses(P, K, 'F', f3, [(3.54, 'nervures', 0), (2.12, 'lignes', 2)]); houses(P, K, 'E', e2, [(4, 'technique', 0)])
     houses(P, K, 'F', f2, [(3.4, 'lignes', 0), (4.6, 'blocs', 0, o[1]), (4.2, 'nervures', 0), (3.356, [(V, 1.4), (B, 1)], 0)])
+    houses(P, K, 'F', (55, 66), [(2.4, 'nu', 0)])  # the other half's front, up to the central bridge; then its south end
+    houses(P, K, 'E', (27, 151), [(5.2, 'nervures', 0), (5.8, [(L, 2), (G, .8), (V, 1.6)], 0), (6, 'blocs', 0)]); c.rails(P, 'E', (27, 151), 17, ['glass', 'field']); c.rails(P, 'E', (41, 151), 17, ['field', 'solid'])
+    c.rails(P, 'F', (46.1, 74.9), 14.3, ['glass', 'solid', 'field', 'glass'])
     houses(P, K, 'S', s1, [(4, 'nervures', 0)]); houses(P, K, 'F', f1, [(3.78, 'nu', 0), (4, 'technique', 0), (3.536, 'nervures', 2), (2.826, 'blocs', 0)])
     for poly in ([(87, 29), (85.5, 30.5), (83, 28), (87, 24)], [(66, 50), (63.5, 52.5), (61, 50), (63.5, 47.5)]): roof(P, poly, 2 * ST, K.sheet)
     for (x, z), a, b, top in (((87, 29), 'F', 'E', 2 * ST), ((83, 33), 'E', 'F', 0), ((83, 37), 'F', 'E', 0), ((72, 48), 'S', 'F', 0), ((68, 48), 'F', 'S', 0)): c.fold(P, K, (a, (x, z)), (b, (x, z)), c.DEEP, top)
@@ -230,14 +235,11 @@ def seen(south):
 # ---- the futuristic buildings -------------------------------------------------------------------------------------------
 def future(P, K, folder):
     """Each laid in at its own depth, from its picture and the height of what every pixel of it shows."""
-    want = os.environ.get('FUTUR', ''); X = c.away()
     for t in SITES:
-        for turn in (0, 1):
-            pts = turned(t['points']) if turn else [tuple(p) for p in t['points']]; y = t['floor']; shown = not turn and (not want or t['name'] in want.split(','))
-            with c.apart(K, 500 + turn): prism(P, K, pts, y - .05, y + .04, (52, 58, 64), False); roof(P, pts, y + .04, K.paving, False, (.8, .85, .92))
-            if not shown: continue
-            f = f"{folder}/{t['name']}"; a = np.asarray(Image.open(f'{f}.png')).astype(np.float32); g = np.asarray(Image.open(f'{f}-feu.png').convert('RGB')).astype(np.float32); hi = np.load(f'{f}-haut.npy').astype(np.float32); sx, sy = json.load(open(f'{f}.json'))['at']; h, w = hi.shape
-            x0, y0 = round((sx - c.CX) * 80 + c.W / 2 - w / 2), round((c.CY - sy) * 80 + c.H / 2 - h / 2); u0, v0, u1, v1 = max(0, -x0), max(0, -y0), min(w, c.W - x0), min(h, c.H - y0)
+        f = f"{folder}/{t['name']}"; a = np.asarray(Image.open(f'{f}.png')).astype(np.float32); g = np.asarray(Image.open(f'{f}-feu.png').convert('RGB')).astype(np.float32); hi = np.load(f'{f}-haut.npy').astype(np.float32); at_ = json.load(open(f'{f}.json'))['at']; h, w = hi.shape; ox, oz = t['at']
+        for x, z, court in ((ox, oz, [tuple(p) for p in t['clear']]), (N - ox, N - oz, turned(t['clear']))):
+            with c.apart(K, round(x * 9 + z) + 4000): prism(P, K, court, t['floor'] - .4, t['floor'] + .03, (52, 58, 64), False); roof(P, court, t['floor'] + .03, K.paving, False, (.72, .78, .86))
+            sx, sy = at_[0] + ((x - z) - (ox - oz)) / R2, at_[1] - ((x + z) - (ox + oz)) / R2 * c.S35; x0, y0 = round((sx - c.CX) * 80 + c.W / 2 - w / 2), round((c.CY - sy) * 80 + c.H / 2 - h / 2); u0, v0, u1, v1 = max(0, -x0), max(0, -y0), min(w, c.W - x0), min(h, c.H - y0)
             if u1 <= u0 or v1 <= v0: continue
             k, m = np.s_[y0 + v0:y0 + v1, x0 + u0:x0 + u1], np.s_[v0:v1, u0:u1]; yy, xx = np.mgrid[k]; hy = hi[m]; r = ((xx + .5 - c.W / 2) / 80 + c.CX) * R2; b = ((yy + .5 - c.H / 2) / 80 - c.CY + hy * c.C35) / c.S35 * R2; d = b * c.C35 / R2 + hy * c.S35
             al = a[m][..., 3:] / 255 * (d > P.depth[k] - .1)[..., None]; fire = g[m]; P.rgb[k] = P.rgb[k] * (1 - al) + a[m][..., :3] * np.array([.98, 1.02, 1.08]) * al; P.glow[k] = P.glow[k] * (1 - al) + fire * 1.0 * al; on = al[..., 0] > .5; P.depth[k][on] = d[on]; P.y[k][on] = hy[on] + .003
@@ -249,7 +251,7 @@ def city(P, K, path, folder):
     elif seen(False): c.lower_city(P, K); P.kept[P.hole] = P.depth[P.hole]
     K.awake = .16; a, b = c.grain(14, 1), c.grain(5, 2); rust = np.clip((a - a.mean()) / a.std() * .5 + (b - b.mean()) / b.std() * .3 - .1, 0, 1)[..., None]
     K.sheet = K.paving * np.array([.92, 1.0, 1.06]) * (1 - rust * .75) + np.array([66, 38, 22]) * (.7 + b[..., None] * .6) * rust * .75
-    if seen(False):
+    if seen(False) or seen(True):
         with c.apart(K, 66): north(P, K)
     cliffs(P, K, path); lots(P, K, path); future(P, K, folder)
 
@@ -264,4 +266,22 @@ def main(out, sx, sy, path, folder, mosaic, frontal, drawn, elements):
     city(P, K, path, folder); c.hang_lamps(P); Image.fromarray(c.finish(P).clip(0, 255).astype(np.uint8)).save(out)
 
 
-if __name__ == '__main__': main(*sys.argv[1:])
+STEP = 2560, 1536  # what a piece brings; the rest of its picture is its margin, for the lights' halos
+
+
+def whole(folder, *rest):
+    os.makedirs(folder, exist_ok=True); w, h = STEP[0] / 80, STEP[1] / 80; cells = []; Image.MAX_IMAGE_PIXELS = None
+    for j in range(6):
+        for i in range(-3, 4):  # the map's diamond, a few tiles more, what stands on it a dozen tiles high
+            x, y = i * w, 4 - h / 2 - j * h; near = np.array([(a, b) for a in np.linspace(x - w / 2, x + w / 2, 30) for b in np.linspace(y - h / 2 - 9, y + h / 2, 30)]); s = -near[:, 1] / c.S35 * R2 / 2; d = near[:, 0] * R2 / 2
+            if ((np.abs(s + d - 64) < 67) & (np.abs(s - d - 64) < 67)).any(): cells.append((i, j, x, y))
+    for i, j, x, y in cells:
+        f = f'{folder}/{i}_{j}.png'
+        if os.path.exists(f): continue
+        c.rng, c.lamp = np.random.default_rng(7), np.random.default_rng(23); main(f + '.tmp.png', x, y, *rest); a = Image.open(f + '.tmp.png'); m, n = (c.W - STEP[0]) // 2, (c.H - STEP[1]) // 2; a.crop((m, n, c.W - m, c.H - n)).save(f); os.replace(f + '.tmp.png', f'{folder}/dernier-entier.png'); print(f, flush=True)
+    i0, i1, j1 = min(q[0] for q in cells), max(q[0] for q in cells), max(q[1] for q in cells); big = Image.new('RGB', ((i1 - i0 + 1) * STEP[0], (j1 + 1) * STEP[1]), (2, 2, 4))
+    for i, j, _, _ in cells: big.paste(Image.open(f'{folder}/{i}_{j}.png'), ((i - i0) * STEP[0], j * STEP[1]))
+    big.save(f'{folder}/ville.png'); print('centre', (i0 + i1) / 2 * w, 4 - (j1 + 1) * h / 2, big.size)
+
+
+if __name__ == '__main__': whole(*sys.argv[2:]) if sys.argv[1] == 'whole' else main(*sys.argv[1:])

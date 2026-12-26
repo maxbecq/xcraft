@@ -385,7 +385,7 @@ def houses(P, K, side, p, row, foot=None):
     """A row of houses, the old ones under their cornice."""
     for (u0, u1, y1), h in zip(wall(P, K, side, p, 0, row, foot), row):
         if not isinstance(h[1], str): cornice(P, side, p, u0, u1, y1)
-        if u1 - u0 > 2 and foot is None and h[2] and not isinstance(h[1], str): cornice(P, side, p, u0, u1, .1, .7)
+        if u1 - u0 > 2 and foot is None and h[2] and not isinstance(h[1], str): cornice(P, side, p, u0, u1, .1 if h[2] > 0 else -60, .7)  # a tower that stops below the street has none: drawn out of sight, for the chance draws
 
 
 def sign(P, K, i, side, p, u, y, storeys):
@@ -453,17 +453,35 @@ def flank(P, K, x, z, deep, y0, y1, face):
     box(P, 'S', (x - deep, z), deep - .1, deep + .1, .14, y0, y1, (92, 100, 109))
 
 
+def door(P, side, p, mid, y, e=0.0):
+    """A lit double door under its canopy, e tiles before a wall's usual block."""
+    k = SIDE[side][2]; half = .62
+    h = round(1.12 * UP); m = round(2 * half * k); yy, xx = np.mgrid[:h, :m]; a = np.array([255, 178, 96]) * (.55 + .5 * yy / h)[..., None]  # a lit hall behind two glass leaves
+    a[np.abs(xx - m / 2) < 2] = a[:, :3] = a[:, -3:] = (52, 40, 32); a[np.abs(yy - h * .55) < 1.5] = (92, 66, 44); a[yy < h * .2] *= .5; a[np.abs(yy - h * .2) < 1.5] = (52, 40, 32)
+    flat(side, p, mid - half, mid + half, .44 + e, y, y + 1.12, P, a.clip(0, 255).astype(np.uint8), glow=.6)
+    for u in (mid - half - .2, mid + half): box(P, side, p, u, u + .2, .62 + e, y, y + 1.2, (78, 86, 95), .3 + e)
+    box(P, side, p, mid - half - .4, mid + half + .4, 1.05 + e, y + 1.2, y + 1.36, (92, 101, 111), .3 + e); flat(side, p, mid - half - .3, mid + half + .3, 1.06 + e, y + 1.2, y + 1.24, P, np.full((2, 2, 3), (255, 176, 92), np.uint8), glow=.7)
+
+
+def portal(P, K, u, y, wide):
+    """Where a footbridge along x enters the slanted front: a tower's foot standing out over the deck's end, its door
+    towards the camera, a buttress on each side, its light on the deck."""
+    p = on_wall('F', (27, 94), u - wide / 2, 0, 0); p = (p[0], p[2]); top, foot = -.3, y - 2.95; n = np.ceil((top - foot) / ST); h = round((top - foot) * UP)
+    box(P, 'F', p, 0, wide, 1.0, foot, top, (44, 50, 57)); a, out = plain(K, round(wide * 80), int(n), 1); carve(P, 'F', p, 0, top, a[:h] * 1.15, out[:h], 1.0)
+    for v in (0, wide - .42):
+        for d, y0, y1 in ((1.75, foot, y - .2), (1.55, y - .2, y + .9), (1.3, y + .9, top - .25)): box(P, 'F', p, v, v + .42, d, y0, y1, (64, 72, 80), 1.0)
+    box(P, 'F', p, -.1, wide + .1, 1.35, top - .22, top, (74, 82, 91), 1.0); door(P, 'F', p, wide / 2, y, .8)
+    X, Z = mapped(y); on = np.abs(P.y - y) < .01; d = (X + Z - 121) / R2 - 1.1; q = (X - Z - (p[0] - p[1])) / R2 - wide / 2
+    P.rgb[on] += (np.array([150, 92, 40]) * (np.exp(-(d / 1.5) ** 2 - (q / (.6 + .3 * d.clip(0))) ** 2) * (d > 0))[..., None])[on]
+
+
 def landing(P, K, x, z, y, wide):
     """Where a footbridge enters the front along x = `x`: a block of the tower round its end, a lit door on the deck
     under a canopy, its light on the ground. The block goes down past the gallery and the girder, which end in it."""
     w = wide + .3; p = (x, z + w / 2); top, foot = -.3, y - 2.95; k = SIDE['E'][2]; n = np.ceil((top - foot) / ST); mid, half = w / 2, .62
     box(P, 'E', p, 0, w, .3, foot, top, (44, 50, 57), -1.6); a, out = plain(K, round(w * k), int(n), k / 80); h = round((top - foot) * UP); carve(P, 'E', p, 0, top, a[:h] * 1.15, out[:h], .3)
     a, out = plain(K, round(1.6 * k), int(n), k / 80); carve(P, 'S', (x - 1.3, z + w / 2), 0, top, a[:h] * 1.2, out[:h], .01)
-    h = round(1.12 * UP); m = round(2 * half * k); yy, xx = np.mgrid[:h, :m]; a = np.array([255, 178, 96]) * (.55 + .5 * yy / h)[..., None]  # a lit hall behind two glass leaves
-    a[np.abs(xx - m / 2) < 2] = a[:, :3] = a[:, -3:] = (52, 40, 32); a[np.abs(yy - h * .55) < 1.5] = (92, 66, 44); a[yy < h * .2] *= .5; a[np.abs(yy - h * .2) < 1.5] = (52, 40, 32)
-    flat('E', p, mid - half, mid + half, .44, y, y + 1.12, P, a.clip(0, 255).astype(np.uint8), glow=.6)
-    for u in (mid - half - .2, mid + half): box(P, 'E', p, u, u + .2, .62, y, y + 1.2, (78, 86, 95), .3)
-    box(P, 'E', p, mid - half - .4, mid + half + .4, 1.05, y + 1.2, y + 1.36, (92, 101, 111), .3); flat('E', p, mid - half - .3, mid + half + .3, 1.06, y + 1.2, y + 1.24, P, np.full((2, 2, 3), (255, 176, 92), np.uint8), glow=.7)
+    door(P, 'E', p, mid, y)
     X, Z = mapped(y); on = np.abs(P.y - y) < .01; d = X - x - .4; P.rgb[on] += (np.array([150, 92, 40]) * (np.exp(-(d / 1.5) ** 2 - ((Z - z) / (.6 + .3 * d.clip(0))) ** 2) * (d > 0))[..., None])[on]
 
 
@@ -828,9 +846,9 @@ def canyon(P, K):
     with apart(K, 62): flank(P, K, 27, 107, 1.1, DEEP, o[2], 'nervures'); flank(P, K, 27, 99, 1.6, DEEP, o[1], 'lignes')  # the towers' sides, under what hangs beside them
     P.lost = (was - P.glow).clip(0)  # the city's light they hide still fills the air around them
     # the great pieces: one of each, one or two to a screen, plain fronts between
-    sunburst(K, P, 'E', e, 10.9, .55 * ST, 2.1); great(P, 'couronne', 'F', f, 27.6, -6.9 * ST, -.25 * ST, .8, .56)
-    hologram(P, 9.7, -1.35 * ST, 2.2, 3.5); saucer(P, K, 27 + 17 / R2 + 1.2, 94 - 17 / R2 + 1.2, -1.2 * ST, 2.3); great(P, 'ventilateur', 'E', (27, 134), 7.4, -2.9 * ST, -.35 * ST, .8)
-    for s, p, u0, u1, y in (('E', e, 3.6, 4.8, -1), ('F', f, 14.6, 15.8, -2)): balcony(P, s, p, u0, u1, y * ST + .12)
+    sunburst(K, P, 'E', e, 10.9, .55 * ST, 2.1)
+    hologram(P, 9.7, -1.35 * ST, 2.2, 3.5); saucer(P, K, 27 + 27.4 / R2 + 1.2, 94 - 27.4 / R2 + 1.2, -1.2 * ST, 2.3); great(P, 'ventilateur', 'E', (27, 134), 7.4, -2.9 * ST, -.35 * ST, .8)
+    for s, p, u0, u1, y in (('E', e, 3.6, 4.8, -1), ('F', f, 20, 21.2, -2)): balcony(P, s, p, u0, u1, y * ST + .12)
     for i, s, p, u, y, n in ((4, 'E', e, 7, 2.6, 2.8), (3, 'F', f, 2.7, -.5, 2.7), (10, 'F', f, 7.6, .1, 3), (6, 'F', f, 22.5, -.2, 2.6)): sign(P, K, i, s, p, u, y * ST, n)
     # the lower stretch, past the road: the same front goes on, the road's own bridge in lattice
     houses(P, K, 'E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
@@ -839,11 +857,12 @@ def canyon(P, K):
     # two footbridges, far from the road and from each other
     bridge(P, K, 100.4, -1.25 * ST, 2.6)
     with apart(K, 63): landing(P, K, 27, 100.4, -1.25 * ST, 2.6); steps(P, NX, 100.4, -1.25 * ST, 1.7)
-    bridge(P, K, 76, -1.7 * ST, 2.8, 121.1 - 76 - 1.4, NS + 1 - 76)
+    bridge(P, K, 82.5, -1.7 * ST, 2.8, 121 - 82.5 - 1.4, 136 - 82.5 + 1)
+    with apart(K, 67): portal(P, K, 16.26, -1.7 * ST, 4.6); steps(P, 136 - 82.5 + .9, 82.5, -1.7 * ST, 1.9, 8.2, 20)
     # what keeps people off the void, on both banks and along the road's bridge
     A, F, M = 'glass', 'field', 'solid'; c = NS - NX
     rails(P, 'E', (27, 113), 5.9, [A, A]); rails(P, 'E', (27, 97), 3, [M]); rails(P, 'F', f, 27, [A, A, M, F, A, A, M, F])
-    rails(P, 'E', (NX, 113), 113 - c, [A, F, A, M]); rails(P, 'F', (NX, c), 4 * R2, [A, F]); rails(P, 'E', (45, 95), 4, [M]); rails(P, 'F', (45, 91), 11 * R2, [A, A, F, M]); rails(P, 'S', (56, 80), 4, [A]); rails(P, 'F', (60, 80), 10 * R2, [A, F, A, M])
+    rails(P, 'E', (NX, 113), 113 - c, [A, F, A, M]); rails(P, 'F', (NX, c), 4 * R2, [A, F]); rails(P, 'E', (45, 95), 4, [M]); rails(P, 'F', (45, 91), 10.6, [A, A, F]); rails(P, 'F', (45 + 13.4 / R2, 91 - 13.4 / R2), 11 * R2 - 13.4, [M]); rails(P, 'S', (56, 80), 4, [A]); rails(P, 'F', (60, 80), 10 * R2, [A, F, A, M])
     rails(P, 'S', (27, 113), NX - 27, [M, F, M]); rails(P, 'S', (27, 120), NX - 27, [M, F, M]); rails(P, 'E', (27, 134), 14, [A, M, A, F]); rails(P, 'E', (NX, 134), 14, [A, F, A, M])
     for n, x, z in (('clim-grande', 26, 101.6), ('cuve-ventilateur', 26, 103.4), ('clim-basse', 26.1, 106)): piece(P, K, n, x, 3 * ST, z)
     piece(P, K, 'antennes', 25.7, 3 * ST, 104.9)

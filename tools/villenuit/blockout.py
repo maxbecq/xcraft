@@ -306,6 +306,12 @@ def planes(tiles, straight):
     return out
 
 
+FUTUR = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "futur.json"))) if NEW else {"sites": [], "islands": []}
+RESERVED = [q for t in FUTUR["sites"] for q in (t["clear"], [[N - x, N - z] for x, z in t["clear"]])]
+ISLANDS = [(q, n) for t in FUTUR["islands"] for q, n in ((t["points"], t["storeys"]), ([[N - x, N - z] for x, z in t["points"]], t["storeys"]))]
+LANDMARKS = {(x, z): t["floor"] for t in FUTUR["sites"] for q in (t["clear"], [[N - x, N - z] for x, z in t["clear"]]) for x in range(-20, N + 20) for z in range(-20, N + 20) if inside(q, x + 0.5, z + 0.5)}
+
+
 def allowed(x, z):
     """How high a building may rise on this tile: the ground a player sees behind it (away from the camera, towards
     -x -z) stays in view but for a tile and a half. None: nothing playable behind, no limit."""
@@ -314,6 +320,8 @@ def allowed(x, z):
             return None
         if playable(x - s, z - s):
             return max(corners(x - s, z - s)) + 1.3 + 0.62 * (s - 1) * R2
+        if (x - s, z - s) in LANDMARKS:  # nor may it hide more than the foot of a futuristic building
+            return LANDMARKS[x - s, z - s] + 1.5 + 0.62 * (s - 1) * R2
     return None
 
 
@@ -985,25 +993,19 @@ def building(lot, tiles, far, key):
     CUR[0] = (0, 0, 0, 1)
 
 
-FUTUR = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "futur.json"))) if NEW else {"sites": [], "islands": []}
-RESERVED = [q for t in FUTUR["sites"] for q in (t["points"], [[N - x, N - z] for x, z in t["points"]])]
-ISLANDS = [(q, n) for t in FUTUR["islands"] for q, n in ((t["points"], t["storeys"]), ([[N - x, N - z] for x, z in t["points"]], t["storeys"]))]
 
 
-def futuristic(name, p, y, k):
+def futuristic(kind_, x, z, y, k, turn):
     """The rough volume of one of the futuristic buildings, what flies behind it being hidden: futur.py has the real one."""
-    (x0, z0), (x1, z1) = p[0], p[2]
-    if name == "trone":
-        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    a = math.radians(turn)
+    put = lambda pts: [(x + (u * math.cos(a) + v * math.sin(a)) * k, z + (v * math.cos(a) - u * math.sin(a)) * k) for u, v in pts]
+    if kind_ == "trone":
         for low, high, r in ((0, 3.4, 6.1), (3.4, 6.5, 5.2), (6.5, 9.5, 4.3), (9.5, 12.5, 3.3), (12.5, 14.6, 2.6)):
-            prism([(cx + r * k * math.cos((i + 0.5) * math.pi / 4), cz + r * k * math.sin((i + 0.5) * math.pi / 4)) for i in range(8)], y + low * k, y + high * k, "wall")
-    elif name == "nef":
-        for low, high, a, b, c in ((0, 6.6, 0.6, 0, 1.6), (6.6, 10.4, 1.4, 0, 4.8), (10.4, 12, 2.4, 1, 6.2)):
-            prism([(x0 + a * k, z0 + b * k), (x1 - a * k, z0 + b * k), (x1 - a * k, z1 - c * k), (x0 + a * k, z1 - c * k)], y + low * k, y + high * k, "wall")
-    else:
-        m = (z0 + z1) / 2
-        for a, b, h in ((z0 + 0.5 * k, m - 1.5 * k, 14), (m - 1.5 * k, m + 1.5 * k, 10.4), (m + 1.5 * k, z1 - 0.5 * k, 11)):
-            prism([(x0 + 0.8 * k, a), (x1 - 1.2 * k, a), (x1 - 1.2 * k, b), (x0 + 0.8 * k, b)], y, y + h * k, "wall")
+            prism(put([(r * math.cos((i + 0.5) * math.pi / 4), r * math.sin((i + 0.5) * math.pi / 4)) for i in range(8)]), y + low * k, y + high * k, "wall")
+        return
+    boxes = ((-10.7, -6.6, 10.7, 5, 0, 6.6), (-9.9, -6.6, 9.9, 1.8, 6.6, 10.4), (-8.9, -5.6, 8.9, 0.4, 10.4, 12)) if kind_ == "nef" else ((-2.5, -4.2, 2.2, -1.5, 0, 14), (-2.5, -1.5, 2.2, 1.5, 0, 10.4), (-2.5, 1.5, 2.2, 4.2, 0, 11))
+    for x0, z0, x1, z1, low, high in boxes:
+        prism(put([(x0, z0), (x1, z0), (x1, z1), (x0, z1)]), y + low * k, y + high * k, "wall")
 
 
 def raise_house(lot, tiles, far, key):
@@ -1278,8 +1280,8 @@ for z in range(LO, HI):
             building(lot, tiles, far, (x // CELL, z // CELL, far))
 
 for t in FUTUR["sites"]:
-    if t["name"] in os.environ.get("FUTUR", ",".join(s["name"] for s in FUTUR["sites"])).split(","):
-        futuristic(t["name"], t["points"], t["floor"], t["size"])
+    for x, z in (t["at"], [N - t["at"][0], N - t["at"][1]]):
+        futuristic(t["kind"], x, z, t["floor"], t["size"], t["turn"])
 
 if "lots" in sys.argv:
     json.dump({"runs": RUNS, "lots": LOTS, "flush": [[*t, h] for t, h in FLUSH.items()]}, open(sys.argv[-1], "w"))

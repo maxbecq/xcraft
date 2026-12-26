@@ -11,13 +11,17 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__)); PIECES, OUT, *ONE = sys.argv[sys.argv.index('--') + 1:]
 R2, P = math.sqrt(2), math.radians(35); C, S = math.cos(P), math.sin(P)
-FIT = [0, 0, 0, 1]  # the place's far corner (x, floor, z) and how large its building is made, against its drawing below
-V = lambda x, y, z: Vector((FIT[0] + (x - FIT[0]) * FIT[3], -(FIT[2] + (z - FIT[2]) * FIT[3]), FIT[1] + (y - FIT[1]) * FIT[3]))  # the game's axes: y up, z towards the camera
+FIT = [0, 0, 0, 1, 0]  # where a building stands (x, floor, z), its size against its drawing below, how far it is turned
+def V(x, y, z):
+    """From a building's own axes to Blender's: y up, z towards the camera, both as in the game."""
+    ox, oy, oz, k, a = FIT; return Vector((ox + (x * math.cos(a) + z * math.sin(a)) * k, -(oz + (z * math.cos(a) - x * math.sin(a)) * k), oy + y * k))
 
 
 def node(t, op, values):
     n = t.nodes.new('ShaderNodeMath'); n.operation = op
-    for i, v in enumerate(values): t.links.new(v, n.inputs[i])
+    for i, v in enumerate(values):
+        if isinstance(v, (int, float)): n.inputs[i].default_value = v
+        else: t.links.new(v, n.inputs[i])
     return n.outputs[0]
 
 
@@ -38,11 +42,23 @@ def material(name, colour, rough=.55, glow=0, panels=0, metal=.35):
     uv = t.nodes.new('ShaderNodeCombineXYZ'); link(along, uv.inputs[0]); link(up, uv.inputs[1]); brick = t.nodes.new('ShaderNodeTexBrick'); link(uv.outputs[0], brick.inputs['Vector'])
     for k, v in {'Color1': (.62, .62, .62, 1), 'Color2': (1.25, 1.25, 1.25, 1), 'Mortar': (.22, .22, .22, 1), 'Scale': 1, 'Mortar Size': .012, 'Brick Width': 1.15, 'Row Height': .478}.items(): brick.inputs[k].default_value = v
     p = t.nodes.new('ShaderNodeMix'); p.data_type = 'RGBA'; p.blend_type = 'MULTIPLY'; p.inputs['Factor'].default_value = .85; link(last, p.inputs['A']); link(brick.outputs['Color'], p.inputs['B']); last = p.outputs['Result']
+    # riveted plates, what runs down from their joints, rust in it
+    fold = lambda x, step: calc('MODULO', calc('ADD', x, 400), step); sq = lambda x: calc('MULTIPLY', x, x)
+    rivet = calc('LESS_THAN', calc('ADD', sq(calc('SUBTRACT', fold(along, .23), .115)), sq(calc('SUBTRACT', fold(up, .478), .075))), .00075); rim = calc('LESS_THAN', fold(up, .478), .035)
+    second = t.nodes.new('ShaderNodeTexBrick'); link(uv.outputs[0], second.inputs['Vector'])  # greater plates laid over the small ones, one in two proud of them
+    for k, v in {'Color1': (.5, .5, .5, 1), 'Color2': (1.2, 1.2, 1.2, 1), 'Mortar': (.12, .12, .12, 1), 'Scale': 1, 'Mortar Size': .02, 'Brick Width': 1.9, 'Row Height': 1.434}.items(): second.inputs[k].default_value = v
+    run = t.nodes.new('ShaderNodeTexNoise'); run.inputs['Scale'].default_value = 1; run.inputs['Detail'].default_value = 5; way2 = t.nodes.new('ShaderNodeCombineXYZ'); link(calc('MULTIPLY', along, 13), way2.inputs[0]); link(calc('MULTIPLY', up, .55), way2.inputs[1]); link(way2.outputs[0], run.inputs['Vector'])
+    high = calc('DIVIDE', fold(up, 1.434), 1.434); streak = calc('MULTIPLY', calc('MULTIPLY', calc('SUBTRACT', run.outputs[0], .5), 5), high); streak = calc('MINIMUM', calc('MAXIMUM', streak, 0), 1)
+    def lay(way_, fac, colour):
+        m_ = t.nodes.new('ShaderNodeMix'); m_.data_type = 'RGBA'; m_.blend_type = way_; link(last, m_.inputs['A']); link(fac, m_.inputs['Factor']) if not isinstance(fac, float) else setattr(m_.inputs['Factor'], 'default_value', fac)
+        link(colour, m_.inputs['B']) if not isinstance(colour, tuple) else setattr(m_.inputs['B'], 'default_value', colour); return m_.outputs['Result']
+    last = lay('MULTIPLY', .8, second.outputs['Color']); last = lay('MIX', calc('MULTIPLY', streak, .75), (.022, .016, .013, 1)); last = lay('MIX', calc('MULTIPLY', calc('GREATER_THAN', streak, .8), .5), (.085, .036, .016, 1)); last = lay('MULTIPLY', 1.0, (.86, .88, .92, 1))
+    last = lay('MIX', calc('MULTIPLY', rim, .3), (.20, .22, .25, 1)); last = lay('MIX', rivet, (.24, .27, .30, 1)); relief = calc('ADD', calc('MULTIPLY', rivet, 1.2), calc('ADD', calc('MULTIPLY', second.outputs['Color'], .5), calc('MULTIPLY', brick.outputs['Color'], .3)))
     if panels:
         wave = t.nodes.new('ShaderNodeMath'); wave.operation = 'PINGPONG'; wave.inputs[1].default_value = panels / 2; link(split.outputs['Z'], wave.inputs[0])
         cut = t.nodes.new('ShaderNodeMapRange'); link(wave.outputs[0], cut.inputs[0]); cut.inputs[1].default_value, cut.inputs[2].default_value, cut.inputs[3].default_value = .012, .035, .3
         j = t.nodes.new('ShaderNodeMix'); j.data_type = 'RGBA'; j.blend_type = 'MULTIPLY'; j.inputs['Factor'].default_value = 1; link(last, j.inputs['A']); link(cut.outputs[0], j.inputs['B']); last = j.outputs['Result']
-    link(last, b.inputs['Base Color']); bump = t.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = .35; bump.inputs['Distance'].default_value = .05; link(img.outputs[0], bump.inputs['Height']); link(bump.outputs[0], b.inputs['Normal'])
+    link(last, b.inputs['Base Color']); bump = t.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = .35; bump.inputs['Distance'].default_value = .05; link(calc('ADD', img.outputs[0], relief), bump.inputs['Height']); link(bump.outputs[0], b.inputs['Normal'])
     return m
 
 
@@ -133,12 +149,15 @@ def pylones(p, y):
     block(x0 + 1.6, m - 1.8, x1 - 2.2, m + 1.8, y + 9.9, y + 10.5, 'acier')
 
 
-def render(name, points, y, size):
+SIZE = {'trone': (13.33, 13.33), 'nef': (22.67, 13.33), 'pylones': (6.75, 9.375)}  # tiles, at size 1
+
+
+def render(name, kind, at, turn, size, floor, points, **_):
     global MAT
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
     MAT = {'pierre': material('pierre', (.185, .205, .235), panels=1.434), 'acier': material('acier', (.085, .098, .118), .45, metal=.6), 'dalle': material('dalle', (.075, .085, .095)), 'verre': material('verre', (.012, .016, .022), .25, metal=0),
            'fenetre': material('fenetre', (.80, .30, .07), glow=.75), 'braise': material('braise', (.95, .34, .08), glow=1.0), 'coeur': material('coeur', (.10, .46, .46), glow=.8), 'vitrail': material('vitrail', (.70, .30, .06), glow=.8)}
-    (a, b), FIT[:] = points[0], (points[0][0], y, points[0][1], size); globals()[name]([(a + (p - a) / size, b + (q - b) / size) for p, q in points], y); FIT[:] = 0, 0, 0, 1; (x0, z0), _, (x1, z1), _ = points; hi = 16.5 * size; far = [((x - z) / R2, h * C - (x + z) / R2 * S) for x in (x0, x1) for z in (z0, z1) for h in (y, y + hi)]
+    w, d = SIZE[kind]; FIT[:] = at[0], floor, at[1], size, math.radians(turn); globals()[kind]([(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)], 0); FIT[:] = 0, 0, 0, 1, 0; y = floor; hi = 16.5 * size; far = [((x - z) / R2, h * C - (x + z) / R2 * S) for x, z in points for h in (y, y + hi)]
     u0, u1, v0, v1 = min(q[0] for q in far) - .6, max(q[0] for q in far) + .6, min(q[1] for q in far) - .6, max(q[1] for q in far) + .2; w, h = round((u1 - u0) * 40) * 2, round((v1 - v0) * 40) * 2; sx, sy = u0 + w / 160, v0 + h / 160
     sx, sy = round(sx * 80) / 80, round(sy * 80) / 80; a, b = sx * R2, -sy * R2 / S; at = Vector(((a + b) / 2, -(b - a) / 2, 0)); off = Vector((C / R2, -C / R2, S)) * 200
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); cam.data.type = 'ORTHO'; cam.data.ortho_scale = max(w, h) / 80; cam.data.clip_end = 900; cam.location = at + off; cam.rotation_euler = (-off).to_track_quat('-Z', 'Y').to_euler(); sc.camera = cam
@@ -161,4 +180,4 @@ def render(name, points, y, size):
 
 
 for site in json.load(open(f'{HERE}/futur.json'))['sites']:
-    if not ONE or site['name'] in ONE: render(site['name'], site['points'], site['floor'], site['size'])
+    if not ONE or site['name'] in ONE: render(**site)
