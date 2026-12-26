@@ -25,9 +25,16 @@ export const siteModels = (type: string): string[] => (SITE_STATES[type] ?? []).
  * evolved one takes its place (the user 26/12: « Pour une évolution de bâtiment, il ne faut pas que le bâtiment soit
  * repris de zéro. On peut garder la logique des échafaudages. »): no walls of theirs. */
 export const EVOLVED = new Set(['grandealchimisterie']);
+/** What such an evolution adds round the standing building from the middle of the work on: the evolved one's own parts,
+ * half built (the user 26/12: « On peut ajouter une image intermédiaire entre les deux états du bâtiment avec les cuves
+ * en construction par exemple »). */
+export const EVOLVED_PARTS: Record<string, string> = { grandealchimisterie: 'grandealchimisterie-cuves' };
+export const PARTS_FROM = 0.5;
+/** How long its scaffolding then takes to come down round them (s of the work), its crane left at work. */
+export const PARTS_CLEAR_S = 2;
 
 /** All a type's site is drawn with. */
-export const siteFiles = (type: string): string[] => [...siteModels(type), ...(SCAFFOLDED.has(type) || EVOLVED.has(type) ? [scaffoldModel(type)] : [])];
+export const siteFiles = (type: string): string[] => [...siteModels(type), ...(SCAFFOLDED.has(type) || EVOLVED.has(type) ? [scaffoldModel(type)] : []), ...(EVOLVED_PARTS[type] ? [EVOLVED_PARTS[type]] : [])];
 /** The type each of those models belongs to. */
 export const SITE_OF: Record<string, string> = Object.fromEntries([...Object.keys(SITE_STATES), ...EVOLVED].flatMap((t) => siteFiles(t).map((m) => [m, t])));
 

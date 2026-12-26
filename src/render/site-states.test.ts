@@ -278,29 +278,32 @@ it("an evolution's scaffolding goes up round the building it starts from, never 
   const { w, b, r, draw } = site('alchimisterie');
   templates.set('alchimisterie', new Group().add(Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name: 'alchimisterie' })));
   templates.set(scaffoldModel('grandealchimisterie'), scaffolding());
+  templates.set('grandealchimisterie-cuves', new Group().add(Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name: 'cuves' })));
   const to = DEFS.grandealchimisterie as BuildingDef;
   const at = (p: number) => {
     b.queue = ['grandealchimisterie'];
     b.trainLeft = Math.round((1 - p) * ticks(to.buildTime));
     const { v, names } = draw(1);
-    return { names, up: v!.morph!.scaffold!.up, under: !!v!.root.getObjectByName('echafaudage') };
+    return { names, up: v!.morph!.scaffold!.up, vats: v!.root.getObjectByName('cuves')?.parent?.visible, under: !!v!.root.getObjectByName('echafaudage') };
   };
-  const [a, c] = [at(0.1), at(0.9)];
+  const [a, mid, c] = [at(0.1), at(0.45), at(0.9)];
   for (const k of [a, c]) expect(k).toMatchObject({ names: ['alchimisterie'], under: true });
-  expect(c.up).toBeGreaterThan(a.up);
+  // its vats, half built, from the middle of the work on, the scaffolding down again so as not to hide them
+  expect(mid.up).toBeGreaterThan(a.up);
+  expect(c.up).toBe(0);
+  expect([a.vats, mid.vats, c.vats]).toEqual([false, false, true]);
   // cancelled: gone at once
   b.queue = [];
   expect(draw(1).v!.morph).toBeUndefined();
+  expect(r.views.get(b.id)!.root.getObjectByName('cuves')).toBeUndefined();
   at(0.9);
-  // done: the evolved building in the scaffolding, soon taken down
+  // done: the evolved building alone, its scaffolding already down
   b.queue = [];
   Object.assign(b, { type: 'grandealchimisterie', def: to });
   const end = draw(1);
   expect(end.names).toEqual(['grandealchimisterie']);
-  expect(end.v!.root.getObjectByName('echafaudage')).toBeDefined();
-  for (let i = 0; i < 80; i++) draw(1);
+  for (const name of ['cuves', 'echafaudage']) expect(end.v!.root.getObjectByName(name)).toBeUndefined();
   expect(r.views.get(b.id)!.morph).toBeUndefined();
-  expect(r.views.get(b.id)!.root.getObjectByName('echafaudage')).toBeUndefined();
   expect(w.entities.has(b.id)).toBe(true);
 });
 

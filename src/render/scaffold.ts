@@ -121,10 +121,11 @@ export class Scaffold {
     this.work(0);
   }
 
-  /** At `p` of the work (0 to 1): its pieces up, those rising, the wheel and its load. */
-  work(p: number): void {
+  /** At `p` of the work (0 to 1): its pieces up, those rising, the wheel and its load; `built`: how far up its pieces
+   * are, when not in step with the work. */
+  work(p: number, built = p): void {
     const n = this.pieces.ends.length;
-    const at = Math.min(1, p / WHOLE_AT);
+    const at = Math.min(1, built / WHOLE_AT);
     // each piece starts in turn, the last one up as the scaffolding is whole
     const w = Math.min(0.5, RAISE_S / (this.total * WHOLE_AT));
     const start = (i: number) => (i / Math.max(1, n - 1)) * (1 - w);

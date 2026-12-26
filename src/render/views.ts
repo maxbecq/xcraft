@@ -174,8 +174,9 @@ export interface View {
    * the work it shows (`p`, following the simulation's from tick to tick), and, the building done, how long it has been
    * coming down (s). */
   stages?: { models: Object3D[]; wide: number[]; i: number; /** The state its dust was last raised for. */ dusted: number; at: number; scaffold?: Scaffold; p: number; down: number };
-  /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top. */
-  morph?: { storeys: Object3D[]; t: number; down: boolean; scaffold?: Scaffold };
+  /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top;
+   * `parts`: the evolved one's, half built, standing round it from the middle of the work on (site-states.ts). */
+  morph?: { storeys: Object3D[]; t: number; down: boolean; scaffold?: Scaffold; parts?: Object3D };
   /** Z building being fabricated: a ring of cyan light at the height being laid. */
   seam?: Mesh;
   /** Z building being fabricated: its own materials cut by a plane rising from `bottom` to `top`. */
