@@ -7,3 +7,4 @@ tools/meshy/out/
 
 # Visual research (inspiration images by camp and universe): too heavy for the repository
 recherches-visuelles/
+__pycache__/
