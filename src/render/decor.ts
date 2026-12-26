@@ -10,7 +10,8 @@ import { lowLight, outOfStream } from './streams';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
-import { basaltPicture, currentBiome, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
+import { lavaBed } from './lavariver';
+import { basaltPicture, currentBiome, lavaFlows, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -475,6 +476,7 @@ export class Decor {
         if (r > (own.length ? 0.4 : 0.32)) continue;
         const px = x + rand(x + 500, y + 500, 33) * 2;
         const pz = y + rand(x + 500, y + 500, 35) * 2;
+        if (lavaFlows(this.map) && lavaBed(this.map, px, pz)[0] > 0) continue; // none in a river of lava
         if (!this.first(px, pz)) continue;
         const type = r < 0.08 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : r < 0.26 ? 'dead_tree' : r < 0.32 ? 'dry_bush' : own[Math.floor(rand(x + 500, y + 500, 37) * own.length)][0];
         spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500], size: type === 'dead_tree' && this.flora === 'volcan' ? 1.3 + rand(x + 500, y + 500, 41) * 0.4 : undefined }); // their bare trees taller out there, where they hide no unit

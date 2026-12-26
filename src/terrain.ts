@@ -10,6 +10,7 @@ export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES, hasFloor } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { bridgeEdges, bridgeShade } from './render/bridgeslab';
+import { hasLavaRiver, lavaBed, lavaMesh, RIVER_FADE, RIVER_LAND } from './render/lavariver';
 import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
@@ -2565,6 +2566,9 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
 
 /** How far the land goes on beyond the map's edges, in tiles: past the fade to black (see fogMaterial). */
 const OUT_R = 6; // a multiple of the outskirts' grid step
+/** The same, further by the volcano's rivers of lava (render/lavariver.ts). */
+const landOut = (map: GameMap) => (lavaFlows(map) ? RIVER_LAND : OUT_R);
+export const lavaFlows = (map: GameMap): boolean => B.ground === 'volcan' && hasLavaRiver(map);
 const smooth01 = (t: number) => {
   const c = Math.min(1, Math.max(0, t));
   return c * c * (3 - 2 * c);
@@ -2596,7 +2600,8 @@ export function outskirtHeight(map: GameMap, x: number, z: number): number {
     (edgeHeight(map, ix, iz) * (1 - u) + edgeHeight(map, ix + 1, iz) * u) * (1 - v) + (edgeHeight(map, ix, iz + 1) * (1 - u) + edgeHeight(map, ix + 1, iz + 1) * u) * v;
   const t = smooth01(d / 9);
   const far = (noise(x, z, 9, 81) * 2.4 - 0.75) * LEVEL_HEIGHT + (noise(x, z, 3, 83) - 0.5) * 0.5;
-  return edge * (1 - t) + far * t;
+  const cut = d > 0 && lavaFlows(map) ? lavaBed(map, x, z)[0] : 0;
+  return (edge * (1 - t) + far * t) * (1 - cut) - cut * LEVEL_HEIGHT;
 }
 
 /** What lies on the ground (render/basemarks.ts) rises with it under Thor's blows, or the wave would pass over it. */
@@ -2736,10 +2741,11 @@ export const overVoid = (map: GameMap, x: number, z: number) =>
 function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture): Steps<Group> {
   const b = new Builder();
   const up = new Vector3(0, 1, 0);
+  const OUT = landOut(map);
   const STEP = 1; // the map's own step, so each vertex on the edge is one of the ground's
   const cache = new Map<number, [Vector3, Color]>();
   const vert = (x: number, z: number): [Vector3, Color] => {
-    const key = (z + OUT_R) * 4096 + x + OUT_R;
+    const key = (z + OUT) * 4096 + x + OUT;
     const hit = cache.get(key);
     if (hit) return hit;
     const h = outskirtHeight(map, x, z);
@@ -2748,13 +2754,15 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     const lv = Math.min(2, Math.max(0, Math.round((h - dune) / LEVEL_HEIGHT)));
     const c = B.levels[lv].clone().lerp(B.patch, Math.max(0, noise(x, z, 9, 3) - 0.3) * 1.6 * (1 - smooth01(outDist(map, x, z) / 20) * 0.6) * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(x, z, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
     c.multiplyScalar((0.94 + noise(x, z, 2, 5) * 0.12) * (1 + (dune / (B.dunes ?? 1)) * 0.25));
+    // The lava's light on its bed's sides and rims.
+    if (outDist(map, x, z) > 0 && lavaFlows(map)) { const near = lavaBed(map, x, z)[1]; c.multiplyScalar(1 - 0.45 * near); c.r += near * 3.2; c.g += near * 0.62; }
     const v: [Vector3, Color] = [new Vector3(x, h, z), c];
     cache.set(key, v);
     return v;
   };
-  for (let z = -OUT_R; z < map.height + OUT_R; z += STEP) {
+  for (let z = -OUT; z < map.height + OUT; z += STEP) {
     yield;
-    for (let x = -OUT_R; x < map.width + OUT_R; x += STEP) {
+    for (let x = -OUT; x < map.width + OUT; x += STEP) {
       if (x >= 0 && z >= 0 && x + STEP <= map.width && z + STEP <= map.height) continue;
       if (voidOf(map) && overVoid(map, x, z)) continue; // a bottomless chasm goes on under the edge, into the dark
       const v = [vert(x, z), vert(x + STEP, z), vert(x + STEP, z + STEP), vert(x, z + STEP)];
@@ -2777,6 +2785,12 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   sheet.material.userData.fogged = true;
   sheet.userData.noPick = true;
   g.add(land, sheet);
+  if (lavaFlows(map)) {
+    // On the land as drawn, its corners' heights evened out between them.
+    const flat = (x: number, z: number) => { const [i, k] = [Math.floor(x), Math.floor(z)]; const [u, v] = [x - i, z - k]; const y = (a: number, b: number) => vert(a, b)[0].y; return (y(i, k) * (1 - u) + y(i + 1, k) * u) * (1 - v) + (y(i, k + 1) * (1 - u) + y(i + 1, k + 1) * u) * v; };
+    const lava = lavaMesh(map, flat);
+    if (lava) g.add(lava);
+  }
   return g;
 }
 
@@ -2823,6 +2837,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
   mat.onBeforeCompile = (shader, r) => {
     prev?.call(mat, shader, r);
     shader.uniforms.fogMap = { value: fog };
+    shader.uniforms.edgeFade = { value: new Vector2(...(lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) };
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')
@@ -2837,7 +2852,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
       );
     shader.fragmentShader = shader.fragmentShader
       // mapSize is already declared on the ground (untile).
-      .replace('#include <common>', `#include <common>\nvarying vec2 vFogUv;\nuniform sampler2D fogMap;${shader.fragmentShader.includes('uniform vec2 mapSize') ? '' : '\nuniform vec2 mapSize;'}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vFogUv;\nuniform vec2 edgeFade;\nuniform sampler2D fogMap;${shader.fragmentShader.includes('uniform vec2 mapSize') ? '' : '\nuniform vec2 mapSize;'}`)
       // The tile's fog; beyond the map's edges (the land out there, its rocks), the nearest edge tile's, then black
       // two to four tiles out: the map ends in the dark.
       .replace(
@@ -2845,7 +2860,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
         `#include <dithering_fragment>
         vec2 fogLo = 0.5 / mapSize;
         ${FOG_GLSL(FOG_AT)}
-        gl_FragColor.rgb *= 1.0 - smoothstep(2.0, 4.0, length((vFogUv - clamp(vFogUv, 0.0, 1.0)) * mapSize));`,
+        gl_FragColor.rgb *= 1.0 - smoothstep(edgeFade.x, edgeFade.y, length((vFogUv - clamp(vFogUv, 0.0, 1.0)) * mapSize));`,
       );
   };
 }

@@ -10,7 +10,7 @@ import { picture } from './textures';
  */
 
 /** A point of a stream: where it is and half its width, in tiles, 0 where it rises. */
-type Point = [x: number, z: number, half: number];
+export type Point = [x: number, z: number, half: number];
 
 const streamsOf = new WeakMap<GameMap, Point[][]>();
 
@@ -107,7 +107,7 @@ function smoothed(path: number[], wall: number[], W: number, H: number, half: nu
 }
 
 /** How many tiles the pictures cover: the bed's along and across, for a stream of its own half width (tools/biomes/ruisseau.py). */
-const BED = [16, 4, 0.78];
+export const BED = [16, 4, 0.78];
 /** How deep the matter lies under the ground, in tiles, drawn as looked into from the game's one angle (camera.ts). */
 const DEEP = 0.3;
 /** Towards the sun along the ground (main.ts SUN_OFFSET), and what a look goes on over the ground for each tile down. */
@@ -118,7 +118,7 @@ let pictures: [bed: Texture, matter: Texture] | undefined;
 const streamPictures = () => (pictures ??= [picture('etrange-ruisseau-lit', false, 1, 'webp'), picture('etrange-ruisseau', false)]);
 
 /** Ribbons laid along `lines` on the ground, as wide on each side as `reach` says. At each point: how far along and across it lies (tiles), which way the line goes, half its width and the ribbon's. */
-function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number, whirling = false): BufferGeometry | null {
+export function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number, whirling = false): BufferGeometry | null {
   const [pos, lie, wide, whirl, index]: number[][] = [[], [], [], [], []];
   for (const line of lines) {
     const turning = whirling ? whirls(line) : [];
@@ -154,7 +154,7 @@ function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number
 }
 
 /** What is cut in the low land: seen, never clicked. */
-function carved(g: BufferGeometry, key: string, over: number, body: string): Mesh {
+export function carved(g: BufferGeometry, key: string, over: number, body: string): Mesh {
   const mat = new MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -over, polygonOffsetUnits: -4 * over });
   mat.customProgramCacheKey = () => key;
   mat.onBeforeCompile = (shader) => {
@@ -198,7 +198,7 @@ export function whirls(line: Point[]): Whirl[] {
 }
 
 /** What runs in the streams, `d` tiles in from its edge (the user, 25/12: the heavy one, « avec quelques tourbillons lents »): a matter that skins over, dark rafts drifting on it, torn apart where it runs, its light in the rents. */
-const MATTER = `vec2 e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
+export const MATTER_FLOW = `vec2 e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
     // A whirl: it holds the skin back and winds it up, quicker towards its eye, all of it slack at its rim.
     vec2 q = vec2(hit.x * ${BED[0].toFixed(1)} - vWhirl.x, (hit.y - 0.5) * 2.0 * vWide.y - vWhirl.y);
     float far = length(q) / max(vWhirl.z, 0.01), hold = 1.0 - smoothstep(0.15, 1.0, far);
@@ -223,16 +223,16 @@ const MATTER = `vec2 e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
     float wound = hold * smoothstep(0.02, 0.16, far) * (0.75 + 0.25 * sin(lavaTime * 0.13 + vWhirl.x));
     skin = mix(skin, a.b * mix(1.25, 0.25, smoothstep(0.1, 0.8, arm)), min(1.0, wound * 1.6));
     skin *= smoothstep(-0.02, 0.10, d) * mix(1.0, 0.3, (1.0 - smoothstep(0.04, 0.16, far)) * step(0.01, vWhirl.z));
-    float open_ = smoothstep(0.29, 0.20, skin);
+    float open_ = smoothstep(0.29, 0.20, skin);`;
+/** Its colours, on the strange world. */
+const MATTER = `${MATTER_FLOW}
     vec3 matter = vec3(0.016, 0.034, 0.085) * (0.5 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.5);
     matter += vec3(0.0, 0.10, 0.16) * smoothstep(0.62, 0.3, skin);
     vec3 deep = mix(vec3(0.0, 0.10, 0.30), vec3(0.02, 0.50, 0.62), smoothstep(0.25, 0.75, a.g * 0.6 + a.r * 0.45));
     matter = mix(matter, deep * (0.45 + 1.1 * smoothstep(0.45, 0.85, a.r)) + vec3(0.2, 0.4, 0.38) * smoothstep(0.75, 0.97, a.r), open_);`;
 
-/** The streams over the tiles of `area`, laid on the ground whose height is `ground` (its middle, without the level). */
-export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {
-  const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2), true);
-  return g && carved(g, 'strange-stream', 3, `
+/** A bed cut in the ground, looked down into: `matter` colours what runs in it (vec3 matter), `walls` its sides (vec3 rock). */
+export const looked = (matter: string, walls: string): string => `
     vec2 size = vec2(1.0 / ${BED[0].toFixed(1)}, 0.5 / max(vWide.y, 0.2));
     vec2 at = vLie.xy * size + vec2(0.0, 0.5);
     // Down into the bed along the look, until it meets the rock or the matter.
@@ -251,15 +251,21 @@ export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: 
     float d = (bed.r - 0.5) * 1.2;
     float run = smoothstep(-0.02, 0.02, d) * smoothstep(0.2, 0.05, down);
     float shade = max(smoothstep(0.3, 0.6, texture2D(bedMap, hit + sun * 0.08).b), smoothstep(0.75, 1.0, texture2D(bedMap, hit + sun * 0.17).b));
-    ${MATTER}
-    matter *= mix(1.0, 0.5, shade);
+    ${matter}
+    matter *= mix(1.0, ${matter === MATTER ? '0.5' : '0.8'}, shade);
+    ${walls}
+    diffuseColor = vec4(mix(rock, matter, run), smoothstep(0.99, 0.9, down));`;
+
+/** The streams over the tiles of `area`, laid on the ground whose height is `ground` (its middle, without the level). */
+export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {
+  const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2), true);
+  return g && carved(g, 'strange-stream', 3, looked(MATTER, `
     // Its walls: the ground's own rock, lit from the sun's side above, by the matter from below.
     vec4 bare = bareRock(vAt + look * (1.0 - down));
     float lean = tall - texture2D(bedMap, hit + sun * 0.06).b;
     vec3 stone = bareColour(bare.z) * vec3(0.62, 0.82, 1.12);
     vec3 rock = stone * (0.08 + 0.27 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
-    rock += stone * vec3(0.05, 1.9, 2.4) * (0.75 + bed.g * 0.5) * exp(-down / 0.3);
-    diffuseColor = vec4(mix(rock, matter, run), smoothstep(0.99, 0.9, down));`);
+    rock += stone * vec3(0.05, 1.9, 2.4) * (0.75 + bed.g * 0.5) * exp(-down / 0.3);`));
 }
 
 const faultsOf = new WeakMap<GameMap, Point[][]>();
