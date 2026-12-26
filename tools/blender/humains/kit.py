@@ -81,7 +81,7 @@ class Building:
         front = np.asarray(front, float)
         o = front[0]
         ax = unit(front[1] - o)
-        up = unit(np.cross(unit(np.cross(ax, front[-1] - o)), ax))
+        up = unit(np.cross(unit(np.cross(front - o, np.roll(front, -1, 0) - o).sum(0)), ax))  # the whole face's normal: its corners by `o` may lie in line
         flat = np.c_[(front - o) @ up, (front - o) @ ax]
         flat -= flat.min(0)
         n = len(self.verts)

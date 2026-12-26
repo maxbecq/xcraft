@@ -23,34 +23,10 @@ ends = b.fit([
 ], solid)
 print('chantier : pièces à la fin de chaque niveau', ends)
 
-MAST, HEAD, TIP = V(-1.42, 0, 0.74), 2.62, V(-0.42, 2.50, 1.42)
-DRUM = V(-1.22, 0.38, 1.25)
 b.node('treuil')
 b.starts.append(len(b.verts))
-b.beam(MAST, MAST + V(0, HEAD, 0), 0.075, up=(0, 0, 1))
-way = (TIP - MAST) * (1, 0, 1)
-far = np.linalg.norm(way)
-way = way / far
-arm = lambda s: MAST + way * s + V(0, HEAD - 0.10 + (TIP[1] + 0.195 - HEAD) * s / far, 0)
-b.beam(arm(-0.10), arm(far + 0.05), 0.06, 0.075)
-b.beam(MAST + way * 0.03 + V(0, 1.92, 0), arm(0.50), 0.045)
-b.beam(MAST + V(0, 0.03, -0.26), MAST + V(0, 0.03, 0.30), 0.07, 0.06)  # its foot, stayed both ways
-b.beam(MAST + V(-0.13, 0.032, 0), MAST + V(0.13, 0.032, 0), 0.07, 0.058)
-for e in (-1, 1):
-    b.beam(MAST + V(0, 0.05, 0.27 if e > 0 else -0.23), MAST + V(0, 0.34 if e > 0 else 0.62, e * 0.03), 0.045, up=(1, 0, 0))
-back = (DRUM - MAST) * (1, 0, 1)
-back = back / np.linalg.norm(back)
-low, top = MAST + V(0, 0.245, 0) + back * 0.075, MAST + V(0, HEAD - 0.19, 0) + way * 0.075
-for p, w in ((low, back), (top, way), (TIP, way)):
-    b.pulley(b.frame(p, np.cross(w, V(0, 1, 0)), (0, 1, 0))[1])
-b.beam(TIP + V(0, 0.015, 0), TIP + V(0, 0.07, 0), 0.06, 0.03, 'fer', up=way)
-for e in (-1, 1):  # what the capstan stands on
-    b.beam(DRUM * (1, 0, 1) + V(-0.17, 0.02, 0.09 * e), DRUM * (1, 0, 1) + V(0.17, 0.02, 0.09 * e), 0.06, 0.04)
-side = np.cross(V(0, 1, 0), back)
-b.rope(DRUM * (1, 0, 1) + V(0, 0.245, 0) + side * 0.055, low + V(0, -0.034, 0))
-b.rope(low + back * 0.0 + V(0, 0.03, 0), top - V(0, 0.03, 0))
-b.rope(top + V(0, 0.034, 0), TIP + V(0, 0.034, 0))
-b.capstan(DRUM, R=0.35)
+TIP = V(-0.42, 2.50, 1.42)
+b.derrick((-1.42, 0.74), 2.62, TIP, (-1.22, 0.38, 1.25))
 b.load(TIP, 0.34, 2.32, across=(1, 0, 0), kind='poutres')
 b.meets(solid)
 b.finish(out, int(samples))

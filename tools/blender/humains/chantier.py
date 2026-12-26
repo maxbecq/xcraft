@@ -88,6 +88,22 @@ def from_glb(glb, png):
     return b
 
 
+def quench(full, warm=False, glass=False):
+    """The finished building's lines of energy, dark until it is done, its lit windows (warm) or its panes (glass) still
+    empty: in its picture. Its wide floors, that it hides, go."""
+    P = np.array(full.verts)
+    wide = lambda f: np.linalg.norm(np.cross(P[f[0][1]] - P[f[0][0]], P[f[0][2]] - P[f[0][0]])) > 0.25 and np.ptp(P[f[0]][:, 1]) < 0.02
+    full.faces = [f for f in full.faces if not wide(f)]
+    pic, where = full.copied
+    r, g, b = (pic[..., i] for i in range(3))
+    cold = (g > 0.30) & (b > 0.30) & (r < 0.84 * g) & (b < 1.5 * g) | (b > 0.25) & (b > 1.15 * r) & (g > 0.68 * b) & (g > 1.04 * r)
+    pic[cold] = np.array([0.34, 0.33, 0.30]) * (0.7 + 0.3 * pic[cold].max(1))[:, None]
+    if warm:
+        pic[(r > 0.20) & (b < 0.70 * r)] = np.array([0.13, 0.12, 0.11])
+    if glass:
+        pic[(g > 1.12 * r) & (b > 1.02 * r) & (b < 1.25 * g)] = np.array([0.13, 0.12, 0.11])
+
+
 class Tree:
     """A building's faces, to find what a ray or a timber meets. Points and ways as numpy, y up."""
     def __init__(self, verts, faces):
@@ -209,7 +225,8 @@ class Site(Building):
 
     def quad(self, pts, out, mat):
         p = np.asarray(pts, float)
-        self.plate(p if np.cross(p[1] - p[0], p[2] - p[0]) @ V(*out) > 0 else p[::-1], None, mat)
+        n = np.cross(p - p[0], np.roll(p, -1, 0) - p[0]).sum(0)  # of the whole face: its first corners may lie in line
+        self.plate(p if n @ V(*out) > 0 else p[::-1], None, mat)
 
     def inside(self, ring, H, floor, thick=0.11, lap=0.0, mat='pierre', ground='noir'):
         """The thickness of walls cut at H, one height a stretch: their tops, their inner face down to the floor.
@@ -239,6 +256,50 @@ class Site(Building):
                 self.quad([ring(lo)[j], ring(hi)[j], inner(hi)[j], inner(lo)[j]], unit(o[j] - o[k]) * (1 if h > H[j] else -1), mat)
         if ground:
             self.quad(inner(floor), (0, 1, 0), ground)
+
+    def backing(self, ring, H, by=0.02, away=()):
+        """The wall itself, behind what dresses it, but for the stretches `away` (a door's way in)."""
+        n = len(H)
+        for k, h in enumerate(H):
+            if k not in away:
+                p, q = (np.array([ring(y)[k], ring(y)[(k + 1) % n]]) for y in (0.0, h))
+                out = np.cross(unit(p[1] - p[0]), V(0, 1, 0))
+                out = out if out @ (p[0] - np.mean(ring(0), 0)) > 0 else -out
+                self.quad([p[0] - out * by, p[1] - out * by, q[1] - out * by, q[0] - out * by], out, 'pierre')
+
+    def crown(self, solid, ring, H, wide=0.4, m=24):
+        """The tops of what stands off walls cut at H (buttresses, pilasters): from the ring out to where the finished
+        building's face is."""
+        n = len(H)
+        for k, h in enumerate(H):
+            p, q = np.asarray(ring(h)[k], float), np.asarray(ring(h)[(k + 1) % n], float)
+            out = np.cross(unit(q - p), V(0, 1, 0))
+            out = out if out @ (p - np.mean(ring(h), 0)) > 0 else -out
+            rows = []
+            for i in range(m + 1):
+                o = p + (q - p) * i / m
+                hit = solid.ray_cast(o + out * wide - V(0, 0.012, 0), -out)[0]
+                far = np.clip((hit - o) @ out, 0, wide) if hit is not None else 0.0
+                rows.append((o, o + out * far, far))
+            keep = [0]  # only where its edge turns
+            for i in range(1, m):
+                a, z = keep[-1], i + 1
+                if any(abs(rows[a][2] + (rows[z][2] - rows[a][2]) * (j - a) / (z - a) - rows[j][2]) > 0.007 for j in range(a + 1, z)):
+                    keep.append(i)
+            rows = [rows[i][:2] for i in keep + [m]]
+            for (a, c), (d, e) in zip(rows, rows[1:]):
+                if max(np.linalg.norm(c - a), np.linalg.norm(e - d)) > 0.012:
+                    self.quad([a, c, e, d], (0, 1, 0), 'pierre')
+            nxt = np.asarray(ring(h)[(k + 2) % n], float)
+            turned = np.cross(unit(nxt - q), V(0, 1, 0)) * (1 if np.cross(unit(q - p), V(0, 1, 0)) @ out > 0 else -1)
+            if turned @ out < 0.8 and out @ (nxt - q) < 0:  # a corner: all round it
+                o, fan = q - V(0, 0.012, 0), []
+                for t in np.linspace(0, 1, 9):
+                    d = unit(out * (1 - t) + turned * t)
+                    hit = solid.ray_cast(o + d * wide * 1.5, -d)[0]
+                    fan.append(q + d * (np.clip((hit - o) @ d, 0.001, wide * 1.5) if hit is not None else 0.001))
+                for a, c in zip(fan, fan[1:]):
+                    self.quad([q, a, c], (0, 1, 0), 'pierre')
 
     def course(self, ring, H, thick, away=(), chance=0.62, most=9, tall=(0.065, 0.095), mat='pierre'):
         """The next course begun on walls cut at H: stones laid here and there on their tops, none over `most`, none
@@ -574,6 +635,35 @@ class Site(Building):
         self.rope(top + up * 0.034, P + up * 0.034)
         self.pegwheel(A, (0, 0, -1), R=R, drum=(0.09, 0.17), end=0.235, n=10)
         return way
+
+    def derrick(self, mast, head, tip, drum, R=0.35):
+        """A mast `head` high at `mast` (x, z), its jib out to the pulley `tip`, the rope brought to a capstan at `drum`
+        (the middle of its bars)."""
+        MAST, HEAD, TIP, DRUM = V(mast[0], 0, mast[1]), head, V(*tip), V(*drum)
+        self.beam(MAST, MAST + V(0, HEAD, 0), 0.075, up=(0, 0, 1))
+        way = (TIP - MAST) * (1, 0, 1)
+        far = np.linalg.norm(way)
+        way = way / far
+        arm = lambda s: MAST + way * s + V(0, HEAD - 0.10 + (TIP[1] + 0.195 - HEAD) * s / far, 0)
+        self.beam(arm(-0.10), arm(far + 0.05), 0.06, 0.075)
+        self.beam(MAST + way * 0.03 + V(0, 1.92, 0), arm(0.50), 0.045)
+        self.beam(MAST + V(0, 0.03, -0.26), MAST + V(0, 0.03, 0.30), 0.07, 0.06)  # its foot, stayed both ways
+        self.beam(MAST + V(-0.13, 0.032, 0), MAST + V(0.13, 0.032, 0), 0.07, 0.058)
+        for e in (-1, 1):
+            self.beam(MAST + V(0, 0.05, 0.27 if e > 0 else -0.23), MAST + V(0, 0.34 if e > 0 else 0.62, e * 0.03), 0.045, up=(1, 0, 0))
+        back = (DRUM - MAST) * (1, 0, 1)
+        back = back / np.linalg.norm(back)
+        low, top = MAST + V(0, 0.245, 0) + back * 0.075, MAST + V(0, HEAD - 0.19, 0) + way * 0.075
+        for p, w in ((low, back), (top, way), (TIP, way)):
+            self.pulley(self.frame(p, np.cross(w, V(0, 1, 0)), (0, 1, 0))[1])
+        self.beam(TIP + V(0, 0.015, 0), TIP + V(0, 0.07, 0), 0.06, 0.03, 'fer', up=way)
+        for e in (-1, 1):  # what the capstan stands on
+            self.beam(DRUM * (1, 0, 1) + V(-0.17, 0.02, 0.09 * e), DRUM * (1, 0, 1) + V(0.17, 0.02, 0.09 * e), 0.06, 0.04)
+        side = np.cross(V(0, 1, 0), back)
+        self.rope(DRUM * (1, 0, 1) + V(0, 0.245, 0) + side * 0.055, low + V(0, -0.034, 0))
+        self.rope(low + back * 0.0 + V(0, 0.03, 0), top - V(0, 0.03, 0))
+        self.rope(top + V(0, 0.034, 0), TIP + V(0, 0.034, 0))
+        self.capstan(DRUM, R=R)
 
     def treadwheel(self, at, axis, R=0.40, half=0.095, n=16, drum=(0.15, 0.36), end=0.445):
         """A wheel men walk in, about `axis`; its drum beside it, where the rope is wound (radius 0.055)."""
