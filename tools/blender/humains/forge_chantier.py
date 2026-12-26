@@ -38,7 +38,7 @@ def height(lo, hi, c, mat):
     near = lambda at: np.hypot(m[0] - at[0], m[2] - at[1])
     if m[0] < -0.895 and m[2] > 0.27 or m[0] < -0.5 and m[2] > 0.53:  # the vats and their stand; the pipes come last
         if near(VAT) < 0.06:
-            return 9 if hi[1] < (0.82 if two else 0.21) else None
+            return 9 if hi[1] < (0.82 if two else 0.32 if half else 0.21) else None
         return 9 if hi[1] < 0.35 and max(size[0], size[2]) > 0.25 or two and near(POT) < 0.06 and hi[1] < 0.88 else None
     if lo[1] > 1.54:  # over the roof: the chimney alone, half way up
         by = abs(m[0] - CHIMNEY[0]) < 0.31 and abs(m[2] - CHIMNEY[1]) < 0.36
@@ -81,7 +81,7 @@ if two:
     cover(VAT, 0.82, 0.235)
     cover(POT, 0.88, 0.182)
     # the roof's joists, a few boards, the chimney on its own crib
-    for x in (-0.70, -0.48, -0.25, 0.0, 0.30, 0.51, 0.73):  # what lifts stands between two
+    for x in (-0.70, -0.53, -0.32, -0.10, 0.30, 0.51, 0.73):  # what lifts stands between two
         b.beam((x, 1.35, -0.84), (x, 1.35, 0.50), 0.055, 0.08)
     b.beam((-0.84, 1.27, 0.0), (0.92, 1.27, 0.0), 0.08)
     for i in range(4):
@@ -93,7 +93,7 @@ if two:
     b.quad([(cx - 0.25, 1.545, cz - 0.27), (cx + 0.25, 1.545, cz - 0.27), (cx + 0.25, 1.545, cz + 0.27), (cx - 0.25, 1.545, cz + 0.27)], (0, -1, 0), 'bois')
     w = lambda y, t=0: [V(cx + sx * (0.2225 - (y - 1.7) * 0.0245 - t), y, cz + sz * (0.237 - (y - 1.7) * 0.019 - t)) for sx, sz in ((1, -1), (1, 1), (-1, 1), (-1, -1))]
     b.inside(lambda y: w(y), [2.03] * 4, 1.75, 0.09)
-    b.stones(-0.60, 0.26, 1.41, 4, 0.13)
+    b.stones(-0.70, 0.36, 1.41, 3, 0.12)
 else:
     for x in (-0.72, -0.45, -0.17, 0.16, 0.47, 0.78):  # the floor's joists, posts and rails where the walls will stand
         b.beam((x, 0.17, -0.70), (x, 0.17, 0.38), 0.055, 0.07)
@@ -110,7 +110,7 @@ else:
         b.beam((x, 0.90, z), (x, 1.22, z + q), 0.04, up=(1, 0, 0))
     b.stones(0.55, 0.05, 0.205, 5)
     b.stones(*POT, 0.338, 3, 0.13)
-    b.lathe((VAT[0], 0, VAT[1]), [(0.235, 0.203), (0.0, 0.205)], 14, 'dalle')
+    b.lathe((VAT[0], 0, VAT[1]), [(0.235, 0.313 if half else 0.203), (0.0, 0.315 if half else 0.205)], 14, 'bois' if half else 'dalle')
 
 b.unseen()
 b.finish(out, int(samples))

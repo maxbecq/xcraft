@@ -1,7 +1,8 @@
-"""The Métallurgie's building site, two states cut out of the finished one (already painted: its .glb and its 2048 px
-picture), their scaffolding from chantier.py. Its own crane lifts for the second one.
+"""The Métallurgie's building site, three states cut out of the finished one (already painted: its .glb and its 2048 px
+picture), bare walls: 1 the stone foot and the timber frame, milieu the walls half filled in, 2 the walls up, the back
+roof on, the front one in rafters. The scaffolding and what lifts are apart (metallurgie_echafaudage.py).
 
-  blender -b --factory-startup -P tools/blender/humains/metallurgie_chantier.py -- <1|2> <out> [samples] <metallurgie.glb> <metallurgie-couleur.png>
+  blender -b --factory-startup -P tools/blender/humains/metallurgie_chantier.py -- <1|milieu|2> <out> [samples] <metallurgie.glb> <metallurgie-couleur.png>
 """
 import os
 import sys
@@ -12,51 +13,48 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chantier import Site, V, from_glb  # noqa: E402
 
 state, out, samples, glb, png = sys.argv[sys.argv.index('--') + 1:]
-two = state == '2'
+two, half = state == '2', state == 'milieu'
 full = from_glb(glb, png)
-b = Site(40 + two)
+b = Site(44 if half else 40 + two)
 VAT = (0.880, 0.055)
-PIERS = {(-1.04, 0.79): 0.62, (0.525, 0.78): 0.79, (-1.08, -0.63): 0.95}  # the stone corners, how high the first state has them
+# the stone corners, how high they stand, and the top of a corner cut there
+PIERS = {(-1.04, 0.79): 1.25 if half else 0.25, (0.525, 0.78): 1.25 if half else 0.56, (-1.08, -0.63): 1.36 if half else 0.81}
+ring, stretch = b.square(-1.0, 0.53, -0.80, 0.765)
+H = [0.62, 0.62, 0.62, 0.62, 0.80, 0.80, 0.80, 0.96, 1.10, 1.14, 1.05, 0.90] if half else [0.0] * 12  # the walls between the timbers
 
 
 def height(lo, hi, c, mat):
-    x, y, z = c
-    size = hi - lo
-    pier = next((h for (px, pz), h in PIERS.items() if lo[0] > px - 0.205 and hi[0] < px + 0.205 and lo[2] > pz - 0.17 and hi[2] < pz + 0.17 and abs(x - px) < (0.143 if px > 0 else 0.2)), None)
+    """Walls are cut, all the rest is there whole or not at all."""
+    m, size = (lo + hi) / 2, hi - lo
+    pier = next((h for (px, pz), h in PIERS.items() if abs(m[0] - px) < 0.12 and abs(m[2] - pz) < 0.12 and max(size[0], size[2]) < 0.40), None)
+    if max(size) < (0.155 if two else 0.11) or m[0] < -1.2 and lo[1] > 1.2:  # its own crane's hook
+        return None
+    if two and m[2] < -0.80 and size[2] < 0.06:  # what dresses its back, that the game never shows
+        return None
+    near_vat = np.hypot(m[0] - VAT[0], m[2] - VAT[1])
     if not two:
         if pier:
-            return pier
-        if x > 0.60 and z < 0.46:
-            return 0.60 if y < 0.578 else None  # the annex up to its blue panels
-        if z > 0.76:
-            return 9 if y < 0.04 else None  # of the front, the doorstep
-        return 0.19 if y < 0.21 or lo[1] < 0.15 else None  # the stone foot all round, the walls' own feet
-    if x > 0.56 and y > 0.66 and z > -0.60 and not (x < 0.80 and y > 1.28 and z < -0.28):
-        if np.hypot(x - VAT[0], z - VAT[1]) < 0.36:
-            return 1.112 if y < 1.14 else None  # the vat's glass in its posts, no dome yet
-        return 9 if x < 1.21 and y < 1.31 and z < -0.36 else None  # its iron screen
-    if y > 1.36 and z > -0.29:
-        return 9 if x < -0.60 and (z > 0.44 and (x < -0.90 or y > 1.42 or z < 0.72)) and not (size[0] > 0.3 and size[2] > 0.3) and y > 1.30 and crane(c, lo, hi) else None
-    if z > 0.85 and hi[1] > 1.3 and -0.42 < x < 0.07:
-        return None  # the banner
-    return 1.352 if z > -0.29 else 9
+            return 9 if hi[1] < pier else None
+        if m[0] > 0.56 and m[2] < 0.46:  # the annex
+            return 9 if hi[1] < (0.71 if half or near_vat > 0.3 else 0.605) else None
+        if hi[1] < 0.21:
+            return 9 if m[2] < 0.70 or half else None
+        if half and size[1] > 1 and max(size[0], size[2]) > 0.8:
+            return H[stretch(c)]
+        return 9 if half and hi[1] < 0.60 and m[2] < 0.7 else None
+    if m[0] > 0.56 and lo[1] > 0.58 and m[2] > -0.62 and not (lo[1] > 1.28 and m[2] < -0.31 and m[0] < 0.80):
+        return 9 if hi[1] < 1.135 and near_vat < 0.36 or hi[1] < 0.71 else None  # the vat, no dome nor iron screen yet
+    if m[2] < -0.29:
+        return 9
+    return None if lo[1] > 1.34 or hi[1] > 1.45 else 9
 
 
-def crane(c, lo, hi):
-    """Its foot, mast, jib and hook, on the front left corner."""
-    x, y, z = c
-    if y < 1.52:
-        return x < -0.745 and 0.42 < z < 0.73
-    mast = -0.885 < x < -0.75 and 0.53 < z < 0.67
-    jib = x < -0.60 and abs(z - (0.632 + (x + 0.665) * 0.258)) < 0.13 and y > 1.50
-    return mast and y < 2.0 or jib
-
-
-b.take(full, height)
+b.take(full, height, parts=True)
 if two:
-    ring, _ = b.square(-1.0, 0.54, -0.32, 0.77, 1)
-    b.inside(ring, [1.352] * 4, 0.70, 0.06, mat='bois')
-    b.lathe((VAT[0], 0, VAT[1]), [(0.30, 1.10), (0.335, 1.10), (0.335, 1.128), (0.0, 1.13)], 16, 'bois')  # boards over it, no dome yet
+    b.inside(b.square(-1.0, 0.54, -0.32, 0.77, 1)[0], [1.352] * 4, 0.70, 0.06, mat='bois')
+    b.lathe((VAT[0], 0, VAT[1]), [(0.30, 1.13), (0.335, 1.13), (0.335, 1.158), (0.0, 1.16)], 16, 'bois')  # boards over it, no dome yet
+    b.lathe((VAT[0], 0, VAT[1]), [(0.345, 0.70), (0.0, 0.703)], 16, 'fer')
+    b.beam((-0.185, 0.98, 0.835), (-0.185, 1.16, 0.835), 0.20, 0.11, 'pierre', up=(0, 0, 1))  # the arch's keystone, its banner not hung yet
     # the front roof's bare frame: its ridge, its rafters, its wall plates; the gable's posts
     RIDGE, L, R = V(-0.25, 1.905, 0), V(-0.905, 1.36, 0), V(0.475, 1.375, 0)
     at = lambda p, z: p + V(0, 0, z)
@@ -66,8 +64,7 @@ if two:
         for z in (0.735, 0.47, 0.20, -0.07):
             d = p - RIDGE
             b.beam(at(RIDGE, z), at(p + d * 0.05, z) + V(0, 0.03, 0), 0.055, 0.06)
-        for s in (0.5,):
-            b.beam(at(RIDGE + (p - RIDGE) * s, -0.32) + V(0, 0.05, 0), at(RIDGE + (p - RIDGE) * s, 0.77) + V(0, 0.05, 0), 0.04, 0.035)
+        b.beam(at((RIDGE + p) / 2, -0.32) + V(0, 0.05, 0), at((RIDGE + p) / 2, 0.77) + V(0, 0.05, 0), 0.04, 0.035)
     for z in (0.735, 0.20):
         b.beam((-0.86, 1.39, z), (0.44, 1.39, z), 0.06, 0.07)
         b.beam((-0.25, 1.40, z), (-0.25, 1.83, z), 0.06, up=(0, 0, 1))
@@ -76,23 +73,30 @@ if two:
     for i in range(3):
         b.beam((-0.60, 1.437, 0.28 + 0.10 * i), (0.12 - 0.08 * i, 1.437, 0.28 + 0.10 * i), 0.09, 0.022)
 else:
-    b.quad([(-1.0, 0.05, -0.78), (0.72, 0.05, -0.78), (0.72, 0.05, 0.76), (-1.0, 0.05, 0.76)], (0, 1, 0), 'dalle')
-    b.quad([(0.60, 0.17, -0.62), (1.30, 0.17, -0.62), (1.30, 0.17, 0.38), (0.60, 0.17, 0.38)], (0, 1, 0), 'dalle')
-    for (px, pz), h in PIERS.items():
-        x0, x1, z0, z1 = {-1.04: (-1.175, -0.905, 0.69, 0.885), 0.525: (0.44, 0.61, 0.69, 0.87), -1.08: (-1.17, -0.985, -0.72, -0.54)}[px]
-        b.quad([(x0, h, z0), (x1, h, z0), (x1, h, z1), (x0, h, z1)], (0, 1, 0), 'pierre')
+    b.quad([(-1.0, 0.05, -0.78), (0.52, 0.05, -0.78), (0.52, 0.05, 0.76), (-1.0, 0.05, 0.76)], (0, 1, 0), 'dalle')
+    if half:
+        b.inside(ring, H, 0.05, 0.09, ground=None)
+        b.quad([(-0.58, 0.04, 0.784), (0.22, 0.04, 0.784), (0.22, 0.73, 0.784), (-0.58, 0.73, 0.784)], (0, 0, 1), 'noir')  # no door yet
+        for x in (-0.61, 0.25):
+            b.beam((x, 0.03, 0.80), (x, 0.80, 0.80), 0.06, up=(0, 0, 1))
+        b.beam((-0.68, 0.77, 0.80), (0.32, 0.77, 0.80), 0.07)
+        b.lathe((VAT[0], 0, VAT[1]), [(0.32, 0.70), (0.335, 0.70), (0.335, 0.728), (0.0, 0.73)], 16, 'bois')
+    else:
+        b.quad([(0.60, 0.17, -0.62), (1.30, 0.17, -0.62), (1.30, 0.17, 0.38), (0.60, 0.17, 0.38)], (0, 1, 0), 'dalle')
+        b.stones(0.92, 0.02, 0.18, 5, 0.14)
     for x in np.linspace(-0.85, 0.40, 6):  # the floor, half its boards on
         b.beam((x, 0.11, -0.72), (x, 0.11, 0.70), 0.055, 0.07)
     for i in range(6):
         b.beam((-0.93 + 0.02 * i, 0.157, -0.60 + 0.1 * i), (0.02 + 0.14 * (i % 2), 0.157, -0.60 + 0.1 * i), 0.09, 0.022)
     # the timber frame's posts and rails, its sills on the stone foot
-    X0, X1, Z0, Z1 = -0.96, 0.50, -0.755, 0.735
+    X0, X1, Z0, Z1 = -0.96, 0.49, -0.755, 0.72
     for x in (X0, X1):
         for z in (Z0, -0.30, 0.22, Z1):
             b.beam((x, 0.18, z), (x, 1.27, z), 0.055, up=(0, 0, 1))
-        b.beam((x, 0.21, Z0), (x, 0.21, Z1), 0.07)
         b.beam((x, 1.295, Z0 - 0.06), (x, 1.295, Z1 + 0.06), 0.07)
-        b.beam((x, 0.82, Z0), (x, 0.82, Z1), 0.045)
+        if not half:
+            b.beam((x, 0.21, Z0), (x, 0.21, Z1), 0.07)
+            b.beam((x, 0.82, Z0), (x, 0.82, Z1), 0.045)
     for x in (-0.46, 0.05):
         b.beam((x, 0.18, Z0), (x, 1.25, Z0), 0.055, up=(0, 0, 1))
     for z in (Z0, Z1):
@@ -100,11 +104,9 @@ else:
     b.beam((X0, 1.24, -0.30), (X1, 1.24, -0.30), 0.06)
     for x, z, q in ((X1, Z1, -0.32), (X1, Z0, 0.32), (X0, Z1, -0.32)):
         b.beam((x, 0.90, z), (x, 1.24, z + q), 0.04, up=(1, 0, 0))
-    b.stones(0.92, 0.02, 0.18, 5, 0.14)
+    if half:  # the front roof's first timbers, laid ready
+        b.beam((-0.80, 1.35, -0.62), (0.34, 1.35, -0.62), 0.06)
+        b.beam((-0.76, 1.35, -0.52), (0.38, 1.35, -0.52), 0.06)
     b.stones(-0.10, 0.45, 0.09, 4, 0.13)
-
-b.scaffold(1.43, (-1.10, 1.08), (0.92, 1.56) if two else (0.92,), 2.06 if two else 1.36,
-           gates=((1, 0.42, 0.74),), braces=((0, -1), (1, 0), (3, 0)), reach=((0.34, 0.28, 0.40, 0.28), (0.34, 0.30, 0.36, 0.30)),
-           ladders=((0, 0.50, 0),) + (((3, 0.80, 1),) if two else ()),
-           sheets=((0, 0.03, 0.32, 'bande'),) if two else ((1, 0.78, 0.985, 'bande'), (0, 0.03, 0.30, 'toile')))
+b.unseen()
 b.finish(out, int(samples))
