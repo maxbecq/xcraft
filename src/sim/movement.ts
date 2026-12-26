@@ -905,8 +905,8 @@ const aimed = new Map<Entity, Entity>();
 const squeezing = new Set<Entity>();
 /** Walkers sent back from bodies not pushed this tick (pushApart), with those bodies. */
 const pressed = new Map<Entity, Entity[]>();
-/** Walkers sent back from a foe this tick (pushApart): no further than their own step (Adrien 25/12). */
-const repelled = new Set<Entity>();
+/** Walkers sent back from foes this tick (pushApart), with how far in all: no further than their own step (Adrien 25/12). */
+const repelled = new Map<Entity, [number, number]>();
 const note = (m: Map<Entity, Entity[]>, e: Entity, body: Entity) => (m.get(e) ?? m.set(e, []).get(e)!).push(body);
 /** Two foes one in the other (set there by an unload or an exit), not merely touching. */
 const embedded = (a: Entity, b: Entity, overlap: number) => overlap >= Math.min(a.radius, b.radius);
@@ -1031,9 +1031,11 @@ export function separate(this: World): void {
   // only aside: the part of the push against its step, beyond that step, is given back.
   for (let i = 0; i < n; i++) {
     const e = units[i];
-    if (!repelled.has(e)) continue;
+    const by = repelled.get(e);
+    if (!by) continue;
     const [sx, sy] = [x0[i] - e.px, y0[i] - e.py];
-    const back = (e.x - e.px) * sx + (e.y - e.py) * sy;
+    // Only what the foes pushed: what an ally did takes it out of him (Thor stood 8 ticks in a Gaïa summoning).
+    const back = Math.max((e.x - e.px) * sx + (e.y - e.py) * sy, by[0] * sx + by[1] * sy);
     const len2 = sx * sx + sy * sy;
     if (len2 && back < 0) this.tryMove(e, e.x - idiv(back * sx, len2), e.y - idiv(back * sy, len2));
   }
@@ -1139,6 +1141,12 @@ const roundsAllies = (e: Entity) => walks(e) && !soars(e) && !climbs(e);
 const stands = (w: World, e: Entity, m: Entity, foes: boolean) =>
   foes ? (walks(m) && !walks(e)) || (massive(e) && !massive(m) && !(walks(e) && !walks(m))) : !walks(e) && roundsAllies(m) && w.tick >= m.barredUntil;
 
+/** What a foe pushed `e` from (x, y) this tick, added up. */
+const repel = (e: Entity, x: number, y: number) => {
+  const [dx, dy] = repelled.get(e) ?? [0, 0];
+  repelled.set(e, [dx + e.x - x, dy + e.y - y]);
+};
+
 export function pushApart(this: World, a: Entity, b: Entity): void {
   let dx = b.x - a.x;
   let dy = b.y - a.y;
@@ -1180,6 +1188,7 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // alone, one heading at its middle stood there for good (an Esprit behind Gaïa summoning, 05/12).
   const [ax, ay] = fb ? this.roundBody(a, b, -dx, -dy, d, pa) : [0, 0];
   const [bx, by] = fa ? this.roundBody(b, a, dx, dy, d, pb) : [0, 0];
+  const [ax0, ay0, bx0, by0] = [a.x, a.y, b.x, b.y];
   // (a rooted Baliste not even kept off a cliff's foot by the shove: it moves not at all till it may)
   if (!a.rooted) this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay, fb);
   if (!b.rooted) this.shove(b, a, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d), bx, by, fa);
@@ -1187,8 +1196,8 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   if (fa && walks(b)) note(pressed, b, a);
   // (not a unit before a god walking on: he presses it aside as before)
   if (foes && ground && !embedded(a, b, overlap)) {
-    if (walks(a) && (!massive(b) || massive(a))) repelled.add(a);
-    if (walks(b) && (!massive(a) || massive(b))) repelled.add(b);
+    if (walks(a) && (!massive(b) || massive(a))) repel(a, ax0, ay0);
+    if (walks(b) && (!massive(a) || massive(b))) repel(b, bx0, by0);
   }
 }
 

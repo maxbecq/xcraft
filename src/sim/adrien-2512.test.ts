@@ -82,6 +82,21 @@ describe('units on the ground, unmovable for their foes', () => {
     run(w, 8, () => (least = Math.min(least, e.x - e.px)));
     expect(least).toBeGreaterThanOrEqual(-2); // a rounding
   });
+
+  it.each(['esprit', 'legionnaire'])('Thor caught in his own summoning Gaïa gets out of her at once, %ss touching him all the same (review of the 0.9.304)', (type) => {
+    const w = world();
+    const [thor, gaia] = ['thor', 'gaia'].map((g) => Object.assign(w.spawn(g, 0, 30 * FP, 30 * FP), { hp: 1e6, maxHp: 1e6 }));
+    Object.assign(gaia, { queue: ['walkyrie'], trainLeft: 1e6 });
+    const sum = thor.radius + gaia.radius;
+    gaia.x = gaia.px = thor.x + Math.round(sum * 0.8);
+    gaia.y = gaia.py = thor.y + 100;
+    for (const [side, near] of [[-1, 0.8], [1, 0.9], [-1, 1], [1, 1.1]]) {
+      const r = Math.round((thor.radius + toFp((DEFS[type] as UnitDef).radius)) * near * Math.SQRT1_2);
+      dummy(w, type, 1, thor.x + r, thor.y + side * r);
+    }
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: thor.x + 14 * FP, y: thor.y }]);
+    expect(Math.hypot(gaia.x - thor.x, gaia.y - thor.y)).toBeGreaterThan(sum - FP / 16);
+  });
 });
 
 describe('the Scarabée with shooters aboard', () => {
