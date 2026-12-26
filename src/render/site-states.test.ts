@@ -32,10 +32,20 @@ it('each type has its states in order up to the end of the work, and their model
   }
 });
 
+/** What a served model says of itself (its glTF header). */
+function gltf(name: string) {
+  const bytes = readFileSync(`public/models/${name}-meshy.glb`);
+  return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
+}
+
+// (« meshy.001 », as Blender names a copy: no team colour, and half as light as the finished building)
+it("a site's models are painted as the finished building is: their one material is « meshy », the one the game knows", () => {
+  for (const type of Object.keys(SITE_STATES)) for (const m of siteFiles(type)) expect(gltf(m).materials.map((k: { name: string }) => k.name), m).toEqual(['meshy']);
+});
+
 it("a scaffolding's model, as served, holds its pieces' ranks and its hoist's parts", () => {
   for (const type of SCAFFOLDED) {
-    const bytes = readFileSync(`public/models/${scaffoldModel(type)}-meshy.glb`);
-    const j = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
+    const j = gltf(scaffoldModel(type));
     const names = j.nodes.map((n: { name: string }) => n.name);
     expect(names).toEqual(expect.arrayContaining(['echafaudage', 'roue', 'treuil', 'charge', 'corde', 'charge_haut']));
     expect(j.meshes[j.nodes[names.indexOf('echafaudage')].mesh].primitives[0].attributes).toHaveProperty('_PIECE');
