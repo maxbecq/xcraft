@@ -8,7 +8,7 @@
 export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.45, 1] };
 
 /** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
-export const SCAFFOLDED = new Set<string>();
+export const SCAFFOLDED = new Set(['caserne']);
 export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
 
 /** The models of a type's states, in order; none for a type without. */

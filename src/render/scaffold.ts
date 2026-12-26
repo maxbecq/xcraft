@@ -5,8 +5,8 @@ import { SHARED } from './models';
  * A building site's scaffolding going up piece by piece as the work goes on, and its hoist's wheel turning (the user
  * 26/12: « il faudrait au contraire qu'elles montent et que l'échafaudage se construise petit à petit », « une roue de
  * montage qui tourne »). Its model (<type>-echafaudage-meshy.glb, site-states.ts): « echafaudage », every piece in one
- * mesh, each vertex with its piece's rank (`_PIECE`), the lowest pieces first; and the hoist, « roue » turning about its
- * own x, « charge » at its low place, « charge_haut » where it is lifted to, « corde » one unit long, hung from its top.
+ * mesh, each vertex with its piece's rank (`_PIECE`), the lowest pieces first; and the hoist, « roue » wound about its
+ * own x by the rope, « charge » at its low place, « charge_haut » where it is lifted to, « corde » one unit long, hung from its top.
  *
  * All of it follows the work alone: stopped, taken up again or seen late, it stands as the work does. The pieces standing
  * are one draw, the mesh's triangles sorted by piece and drawn up to the last one up; only those rising are drawn apart.
@@ -26,10 +26,10 @@ const RAISE_S = 0.9;
 const RISING = 3;
 /** The scaffolding is whole a little before the work ends. */
 const WHOLE_AT = 0.96;
-/** The hoist: the wheel's pace (rad/s of the work), a load's round (s), the share of it going up. */
-const WHEEL_W = 1.6;
-const ROUND_S = 6;
-const UP = 0.8;
+/** The hoist: its drum's radius (the rope wound on it), a load's round (s of the work), the share of it going up. */
+const DRUM = 0.055;
+const ROUND_S = 14;
+const UP = 0.65;
 const X = new Vector3(1, 0, 0);
 const Q = new Quaternion();
 
@@ -129,13 +129,13 @@ export class Scaffold {
       const left = 1 - Math.min(1, (at - start(i)) / w);
       m.position.y = this.body.position.y - this.pieces.lift[i] * left * left;
     });
-    const t = p * this.total;
-    this.wheel?.o.quaternion.copy(this.wheel.rest).multiply(Q.setFromAxisAngle(X, t * WHEEL_W));
     if (!this.load) return;
     const { o, low, high, rope } = this.load;
-    const k = (t / ROUND_S) % 1;
+    const k = ((p * this.total) / ROUND_S) % 1;
     o.visible = k < UP; // taken off at the top, the rope comes back down for the next
-    o.position.lerpVectors(low, high, k < UP ? MathUtils.smoothstep(k, 0, UP) : (1 - k) / (1 - UP));
+    o.position.lerpVectors(low, high, k < UP ? MathUtils.smoothstep(k, 0, UP) : 1 - MathUtils.smoothstep(k, UP, 1));
+    // the rope wound as the load goes up, let out as it comes back
+    this.wheel?.o.quaternion.copy(this.wheel.rest).multiply(Q.setFromAxisAngle(X, (low.y - o.position.y) / DRUM));
     if (rope) rope.scale.y = Math.max(0.01, rope.position.y - o.position.y);
   }
 

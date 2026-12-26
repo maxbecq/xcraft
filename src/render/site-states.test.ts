@@ -14,9 +14,9 @@ import type { View } from './views';
 
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
-const { existsSync } = (await import(/* @vite-ignore */ fs)) as { existsSync(path: string): boolean };
+const { existsSync, readFileSync } = (await import(/* @vite-ignore */ fs)) as { existsSync(path: string): boolean; readFileSync(path: string): Uint8Array };
 
-afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear(), SCAFFOLDED.clear()));
+afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear()));
 
 it('the state follows the work: the first to 45 %, the second after, the building only once finished', () => {
   expect([0, 0.2, 0.4499, 0.45, 0.8, 0.9999, 1].map((p) => siteState('caserne', p))).toEqual([0, 0, 0, 1, 1, 1, 2]);
@@ -29,6 +29,16 @@ it('each type has one or two states, in order up to the end of the work, and the
     expect(ends.at(-1)).toBe(1);
     expect([...ends].sort((a, b) => a - b)).toEqual(ends);
     for (const m of siteFiles(type)) expect(existsSync(`public/models/${m}-meshy.glb`)).toBe(true);
+  }
+});
+
+it("a scaffolding's model, as served, holds its pieces' ranks and its hoist's parts", () => {
+  for (const type of SCAFFOLDED) {
+    const bytes = readFileSync(`public/models/${scaffoldModel(type)}-meshy.glb`);
+    const j = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
+    const names = j.nodes.map((n: { name: string }) => n.name);
+    expect(names).toEqual(expect.arrayContaining(['echafaudage', 'roue', 'treuil', 'charge', 'corde', 'charge_haut']));
+    expect(j.meshes[j.nodes[names.indexOf('echafaudage')].mesh].primitives[0].attributes).toHaveProperty('_PIECE');
   }
 });
 
@@ -104,11 +114,11 @@ it('the wheel turns and its load goes up with the work, both still while it is',
   const root = scaffolding();
   const s = new Scaffold(root, 20);
   const at = (p: number) => (s.work(p), { turn: part(root, 'roue').quaternion.x, load: part(root, 'charge').position.y, rope: part(root, 'corde').scale.y });
-  const [a, b] = [at(0.05), at(0.15)];
+  const [a, b] = [at(0.2), at(0.21)];
   expect(b.turn).not.toBeCloseTo(a.turn);
   expect(b.load).toBeGreaterThan(a.load);
   expect(b.load + b.rope).toBeCloseTo(3); // hung from the rope
-  expect(at(0.15)).toEqual(b);
+  expect(at(0.21)).toEqual(b);
 });
 
 it('two sites share the buffers, never what each draws; a site gone leaves its geometries to the next', () => {
@@ -202,7 +212,6 @@ it('a type without states keeps the common scaffolding', () => {
 
 it('with a scaffolding of its own: round the walls as the work goes, off the finished building at once taken down', () => {
   const { b, w, r, draw, wait } = site();
-  SCAFFOLDED.add('caserne');
   templates.set(scaffoldModel('caserne'), scaffolding());
   const near = draw(0.4);
   expect(near.names).toEqual(expect.arrayContaining(['caserne-etat1', 'echafaudage', 'roue', 'charge', 'corde']));
