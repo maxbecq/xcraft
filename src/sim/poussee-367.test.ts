@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Dir, type GameMap } from '../map';
-import { FP } from './fixed';
+import { DEFS, type UnitDef } from '../data';
+import { FP, toFp } from './fixed';
 import { World } from './world';
 
 /**
@@ -123,21 +124,30 @@ describe('pushes (point 367, Q16)', () => {
 /** Review of the 0.9.304: a foe standing is never moved by the other side's crowd (Adrien 25/12), nor does it jam a pass with room beside it. */
 describe('a column past a foe standing in a pass', () => {
   const three = (x: number, y: number) => x >= 16 && x <= 32 && (y < 23 || y > 25);
-  /** Thirty of a type, `abreast` in a row, sent through the pass, a foe in its middle: the ticks till all are past it. */
-  const column = (q: number, type: string, stand: string, abreast: number) => {
-    const w = new World(ground(q, three), 2);
-    const foe = Object.assign(w.spawn(stand, 1, ...turn(24 * FP, 24.5 * FP, q)), { hp: 1e6, maxHp: 1e6, held: 1e6 });
-    const at = [foe.x, foe.y];
+  const five = (x: number, y: number) => x >= 16 && x <= 32 && (y < 22 || y > 26);
+  /** Thirty of a type, `abreast` in a row, sent through the pass, a foe in its middle (or two touching, along it or across
+   * a wider one): the ticks till all are past. */
+  const column = (q: number, type: string, stand: string, abreast: number, two?: 'along' | 'across') => {
+    const w = new World(ground(q, two === 'across' ? five : three), 2);
+    const r = toFp((DEFS[stand] as UnitDef).radius);
+    const spots = two === 'along' ? [[-r, 0], [r, 0]] : two ? [[0, -r], [0, r]] : [[0, 0]];
+    const foes = spots.map(([dx, dy]) => Object.assign(w.spawn(stand, 1, ...turn(24 * FP + dx, 24.5 * FP + dy, q)), { hp: 1e6, maxHp: 1e6, held: 1e6 }));
+    const at = foes.map((f) => [f.x, f.y]);
     const us = Array.from({ length: 30 }, (_, i) => Object.assign(w.spawn(type, 0, ...turn(Math.round((12 - Math.floor(i / abreast) * 0.9) * FP), Math.round((24.5 + ((i % abreast) - (abreast - 1) / 2) * 0.9) * FP), q)), { hp: 1e6, maxHp: 1e6 }));
     w.step([{ player: 0, kind: 'move', ids: us.map((u) => u.id), x: turn(44 * FP, 24.5 * FP, q)[0], y: turn(44 * FP, 24.5 * FP, q)[1] }]);
     let t = 0;
     while (t < 600 && us.some((u) => turn(u.x, u.y, (4 - q) % 4)[0] < 26.5 * FP)) (w.step([]), t++);
-    expect([foe.x, foe.y]).toEqual(at);
+    expect(foes.map((f) => [f.x, f.y])).toEqual(at);
     return t;
   };
   // The ticks it took in 0.9.303.
   it.each([['legionnaire', 'legionnaire', 3, 136], ['legionnaire', 'sphinx', 3, 132], ['legionnaire', 'sphinx', 5, 127], ['creature', 'sphinx', 3, 109], ['nain', 'legionnaire', 5, 190]] as const)('%s past a %s, %i abreast: no more than a tenth longer than %i ticks', (type, stand, abreast, before) => {
     for (const q of [0, 1, 2, 3]) expect(column(q, type, stand, abreast), `turn ${q}`).toBeLessThanOrEqual(before * 1.1);
+  });
+
+  // The same with two of them side by side, where 0.9.303 let all thirty through (it jammed in others, as this does).
+  it.each([['legionnaire', 'legionnaire', 'along', 5, 129], ['creature', 'sphinx', 'along', 3, 108], ['legionnaire', 'legionnaire', 'across', 5, 186], ['nain', 'legionnaire', 'across', 5, 142]] as const)('%s past two %ss %s the pass, %i abreast: no more than a tenth longer than %i ticks', (type, stand, two, abreast, before) => {
+    for (const q of [0, 1, 2, 3]) expect(column(q, type, stand, abreast, two), `turn ${q}`).toBeLessThanOrEqual(before * 1.1);
   });
 
   it.each([['sphinx', 45], ['sphinx', 30], ['legionnaire', 30]])('%s holding its ground amid %i Créatures sent at it and through it by turns never moves', (stand, n) => {
