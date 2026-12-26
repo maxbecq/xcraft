@@ -10,7 +10,7 @@ then joins them in <dir>/ville.png; it prints that picture's centre, for tiles.p
 import json, os, sys
 import numpy as np
 from PIL import Image
-from scipy.ndimage import grey_dilation
+from scipy.ndimage import distance_transform_edt, grey_dilation
 os.environ['VILLENUIT_VIEW'] = 'canyon'
 import canyon as c, quarter as q
 from canyon import B, D, G, L, R2, ST, UP, V, at, box, houses, nearness
@@ -37,7 +37,33 @@ def high(x, z):
     i, j = np.floor(x).astype(int), np.floor(z).astype(int); on = (i >= 0) & (i < N) & (j >= 0) & (j < N); i, j = i.clip(0, N - 1), j.clip(0, N - 1); u, v = x - i, z - j
     nw, ne, se, sw = (CORNERS[j, i, k] for k in range(4)); h = (nw * (1 - u) + ne * u) * (1 - v) + (sw * (1 - u) + se * u) * v; cut = CUT[j, i]; top = CORNERS[j, i].max(-1)
     for k, low, off in ((0, nw, u + v < 1), (1, ne, 1 - u + v < 1), (2, se, u + v > 1), (3, sw, u + 1 - v < 1)): h = np.where(cut == k, np.where(off, low, top), h)
-    return np.where(on, h, 0)
+    h = np.where(on, h, 0)
+    for o, d, e, half, k0, k1, top, low in SLANTS:  # the tiles make a stair of a slanted ramp's sides and ends: one even slope instead
+        k, v = (x - o[0]) * d[0] + (z - o[1]) * d[1], (x - o[0]) * e[0] + (z - o[1]) * e[1]; h = np.where((np.abs(v) < half + .8) & (k > k0 - .7) & (k < k1 + .7), top + (low - top) * np.clip((k - k0) / (k1 - k0), 0, 1), h)
+    return h
+
+
+SLANTS = []  # the slanted ramps: middle, downhill, across, half width, where the slope starts and ends along it, its heights
+
+
+def slants():
+    out = []
+    for t in [t for t in json.load(open(MAP))['terrain'] if t['shape'] == 'ramp' and len(t['up']) == 2]:
+        for turn in (0, 1):
+            d = (-1 if 'E' in t['up'] else 1, -1 if 'S' in t['up'] else 1); o = (t['at'][0] + .5, t['at'][1] + .5)
+            if turn: d, o = (-d[0], -d[1]), (N - o[0], N - o[1])
+            d = (d[0] / R2, d[1] / R2); k = np.arange(-1.6, 6.4, .02); h = high(o[0] + d[0] * k, o[1] + d[1] * k); top, low = h.max(), h.min(); inner = k[(h < top - .01) & (h > low + .01)]
+            out.append((o, d, (-d[1], d[0]), (max(1, (t['width'] * 707 + 500) // 1000) + .1) / R2, inner[0], inner[-1], top, low))
+    return out
+
+
+SLANTS += slants()
+
+
+def on_slant(x, z, wide=.8):
+    on = np.zeros(np.shape(x), bool)
+    for o, d, e, half, k0, k1, _, _ in SLANTS: k, v = (x - o[0]) * d[0] + (z - o[1]) * d[1], (x - o[0]) * e[0] + (z - o[1]) * e[1]; on |= (np.abs(v) < half + wide) & (k > k0 - .7) & (k < k1 + .7)
+    return on
 
 
 def raised(P):
@@ -46,14 +72,18 @@ def raised(P):
     for y in (1.25, 2.5):
         x, z = c.mapped(y); on = np.abs(high(x, z) - y) < .01; d = nearness(x, y, z); on &= d > P.depth
         if not on.any(): continue
-        t = np.roll(P.slabs, -round(y * UP), 0) * np.array([.93, 1.0, 1.08]) * (1.0 if y < 2 else 1.06); a, b = np.abs((x + 2) % 6 - 3), np.abs((z + 2) % 6 - 3)
-        seam = np.minimum(3 - a, 3 - b); t[seam < .05] *= .35; t[(seam >= .05) & (seam < .085)] *= 1.5  # great plates, their joints in the light
-        gone = ~on; rim = grey_dilation(gone.astype(np.uint8), size=(15, 15)) > gone; thin = grey_dilation(gone.astype(np.uint8), size=(3, 3)) > gone; t[rim] *= .62; t[grey_dilation(gone.astype(np.uint8), size=(9, 9)) > gone] *= 1.9; t[thin] = (104, 112, 118)
+        upper = y > 2; t = np.roll(P.slabs, -round(y * UP), 0) * (np.array([1.27, 1.3, 1.28]) if upper else np.array([.78, .89, 1.02]))  # the upper plateau pale and neutral, the one below dark and blue
+        m = 1.5 if upper else 3; a, b = np.abs((x + 2) % (2 * m) - m), np.abs((z + 2) % (2 * m) - m)  # and its plates half as large
+        seam = np.minimum(m - a, m - b); t[seam < .05] *= .55 if upper else .35; t[(seam >= .05) & (seam < .085)] *= 1.15 if upper else 1.5  # great plates, their joints in the light
+        if upper:  # the edge of it: the floor below in its shade, a wide steel kerb all along but at the ramps' heads
+            low = (P.y == 1.25) & (P.walk == P.depth) & ~on; P.rgb[low] *= (1 - .55 * np.exp(-distance_transform_edt(~on) / 42))[low][:, None]
+            e = distance_transform_edt(on | on_slant(x, z, .4)); steel = t.mean(-1, keepdims=True) * np.array([1.5, 1.6, 1.68]); kerb = e < 34; t[kerb] = steel[kerb]; t[kerb & (x / 1.5 % 1 < .025)] *= .4; t[(e >= 34) & (e < 41)] *= .3; t[(e >= 28) & (e < 34)] *= 1.35; t[e < 5] = (138, 147, 152)
+        else: gone = ~on; rim = grey_dilation(gone.astype(np.uint8), size=(15, 15)) > gone; thin = grey_dilation(gone.astype(np.uint8), size=(3, 3)) > gone; t[rim] *= .62; t[grey_dilation(gone.astype(np.uint8), size=(9, 9)) > gone] *= 1.9; t[thin] = (104, 112, 118)
         P.rgb[on] = t[on]; P.depth[on] = d[on]; P.y[on] = y; P.walk[on] = d[on]
     slope = (CORNERS.max(-1) - CORNERS.min(-1) > .01) & (CUT < 0); y = np.full(x.shape, 1.25)
     if not slope.any(): return
     for _ in range(14): x, z = c.mapped(y); y = np.where((x > 0) & (z > 0) & (x < N) & (z < N), high(x, z), 1.25)
-    x, z = c.mapped(y); i, j = np.floor(x).astype(int), np.floor(z).astype(int); on = (i >= 0) & (i < N) & (j >= 0) & (j < N); on &= slope[j.clip(0, N - 1), i.clip(0, N - 1)] & (np.abs(high(x, z) - y) < .02); d = nearness(x, y, z); on &= d > P.depth - .02
+    x, z = c.mapped(y); i, j = np.floor(x).astype(int), np.floor(z).astype(int); on = (i >= 0) & (i < N) & (j >= 0) & (j < N); on &= slope[j.clip(0, N - 1), i.clip(0, N - 1)] & (np.abs(high(x, z) - y) < .02); d = nearness(x, y, z); on &= (d > P.depth - .02) & ~on_slant(x, z)
     if on.any(): t = P.slabs * np.array([.86, .92, 1.0]); s = (y / .16) % 1; t[s < .16] *= 1.5; t[s > .8] *= .55; P.rgb[on] = t[on]; P.depth[on] = d[on]; P.y[on] = y[on]; P.walk[on] = d[on]
 
 
@@ -183,19 +213,35 @@ def cliff(P, K, side, p, length, top, low):
 
 def cliffs(P, K, path):
     for p, t, n, l, top, low, what in json.load(open(path))['runs']:
-        if what != 'cliff' or n[0] + n[1] < .25: continue
+        if what != 'cliff' or n[0] + n[1] < .25 or l < 2 and on_slant(p[0] + t[0] * l / 2, p[1] + t[1] * l / 2, 1.2): continue  # a stair's cheek stands there
         s = 'F' if min(n) > .1 else 'S' if n[1] > .9 else 'E'; d = c.SIDE[s][0]; o = p if t[0] * d[0] + t[1] * d[1] > 0 else (p[0] + t[0] * l, p[1] + t[1] * l)
         if frame([(o[0] + d[0] * u, y, o[1] + d[1] * u) for u in (0, l) for y in (low, top)]):
             with c.apart(K, round(p[0] * 131 + p[1] * 7 + top * 3) + 90000): cliff(P, K, s, tuple(o), l, top, low)
-    for t in [t for t in json.load(open(MAP))['terrain'] if t['shape'] == 'ramp' and len(t['up']) == 2]:
-        for turn in (0, 1):  # the cheeks of a slanted ramp, as blockout.py raises them
-            d = (-1 if 'E' in t['up'] else 1, -1 if 'S' in t['up'] else 1); o = (t['at'][0] + .5, t['at'][1] + .5)
+    for i, t in enumerate(SLANTS):
+        with c.apart(K, 77 + i): stair(P, *t)
+    for t in [t for t in json.load(open(MAP))['terrain'] if t['shape'] == 'ramp' and len(t['up']) == 1]:  # the straight ones, their cheeks within their own tiles
+        deep = 4; d = {'W': (1, 0), 'E': (-1, 0), 'N': (0, 1), 'S': (0, -1)}[t['up']]; (x, z), w = t['at'], t['width']; size = (deep, w) if d[0] else (w, deep); o = (x + size[0] / 2, z + size[1] / 2)
+        for turn in (0, 1):
             if turn: d, o = (-d[0], -d[1]), (N - o[0], N - o[1])
-            d = (d[0] / R2, d[1] / R2); e = (-d[1], d[0]); half = (max(1, (t['width'] * 707 + 500) // 1000) + .1) / R2; spot = lambda k, v: (o[0] + d[0] * k + e[0] * v, o[1] + d[1] * k + e[1] * v)
-            for side in (-1, 1):
-                for i in range(10):
-                    k = -.9 + i * .62; h = float(high(*(np.array(v) for v in spot(k + .3, 0)))); poly = [spot(k, side * half), spot(k + .62, side * half), spot(k + .62, side * (half + .8)), spot(k, side * (half + .8))]
-                    with c.apart(K, 77 + i): prism(P, K, poly, max(0, h - 1.3), h + .4, (58, 65, 73))
+            with c.apart(K, 87 + turn): stair(P, o, d, (-d[1], d[0]), w / 2 - .35, -2, 2, 1.25 * (t['level'] + 1), 1.25 * t['level'], .3, .25)
+
+
+def stair(P, o, d, e, half, k0, k1, top, low, wide=.8, rise=.4):
+    """A ramp: one even flight between two sloping cheeks, a small light at the foot of each."""
+    spot = lambda k, v, y: (o[0] + d[0] * k + e[0] * v, y, o[1] + d[1] * k + e[1] * v); run = k1 - k0; along = lambda l, fall=0: (d[0] * l, -fall, d[1] * l); across = lambda l: (e[0] * l, 0, e[1] * l)
+    if not frame([spot(k, v, y) for k in (k0 - 1, k1 + 1) for v in (-half - 1, half + 1) for y in (0, top + 1)]): return
+    w, was = round(run * 80), P.depth.copy(); a = c.plate(w, round(half * 120), (58, 64, 70), 1.5).astype(np.float32); s = np.arange(w) / w * 9 % 1; a *= np.where(s < .1, 1.75, np.where(s > .8, .42, 1 - .25 * s))[None, :, None]
+    P.quad(spot(k0, -half, top), along(run, top - low), across(2 * half), a.clip(0, 255).astype(np.uint8), 1.0, lift=.05); on = P.depth != was; P.walk[on] = P.depth[on]
+    tail = .45; steel = lambda l, h: c.plate(max(2, round(l * 80)), max(2, round(h * 65)), (58, 65, 73), 1.5); deep = top - low + rise; bright = np.full((2, 2, 3), (118, 127, 133), np.uint8)
+    for v in (-half - wide, half):
+        for k, l, y, fall in ((k0 - tail, tail, top, 0), (k0, run, top, top - low), (k1, tail, low, 0)):
+            y += rise; P.quad(spot(k, v, y), along(l, fall), across(wide), steel(l, wide), 1.15, lift=.06)
+            for edge in (v, v + wide - .06): P.quad(spot(k, edge, y + .005), along(l, fall), across(.06), bright, 1.0, lift=.07)
+            for n, edge in ((-1, v), (1, v + wide)):  # the long face the camera sees
+                if (e[0] + e[1]) * n > .9: P.quad(spot(k, edge, y), along(l, fall), (0, -deep, 0), steel(l, deep), .8, lift=.05)
+        for n, k, y in ((-1, k0 - tail, top), (1, k1 + tail, low)):  # and the end
+            if (d[0] + d[1]) * n > .9: P.quad(spot(k, v, y + rise), across(wide), (0, -rise, 0), steel(wide, rise), .8, lift=.05)
+        P.quad(spot(k1 + tail - .3, v + wide / 2 - .1, low + rise + .01), along(.2), across(min(.2, wide - .1)), np.full((2, 2, 3), (214, 128, 58), np.uint8), 1.0, .7, lift=.08)
 
 
 # ---- the canyon's other half -------------------------------------------------------------------------------------------
@@ -222,8 +268,8 @@ def north(P, K):
     c.bridge(P, K, 13.6, -.05, 2.8, 87, 101, top=False); c.bridge(P, K, 20, -1.25 * ST, 2.6, 87, 101)
     with c.apart(K, 65): c.landing(P, K, 87, 20, -1.25 * ST, 2.6); c.steps(P, 101, 20, -1.25 * ST, 1.7)
     A, F, M = 'glass', 'field', 'solid'; r = lambda *a: c.rails(P, *a)
-    r('E', (87, 24), 9, [A, M, F]); r('E', e2, 4, [M]); r('F', f3, 3.5, [A]); r('F', f2, 15.556, [A, F, A, M]); r('S', s1, 4, [A]); r('F', f1, 7.7, [F, A]); r('F', (66, 50), 2.8, [M])
-    r('E', (101, 34), 19, [A, F, A, M, A]); r('F', (68, 67), 46.6, [A, A, F, M, A, F]); r('S', (87, 15), 14, [M, F, M]); r('S', (87, 8), 14, [M, F, M]); r('E', (87, 8), 6, [A, M]); r('E', (101, 8), 6, [F, A])
+    r('E', (87, 24), 9, [A, M, F]); r('E', e2, 4, [M]); r('F', f3, 3.5, [A]); r('F', f2, 15.556, [A, F, A, M]); r('S', s1, 4, [A]); r('F', (58 + 6 / R2, 58 - 6 / R2), 1.7, [A]); r('F', (66, 50), 2.8, [M])
+    r('E', (101, 34), 19, [A, F, A, M, A]); r('F', (67.5 + 6 / R2, 67.5 - 6 / R2), 41.3, [A, F, M, A, F, A]); r('S', (87, 15), 14, [M, F, M]); r('S', (87, 8), 14, [M, F, M]); r('E', (87, 8), 6, [A, M]); r('E', (101, 8), 6, [F, A])
 
 
 def seen(south):
@@ -238,7 +284,7 @@ def future(P, K, folder):
     for t in SITES:
         f = f"{folder}/{t['name']}"; a = np.asarray(Image.open(f'{f}.png')).astype(np.float32); g = np.asarray(Image.open(f'{f}-feu.png').convert('RGB')).astype(np.float32); hi = np.load(f'{f}-haut.npy').astype(np.float32); at_ = json.load(open(f'{f}.json'))['at']; h, w = hi.shape; ox, oz = t['at']
         for x, z, court in ((ox, oz, [tuple(p) for p in t['clear']]), (N - ox, N - oz, turned(t['clear']))):
-            with c.apart(K, round(x * 9 + z) + 4000): prism(P, K, court, t['floor'] - .4, t['floor'] + .03, (52, 58, 64), False); roof(P, court, t['floor'] + .03, K.paving, False, (.72, .78, .86))
+            with c.apart(K, round(x * 9 + z) + 4000): prism(P, K, court, t['floor'] - .4, t['floor'] + .03, (52, 58, 64), False); roof(P, court, t['floor'] + .03, K.paving, True, (.72, .78, .86))
             sx, sy = at_[0] + ((x - z) - (ox - oz)) / R2, at_[1] - ((x + z) - (ox + oz)) / R2 * c.S35; x0, y0 = round((sx - c.CX) * 80 + c.W / 2 - w / 2), round((c.CY - sy) * 80 + c.H / 2 - h / 2); u0, v0, u1, v1 = max(0, -x0), max(0, -y0), min(w, c.W - x0), min(h, c.H - y0)
             if u1 <= u0 or v1 <= v0: continue
             k, m = np.s_[y0 + v0:y0 + v1, x0 + u0:x0 + u1], np.s_[v0:v1, u0:u1]; yy, xx = np.mgrid[k]; hy = hi[m]; r = ((xx + .5 - c.W / 2) / 80 + c.CX) * R2; b = ((yy + .5 - c.H / 2) / 80 - c.CY + hy * c.C35) / c.S35 * R2; d = b * c.C35 / R2 + hy * c.S35
@@ -253,7 +299,14 @@ def city(P, K, path, folder):
     K.sheet = K.paving * np.array([.92, 1.0, 1.06]) * (1 - rust * .75) + np.array([66, 38, 22]) * (.7 + b[..., None] * .6) * rust * .75
     if seen(False) or seen(True):
         with c.apart(K, 66): north(P, K)
-    cliffs(P, K, path); lots(P, K, path); future(P, K, folder)
+    cliffs(P, K, path); lots(P, K, path); future(P, K, folder); grounded(P)
+
+
+def grounded(P):
+    """What stands on a floor darkens it at its foot, on the side the camera sees."""
+    floor = (P.walk == P.depth) | ((P.y == 0) & ~P.hole); foot = ~floor & ~P.hole & (P.y > 0) & (P.y % 1.25 < .5); shade = np.zeros(foot.shape, np.float32)
+    for s in range(26, 0, -2): shade[s:] = np.maximum(shade[s:], foot[:-s] * (1 - s / 28))
+    P.rgb *= (1 - .6 * shade * floor)[..., None]
 
 
 def hollow():
@@ -275,10 +328,12 @@ def whole(folder, *rest):
         for i in range(-3, 4):  # the map's diamond, a few tiles more, what stands on it a dozen tiles high
             x, y = i * w, 4 - h / 2 - j * h; near = np.array([(a, b) for a in np.linspace(x - w / 2, x + w / 2, 30) for b in np.linspace(y - h / 2 - 9, y + h / 2, 30)]); s = -near[:, 1] / c.S35 * R2 / 2; d = near[:, 0] * R2 / 2
             if ((np.abs(s + d - 64) < 67) & (np.abs(s - d - 64) < 67)).any(): cells.append((i, j, x, y))
-    for i, j, x, y in cells:
+    part, parts = map(int, os.environ.get('VILLENUIT_PART', '0/1').split('/'))  # several at work, each on its own pieces; run once more without it to join them
+    for i, j, x, y in cells[part::parts]:
         f = f'{folder}/{i}_{j}.png'
         if os.path.exists(f): continue
-        c.rng, c.lamp = np.random.default_rng(7), np.random.default_rng(23); main(f + '.tmp.png', x, y, *rest); a = Image.open(f + '.tmp.png'); m, n = (c.W - STEP[0]) // 2, (c.H - STEP[1]) // 2; a.crop((m, n, c.W - m, c.H - n)).save(f); os.replace(f + '.tmp.png', f'{folder}/dernier-entier.png'); print(f, flush=True)
+        c.rng, c.lamp = np.random.default_rng(7), np.random.default_rng(23); main(f + '.tmp.png', x, y, *rest); a = Image.open(f + '.tmp.png'); m, n = (c.W - STEP[0]) // 2, (c.H - STEP[1]) // 2; a.crop((m, n, c.W - m, c.H - n)).save(f); os.remove(f + '.tmp.png'); print(f, flush=True)
+    if parts > 1: return
     i0, i1, j1 = min(q[0] for q in cells), max(q[0] for q in cells), max(q[1] for q in cells); big = Image.new('RGB', ((i1 - i0 + 1) * STEP[0], (j1 + 1) * STEP[1]), (2, 2, 4))
     for i, j, _, _ in cells: big.paste(Image.open(f'{folder}/{i}_{j}.png'), ((i - i0) * STEP[0], j * STEP[1]))
     big.save(f'{folder}/ville.png'); print('centre', (i0 + i1) / 2 * w, 4 - (j1 + 1) * h / 2, big.size)

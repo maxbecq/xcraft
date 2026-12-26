@@ -33,9 +33,10 @@ lamp = np.random.default_rng(23)  # who is awake; apart from rng, so that changi
 
 @contextmanager
 def apart(K, seed):
-    """What is drawn inside takes its chances elsewhere: a part added leaves all the others as they were."""
+    """What is drawn inside takes its chances elsewhere: a part added leaves all the others as they were, and the same
+    part comes out the same in every picture that shows it."""
     global rng, lamp
-    was, used = (rng, lamp), dict(K.used); rng, lamp = np.random.default_rng(seed), np.random.default_rng(seed + 1)
+    was, used = (rng, lamp), K.used; K.used = {}; rng, lamp = np.random.default_rng(seed), np.random.default_rng(seed + 1)
     try: yield
     finally: (rng, lamp), K.used = was, used
 
@@ -316,8 +317,10 @@ def ground(K, wins, nx, ny, joints):
         fx, fy = (gx - ox - wx) % pw, (gy - oy - wy) % ph
         e = 2 * np.minimum(np.minimum(fx, pw - fx) / pw, np.minimum(fy, ph - fy) / ph)
         m = clouds(50 + i, 9, 12)
-        w = (np.clip(e * 2.2, 0, 1) ** 2 * np.exp(9 * m))[..., None].astype(np.float32)
-        tot += K.C[(wy + fy).round().astype(int), (wx + fx).round().astype(int)] * w; ws += w
+        w = (np.clip(e * 2.2, 0, 1) ** 2 * np.exp(9 * m * np.clip(e * 2.2, 0, 1)))[..., None].astype(np.float32)
+        a = K.C[wy:wy + int(ph) + 2, wx:wx + int(pw) + 2].astype(np.float32)
+        if not joints: a = np.minimum(a, np.median(a, (0, 1)) * 2); a *= np.median(K.C[wins[0][1]:wins[0][1] + int(ph), wins[0][0]:wins[0][0] + int(pw)], (0, 1)) / gaussian_filter(a, (14, 14, 0), mode='wrap')  # evened: a short window's blotches would come back in rows
+        tot += a[fy.round().astype(int), fx.round().astype(int)] * w; ws += w
     return tot / (ws + 1e-6)
 
 
@@ -335,6 +338,8 @@ def lay_ground(P, K, hole=None):
     if hole is not None: P.hole = hole
     slabs, road = ground(K, SLABS, 5, 6, True) * 1.25, ground(K, ROAD, 2, 3, False) * 1.15
     P.slabs = slabs.copy()
+    pool = grain(9, (30, 13)); wave = grain(12, (1.2, 3)); pool = np.clip((pool - pool.mean()) / pool.std() - 1.5, 0, 1.4) ** 1.5 * np.clip(.7 + (wave - wave.mean()) / wave.std() * .6, 0, 2)  # the wet road: dark blue, a few gleams strewn without order
+    road = road * np.array([.88, 1.0, 1.14]) * (.62 + .8 * clouds(78, 14, 20)[..., None]) + pool[..., None] * np.array([32, 20, 8])
     d, along = np.full((H, W), 99.), np.zeros((H, W))
     for s in json.load(open(os.environ.get('VILLENUIT_MAP', f'{HERE}/viaduc.json')))['streets']:
         for turn in (0, 1):
@@ -862,7 +867,7 @@ def canyon(P, K):
     # what keeps people off the void, on both banks and along the road's bridge
     A, F, M = 'glass', 'field', 'solid'; c = NS - NX
     rails(P, 'E', (27, 113), 5.9, [A, A]); rails(P, 'E', (27, 97), 3, [M]); rails(P, 'F', f, 27, [A, A, M, F, A, A, M, F])
-    rails(P, 'E', (NX, 113), 113 - c, [A, F, A, M]); rails(P, 'F', (NX, c), 4 * R2, [A, F]); rails(P, 'E', (45, 95), 4, [M]); rails(P, 'F', (45, 91), 10.6, [A, A, F]); rails(P, 'F', (45 + 13.4 / R2, 91 - 13.4 / R2), 11 * R2 - 13.4, [M]); rails(P, 'S', (56, 80), 4, [A]); rails(P, 'F', (60, 80), 10 * R2, [A, F, A, M])
+    rails(P, 'E', (NX, 113), 113 - c, [A, F, A, M]); rails(P, 'F', (NX, c), 4 * R2, [A, F]); rails(P, 'E', (45, 95), 4, [M]); rails(P, 'F', (45, 91), 10.6, [A, A, F]); rails(P, 'F', (45 + 13.4 / R2, 91 - 13.4 / R2), 11 * R2 - 13.4, [M]); rails(P, 'S', (56, 80), 4, [A]); rails(P, 'F', (60, 80), 10 * R2 - 6, [A, F])  # none across the great bridge
     rails(P, 'S', (27, 113), NX - 27, [M, F, M]); rails(P, 'S', (27, 120), NX - 27, [M, F, M]); rails(P, 'E', (27, 134), 14, [A, M, A, F]); rails(P, 'E', (NX, 134), 14, [A, F, A, M])
     for n, x, z in (('clim-grande', 26, 101.6), ('cuve-ventilateur', 26, 103.4), ('clim-basse', 26.1, 106)): piece(P, K, n, x, 3 * ST, z)
     piece(P, K, 'antennes', 25.7, 3 * ST, 104.9)
