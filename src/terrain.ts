@@ -2754,8 +2754,8 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     const lv = Math.min(2, Math.max(0, Math.round((h - dune) / LEVEL_HEIGHT)));
     const c = B.levels[lv].clone().lerp(B.patch, Math.max(0, noise(x, z, 9, 3) - 0.3) * 1.6 * (1 - smooth01(outDist(map, x, z) / 20) * 0.6) * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(x, z, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
     c.multiplyScalar((0.94 + noise(x, z, 2, 5) * 0.12) * (1 + (dune / (B.dunes ?? 1)) * 0.25));
-    // The lava's light on its bed's sides and rims.
-    if (outDist(map, x, z) > 0 && lavaFlows(map)) { const near = lavaBed(map, x, z)[1]; c.multiplyScalar(1 - 0.45 * near); c.r += near * 3.2; c.g += near * 0.62; }
+    // A river's banks are dark rock, the lava's light at their foot alone.
+    if (outDist(map, x, z) > 0 && lavaFlows(map)) { const [deep, near] = lavaBed(map, x, z); c.multiplyScalar(1 - 0.62 * Math.min(1, deep * 1.6)); c.r += near * 1.5; c.g += near * 0.27; }
     const v: [Vector3, Color] = [new Vector3(x, h, z), c];
     cache.set(key, v);
     return v;

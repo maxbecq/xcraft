@@ -20,8 +20,8 @@ describe('the rivers of lava', () => {
   it('leave the map\'s own edge where it was, and lie a level down', () => {
     setBiome(BIOMES.volcan);
     for (let i = 0; i <= map.width; i++) for (const [x, z] of [[i, 0], [0, i], [i, map.height], [map.width, i]]) expect(lavaBed(map, x, z)[0]).toBe(0);
-    expect(outskirtHeight(map, 70, -3)).toBeCloseTo(-1.25, 1);
-    expect(outskirtHeight(map, 20, -3)).toBeCloseTo(1.25, 0); // by the start plateau, a level under it
-    expect(outskirtHeight(old, 70, -3)).toBeGreaterThan(-0.6);
+    expect(outskirtHeight(map, 53, -4.5)).toBeCloseTo(-1.25, 1);
+    expect(outskirtHeight(map, 14, -4)).toBeCloseTo(1.25, 0); // by the start plateau, a level under it
+    expect(outskirtHeight(old, 53, -4.5)).toBeGreaterThan(-0.6);
   });
 });
