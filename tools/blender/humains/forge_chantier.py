@@ -20,43 +20,55 @@ VAT, POT = (-0.630, 0.785), (-1.000, 0.560)  # the amber vat, the copper-headed 
 CHIMNEY = (0.4705, -0.49)
 # right (from the back), front (from the right), left (from the front), back (from the left)
 if two:
-    ring, stretch = b.square(-0.87, 0.945, -0.86, 0.53)
-    H = [1.30, 1.30, 1.30, 1.05, 1.30, 1.30, 1.30, 1.30, 1.30, 1.30, 1.30, 1.30]
+    ring, stretch = b.square(-0.85, 0.94, -0.84, 0.50)
+    H = [1.30] * 12
+elif half:
+    ring, stretch = b.square(-0.85, 0.94, -0.84, 0.50)
+    H = [1.06, 1.02, 0.96, 0.96, 0.72, 0.94, 1.07, 1.07, 1.07, 1.12, 1.12, 1.06]
 else:
-    ring, stretch = b.square(-0.87, 1.125, -0.86, 0.53)
+    ring, stretch = b.square(-0.85, 1.12, -0.84, 0.50)
     H = [0.45, 0.45, 0.45, 0.45, 0.24, 0.56, 0.56, 0.74, 0.92, 0.92, 0.80, 0.62]
-if half:
-    ring, stretch = b.square(-0.87, 1.125, -0.86, 0.53)
-    H = [0.90, 0.80, 0.86, 0.80, 0.72, 0.88, 0.92, 1.04, 1.10, 1.12, 1.02, 0.94]
 
 
 def height(lo, hi, c, mat):
-    x, y, z = c
-    size = hi - lo
-    if -0.10 < x < 0.41 and size[2] > 0.9 or abs(z + 0.47) < 0.03 and 0.2 < y < 0.8 and -0.1 < x < 0.41:
+    """Walls are cut, all the rest is there whole or not at all: no block sawn through."""
+    m, size = (lo + hi) / 2, hi - lo
+    if -0.10 < lo[0] and hi[0] < 0.42 and size[2] > 0.9:
         return None  # the inside of the hearth, no fire in it yet
-    if np.hypot(x - VAT[0], z - VAT[1]) < 0.262 and x < -0.38 and z > 0.53:
-        return (0.80 if two else 0.198) if y < 0.86 else None
-    if x < -0.895 and z > 0.27 or x < -0.72 and z > 0.53:  # the vats' stand; the pipes come last
-        if y < 0.336:
-            return 0.338 if two or z < 0.955 else None
-        return 0.80 if two and np.hypot(x - POT[0], z - POT[1]) < 0.18 and y < 0.86 else None
-    if y > 1.54:  # over the roof: the chimney alone, half way up
-        near = abs(x - CHIMNEY[0]) < 0.31 and abs(z - CHIMNEY[1]) < 0.36
-        inside = abs(x - CHIMNEY[0]) < 0.17 and abs(z - CHIMNEY[1]) < 0.21
-        return 2.03 if two and near and not inside and size[0] < 1 else None
-    if y > 1.36:
+    near = lambda at: np.hypot(m[0] - at[0], m[2] - at[1])
+    if m[0] < -0.895 and m[2] > 0.27 or m[0] < -0.5 and m[2] > 0.53:  # the vats and their stand; the pipes come last
+        if near(VAT) < 0.06:
+            return 9 if hi[1] < (0.82 if two else 0.21) else None
+        return 9 if hi[1] < 0.35 and max(size[0], size[2]) > 0.25 or two and near(POT) < 0.06 and hi[1] < 0.88 else None
+    if lo[1] > 1.54:  # over the roof: the chimney alone, half way up
+        by = abs(m[0] - CHIMNEY[0]) < 0.31 and abs(m[2] - CHIMNEY[1]) < 0.36
+        inside = max(size[0], size[2]) < 0.41 and size[1] > 0.5 or near(CHIMNEY) < 0.12 and size[0] < 0.2
+        return None if not two or not by or inside or size[0] > 1 else 2.03 if size[1] > 0.5 else 9 if hi[1] < 2.06 else None
+    if max(size) < 0.12 or lo[1] > 1.36 or max(size[0], size[2]) < 0.07 and size[1] > 0.3:
         return None
-    if z > 0.60:  # what stands out before the front: steps, the buttresses' feet
-        return 9 if two else 0.66 if abs(x - 0.15) > 0.36 else 0.30
-    if not two and 0.95 < x and z > 0.20:
-        return 0.86  # the corner's wooden post, already up
-    return H[stretch(c)]
+    if not two and lo[1] > 0.55 and abs(m[0] - 0.15) < 0.34 and m[2] > 0.45:
+        return None  # the arch, closed last
+    if min(size) < 0.045 and size[1] > 0.25 and max(size[0], size[2]) > 0.35 and not (-0.02 < lo[0] and hi[0] < 0.38):
+        return H[stretch(c)]
+    return 9 if hi[1] < H[stretch(m)] + 0.025 else None
 
 
-b.take(full, height)
+b.take(full, height, parts=True)
 floor = 0.12
 b.inside(ring, H, floor, 0.13, ground='dalle')
+O = ring(0)
+for k in range(12):  # the wall itself, behind what dresses it
+    p, q, n = O[k], O[(k + 1) % 12], ((1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1))[k // 3]
+    p, q = p - V(*n) * 0.012, q - V(*n) * 0.012
+    if k == 3:
+        q = V(0.41, 0, q[2])
+    if k == 4:
+        p, q = V(0.41, 0, p[2]), V(-0.10, 0, q[2])
+    if k == 5:
+        p = V(-0.10, 0, p[2])
+    y0 = 0.70 if k == 4 else 0.12
+    if H[k] > y0:
+        b.quad([p + V(0, y0, 0), q + V(0, y0, 0), q + V(0, H[k], 0), p + V(0, H[k], 0)], n, 'pierre')
 hx, hz = 0.155, 0.40
 for z, y0, y1 in ((hz, 0.12, 0.80 if two else 0.12),):  # behind the hearth's opening
     if two:
@@ -66,12 +78,12 @@ for z, y0, y1 in ((hz, 0.12, 0.80 if two else 0.12),):  # behind the hearth's op
             b.quad([(x, 0.2, z), (x, 0.2, 0.62), (x, 0.70, 0.62), (x, 0.70, z)], (n, 0, 0), 'noir')
 cover = lambda c, y, r: b.lathe((c[0], 0, c[1]), [(r - 0.02, y - 0.01), (r, y - 0.01), (r, y + 0.018), (0.0, y + 0.02)], 14, 'bois')  # boards over a vat with no lid yet
 if two:
-    cover(VAT, 0.80, 0.235)
-    cover(POT, 0.80, 0.182)
+    cover(VAT, 0.82, 0.235)
+    cover(POT, 0.88, 0.182)
     # the roof's joists, a few boards, the chimney on its own crib
-    for x in (-0.70, -0.48, -0.25, 0.0, 0.25, 0.49, 0.73):  # what lifts stands between two
+    for x in (-0.70, -0.48, -0.25, 0.0, 0.30, 0.51, 0.73):  # what lifts stands between two
         b.beam((x, 1.35, -0.84), (x, 1.35, 0.50), 0.055, 0.08)
-    b.beam((-0.84, 1.27, -0.12), (0.92, 1.27, -0.12), 0.08)
+    b.beam((-0.84, 1.27, 0.0), (0.92, 1.27, 0.0), 0.08)
     for i in range(4):
         b.beam((-0.66 + 0.02 * i, 1.402, -0.62 + 0.1 * i), (-0.06 + 0.10 * (i % 2), 1.402, -0.62 + 0.1 * i), 0.09, 0.022)
     cx, cz = CHIMNEY
@@ -80,24 +92,25 @@ if two:
         b.beam((cx + e * 0.20, 1.50, cz - 0.32), (cx + e * 0.20, 1.50, cz + 0.32), 0.09, 0.08)
     b.quad([(cx - 0.25, 1.545, cz - 0.27), (cx + 0.25, 1.545, cz - 0.27), (cx + 0.25, 1.545, cz + 0.27), (cx - 0.25, 1.545, cz + 0.27)], (0, -1, 0), 'bois')
     w = lambda y, t=0: [V(cx + sx * (0.2225 - (y - 1.7) * 0.0245 - t), y, cz + sz * (0.237 - (y - 1.7) * 0.019 - t)) for sx, sz in ((1, -1), (1, 1), (-1, 1), (-1, -1))]
-    b.inside(lambda y: w(y), [2.03] * 4, 1.75, 0.055)
+    b.inside(lambda y: w(y), [2.03] * 4, 1.75, 0.09)
     b.stones(-0.60, 0.26, 1.41, 4, 0.13)
 else:
-    for x in (-0.72, -0.42, -0.17, 0.24, 0.50, 0.78):  # the floor's joists, posts and rails where the walls will stand
+    for x in (-0.72, -0.45, -0.17, 0.16, 0.47, 0.78):  # the floor's joists, posts and rails where the walls will stand
         b.beam((x, 0.17, -0.70), (x, 0.17, 0.38), 0.055, 0.07)
     for i in range(5):
-        b.beam((-0.55 + 0.02 * i, 0.217, -0.50 + 0.1 * i), (0.14 + 0.14 * (i % 2), 0.217, -0.50 + 0.1 * i), 0.09, 0.022)
+        b.beam((0.14 + 0.02 * i, 0.217, -0.50 + 0.1 * i), (0.66 + 0.16 * (i % 2), 0.217, -0.50 + 0.1 * i), 0.09, 0.022)
     X0, X1, Z0, Z1 = -0.68, 0.86, -0.67, 0.34
-    for x, z in ((X0, Z0), (X0, Z1), (X1, Z0), (X1, Z1), (0.09, Z0), (0.09, Z1)):
+    for x, z in ((X0, Z0), (X0, Z1), (X1, Z0), (X1, Z1), (0.23, Z0), (0.23, Z1)):
         b.beam((x, 0.13, z), (x, 1.24, z), 0.06, up=(0, 0, 1))
     for z in (Z0, Z1):
         b.beam((X0 - 0.07, 1.20, z), (X1 + 0.07, 1.20, z), 0.07)
-    for x in (X0, X1, 0.09):
-        b.beam((x, 1.26, Z0 - 0.08), (x, 1.26, Z1 + 0.08), 0.07 if x != 0.09 else 0.06)
+    for x in (X0, X1, 0.23):
+        b.beam((x, 1.26, Z0 - 0.08), (x, 1.26, Z1 + 0.08), 0.07 if x != 0.23 else 0.06)
     for x, z, q in ((X1, Z1, -0.30), (X1, Z0, 0.30), (X0, Z1, -0.30)):
         b.beam((x, 0.90, z), (x, 1.22, z + q), 0.04, up=(1, 0, 0))
     b.stones(0.55, 0.05, 0.205, 5)
     b.stones(*POT, 0.338, 3, 0.13)
-    b.lathe((VAT[0], 0, VAT[1]), [(0.235, 0.185), (0.0, 0.187)], 14, 'dalle')
+    b.lathe((VAT[0], 0, VAT[1]), [(0.235, 0.203), (0.0, 0.205)], 14, 'dalle')
 
+b.unseen()
 b.finish(out, int(samples))

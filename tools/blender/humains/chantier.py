@@ -97,7 +97,6 @@ class Tree:
         at, n, i, far = self.t.ray_cast(Vector(p), Vector(d))
         return None if at is None else np.array(at), n, i, far
 
-
     def near(self, p):
         return self.t.find_nearest(Vector(p))[3]
 
@@ -114,15 +113,24 @@ class Site(Building):
         self.nodes = []  # (name, first vertex, origin)
 
     # ---- the building itself ----
-    def take(self, full, height, cap=None):
+    def take(self, full, height, cap=None, parts=False):
         """The finished building's faces, cut level: height(bounds of the part, a face's centre, its matter) says how
         high it stands there, None when it is not there yet. Never exactly at one of its own edges. cap(bounds): the matter closing the top
-        of a part cut (a rounded or square one, all at one height), None to leave it open."""
+        of a part cut (a rounded or square one, all at one height), None to leave it open. parts: the bounds are those of
+        all that holds together (a stone, a plate), no longer of a piece of its picture."""
         P = np.array(full.verts)
+        whole = np.arange(len(P))
+        while parts:  # the lowest vertex each one is tied to
+            was = whole.copy()
+            for f in full.faces:
+                whole[f[0]] = whole[f[0]].min()
+            if (was == whole).all():
+                break
         bounds = {}
         for f in full.faces:
-            lo, hi = bounds.get(f[3], (V(9, 9, 9), V(-9, -9, -9)))
-            bounds[f[3]] = np.minimum(lo, P[f[0]].min(0)), np.maximum(hi, P[f[0]].max(0))
+            part = whole[f[0][0]] if parts else f[3]
+            lo, hi = bounds.get(part, (V(9, 9, 9), V(-9, -9, -9)))
+            bounds[part] = np.minimum(lo, P[f[0]].min(0)), np.maximum(hi, P[f[0]].max(0))
         chart, vert, where, cut = {}, {}, {}, {}
 
         def vertex(key, at):
@@ -131,7 +139,7 @@ class Site(Building):
                 self.verts.append(at)
             return vert[key]
         for ids, st, mat, c in full.faces:
-            h = height(*bounds[c], P[ids].mean(0), mat)
+            h = height(*bounds[whole[ids[0]] if parts else c], P[ids].mean(0), mat)
             if h is None:
                 continue
             out = []
@@ -160,6 +168,27 @@ class Site(Building):
                 self.quad(p[np.argsort(turn)], (0, 1, 0), mat)
         if full.copied:
             self.copied = full.copied[0], where
+
+    def unseen(self, rays=140, step=0.004):
+        """Drops the faces nobody can see from anywhere: against a wall, on the ground, between two stones."""
+        P, rng = np.array(self.verts), np.random.default_rng(3)
+        t = tree(self)
+        ways = rng.normal(size=(rays, 3))
+        ways /= np.linalg.norm(ways, axis=1)[:, None]
+        game = [V(math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e)) for a in np.radians((40, 45, 50)) for e in np.radians((30, 35, 40))]
+        keep = []
+        for f in self.faces:
+            p = P[f[0]]
+            n = sum(np.cross(p[i] - p[0], p[i + 1] - p[0]) for i in range(1, len(p) - 1))
+            if np.linalg.norm(n) < 1e-9:
+                continue
+            n = unit(n)
+            spots = [p.mean(0)] + [p.mean(0) + (q - p.mean(0)) * k for q in p for k in (0.5, 0.93)]
+            seen = [d for d in game if d @ n > 0.01] + list(np.where((ways @ n)[:, None] > 0, ways, -ways))
+            if any(d[1] > -0.02 and t.ray_cast(q + n * step, d)[0] is None for d in seen for q in spots):
+                keep.append(f)
+        print('chantier : faces cachées retirées', len(self.faces) - len(keep), 'sur', len(self.faces))
+        self.faces = keep
 
     @staticmethod
     def square(x0, x1, z0, z1, n=3):
