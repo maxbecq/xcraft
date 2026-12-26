@@ -10,11 +10,14 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 import kit
 from kit import Building, V, unit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SKETCH = {'neuf': (.45, .3, .14), 'bois': (.22, .13, .06), 'toile': (.45, .38, .25), 'pierre': (.38, .33, .25), 'fer': (.05, .05, .06), 'bande': (.02, .06, .5), 'bleu': (.02, .06, .5), 'or': (.35, .2, .03), 'cuivre': (.2, .09, .04), 'verre': (.05, .5, .15), 'noir': (.01, .01, .01), 'copie': (.25, .25, .3)}
 FRONT = [V(1, 0, 0), V(0, 0, 1), V(-1, 0, 0), V(0, 0, -1)]  # the four sides, in the order of the corners below
 
 
@@ -85,6 +88,24 @@ def from_glb(glb, png):
     return b
 
 
+class Tree:
+    """A building's faces, to find what a ray or a timber meets. Points and ways as numpy, y up."""
+    def __init__(self, verts, faces):
+        self.t = BVHTree.FromPolygons([Vector(v) for v in verts], [list(f) for f in faces])
+
+    def ray_cast(self, p, d):
+        at, n, i, far = self.t.ray_cast(Vector(p), Vector(d))
+        return None if at is None else np.array(at), n, i, far
+
+
+    def near(self, p):
+        return self.t.find_nearest(Vector(p))[3]
+
+
+def tree(b):
+    return Tree(b.verts, [f[0] for f in b.faces])
+
+
 class Site(Building):
     def __init__(self, seed):
         super().__init__()
@@ -93,15 +114,16 @@ class Site(Building):
         self.nodes = []  # (name, first vertex, origin)
 
     # ---- the building itself ----
-    def take(self, full, height):
+    def take(self, full, height, cap=None):
         """The finished building's faces, cut level: height(bounds of the part, a face's centre, its matter) says how
-        high it stands there, None when it is not there yet. Never exactly at one of its own edges."""
+        high it stands there, None when it is not there yet. Never exactly at one of its own edges. cap(bounds): the matter closing the top
+        of a part cut (a rounded or square one, all at one height), None to leave it open."""
         P = np.array(full.verts)
         bounds = {}
         for f in full.faces:
             lo, hi = bounds.get(f[3], (V(9, 9, 9), V(-9, -9, -9)))
             bounds[f[3]] = np.minimum(lo, P[f[0]].min(0)), np.maximum(hi, P[f[0]].max(0))
-        chart, vert, where = {}, {}, {}
+        chart, vert, where, cut = {}, {}, {}, {}
 
         def vertex(key, at):
             if key not in vert:
@@ -119,6 +141,8 @@ class Site(Building):
                 if (yv <= h) != (yw <= h):
                     u = (h - yw) / (yv - yw)
                     at = P[w] + (P[v] - P[w]) * u
+                    if cap:
+                        cut.setdefault((c, h), {})[min(v, w), max(v, w)] = at
                     out.append((vertex((min(v, w), max(v, w), h), at), tuple(np.array(r) + (np.array(q) - r) * u)))
                 if yv <= h:
                     out.append((vertex(v, P[v]), q))
@@ -129,6 +153,11 @@ class Site(Building):
                     if full.copied:
                         where[chart[c]] = full.copied[1][c]
                 self.faces.append(([q[0] for q in out], [q[1] for q in out], mat, chart[c]))
+        for (c, h), pts in cut.items():
+            mat, p = cap(*bounds[c]), np.array(list(pts.values()))
+            if mat and len(p) > 2:
+                turn = np.arctan2(*(p - p.mean(0))[:, [2, 0]].T)
+                self.quad(p[np.argsort(turn)], (0, 1, 0), mat)
         if full.copied:
             self.copied = full.copied[0], where
 
@@ -178,6 +207,44 @@ class Site(Building):
                 self.quad([ring(lo)[j], ring(hi)[j], inner(hi)[j], inner(lo)[j]], unit(o[j] - o[k]) * (1 if h > H[j] else -1), mat)
         if ground:
             self.quad(inner(floor), (0, 1, 0), ground)
+
+    def course(self, ring, H, thick, away=(), chance=0.62, most=9, tall=(0.065, 0.095), mat='pierre'):
+        """The next course begun on walls cut at H: stones laid here and there on their tops, none over `most`, none
+        nearer than its own size to the places `away` ((x, z, how far))."""
+        n = len(H)
+        for k, h in enumerate(H):
+            p, q = np.asarray(ring(h)[k], float), np.asarray(ring(h)[(k + 1) % n], float)
+            far, d = np.linalg.norm(q - p), unit(q - p)
+            inward = np.cross(d, V(0, 1, 0))
+            inward = inward if inward @ (np.mean(ring(h), 0) - p) > 0 else -inward
+            s = thick
+            while s < far - thick - 0.08:
+                long = min(self.rng.uniform(0.11, 0.19), far - thick - s)
+                c = p + d * (s + long / 2) + inward * thick / 2
+                s += long + 0.008
+                high = min(self.rng.uniform(*tall), most - h)
+                if self.rng.random() > chance or high < 0.04 or any(math.hypot(c[0] - x, c[2] - z) < long / 2 + r for x, z, r in away):
+                    continue
+                u, w = d * long / 2, inward * thick * 0.43
+                ends = [c + u - w, c + u + w, c - u + w, c - u - w]
+                ends = ends if np.cross(ends[1] - ends[0], ends[2] - ends[1])[1] < 0 else ends[::-1]
+                self.loft([[e + V(0, t, 0) for e in ends] for t in (0, high)], mat, mat)
+
+    def bow(self, path, around, w, h, mat):
+        """A curved rib of one piece along a path (points), its outer face on it, w across, h deep towards `around`."""
+        path = np.asarray(path, float)
+        T = np.gradient(path, axis=0)
+        rows = []
+        for p, t in zip(path, T):
+            t = unit(t)
+            out = unit((p - V(*around)) * (1, 0, 1))
+            side = unit(np.cross(t, out))
+            n = unit(np.cross(side, t))
+            rows.append([p + side * w / 2, p + side * w / 2 - n * h, p - side * w / 2 - n * h, p - side * w / 2])
+        a = rows[0]
+        if np.cross(rows[1][0] - a[0], a[1] - a[0]) @ (a[0] - a[3]) < 0:
+            rows = [r[::-1] for r in rows]
+        self.grid(rows, mat, True)
 
     def stones(self, x, z, y, n, s=0.13):
         """A small pile of cut stones."""
@@ -307,9 +374,223 @@ class Site(Building):
             foot = head - 0.02
         return ends
 
-    def node(self, name, origin=(0, 0, 0)):
-        """What is made from here on goes to a node of its own, its origin there."""
-        self.nodes.append((name, len(self.verts), V(*origin)))
+    def fit(self, storeys, solid, bay=0.95):
+        """A scaffolding fitted to a building's outline: each storey its own plan, narrower or open on a side as the
+        building is. Put together as `scaffold` is, piece after piece; what carries its boards stops at the finished
+        building's wall, never in it. solid: the finished building (`tree`).
+        A storey: plan (its corners (x, z), from the right side's back round by the front), y (its boards), top (its
+        poles' heads), on: 'sol', 'poteaux' (on the storey below's, same corners) or 'ouvrage' (on the building itself),
+        and of its edges: open, gates {edge: (from, to)}, ladders {edge: share}, braces {edge: bay}, sheets [(edge, from,
+        to, matter)], wide (how far in its boards reach), rows of boards. Returns how many pieces stand at the end of each storey."""
+        rng, ends, before = self.rng, [], None
+        for level, st in enumerate(storeys):
+            plan, y, top = [V(x, 0, z) for x, z in st['plan']], st['y'], st['top']
+            rail, wide = y + 0.38, st.get('wide', 0.125)
+            opened, count = st.get('open', ()), len(plan)
+            sides = []
+            for e in range(count):
+                a, c = plan[e], plan[(e + 1) % count]
+                far = np.linalg.norm(c - a)
+                d = (c - a) / far
+                n = np.cross(V(0, 1, 0), d)
+                m = max(1, round(far / bay))
+                stops = [far * i / m for i in range(m + 1)]
+                if e in st.get('gates', {}):
+                    u0, u1 = (u * far for u in st['gates'][e])
+                    stops = sorted({0, far, u0, u1} | {q for q in stops if q < u0 - 0.35 or q > u1 + 0.35})
+                sides.append((e, a, c, n, d, far, stops, 0.045 if e % 2 else 0.095))
+            shut = [q for q in sides if q[0] not in opened]
+            for e, a, c, n, d, far, stops, low in sides:
+                if e in opened and (e - 1) % count in opened:
+                    continue
+                for q in stops[:1] if e in opened else stops[:-1]:
+                    at = a + d * q
+                    foot = 0.0
+                    if st['on'] == 'poteaux':
+                        foot = before - 0.02
+                    elif st['on'] == 'ouvrage':
+                        foot = max(solid.ray_cast(at + V(k * 0.02, y, m * 0.02), V(0, -1, 0))[0][1] for k in (-1, 0, 1) for m in (-1, 0, 1)) + 0.012
+                    self.piece()
+                    high = top + rng.uniform(-0.05, 0.08)
+                    self.lathe(at, [(0.036 if foot == 0 else 0.031, foot), (0.029, high), (0.0, high + 0.004)], 5, 'bois', turn=rng.uniform(0, 1))
+                    if st['on'] == 'poteaux':
+                        self.lathe(at, [(0.041, foot - 0.05), (0.043, foot), (0.036, foot + 0.045)], 5, 'fer', turn=0.3)
+            for e, a, c, n, d, far, stops, low in shut:
+                self.piece()
+                self.beam(a - d * 0.07 + n * 0.035 + V(0, y - low, 0), c + d * 0.07 + n * 0.035 + V(0, y - low, 0), 0.036, 0.05)
+            for e, a, c, n, d, far, stops, low in shut:
+                inner = stops[1:-1] or [far / 2]
+                self.piece()
+                for q in inner:
+                    at = a + d * q + V(0, y - 0.04, 0)
+                    hits = [solid.ray_cast(at + d * k + V(0, h, 0), -n) for k in (-0.03, 0, 0.03) for h in (-0.03, 0.03)]
+                    near = min([h[3] for h in hits if h[0] is not None] or [9])
+                    reach = near - 0.012 if near < 0.5 else wide + 0.06
+                    while reach > 0.08 and any(solid.near(at - n * k) < 0.034 for k in np.arange(0, reach, 0.02)):
+                        reach -= 0.02  # a pipe on its way
+                    self.beam(at + n * 0.045, at - n * max(reach, 0.06), 0.04)
+            for e, a, c, n, d, far, stops, low in shut:
+                for k, w in enumerate((wide, wide - 0.08)[:st.get('rows', 2)]):
+                    q, long = -0.02, 0.75 if k else 1.25
+                    while q < far:
+                        z = min(q + long, far + 0.02)
+                        z = far + 0.02 if far + 0.02 - z < 0.25 else z
+                        j = rng.uniform(-0.008, 0.008)
+                        h = V(0, y + 0.006 * (e % 2), 0)  # two sides' boards lie on one another at the corners
+                        self.piece()
+                        self.beam(a + d * q - n * (w + j) + h, a + d * (z - 0.012) - n * (w - j) + h + V(0, j / 2, 0), 0.074, 0.024)
+                        q, long = z, 1.25
+            for e, a, c, n, d, far, stops, low in shut:
+                if e in st.get('ladders', {}):
+                    at = a + d * st['ladders'][e] * far
+                    low_y = 0 if st['on'] == 'sol' else storeys[level - 1]['y'] if st['on'] == 'poteaux' else solid.ray_cast(at + n * 0.085 + V(0, y, 0), V(0, -1, 0))[0][1]
+                    self.piece()
+                    self.ladder(at + n * 0.085 + V(0, low_y, 0), at + n * 0.065 + V(0, y + 0.17, 0))
+            for e, a, c, n, d, far, stops, low in shut:
+                if e in st.get('braces', {}):
+                    i = st['braces'][e] % (len(stops) - 1)
+                    foot = 0 if st['on'] == 'sol' else before if st['on'] == 'poteaux' else y - 0.5
+                    lo, hi = (i, i + 1) if level % 2 == 0 else (i + 1, i)
+                    self.piece()
+                    self.beam(a + d * stops[lo] + n * 0.05 + V(0, foot + 0.08, 0), a + d * stops[hi] + n * 0.05 + V(0, y - 0.05, 0), 0.03, 0.04, up=n)
+            for e, a, c, n, d, far, stops, low in shut:
+                self.piece()
+                self.beam(a - d * 0.05 + n * 0.03 + V(0, rail - low, 0), c + d * 0.05 + n * 0.03 + V(0, rail - low, 0), 0.03, 0.04)
+            for e, u0, u1, mat in st.get('sheets', ()):
+                _, a, c, n, d, far, stops, low = sides[e]
+                self.piece()
+                self.sheet(a + d * u0 * far + n * 0.10, a + d * u1 * far + n * 0.10, rail - low - 0.40, rail - low, n, mat)
+            ends.append(len(self.starts))
+            before = top
+        return ends
+
+    # ---- what lifts ----
+    def frame(self, at, x, y):
+        """A place of its own to model in: its axes x and y in the world."""
+        X, Y = unit(V(*x)), unit(V(*y))
+        M = np.array([X, Y, np.cross(X, Y)]).T
+        return M, lambda *q: V(*at) + M @ V(*q)
+
+    def turned(self, W, prof, mats, sides=10):
+        """A turned piece along the x of a place W: (x, radius) a step."""
+        a = np.arange(sides) * 2 * math.pi / sides
+        self.grid([[W(x, r * math.sin(t), r * math.cos(t)) for t in a] for x, r in prof], mats, True)
+
+    def felloe(self, W, x, r0, r1, half, n=16):
+        a = np.arange(n) * 2 * math.pi / n
+        self.grid([[W(x + dx, r * math.sin(t), r * math.cos(t)) for t in a] for dx, r in ((-half, r0), (-half, r1), (half, r1), (half, r0), (-half, r0))], 'neuf', True)
+
+    def spokes(self, W, x, r, n, M, w=0.030):
+        for k in range(n):  # each right across, a hair beside the others
+            t = k * math.pi / n + 0.2
+            c, d = 0.004 * k - 0.006, (math.sin(t) * r, math.cos(t) * r)
+            self.beam(W(x + c, -d[0], -d[1]), W(x + c, *d), w, 0.022, mat='neuf', up=M[:, 0], ends=False)
+
+    def pulley(self, W):
+        for x0, x1, r in ((-0.022, -0.012, 0.042), (-0.012, 0.012, 0.032), (0.012, 0.022, 0.042)):
+            self.turned(W, [(x0, 0), (x0, r), (x1, r), (x1, 0)], 'fer')
+
+    def rope(self, p, q):
+        up = V(0, 0, 1) if abs(unit(V(*q) - V(*p))[1]) > 0.9 else V(0, 1, 0)
+        self.beam(p, q, 0.013, mat='toile', up=up, ends=False)
+
+    def gantry(self, at, x, foot, planes, spread, jib, drop=0.095, tie=0.48, strut=0.55):
+        """Two A-frames under an axle `at` (its axis `x`), standing at height `foot`, at `planes` along the axle, their feet
+        `spread` either way; the jib over the second, out along z to `jib` (z, y in this place). Returns the pulley's place."""
+        M, W = self.frame(at, x, (0, 1, 0))
+        X, down = M[:, 0], foot - at[1]
+        a, c = planes
+        for q in planes:
+            for e in (-1, 1):
+                self.beam(W(q, down + 0.012, e * spread), W(q, 0.05, e * 0.02), 0.055, up=X)
+            h = down * (1 - tie)
+            self.beam(W(q, h, -spread * (0.05 - h) / (0.05 - down) * 0.98), W(q, h, spread * (0.05 - h) / (0.05 - down) * 0.98), 0.04, 0.05)
+            self.beam(W(q - 0.032, -0.005, 0), W(q + 0.032, -0.005, 0), 0.12, 0.12, 'fer')
+        z, y = jib
+        tip = lambda s: W(c, 0.035 + (y - 0.035) * s, z * s)
+        self.beam(tip(-0.36 / abs(z)), tip(1 + 0.05 / abs(z)), 0.06, 0.075)
+        h = down * strut
+        self.beam(W(c, h, math.copysign(spread, z) * (0.05 - h) / (0.05 - down)), tip(0.58), 0.045, up=X)
+        P = tip(1) - V(0, drop, 0)
+        _, L = self.frame(P, x, (0, 1, 0))
+        self.pulley(L)
+        self.beam(P + V(0, 0.015, 0), P + V(0, 0.075, 0), 0.03, 0.06, 'fer', up=X)
+        return P
+
+    def treadwheel(self, at, axis, R=0.40, half=0.095, n=16, drum=(0.15, 0.36), end=0.445):
+        """A wheel men walk in, about `axis`; its drum beside it, where the rope is wound (radius 0.055)."""
+        M, W = self.frame(at, axis, (0, 1, 0))
+        self.node('roue', at, M)
+        for x in (-half, half):
+            self.felloe(W, x, R - 0.045, R, 0.016, n)
+            self.spokes(W, x, R - 0.03, 4, M)
+        for k in range(n):
+            t = (k + 0.5) * 2 * math.pi / n
+            d = (math.sin(t) * (R - 0.028), math.cos(t) * (R - 0.028))
+            self.beam(W(-half + 0.014, *d), W(half - 0.014, *d), 0.085, 0.014, mat='neuf', up=M @ V(0, *d), ends=False)
+        a, z = drum
+        self.turned(W, [(-end if end < half + 0.14 else -half - 0.14, 0), (-end if end < half + 0.14 else -half - 0.14, 0.028), (-0.12, 0.028), (-0.12, 0.05), (0.12, 0.05), (0.12, 0.028), (a, 0.028), (a, 0.085), (a + 0.015, 0.085), (a + 0.015, 0.055), (z - 0.015, 0.055), (z - 0.015, 0.085), (z, 0.085), (z, 0.028), (end, 0.028), (end, 0)],
+                    ['fer'] * 6 + ['bois'] * 3 + ['toile'] + ['bois'] * 3 + ['fer'] * 2)
+
+    def pegwheel(self, at, axis, R=0.34, drum=(0.10, 0.32), end=0.42, n=14):
+        """A wheel turned by the pegs on its rim, hand over hand; its drum beside it."""
+        M, W = self.frame(at, axis, (0, 1, 0))
+        self.node('roue', at, M)
+        self.felloe(W, 0, R - 0.06, R, 0.024, n)
+        self.spokes(W, 0, R - 0.03, 3, M, 0.04)
+        for k in range(n):
+            t = (k + 0.5) * 2 * math.pi / n
+            self.beam(W(-0.085, math.sin(t) * (R - 0.028), math.cos(t) * (R - 0.028)), W(0.085, math.sin(t) * (R - 0.028), math.cos(t) * (R - 0.028)), 0.026, mat='neuf', up=M @ V(0, math.sin(t), math.cos(t)))
+        a, z = drum
+        self.turned(W, [(-0.16, 0), (-0.16, 0.028), (-0.05, 0.028), (-0.05, 0.055), (0.05, 0.055), (0.05, 0.028), (a, 0.028), (a, 0.085), (a + 0.015, 0.085), (a + 0.015, 0.055), (z - 0.015, 0.055), (z - 0.015, 0.085), (z, 0.085), (z, 0.028), (end, 0.028), (end, 0)],
+                    ['fer'] * 6 + ['bois'] * 3 + ['toile'] + ['bois'] * 3 + ['fer'] * 2)
+
+    def capstan(self, at, R=0.36, high=0.34):
+        """An upright drum with its four bars, walked round; `at`: the middle of its bars."""
+        M, W = self.frame(at, (0, 1, 0), (0, 0, 1))
+        self.node('roue', at, M)
+        self.turned(W, [(-high, 0), (-high, 0.05), (-high + 0.02, 0.09), (-0.22, 0.09), (-0.20, 0.055), (-0.07, 0.055), (-0.055, 0.10), (0.055, 0.10), (0.075, 0.07), (0.085, 0)], ['fer', 'fer', 'bois', 'bois', 'toile', 'bois', 'bois', 'fer', 'fer'], 12)
+        for k in range(2):
+            t = k * math.pi / 2 + 0.35
+            d = (math.sin(t) * R, math.cos(t) * R)
+            self.beam(W(0.016 - 0.032 * k, -d[0], -d[1]), W(0.016 - 0.032 * k, *d), 0.036, mat='neuf')
+
+    def load(self, pulley, low, high, across=(1, 0, 0), kind='pierre'):
+        """What hangs from a pulley: the load at its low point, its rope (one tile, the game stretches it), its high point."""
+        P = V(*pulley)
+        M, W = self.frame((P[0], 0, P[2]), across, (0, 1, 0))
+        self.node('charge', (P[0], low, P[2]), M)
+        L = lambda x, y, z: W(x, low + y, z)
+        hook = L(0, 0, 0)
+        if kind == 'pierre':  # a cut stone in its sling
+            sx, sy, sz, c = 0.105, 0.075, 0.062, -0.225
+            self.loft([[L(e * sx, c + y, f * sz) for e, f in ((1, -1), (1, 1), (-1, 1), (-1, -1))] for y in (-sy, sy)], 'pierre', 'pierre')
+            self.quad([L(e * sx, c - sy, f * sz) for e, f in ((1, -1), (1, 1), (-1, 1), (-1, -1))], (0, -1, 0), 'pierre')
+            for e in (1, -1):
+                x = e * 0.055
+                self.beam(L(x, c + sy + 0.004, -sz), L(x, c + sy + 0.004, sz), 0.016, 0.008, 'toile', ends=False)
+                for f in (1, -1):
+                    self.beam(L(x, c - sy, f * (sz + 0.004)), L(x, c + sy + 0.008, f * (sz + 0.004)), 0.016, 0.008, 'toile', up=M[:, 2], ends=False)
+                    self.beam(L(x, c + sy, f * sz), hook, 0.011, mat='toile', up=M[:, 2], ends=False)
+        elif kind == 'poutres':  # three timbers in two slings
+            for dy, dz in ((-0.20, -0.034), (-0.20, 0.034), (-0.138, 0.0)):
+                self.beam(L(-0.21 + dz, dy, dz), L(0.21 + dz, dy, dz), 0.058)
+            for e in (1, -1):
+                self.beam(L(e * 0.10, -0.165, 0), L(e * 0.10, -0.165, 0.001) + V(0, -0.07, 0), 0.02, 0.145, 'toile', up=M[:, 2])
+                self.beam(L(e * 0.10, -0.10, 0), hook, 0.011, mat='toile', up=M[:, 2], ends=False)
+        else:  # a bucket of mortar
+            c = L(0, 0, 0)
+            self.lathe((c[0], 0, c[2]), [(0.0, low - 0.285), (0.062, low - 0.285), (0.085, low - 0.13), (0.070, low - 0.13), (0.066, low - 0.15), (0.0, low - 0.148)], 10, ['bois', 'bois', 'fer', 'bois', 'dalle'])
+            self.lathe((c[0], 0, c[2]), [(0.082, low - 0.20), (0.084, low - 0.18)], 10, 'fer')
+            for e in (1, -1):
+                self.beam(L(e * 0.076, -0.135, 0), hook, 0.011, mat='toile', up=M[:, 2], ends=False)
+        self.node('corde', P)
+        self.beam(P, P - V(0, 1, 0), 0.013, mat='toile', up=(0, 0, 1), ends=False)
+        self.node('charge_haut', (P[0], high, P[2]), M)
+
+    def node(self, name, origin=(0, 0, 0), axes=None):
+        """What is made from here on goes to a node of its own, its origin there, its axes the columns of `axes`."""
+        self.nodes.append((name, len(self.verts), V(*origin), np.eye(3) if axes is None else np.asarray(axes)))
 
     def sheet(self, p, q, y0, y1, n, mat):
         """A cloth hung from a rail in soft folds, seen from both sides."""
@@ -322,10 +603,42 @@ class Site(Building):
 
     def finish(self, out, samples=24, lines=None, marks=None):
         P = np.array([self.verts[i] for f in self.faces for i in f[0]])
-        print('chantier : min', P.min(0).round(3), 'max', P.max(0).round(3))
+        print('chantier : min', P.min(0).round(3), 'max', P.max(0).round(3), len(self.faces), 'faces')
+        if os.environ.get('ESSAI'):  # its shape alone, to look at: no light, no paint
+            return self.sketch(os.path.abspath(out))
         ob = kit.cook(self, os.path.abspath(out), lines or (lambda P, N: np.full(len(P), 9.0)), samples, marks)
         if self.nodes:
             self.split(ob, os.path.abspath(out))
+
+    def meets(self, solid, name='bâtiment'):
+        """Which pieces and nodes go into a building: said, by their rank and name."""
+        first = [n[1] for n in self.nodes]
+        got = {}
+        for i, f in enumerate(self.faces):
+            got.setdefault((np.searchsorted(first, f[0][0], side='right') - 1), []).append(f[0])
+        for k, faces in got.items():
+            hit = {faces[i][0] for i, _ in Tree(self.verts, faces).t.overlap(solid.t)}
+            what = self.nodes[k][0]
+            for v in sorted({int(np.searchsorted(self.starts, v, side='right') - 1) for v in hit}) if what == 'echafaudage' else ():
+                q = np.array(self.verts[self.starts[v]:(self.starts + [len(self.verts)])[v + 1]])
+                print('chantier : pièce', v, q.min(0).round(2), q.max(0).round(2))
+            print('chantier : traverse', name, ':', what, sorted({int(np.searchsorted(self.starts, v, side='right') - 1) for v in hit}) if what == 'echafaudage' else len(hit))
+
+    def sketch(self, out):
+        for o in list(bpy.data.objects):
+            bpy.data.objects.remove(o)
+        me = bpy.data.meshes.new('Mesh')
+        me.from_pydata([(p[0], -p[2], p[1]) for p in self.verts], [], [f[0] for f in self.faces])
+        kinds = sorted({f[2] for f in self.faces})
+        for k in kinds:
+            m = bpy.data.materials.new(k)
+            m.use_nodes = True
+            m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*SKETCH.get(k, (0.3, 0.3, 0.3)), 1)
+            me.materials.append(m)
+        me.polygons.foreach_set('material_index', [kinds.index(f[2]) for f in self.faces])
+        o = bpy.data.objects.new('Mesh', me)
+        bpy.context.scene.collection.objects.link(o)
+        bpy.ops.export_scene.gltf(filepath=out + '-essai.glb', export_animations=False)
 
     def split(self, ob, out):
         """The nodes apart, one picture for all; on each vertex of the scaffolding, `_piece`: when it goes up."""
@@ -336,12 +649,13 @@ class Site(Building):
         of = np.searchsorted(first, np.arange(len(self.verts)), side='right') - 1
         P = np.array(self.verts)
         made = []
-        for i, (name, _, origin) in enumerate(self.nodes):
+        C = np.array([(1, 0, 0), (0, 0, -1), (0, 1, 0)], float)  # Blender's axes from ours
+        for i, (name, _, origin, axes) in enumerate(self.nodes):
             part = None
             if (of == i).any():
                 part = me.copy()
                 part.name = name
-                part.vertices.foreach_set('co', (P - origin)[:, [0, 2, 1]].astype(np.float32).ravel() * np.tile((1, -1, 1), len(P)))
+                part.vertices.foreach_set('co', ((P - origin) @ axes)[:, [0, 2, 1]].astype(np.float32).ravel() * np.tile((1, -1, 1), len(P)))
                 if name == 'echafaudage':
                     part.attributes.new('_piece', 'FLOAT', 'POINT').data.foreach_set('value', rank.astype(np.float32))
                 import bmesh
@@ -353,7 +667,7 @@ class Site(Building):
                 bm.free()
                 print('noeud', name, len(part.polygons), 'faces')
             o = bpy.data.objects.new(name, part)
-            o.location = (origin[0], -origin[2], origin[1])
+            o.matrix_world = Matrix.LocRotScale(Vector(C @ origin), Matrix(C @ axes @ C.T), None)
             bpy.context.scene.collection.objects.link(o)
             made.append(o)
         bpy.data.objects.remove(ob)

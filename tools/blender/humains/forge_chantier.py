@@ -1,7 +1,8 @@
-"""The Forge's building site, two states cut out of the finished one (already painted: its .glb and its 2048 px picture),
-their scaffolding from chantier.py.
+"""The Forge's building site, three states cut out of the finished one (already painted: its .glb and its 2048 px
+picture), bare walls: 1 the stone foot and a low frame, milieu the walls half up, 2 the walls up, the chimney half way.
+The scaffolding and what lifts are apart (forge_echafaudage.py).
 
-  blender -b --factory-startup -P tools/blender/humains/forge_chantier.py -- <1|2> <out> [samples] <forge.glb> <forge-couleur.png>
+  blender -b --factory-startup -P tools/blender/humains/forge_chantier.py -- <1|milieu|2> <out> [samples] <forge.glb> <forge-couleur.png>
 """
 import os
 import sys
@@ -12,9 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chantier import Site, V, from_glb  # noqa: E402
 
 state, out, samples, glb, png = sys.argv[sys.argv.index('--') + 1:]
-two = state == '2'
+two, half = state == '2', state == 'milieu'
 full = from_glb(glb, png)
-b = Site(30 + two)
+b = Site(34 if half else 30 + two)
 VAT, POT = (-0.630, 0.785), (-1.000, 0.560)  # the amber vat, the copper-headed boiler behind it
 CHIMNEY = (0.4705, -0.49)
 # right (from the back), front (from the right), left (from the front), back (from the left)
@@ -24,6 +25,9 @@ if two:
 else:
     ring, stretch = b.square(-0.87, 1.125, -0.86, 0.53)
     H = [0.45, 0.45, 0.45, 0.45, 0.24, 0.56, 0.56, 0.74, 0.92, 0.92, 0.80, 0.62]
+if half:
+    ring, stretch = b.square(-0.87, 1.125, -0.86, 0.53)
+    H = [0.90, 0.80, 0.86, 0.80, 0.72, 0.88, 0.92, 1.04, 1.10, 1.12, 1.02, 0.94]
 
 
 def height(lo, hi, c, mat):
@@ -65,7 +69,7 @@ if two:
     cover(VAT, 0.80, 0.235)
     cover(POT, 0.80, 0.182)
     # the roof's joists, a few boards, the chimney on its own crib
-    for x in np.linspace(-0.62, 0.72, 7):
+    for x in (-0.70, -0.48, -0.25, 0.0, 0.25, 0.49, 0.73):  # what lifts stands between two
         b.beam((x, 1.35, -0.84), (x, 1.35, 0.50), 0.055, 0.08)
     b.beam((-0.84, 1.27, -0.12), (0.92, 1.27, -0.12), 0.08)
     for i in range(4):
@@ -77,9 +81,9 @@ if two:
     b.quad([(cx - 0.25, 1.545, cz - 0.27), (cx + 0.25, 1.545, cz - 0.27), (cx + 0.25, 1.545, cz + 0.27), (cx - 0.25, 1.545, cz + 0.27)], (0, -1, 0), 'bois')
     w = lambda y, t=0: [V(cx + sx * (0.2225 - (y - 1.7) * 0.0245 - t), y, cz + sz * (0.237 - (y - 1.7) * 0.019 - t)) for sx, sz in ((1, -1), (1, 1), (-1, 1), (-1, -1))]
     b.inside(lambda y: w(y), [2.03] * 4, 1.75, 0.055)
-    b.stones(-0.20, 0.16, 1.41, 4, 0.13)
+    b.stones(-0.60, 0.26, 1.41, 4, 0.13)
 else:
-    for x in np.linspace(-0.55, 0.80, 6):  # the floor's joists, posts and rails where the walls will stand
+    for x in (-0.72, -0.42, -0.17, 0.24, 0.50, 0.78):  # the floor's joists, posts and rails where the walls will stand
         b.beam((x, 0.17, -0.70), (x, 0.17, 0.38), 0.055, 0.07)
     for i in range(5):
         b.beam((-0.55 + 0.02 * i, 0.217, -0.50 + 0.1 * i), (0.14 + 0.14 * (i % 2), 0.217, -0.50 + 0.1 * i), 0.09, 0.022)
@@ -96,10 +100,4 @@ else:
     b.stones(*POT, 0.338, 3, 0.13)
     b.lathe((VAT[0], 0, VAT[1]), [(0.235, 0.185), (0.0, 0.187)], 14, 'dalle')
 
-b.scaffold(1.42, (-1.17, 1.15), (0.92, 1.56) if two else (0.92,), 2.06 if two else 1.36,
-           gates=((1, 0.31, 0.58),), braces=((0, -1), (1, 0), (3, 0)), reach=((0.30, 0.56, 0.52, 0.30), (0.46, 0.60, 0.54, 0.32)),
-           ladders=((0, 0.50, 0),) + (((1, 0.80, 1),) if two else ()),
-           sheets=((0, 0.03, 0.32, 'bande'), (1, 0.74, 0.985, 'toile')) if two else ((1, 0.74, 0.985, 'bande'), (0, 0.03, 0.30, 'toile')))
-if two:
-    b.hoist((-0.62, -0.98), 1.10, 2.46, (-0.02, 2.56, 0.02), load=0.40)
 b.finish(out, int(samples))
