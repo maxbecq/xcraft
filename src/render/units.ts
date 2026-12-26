@@ -1067,7 +1067,7 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * The Cadavre réanimé shambles (tools/meshy/zombiewalk.py at k 1.7, drawn 0.72 × 1.65; the user 21/12: « plus lente et
  * proche de celle d'un zombie »): its loop covers 1.63, played as if 2.6 (the user 22/12: « baisser la vitesse d'animation »),
  * about 1.1 loops a second where the Serf's walk ran 2.6: slower than the ground, its feet slide a little, accepted. */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48, cadavre: 2.6 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48, cadavre: 2.6, phalangiste: 1.4 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -6931,7 +6931,7 @@ export class EntityRenderer {
         // A pole arm (the Belluaire's trident): its thrust is driven by the attack's cooldown, so the lunge starts with
         // the blow (and its flame) and it is back in guard before the next.
         const thrust = !moving && attacking && hast && has(CLIP.attack);
-        if (moving) play(v, CLIP.walk, (def.speed * GAME_SPEED) / WALK_STRIDE);
+        if (moving) play(v, CLIP.walk, (def.speed * GAME_SPEED) / (CLIP_STRIDE[e.type] / v.clips!.get(CLIP.walk)!.getClip().duration || WALK_STRIDE));
         else if (thrust) {
           const act = v.clips!.get(CLIP.attack)!;
           play(v, CLIP.attack, 0);
