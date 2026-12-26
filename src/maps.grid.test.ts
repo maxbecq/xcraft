@@ -71,8 +71,8 @@ const FROZEN: Record<string, number> = {
   'sanctuaire//2': 1847525757,
   'asteroides//1': 2431351461,
   'asteroides//2': 2431351461,
-  'ville-nuit//1': 628767441,
-  'ville-nuit//2': 628767441,
+  'ville-nuit//1': 1902396625,
+  'ville-nuit//2': 1902396625,
   'trois-contre-trois//1': 948880613, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
   'trois-contre-trois//2': 948880613,
   'trois-contre-trois//3': 948880613,
