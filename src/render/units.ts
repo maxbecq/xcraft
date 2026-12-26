@@ -37,7 +37,7 @@ import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
-import { bowLine, layBow, levelBow, plesioBow, type PlesioBow, stepBow } from './plesiobow';
+import { BOW_PACE, bowLine, layBow, levelBow, plesioBow, type PlesioBow, stepBow } from './plesiobow';
 import { diveEnd, diveStart, diveStep } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
@@ -6037,8 +6037,9 @@ export class EntityRenderer {
         const bow = this.bowOf(v);
         const on = foe && (e.cooldown > 0 || v.aimAt !== undefined) ? new Vector3(foe.x / FP, this.aimHeight(v, foe.x, foe.y, flies(foe)), foe.y / FP) : undefined;
         const since = bow?.shot ? performance.now() - bow.shot.at : Infinity;
-        if (bow && since < 0 && since > -150) layBow(bow, bow.shot!.aim); // its bolt about to leave (loose)
-        else if (bow) stepBow(bow, on, dt, ...crossbowKick(since));
+        // its bolt about to leave (loose): on it just in time, and as it goes
+        if (bow && since < 60) stepBow(bow, bow.shot!.aim, since < 0 ? Math.min(1, (dt * 1000) / -since) : 1, ...crossbowKick(since));
+        else if (bow) stepBow(bow, on, Math.min(1, dt * BOW_PACE), ...crossbowKick(since));
       }
       // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
       if (e.type === 'tourelle') {
@@ -7281,17 +7282,20 @@ export class EntityRenderer {
     return once(v.model.userData, 'plesioBow', () => plesioBow(v.model, v.rig)) ?? undefined;
   }
 
-  /** The Plésiosaure's crossbow brought onto its shot; at a flyer it cannot rise to, banked as it turns, its bolt waits for
-   * its body to come round and level. */
+  /** The Plésiosaure's crossbow brought onto its shot. Still far round from it, its bolt waits for it to come there; at a
+   * flyer it cannot rise to, banked as it turns, for its body to come round and level. */
   private loose(v: View, bow: PlesioBow, s: Shot): void {
     const now = performance.now();
     const aim = new Vector3(s.x2 / FP, this.aimHeight(v, s.x2, s.y2, !!s.air2), s.y2 / FP);
-    const off = layBow(bow, aim);
+    const [yaw, tilt] = [bow.yaw, bow.tilt];
+    const { turned, off } = layBow(bow, aim);
     const to = Math.atan2(s.x2 - s.x1, s.y2 - s.y1) - v.heading;
     const turn = Math.abs(Math.atan2(Math.sin(to), Math.cos(to)));
-    const wait = off > 0.03 && (turn > 0.1 || Math.abs(v.model.rotation.z) > 0.05) ? turn / TURN_SPEED + 0.35 : 0;
+    const wait = off > 0.03 && (turn > 0.1 || Math.abs(v.model.rotation.z) > 0.05) ? turn / TURN_SPEED + 0.35 : turned > 0.15 ? turned / BOW_TURN : 0;
     bow.shot = { aim, at: now + wait * 1000 };
-    if (wait) FACE_TO.set(s.id!, { x: s.x2, y: s.y2, until: now / 1000 + wait + 0.3, fires: now / 1000 + wait });
+    if (!wait) return;
+    Object.assign(bow, { yaw, tilt }); // from where it was (stepBow)
+    FACE_TO.set(s.id!, { x: s.x2, y: s.y2, until: now / 1000 + wait + 0.3, fires: now / 1000 + wait });
   }
 
   /** The Plésiosaure's bolt's head and its rail's back end, as posed (world); none if it is not drawn. */
@@ -10584,6 +10588,8 @@ function crossbowKick(since: number): [kick: number, loose: number] {
 }
 /** How far a dead Plésiosaure's body lies off the ground (model units), its crossbow under it. */
 const PLESIO_LAID = 0.09;
+/** How fast its crossbow comes round to a foe it was not on yet as it shoots (rad/s). */
+const BOW_TURN = 12;
 const BOW_LOOSE_MS = 50;
 const BOW_REARM_MS = 1000;
 function tilt(o: Object3D | null, angle: number): void {

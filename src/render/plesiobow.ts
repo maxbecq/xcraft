@@ -28,7 +28,7 @@ export const BOW_TAIL: [number, number, number] = [0, 0.018, 0.04];
 const TILT_UP = 0.35;
 const TILT_DOWN = Math.PI / 2 + 0.06;
 /** How fast it comes round to its foe (1/s), and how far it slides back along its own line as it shoots (model units). */
-const PACE = 8;
+export const BOW_PACE = 8;
 const KICK = 0.04;
 /** Its bow let loose: how far its arms spring forward (rad), its string straight between their tips. */
 const SPRING = 0.27;
@@ -63,21 +63,22 @@ function pose(b: PlesioBow, kick: number, loose: number): void {
   b.root.updateMatrixWorld(true);
 }
 
-/** A frame: it comes round to `aim` (world), or back level to the front with none; `kick` and `loose` (0..1), its shot. */
-export function stepBow(b: PlesioBow, aim: Vector3 | undefined, dt: number, kick: number, loose: number): void {
+/** A frame: it comes round to `aim` (world), or back level to the front with none, `k` of the way (0..1); `kick` and `loose` (0..1), its shot. */
+export function stepBow(b: PlesioBow, aim: Vector3 | undefined, k: number, kick: number, loose: number): void {
   const [yaw, tilt] = aim ? bowTurn(b, aim) : [0, 0];
-  const k = Math.min(1, dt * PACE);
   b.yaw += Math.atan2(Math.sin(yaw - b.yaw), Math.cos(yaw - b.yaw)) * k;
   b.tilt += (tilt - b.tilt) * k;
   pose(b, kick, loose);
 }
 
-/** On its target at once, as its bolt leaves; how far off it its line still is (rad), past what it can reach. */
-export function layBow(b: PlesioBow, aim: Vector3): number {
+/** On its target at once, as its bolt leaves: how far it turned (rad), and how far off it its line still is, past what it can reach. */
+export function layBow(b: PlesioBow, aim: Vector3): { turned: number; off: number } {
+  const was = bowLine(b);
   [b.yaw, b.tilt] = bowTurn(b, aim);
   pose(b, 0, 0);
   const { tip, tail } = bowLine(b);
-  return tip.clone().sub(tail).angleTo(aim.clone().sub(tip));
+  const way = tip.clone().sub(tail);
+  return { turned: way.angleTo(was.tip.sub(was.tail)), off: way.angleTo(aim.clone().sub(tip)) };
 }
 
 /** Dead: back level, `k` of the way (0..1), so that it does not go under the ground. */

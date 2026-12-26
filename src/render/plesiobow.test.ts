@@ -100,7 +100,7 @@ it('its bolt leaves on the line of its crossbow: on the ground, in the air, ahea
 it('comes round to its foe before its shot; dead, it is back level', () => {
   const { bow } = make();
   const to = new Vector3(9, 0.5, 10);
-  for (let i = 0; i < 90; i++) stepBow(bow, to, 1 / 60, 0, 0);
+  for (let i = 0; i < 90; i++) stepBow(bow, to, 0.13, 0, 0);
   const { tip, tail } = bowLine(bow);
   expect(tip.clone().sub(tail).angleTo(to.sub(tip))).toBeLessThan(0.005);
   const pos = bow.skin.geometry.getAttribute('position');
