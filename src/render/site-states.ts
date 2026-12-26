@@ -6,13 +6,16 @@
  * State k is public/models/<type>-etat<k>-meshy.glb, in the finished model's own frame. A type not listed here keeps the
  * common scaffolding (sites.ts buildingSite).
  */
-export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.33, 0.66, 1], forge: [0.33, 0.66, 1], metallurgie: [0.33, 0.66, 1], grenier: [1], fortin: [1] };
+export const SITE_STATES: Record<string, readonly number[]> = {
+  caserne: [0.33, 0.66, 1], forge: [0.33, 0.66, 1], metallurgie: [0.33, 0.66, 1],
+  grenier: [1], fortin: [1], tour: [1], marche: [1], alchimisterie: [1], conseil: [1],
+};
 
 /** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
-export const SCAFFOLDED = new Set(['caserne', 'forge', 'metallurgie', 'grenier', 'fortin']);
-/** Those whose hoist is gone as the building is finished: the Forge's and the Fortin's stand where the
- * roof is; the Métallurgie's would double the finished building's own crane. */
-export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin']);
+export const SCAFFOLDED = new Set(Object.keys(SITE_STATES));
+/** Those whose hoist is gone as the building is finished: it stands where the roof is, or, the
+ * Métallurgie's, would double the finished building's own crane. */
+export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil']);
 export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
 
 /** The models of a type's states, in order; none for a type without. */
