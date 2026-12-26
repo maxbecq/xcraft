@@ -4717,7 +4717,7 @@ export class EntityRenderer {
     };
     const top = ground + h;
     // a site in its scaffolding: its hoist is no dome to tip over whole (its parts: hoistOf)
-    const scaffolded = !!v.stages?.scaffold;
+    const scaffolded = !!(v.stages ?? v.morph)?.scaffold;
     const narrow = topAt < Infinity && !scaffolded;
     // below which it stays, its footing
     let kept = footAt;
@@ -5334,6 +5334,8 @@ export class EntityRenderer {
           unflash(v);
           unxray(v.model);
           v.stages?.scaffold?.wreck();
+          // evolving in a scaffolding of its own (morphSite): broken up with it, never left standing over the heap
+          if (v.morph?.scaffold) v.morph.scaffold.wreck(), v.model.attach(v.morph.scaffold.root);
           this.ruinQueue.push({ v, id, wait: 0 });
         } else {
           this.scene.remove(v.root);
