@@ -30,8 +30,8 @@ export function highTrial(biome: string): string | null {
  */
 export function highGround(m: MeshStandardMaterial, name: string, pic: Texture, levelHeight: number): void {
   const { size, mean, gain } = HIGH_GROUNDS[name];
-  // The moon's is painted cold, against the warm grade the basse level has not.
-  const tint = `vec3(${(name === 'lune-mer' && isLite() ? [1.15, 1, 0.85] : [1, 1, 1]).map((k) => (k * gain).toFixed(3)).join(', ')})`;
+  // The moon's is painted cold: warmed to its dunes' grey-brown, more so without the haute level's warm grade.
+  const tint = `vec3(${(name !== 'lune-mer' ? [1, 1, 1] : isLite() ? [1.15, 1, 0.85] : [1.06, 1, 0.93]).map((k) => (k * gain).toFixed(3)).join(', ')})`;
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `haut-${name}-${key()}`;
