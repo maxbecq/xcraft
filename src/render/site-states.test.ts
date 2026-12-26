@@ -20,7 +20,7 @@ afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear(),
 
 it('the state follows the work, one third each, the building only once finished', () => {
   expect([0, 0.2, 0.3299, 0.33, 0.6599, 0.66, 0.9999, 1].map((p) => siteState('caserne', p))).toEqual([0, 0, 0, 1, 1, 2, 2, 3]);
-  expect(siteState('mine', 0.3)).toBe(0);
+  expect(siteState('grandealchimisterie', 0.3)).toBe(0);
 });
 
 it('each type has its states in order up to the end of the work, and their models', () => {
@@ -167,7 +167,7 @@ function site(type = 'caserne', own = false) {
   vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => ctx }) });
   let clock = 1000;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
-  for (const [name, h] of [['caserne', 3], ['caserne-etat1', 1], ['caserne-etat2', 1.5], ['caserne-etat3', 2], ['mine', 2]] as const) {
+  for (const [name, h] of [['caserne', 3], ['caserne-etat1', 1], ['caserne-etat2', 1.5], ['caserne-etat3', 2], ['grandealchimisterie', 2]] as const) {
     const mesh = new Mesh(new BoxGeometry(name.includes('etat') ? 3.2 : 2.6, h, 2.6).translate(0, h / 2, 0), new MeshStandardMaterial());
     mesh.name = name;
     templates.set(name, new Group().add(mesh));
@@ -236,7 +236,7 @@ it('its models not all in yet, a site keeps the common scaffolding to its end', 
 });
 
 it('a type without states keeps the common scaffolding', () => {
-  const { v } = site('mine').draw(0.3);
+  const { v } = site('grandealchimisterie').draw(0.3);
   expect(v!.stages).toBeUndefined();
   expect(v!.site!.storeys.length).toBeGreaterThan(1);
 });

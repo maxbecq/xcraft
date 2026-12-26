@@ -8,7 +8,7 @@
  */
 export const SITE_STATES: Record<string, readonly number[]> = {
   caserne: [0.33, 0.66, 1], forge: [0.33, 0.66, 1], metallurgie: [0.33, 0.66, 1],
-  grenier: [1], fortin: [1], tour: [1], marche: [1], alchimisterie: [1], conseil: [1],
+  grenier: [1], fortin: [1], tour: [1], marche: [1], alchimisterie: [1], conseil: [1], mine: [1], creaturium: [1],
 };
 
 /** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
