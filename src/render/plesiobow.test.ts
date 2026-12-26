@@ -2,7 +2,7 @@ import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMateria
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, expect, it } from 'vitest';
 import { findRig, procRig, RIGS } from './godrig';
-import { BOW_TAIL, BOW_TIP, boltEnd, bowLine, layBow, levelBow, plesioBow, type PlesioBow, stepBow } from './plesiobow';
+import { BOW_TAIL, BOW_TIP, boltEnd, bowLine, layBow, levelBow, PLESIO_LAID, plesioBow, type PlesioBow, stepBow } from './plesiobow';
 
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
@@ -111,4 +111,30 @@ it('comes round to its foe before its shot; dead, it is back level', () => {
   };
   levelBow(bow, 1);
   expect(box().min.y).toBeGreaterThan(-0.06);
+});
+
+it('dead, its crossbow stays over the ground whichever way it was turned', () => {
+  const { model, bow } = make();
+  const body = model.children[0];
+  const own = ['couronne', 'fourche', 'arbalete', 'arc_g', 'arc_d', 'corde'].map((n) => bow.skin.skeleton.bones.findIndex((b) => b.name === `grig_${n}`));
+  const { skinIndex, skinWeight } = bow.skin.geometry.attributes;
+  const p = new Vector3();
+  let low = Infinity;
+  for (const side of [-1, 1]) {
+    // as units.ts lays it: tilted, flattened, raised
+    model.position.set(0, 0, 0);
+    body.rotation.set(0, 0, side * 0.4);
+    body.scale.set(1.65, 1.65 * 0.45, 1.65);
+    body.position.y = PLESIO_LAID * 1.65;
+    for (let yaw = 0; yaw < 360; yaw += 15) {
+      bow.yaw = (yaw * Math.PI) / 180;
+      levelBow(bow, 1);
+      model.updateMatrixWorld(true);
+      for (let i = 0; i < skinIndex.count; i++)
+        for (let c = 0; c < 4; c++)
+          if (skinWeight.getComponent(i, c) > 0.5 && own.includes(skinIndex.getComponent(i, c))) low = Math.min(low, bow.skin.localToWorld(bow.skin.getVertexPosition(i, p)).y);
+    }
+  }
+  expect(low).toBeGreaterThan(0);
+  expect(low).toBeLessThan(0.02); // nor hung in the air
 });

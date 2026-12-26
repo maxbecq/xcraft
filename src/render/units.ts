@@ -37,7 +37,7 @@ import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
-import { BOW_PACE, bowLine, layBow, levelBow, plesioBow, type PlesioBow, stepBow } from './plesiobow';
+import { BOW_PACE, bowLine, layBow, levelBow, PLESIO_LAID, plesioBow, type PlesioBow, stepBow } from './plesiobow';
 import { diveEnd, diveStart, diveStep } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
@@ -10586,8 +10586,6 @@ function crossbowKick(since: number): [kick: number, loose: number] {
   const go = (up: number, wait: number, home: number) => (since < up ? since / up : 1 - MathUtils.smoothstep(since, up + wait, up + wait + home));
   return [go(BOW_KICK_MS, 0, BOW_HOME_MS), go(BOW_LOOSE_MS, 150, BOW_REARM_MS - 150)];
 }
-/** How far a dead Plésiosaure's body lies off the ground (model units), its crossbow under it. */
-const PLESIO_LAID = 0.09;
 /** How fast its crossbow comes round to a foe it was not on yet as it shoots (rad/s). */
 const BOW_TURN = 12;
 const BOW_LOOSE_MS = 50;

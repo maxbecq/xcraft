@@ -81,6 +81,9 @@ export function layBow(b: PlesioBow, aim: Vector3): { turned: number; off: numbe
   return { turned: way.angleTo(was.tip.sub(was.tail)), off: way.angleTo(aim.clone().sub(tip)) };
 }
 
+/** How far a dead Plésiosaure's body lies off the ground (model units), its crossbow under it whichever way it was turned. */
+export const PLESIO_LAID = 0.1;
+
 /** Dead: back level, `k` of the way (0..1), so that it does not go under the ground. */
 export function levelBow(b: PlesioBow, k: number): void {
   b.tilt *= 1 - k;
