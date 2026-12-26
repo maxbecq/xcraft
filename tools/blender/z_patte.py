@@ -36,6 +36,7 @@ def paler(m, k):
 
 for m_, k_ in ((HULLG, 2.0), (RUST, 1.3), (STEELC, 1.8)):
     paler(m_, k_)
+dirty(BLUEP, 2)  # chipped and grimy as the Octopode's: clean, the band read as an added block
 NOIR = plain("noir_patte", (0.012, 0.012, 0.012), rough=0.9)
 CY = plain("cyan_patte", (0.0, 0.05, 0.08), glow=0.9)
 CYAN_NAMES = (CY.name,)
@@ -184,7 +185,7 @@ plate(-0.036, 0.036, [F(0.055, -0.034), F(0.075, -0.054), F(0.185, -0.051), F(0.
 plate(-0.034, 0.034, [F(0.192, -0.034), F(0.192, -0.05), F(0.258, -0.0475), F(0.258, -0.03)], HULLG, 0.004)
 plate(-0.011, 0.011, [F(0.09, -0.05), F(0.1, -0.06), F(0.17, -0.058), F(0.18, -0.049)], DARK)
 plate(-0.006, 0.006, [F(0.108, -0.056), F(0.108, -0.0615), F(0.162, -0.06), F(0.162, -0.055)], CY, 0)
-plate(-0.0445, 0.0445, [F(0.262, -0.052), F(0.262, 0.038), F(0.338, 0.036), F(0.338, -0.049)], BLUEP, 0.004)   # the player's band
+plate(-0.0437, 0.0437, [F(0.262, -0.049), F(0.262, 0.03), F(0.338, 0.028), F(0.338, -0.046)], BLUEP, 0.003)   # the player's band
 up(E + 0.335, E + 0.5, 0.037 if LOW else 0.03, NOIR, n=16)  # the neck: a ribbed dark sleeve
 for k in range(0 if LOW else 5):
     up(E + 0.352 + k * 0.026, E + 0.366 + k * 0.026, 0.038 - 0.001 * k, GUN, n=20)
