@@ -397,3 +397,4 @@ def cook(b, out, lines, samples=48, marks=None):
     print('triangles :', len(me.loop_triangles), 'sommets :', len(pos), 'boîte :', *box)
     bpy.ops.wm.save_as_mainfile(filepath=out + '.blend')
     bpy.ops.export_scene.gltf(filepath=out + '-brut.glb', use_selection=True, export_apply=True, export_animations=False, export_image_format='WEBP')
+    return ob

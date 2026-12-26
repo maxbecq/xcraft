@@ -89,6 +89,8 @@ class Site(Building):
     def __init__(self, seed):
         super().__init__()
         self.rng = np.random.default_rng(seed)
+        self.starts = []  # the first vertex of each piece, in the order they go up
+        self.nodes = []  # (name, first vertex, origin)
 
     # ---- the building itself ----
     def take(self, full, height):
@@ -222,57 +224,92 @@ class Site(Building):
         self.stones(tip[0], tip[2], tip[1] - load - stone * 0.55, 1, stone)
 
     # ---- the scaffolding ----
+    def piece(self):
+        """What is made from here on is the next piece to go up."""
+        self.starts.append(len(self.verts))
+
     def scaffold(self, px, pz, decks, top, bay=0.95, gates=(), braces=((0, -1), (1, 0), (3, 0)), ladders=(), sheets=(), reach=((0.28,) * 4,)):
         """Round a building, its poles at x = ±px, z = ±pz (or a pair each: (from, to)), its walkways at the heights
-        `decks`, its poles up to `top`. Sides: 0 right, 1 front, 2 left, 3 back; along each, bays counted from its start
-        (right: from the back; front: from the right; and so round). gates: (side, from, to) shares where no pole stands;
-        braces: (side, bay); ladders: (side, share, deck); sheets: (side, from, to, matter), hung under the rail. reach: for each walkway, how
-        far what carries it runs in to the wall, side by side."""
+        `decks`, its poles up to `top`. Put together as it is built, piece after piece: a storey's poles, its ledgers,
+        what carries its boards, its boards, its ladder, braces, rails, sheets, then the next storey on it; the first
+        storey is the same however many come after it. Sides: 0 right, 1 front, 2 left, 3 back; along each, bays counted
+        from its start (right: from the back; front: from the right; and so round). gates: (side, from, to) shares where
+        no pole stands; braces: (side, bay); ladders: (side, share, storey); sheets: (side, from, to, matter, storey),
+        hung under the rail. reach: for each storey, how far what carries the boards runs in to the wall, side by side.
+        Returns how many pieces stand at the end of each storey."""
         x0, x1 = px if np.ndim(px) else (-px, px)
         z0, z1 = pz if np.ndim(pz) else (-pz, pz)
         corners = [V(x1, 0, z0), V(x1, 0, z1), V(x0, 0, z1), V(x0, 0, z0)]
         rng = self.rng
+        sides = []
         for side in range(4):
-            a, c, n = corners[side], corners[(side + 1) % 4], FRONT[side]
+            a, c = corners[side], corners[(side + 1) % 4]
             far = np.linalg.norm(c - a)
-            d = (c - a) / far
-            low = 0.045 if side % 2 else 0.095  # two sides' timbers cross at the corners, never in one another
             count = max(1, round(far / bay))
             stops = [far * i / count for i in range(count + 1)]
             for g, u0, u1 in gates:
                 if g == side:
                     stops = sorted({0, far, u0 * far, u1 * far} | {s for s in stops if s < u0 * far - 0.35 or s > u1 * far + 0.35})
-            for s in stops[:-1]:  # the last is the next side's first
-                high = top + rng.uniform(-0.05, 0.10)
-                self.lathe(a + d * s, [(0.036, 0), (0.028, high), (0.0, high + 0.004)], 5, 'bois', turn=rng.uniform(0, 1))
-            for level, y in enumerate(decks):
+            # two sides' timbers cross at the corners, never in one another
+            sides.append((side, a, c, FRONT[side], (c - a) / far, far, stops, 0.045 if side % 2 else 0.095))
+        ends, foot = [], 0
+        for level, y in enumerate(decks):
+            rail = y + 0.38
+            head = top if level == len(decks) - 1 else rail + 0.07
+            for side, a, c, n, d, far, stops, low in sides:
+                for s in stops[:-1]:  # the last is the next side's first
+                    self.piece()
+                    high = head + (rng.uniform(-0.05, 0.08) if head == top else 0)
+                    self.lathe(a + d * s, [(0.036 if not level else 0.031, foot), (0.029, high), (0.0, high + 0.004)], 5, 'bois', turn=rng.uniform(0, 1))
+                    if level:  # bound to the one below
+                        self.lathe(a + d * s, [(0.041, foot - 0.05), (0.043, foot), (0.036, foot + 0.045)], 5, 'fer', turn=0.3)
+            for side, a, c, n, d, far, stops, low in sides:
+                self.piece()
                 self.beam(a - d * 0.07 + n * 0.035 + V(0, y - low, 0), c + d * 0.07 + n * 0.035 + V(0, y - low, 0), 0.036, 0.05)
+            for side, a, c, n, d, far, stops, low in sides:
+                self.piece()
                 for s in stops[1:-1]:  # what carries the boards, into the wall
                     p = a + d * s + V(0, y - 0.04, 0)
                     self.beam(p + n * 0.045, p - n * reach[min(level, len(reach) - 1)][side], 0.04)
-                for k, r in enumerate((0.045, 0.125)):  # boards end to end, the last one sawn; their joints never side by side
+            for side, a, c, n, d, far, stops, low in sides:
+                for k, r in enumerate((0.125, 0.045)):  # boards end to end, the last one sawn; their joints never side by side
                     s = -0.02
                     long = 0.75 if k else 1.25
                     while s < far:
                         e = min(s + long, far + 0.02)
                         e = far + 0.02 if far + 0.02 - e < 0.25 else e
                         j = rng.uniform(-0.008, 0.008)
+                        self.piece()
                         self.beam(a + d * s - n * (r + j) + V(0, y, 0), a + d * (e - 0.012) - n * (r - j) + V(0, y + j / 2, 0), 0.074, 0.024)
                         s, long = e, 1.25
-            rail = decks[-1] + 0.38 - low
-            self.beam(a - d * 0.05 + n * 0.03 + V(0, rail, 0), c + d * 0.05 + n * 0.03 + V(0, rail, 0), 0.03, 0.04)
-            for g, i in braces:
-                if g == side:
-                    s0, s1 = stops[i if i >= 0 else i - 1], stops[i + 1 if i >= 0 else i]
-                    self.beam(a + d * s0 + n * 0.05 + V(0, 0.08, 0), a + d * s1 + n * 0.05 + V(0, decks[-1] - 0.05, 0), 0.03, 0.04, up=n)
-            for g, u, k in ladders:  # nearly upright, against the poles: it stays on the building's ground
-                if g == side:
-                    y0, y1 = 0 if k == 0 else decks[k - 1], decks[k]
-                    p = a + d * u * far
-                    self.ladder(p + n * 0.085 + V(0, y0, 0), p + n * 0.065 + V(0, y1 + 0.17, 0))
-            for g, u0, u1, mat in sheets:
-                if g == side:
-                    self.sheet(a + d * u0 * far + n * 0.10, a + d * u1 * far + n * 0.10, rail - 0.44, rail, n, mat)
+            for side, a, c, n, d, far, stops, low in sides:
+                for g, u, k in ladders:  # nearly upright, against the poles: it stays on the building's ground
+                    if g == side and k == level:
+                        self.piece()
+                        p = a + d * u * far
+                        self.ladder(p + n * 0.085 + V(0, decks[level - 1] if level else 0, 0), p + n * 0.065 + V(0, y + 0.17, 0))
+            for side, a, c, n, d, far, stops, low in sides:
+                for g, i in braces:
+                    if g == side:
+                        i = i if i >= 0 else len(stops) - 1 + i
+                        i = i if level % 2 == 0 else len(stops) - 2 - i  # the other way round on the next storey
+                        self.piece()
+                        self.beam(a + d * stops[i] + n * 0.05 + V(0, foot + 0.08, 0), a + d * stops[i + 1] + n * 0.05 + V(0, y - 0.05, 0), 0.03, 0.04, up=n)
+            for side, a, c, n, d, far, stops, low in sides:
+                self.piece()
+                self.beam(a - d * 0.05 + n * 0.03 + V(0, rail - low, 0), c + d * 0.05 + n * 0.03 + V(0, rail - low, 0), 0.03, 0.04)
+            for side, a, c, n, d, far, stops, low in sides:
+                for g, u0, u1, mat, k in sheets:
+                    if g == side and k == level:
+                        self.piece()
+                        self.sheet(a + d * u0 * far + n * 0.10, a + d * u1 * far + n * 0.10, rail - low - 0.40, rail - low, n, mat)
+            ends.append(len(self.starts))
+            foot = head - 0.02
+        return ends
+
+    def node(self, name, origin=(0, 0, 0)):
+        """What is made from here on goes to a node of its own, its origin there."""
+        self.nodes.append((name, len(self.verts), V(*origin)))
 
     def sheet(self, p, q, y0, y1, n, mat):
         """A cloth hung from a rail in soft folds, seen from both sides."""
@@ -286,4 +323,42 @@ class Site(Building):
     def finish(self, out, samples=24, lines=None, marks=None):
         P = np.array([self.verts[i] for f in self.faces for i in f[0]])
         print('chantier : min', P.min(0).round(3), 'max', P.max(0).round(3))
-        kit.cook(self, os.path.abspath(out), lines or (lambda P, N: np.full(len(P), 9.0)), samples, marks)
+        ob = kit.cook(self, os.path.abspath(out), lines or (lambda P, N: np.full(len(P), 9.0)), samples, marks)
+        if self.nodes:
+            self.split(ob, os.path.abspath(out))
+
+    def split(self, ob, out):
+        """The nodes apart, one picture for all; on each vertex of the scaffolding, `_piece`: when it goes up."""
+        first = np.array([n[1] for n in self.nodes])
+        me = ob.data
+        assert len(me.vertices) == len(self.verts)
+        rank = np.searchsorted(self.starts, np.arange(len(self.verts)), side='right') - 1
+        of = np.searchsorted(first, np.arange(len(self.verts)), side='right') - 1
+        P = np.array(self.verts)
+        made = []
+        for i, (name, _, origin) in enumerate(self.nodes):
+            part = None
+            if (of == i).any():
+                part = me.copy()
+                part.name = name
+                part.vertices.foreach_set('co', (P - origin)[:, [0, 2, 1]].astype(np.float32).ravel() * np.tile((1, -1, 1), len(P)))
+                if name == 'echafaudage':
+                    part.attributes.new('_piece', 'FLOAT', 'POINT').data.foreach_set('value', rank.astype(np.float32))
+                import bmesh
+                bm = bmesh.new()
+                bm.from_mesh(part)
+                bm.verts.ensure_lookup_table()
+                bmesh.ops.delete(bm, geom=[v for v in bm.verts if of[v.index] != i], context='VERTS')
+                bm.to_mesh(part)
+                bm.free()
+                print('noeud', name, len(part.polygons), 'faces')
+            o = bpy.data.objects.new(name, part)
+            o.location = (origin[0], -origin[2], origin[1])
+            bpy.context.scene.collection.objects.link(o)
+            made.append(o)
+        bpy.data.objects.remove(ob)
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in made:
+            o.select_set(True)
+        bpy.ops.wm.save_as_mainfile(filepath=out + '.blend')
+        bpy.ops.export_scene.gltf(filepath=out + '-brut.glb', use_selection=True, export_apply=True, export_animations=False, export_attributes=True, export_image_format='WEBP')

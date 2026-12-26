@@ -1,6 +1,6 @@
-"""The Caserne's building site, two states modelled with their scaffolding (the user, 25/12: « Pour les chantiers : ne
-surtout pas les faire en gonflement. Mais prévoir deux images intermédiaires de la construction avec les échafaudages
-intégrés. »): 1 the foundations and a low frame, 2 the walls up, the roof open. Everything of the building itself is cut
+"""The Caserne's building site, its walls in two states (the user, 25/12: « Pour les chantiers : ne surtout pas les faire en
+gonflement. »): 1 the foundations and a low frame, 2 the walls up, the roof open. The scaffolding and the wheel are apart
+(caserne_echafaudage.py), as they go up piece by piece. Everything of the building itself is cut
 out of the finished one (caserne.py), so it stands at the same place to the thousandth.
 
   blender -b --factory-startup -P tools/blender/humains/caserne_chantier.py -- <1|2> <out, without extension> [samples]
@@ -183,8 +183,9 @@ if two:  # the roof's joists, a few boards laid on them
     for x in np.linspace(-0.84, 0.84, 7):
         beam((x, 1.70, -wz(1.7) + 0.08), (x, 1.70, wz(1.7) - 0.08), 0.05, 0.07)
     beam((-wx(1.6) + 0.08, 1.63, 0.02), (wx(1.6) - 0.08, 1.63, 0.02), 0.08, 0.08)
-    for n, z in enumerate((0.10, 0.20, 0.30, 0.40)):
-        beam((-0.88 + 0.03 * n, 1.748, z), (-0.26 + 0.12 * (n % 2), 1.748, z), 0.09, 0.022)
+    for n, z in enumerate((0.16, 0.26, 0.36, 0.46)):  # on the right: the wheel's trestle comes up through the left
+        beam((0.12 + 0.04 * (n % 2), 1.748, z), (0.76 - 0.03 * n, 1.748, z), 0.09, 0.022)
+    stones(0.42, 0.31, 1.76, 3, 0.12)
 else:  # the floor's joists, posts and rails where the walls will stand
     for x in np.linspace(-0.84, 0.84, 7):
         beam((x, 0.85, -wz(1) + 0.06), (x, 0.85, wz(1) - 0.06), 0.055, 0.07)
@@ -201,86 +202,6 @@ else:  # the floor's joists, posts and rails where the walls will stand
     for x, z, q in ((X, Z, -0.34), (X, -Z, 0.34)):
         beam((x, 1.12, z), (x, 1.50, z + q), 0.04, up=(1, 0, 0))
     stones(0.52, 0.42, 0.885, 5)
-
-# ---- the scaffolding: one row of poles, boards from them to the wall ----
-PX, PZ = 1.43, 1.34
-decks = (0.92, 1.56) if two else (0.92,)
-top = 2.06 if two else 1.36
-corners = [(PX, -PZ), (PX, PZ), (-PX, PZ), (-PX, -PZ)]
-for side, ((ax, az), (bx, bz)) in enumerate(zip(corners, corners[1:] + corners[:1])):
-    a, c = V(ax, 0, az), V(bx, 0, bz)
-    d, n = kit.unit(c - a), NORMAL[side]
-    far = np.linalg.norm(c - a)
-    low = 0.045 if side % 2 else 0.095  # two sides' timbers cross at the corners, never in one another
-    stops = (0, 0.27, 0.73, 1) if side % 2 else (0, 0.34, 0.66, 1)
-    for u in stops[:-1]:  # the last is the next side's first
-        p = a + (c - a) * u
-        high = top + rng.uniform(-0.05, 0.10)
-        b.lathe(p, [(0.036, 0), (0.028, high), (0.0, high + 0.004)], 5, 'bois', turn=rng.uniform(0, 1))
-    for y in decks:
-        beam(a - d * 0.07 + n * 0.035 + V(0, y - low, 0), c + d * 0.07 + n * 0.035 + V(0, y - low, 0), 0.036, 0.05)
-        for u in stops[1:-1]:  # what carries the boards, into the wall
-            p = a + (c - a) * u + V(0, y - 0.04, 0)
-            beam(p + n * 0.045, p - n * 0.28, 0.04)
-        for k, r in enumerate((0.045, 0.125)):  # two lengths of boards, their joint never at the same place
-            cut = far * (0.56 if k else 0.42)
-            for s0, s1 in ((-0.02, cut), (cut + 0.015, far + 0.02)):
-                j = rng.uniform(-0.008, 0.008)
-                beam(a + d * s0 - n * (r + j) + V(0, y, 0), a + d * s1 - n * (r - j) + V(0, y + j / 2, 0), 0.074, 0.024)
-    y = decks[-1] + (0.34 if two else 0.32) - low + 0.045  # the rail
-    beam(a - d * 0.05 + n * 0.03 + V(0, y, 0), c + d * 0.05 + n * 0.03 + V(0, y, 0), 0.03, 0.04)
-    if side in (0, 1, 3):  # a brace, never across the gate
-        u = (0.0, 0.27) if side == 1 else (0.66, 1.0) if side == 0 else (0.0, 0.34)
-        beam(a + (c - a) * u[0] + n * 0.05 + V(0, 0.08, 0), a + (c - a) * u[1] + n * 0.05 + V(0, decks[-1] - 0.05, 0), 0.03, 0.04, up=n)
-
-
-def ladder(foot, head):
-    foot, head = V(*foot), V(*head)
-    d = kit.unit(np.cross(head - foot, V(0, 1, 0))) * 0.075
-    for e in (1, -1):
-        beam(foot + d * e, head + d * e, 0.024, 0.03)
-    n = int(np.linalg.norm(head - foot) / 0.13)
-    for i in range(1, n):
-        p = foot + (head - foot) * i / n
-        beam(p - d, p + d, 0.018, ends=False)
-
-
-ladder((1.60, 0.0, 0.05), (1.455, 1.10, 0.05))
-if two:
-    ladder((1.40, 0.93, -0.72), (1.40, 1.80, -0.40))
-
-
-def cloth(x0, x1, y0, y1, z, mat, side):
-    """A sheet hung from a rail, on the front (side 1) or on the +x side (0), in soft folds, seen from both ways."""
-    rows = []
-    for y in np.linspace(y0, y1, 3):
-        rows.append([(lambda u, w: V(u, y, w) if side else V(w, y, -u))(u, z + 0.022 * math.sin(i * 2.1 + y * 3) * (1.2 - (y - y0) / (y1 - y0)))
-                     for i, u in enumerate(np.linspace(x0, x1, 7))])
-    b.grid([r[::-1] for r in rows], mat)
-    b.grid([[p - (V(0, 0, 0.035) if side else V(0.035, 0, 0)) for p in r] for r in rows], mat)
-
-
-# the player's colour: a sheet on each side the game sees, under the rail (the band and the pylons carry it too)
-y = decks[-1] + (0.34 if two else 0.32)
-if two:
-    cloth(-1.36, -0.74, 1.10, 1.52, PZ + 0.11, 'toile', 1)
-    cloth(0.55, 1.30, y - 0.40, y - 0.02, PX + 0.11, 'bande', 0)
-else:
-    cloth(-1.36, -0.72, y - 0.44, y, PZ + 0.11, 'bande', 1)
-    cloth(0.52, 1.28, y - 0.44, y, PX + 0.11, 'toile', 0)
-
-if two:  # the hoist, at the back: a mast, its jib over the roof, a stone on its rope
-    m = V(0.62, 0, -0.80)
-    beam(m + V(0, 1.2, 0), m + V(0, 2.52, 0), 0.075, up=(0, 0, 1))
-    tip = V(0.05, 2.56, 0.12)
-    foot = m + V(0, 2.40, 0)
-    beam(foot - (tip - foot) * 0.28, tip, 0.055, 0.07)
-    beam(m + V(0, 2.0, 0), foot + (tip - foot) * 0.42, 0.04)
-    beam(tip - V(0, 0.02, 0), tip - V(0, 0.42, 0), 0.014, mat='toile', up=(0, 0, 1), ends=False)
-    stones(tip[0], tip[2], tip[1] - 0.52, 1, 0.19)
-    stones(-0.55, 0.25, 1.76, 3, 0.12)
-else:
-    stones(-0.95, 1.30, 0.935, 2, 0.11)
 
 print('etat', STATE, ': max', np.max(b.verts, 0).round(3), 'min', np.min(b.verts, 0).round(3))
 cook(b, os.path.abspath(args[1]), lambda P, N: np.full(len(P), 9.0), int(args[2]) if len(args) > 2 else 48, done['marks'])
