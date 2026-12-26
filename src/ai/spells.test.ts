@@ -128,6 +128,17 @@ describe('AI spells, each in a scene made for it', () => {
     expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(allowed);
   });
 
+  it('Odin\'s Foudre goes where it holds the most: soldiers, not a bigger group of gods', () => {
+    const { w, ai, at } = arena(['dieux', 'dieux']);
+    const odin = at('odin', 0, 0, 0);
+    // Three gods one side, two soldiers the other, both in reach.
+    for (const [type, dy] of [['athena', -0.5], ['isis', 0], ['osiris', 0.5]] as const) at(type, 1, 3, -3 + dy).held = ticks(60);
+    const soldiers = [0, 0.5].map((dy) => Object.assign(at('minotaure', 1, 3, 3 + dy), { held: ticks(60) }));
+    w.step([]);
+    const cmd = ai['tactics']([odin]).find((c) => c.kind === 'ability' && c.name === 'foudre') as { x: number; y: number } | undefined;
+    expect(soldiers.map((s) => [s.x, s.y])).toContainEqual([cmd?.x, cmd?.y]);
+  });
+
   it('no Cocktail from a Scarabée at a crowd just out of its reach (no order refused over and over)', () => {
     const { w, ai, at } = arena(['humains', 'humains']);
     w.players[0].upgrades.cocktail = 1;

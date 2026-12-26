@@ -86,7 +86,7 @@ export function land(this: World, r: World['recalls'][number]): void {
 const FORMS: Record<string, string> = { formefeu: 'elementaire', formeeau: 'elemeau', formeterre: 'elemterre', formeair: 'elemair' };
 
 /** The classes Odin's Foudre puissante holds (Adrien 25/12): I, IL, M and MM. */
-const FOUDRE_HOLDS: DamageClass[] = ['BL', 'BA', 'M', 'MM'];
+export const FOUDRE_HOLDS: DamageClass[] = ['BL', 'BA', 'M', 'MM'];
 
 const landForm = (type: string) => !(DEFS[type] as UnitDef).flying && !(DEFS[type] as UnitDef).hover;
 

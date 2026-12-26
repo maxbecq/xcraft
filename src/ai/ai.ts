@@ -5,7 +5,7 @@ import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, reaches, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies, soars } from '../sim/world';
 import { against, clsOf } from '../sim/combat';
-import { edible } from '../sim/abilities';
+import { edible, FOUDRE_HOLDS } from '../sim/abilities';
 
 /** How the AI plays; numbers are counts unless noted. */
 export interface Plan {
@@ -3697,8 +3697,8 @@ export class AI {
           if (pick) cmd = at(u, name, pick);
         } else if (name === 'deflagration' || name === 'chocmental' || name === 'foudre') {
           // The toughest enemy in reach (for the stun, a caster first).
-          // Odin's Foudre holds all round the one it hurts (Adrien 25/12): where the most stand first.
-          const held = (f: Entity) => (name === 'foudre' ? around(inReach, f.x, f.y, radius).length : 0);
+          // Odin's Foudre holds all round the one it hurts (Adrien 25/12): where the most it holds stand first (no god nor structure).
+          const held = (f: Entity) => (name === 'foudre' ? around(inReach, f.x, f.y, radius).filter((o) => FOUDRE_HOLDS.includes(clsOf(o))).length : 0);
           const pick = inReach.filter((f) => !(f.def as UnitDef).worker).sort((a, b) => held(b) - held(a) || Number(name === 'chocmental' && !!abilitiesOf(b.def as UnitDef).length) - Number(name === 'chocmental' && !!abilitiesOf(a.def as UnitDef).length) || b.hp + b.shield - (a.hp + a.shield) || a.id - b.id)[0];
           if (pick && pick.maxHp + pick.maxShield >= 100) cmd = at(u, name, pick);
         } else if (name === 'regenerant') {
