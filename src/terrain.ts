@@ -2267,20 +2267,20 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         gBasalt = smoothstep(0.0, 0.3, stand + (heads - 0.6) * 0.34);
         texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.18 * smoothstep(-0.25, 0.0, stand)), mix(texelColor.rgb, columns, 0.55 + 0.45 * smoothstep(0.1, 0.5, stand)), gBasalt);
         ${B.high ? `// The heights' own ground (the user, 26/12: « il nous manque un terrain spécifique pour les niveaux supérieurs »): the
-        // whole of the upper plateaus, its first patches on the middle level, between the columns. Its light is painted,
+        // whole of the upper plateaus (the middle level keeps its columns). Its light is painted,
         // from the screen's upper left: laid along the screen's axes (45° yaw), two samples by patches, never turned.
         vec2 sc = vec2(vGround.x - vGround.y, -vGround.x - vGround.y) * 0.70711 / vec2(${B.high.size.map((n) => n.toFixed(2)).join(', ')});
         vec3 hi = texture2D(highMap, sc).rgb, lo = texture2D(highMap, sc * 1.18 + vec2(0.37, 0.61)).rgb;
         float swap = smoothstep(0.42, 0.58, gFbm(vGround * 0.19 + 53.0) + (dot(hi - lo, vec3(0.3333))) * 0.6);
-        vec3 high = mix(hi, lo, swap);
+        vec3 high = mix(hi, lo, swap)${isLite() ? ' * vec3(1.3, 0.97, 0.69)' : ''}; // painted cold, against the warm grade the basse level has not
         float ragged = (gFbm(vGround * 0.55 + 17.0) - 0.5) * 0.9 + (dot(high, vec3(0.3333)) - ${B.high.mean.toFixed(3)}) * 1.5;
-        float upper = smoothstep(1.35, 1.65, vLevel + ragged * 0.5 * (1.0 - smoothstep(1.7, 1.95, vLevel)));
-        float middle = (1.0 - smoothstep(0.1, 0.35, abs(vLevel - 1.0))) * smoothstep(0.02, 0.12, gFbm(vGround * 0.21 + 71.0) - 0.56 + ragged * 0.08) * (1.0 - gBasalt);
-        gHigh = max(upper, middle * 0.9);
+        gHigh = smoothstep(1.35, 1.65, vLevel + ragged * 0.5 * (1.0 - smoothstep(1.7, 1.95, vLevel)));
         texelColor.rgb = mix(texelColor.rgb, high, gHigh);` : ''}
         diffuseColor *= texelColor;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(mix(normal, nonPerturbedNormal, max(gBasalt, gHigh) * 0.85));`)
+      // Matte: on so dark a rock the ground's sheen weighed as much as its own colour, a brown veil over it.
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1.0 - gHigh;\nmaterial.specularColorBlended *= 1.0 - gHigh;')
       .replace('totalEmissiveRadiance *= glow;', 'glow *= 1.0 - gBasalt;\n        totalEmissiveRadiance *= glow;');
   };
 }
