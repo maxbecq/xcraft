@@ -52,4 +52,5 @@ for i in range(3):
     b.beam((-0.42 + 0.095 * i, TOP + 0.142, -0.46 + 0.02 * (i % 2)), (-0.42 + 0.095 * i, TOP + 0.142, 0.20 + 0.16 * (i % 2)), 0.085, 0.022)
 b.stones(0.10, 0.52, 0.05, 3, 0.13)
 b.unseen()
-b.finish(out, int(samples))
+# the team's colour: its corner blocks
+b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.27) & (np.minimum(np.abs(x), np.abs(z)) > 0.57 - 0.195 * y)))

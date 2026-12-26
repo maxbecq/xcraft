@@ -53,4 +53,5 @@ b.lathe(DEN * (1, 0, 1), [(0.05, 0.82), (0.11, 0.82), (0.11, 0.90), (0.0, 0.905)
 b.stones(-0.55, -0.45, 0.14, 4, 0.14)
 b.stones(0.62, -0.30, 0.14, 3, 0.13)
 b.unseen()
-b.finish(out, int(samples))
+# the team's colour: its lower band
+b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.17) & (y < 0.31) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x / 1.22, z / 1.28) > 0.94) & ~((np.abs(x) < 0.23) & (z > 0.9))))

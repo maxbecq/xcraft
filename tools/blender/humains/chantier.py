@@ -750,6 +750,16 @@ class Site(Building):
         self.grid(rows, mat)
         self.grid([[v - n * 0.035 for v in r][::-1] for r in rows], mat)
 
+    @staticmethod
+    def team(rule):
+        """The team's colour painted on the walls (never the timber) where rule(x, y, z, the way out) says so: a list for
+        `finish`. In blocks' uneven blue, deep enough for the game to paint the player's over it (models.ts teamMask)."""
+        def marks(P, N):
+            on = rule(*P.T, N).astype(float)
+            deep = 0.80 + 0.34 * np.clip(N @ unit(V(0.45, 0.8, 0.5)), 0, 1) + 0.16 * (kit.noise(P * 42, 2) - 0.5)
+            return [(('copie', 'pierre'), on, kit.RGB(32, 66, 172) * deep[:, None])]
+        return marks
+
     def tidy(self):
         """Before painting: no face twice nor with a corner twice (Blender drops them, and every colour after them slips),
         no room in the picture for what is no longer there."""
