@@ -130,6 +130,20 @@ class Site(Building):
         if full.copied:
             self.copied = full.copied[0], where
 
+    @staticmethod
+    def square(x0, x1, z0, z1, n=3):
+        """Four walls, each in n stretches: their outline at a height, and which stretch a point is on."""
+        def ring(y):
+            p = [V(x1, y, z0), V(x1, y, z1), V(x0, y, z1), V(x0, y, z0)]
+            return [q + (r - q) * i / n for q, r in zip(p, p[1:] + p[:1]) for i in range(n)]
+
+        def stretch(c):
+            u, v = (c[0] - x0) / (x1 - x0) * 2 - 1, (c[2] - z0) / (z1 - z0) * 2 - 1
+            side = int(np.argmax((u, v, -u, -v)))
+            t = ((v + 1) / 2, (1 - u) / 2, (1 - v) / 2, (u + 1) / 2)[side]
+            return side * n + int(np.clip(t * n, 0, n - 1))
+        return ring, stretch
+
     def quad(self, pts, out, mat):
         p = np.asarray(pts, float)
         self.plate(p if np.cross(p[1] - p[0], p[2] - p[0]) @ V(*out) > 0 else p[::-1], None, mat)
