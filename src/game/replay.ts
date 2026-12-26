@@ -220,16 +220,20 @@ export function parseReplay(text: string): Replay | string {
 //     standing, nor sends a walker backwards, and nobody moves a Sphinx in stone.
 export const REPLAY_RULES = 60;
 const ROCKS_SINCE = 59;
+const PARAPETS_SINCE = 60;
 
 /** L'Anneau's « marche » base's wells before the rules 59, which moved them a tile off its headquarters. */
 const OLD_WELLS: [number, number][] = [[51, 13], [51, 8]];
 
-/** The map a replay plays on, its ground as it was then: no big stones before they stopped anyone, nor the notches cut for them. */
+/** The map a replay plays on, its ground as it was then: no big stones before they stopped anyone, nor the notches cut for
+ * them, and no parapets shut to buildings before the rules 60. (One of the rules 59 plays on the big stones of today, moved
+ * since on the six maps named there: versionNote warns.) */
 export function replayMap(r: Replay): MapFile {
   const def = r.carte ?? mapFile(r.map ?? DEFAULT_MAP);
-  if ((r.rules ?? 1) >= ROCKS_SINCE) return def;
+  if ((r.rules ?? 1) >= PARAPETS_SINCE) return def;
+  if ((r.rules ?? 1) >= ROCKS_SINCE) return { ...def, unbuilt: undefined };
   const bases = !r.carte && def.id === 'l-anneau' ? def.bases.map((b) => (b.wells.some(([x, y]) => x === 52 && y === 12) ? { ...b, wells: OLD_WELLS } : b)) : def.bases;
-  return { ...def, bases, rocks: undefined, rocks4: undefined };
+  return { ...def, bases, rocks: undefined, rocks4: undefined, unbuilt: undefined };
 }
 
 /** This build's version, written into the replays it saves. */

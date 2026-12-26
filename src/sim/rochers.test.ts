@@ -90,6 +90,11 @@ describe('the scenery’s big stones stop what walks', () => {
     expect(buildMap(replayMap({ ...r, rules: REPLAY_RULES }), 2, 'volcan').rocks).toBeDefined();
     expect(replayMap({ ...r, rules: 57, map: undefined, carte: MAPS['le-col'] }).rocks).toBeUndefined();
     expect(MAPS['le-col'].rocks).toBeDefined(); // the page's own maps as they were
+    // The Thermes' parapets, built on until the rules 60.
+    const parapets = (rules: number) => buildMap(replayMap({ ...r, rules, map: 'thermes' }), 2, 'bains');
+    for (const rules of [57, 59]) expect(parapets(rules).unbuilt, `rules ${rules}`).toBeUndefined();
+    expect(parapets(59).rocks).toEqual(parapets(60).rocks);
+    expect(parapets(60).unbuilt).toBeDefined();
   });
 
   it('nor on their notches, nor on L’Anneau’s wells moved with them; another planet has no notch either', () => {
