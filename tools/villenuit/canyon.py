@@ -798,6 +798,7 @@ def lower_city(P, K):
     """What lies at the bottom: a whole city from so high that a quarter of its size is left, its avenues' traffic, a
     railway; nearer, the towers that carry ours, in the mist."""
     a = scaled(K.C[9000:12280, 8192:16384], 2048, 820).astype(np.float32)  # the live city's densest houses, clear of the squares
+    a = gaussian_filter(a, (1.3, 1.3, 0))  # so much air between: softer than anything near, or it is a poster hung behind the fronts
     ox, oy = away(); v, u = (np.arange(H) + oy - 680) % 820, np.arange(W) + ox; u = np.where((u < 1850) & (u > -2000), (u - 860 + 185) % 2048, (u - 860) % 2048); a = a[np.ix_(v, u)]  # its brightest street falls between two towers; the seam is behind the front
     level(P, box4(-90, -90, 110, 190), DEEP, a * 2.6 + np.array([8, 8, 17]))
     on = np.abs(P.y - DEEP) < .01; P.glow[on] = lit(P.rgb[on]) * 1.5
@@ -811,6 +812,12 @@ def lower_city(P, K):
             a, b = (int(v) for v in at(X, DEEP, Z)); s = np.s_[b - 1:b + 1, a - 1:a + 2]
             if 9 < a < W - 9 and 9 < b < H - 9 and on[b, a]: P.rgb[s] = c; P.glow[s] = np.array(c) * 3
     viaduct(P, K, 83.5, DEEP + 1.9, .62, -4, 27, .27); haze(P, .26)
+    with apart(K, 68):  # footbridges far below, from one bank's towers to the other's, each in more mist than the next: the void has its own depths
+        n = len(P.lamps)
+        for z, y, x0, x1 in ((110, .74, 19, 41), (84, .8, 30, 56), (38, .78, 76, 102)): bridge(P, K, z, DEEP * y, 2.2, x0, x1)
+        haze(P, .3)
+        for z, y, x0, x1 in ((104.5, .5, 19, 41), (90, .58, 26, 52), (23.5, .5, 87, 109)): bridge(P, K, z, DEEP * y, 2.2, x0, x1)
+        del P.lamps[n:]  # their lamps would shine through the mist
     for u, w, back, top in ((1.6, 2.4, 9, -4), (9.2, 3.1, 8, -3.4), (24, 3, 9, -4), (31.5, 3.4, 8, -3)):  # behind the front along x + z = 121
         houses(P, K, 'F', (27 + (u - back) / R2, 94 - (u + back) / R2), [(w, [(V, 1.6), (B, 1.2)], top)])
     for z, w, back, top in ((108.6, 2.4, 7, -3.5), (103.4, 2.2, 8, -4.4)): houses(P, K, 'E', (27 - back, z), [(w, [(L, 1.6), (V, 1)], top)])
