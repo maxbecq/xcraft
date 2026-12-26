@@ -114,6 +114,8 @@ it('the scaffolding goes up piece by piece from the bottom, each rising to its p
   expect(heights).toEqual([...heights].sort((a, b) => b - a));
   s.down(1);
   expect(body.visible).toBe(false);
+  // a hoist within the walls gone at once, never through the finished roof; one outside, a little later
+  expect([false, true].map((inside) => (s.down(0, inside), part(root, 'roue').visible))).toEqual([true, false]);
 });
 
 it('the wheel turns and its load goes up with the work, both still while it is', () => {

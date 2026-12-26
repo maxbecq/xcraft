@@ -2,14 +2,16 @@
  * Building sites modelled state by state (the user 25/12: « ne surtout pas les faire en gonflement. Mais prévoir deux
  * images intermédiaires de la construction avec les échafaudages intégrés »): for each type, the share of the work at
  * which each of its states ends, the finished building after the last. As many states as it needs: one for a small
- * building, three for the Caserne (the user 26/12: « une étape intermédiaire de plus »). State k is
+ * building, three for the Caserne, the Forge and the Métallurgie (the user 26/12: « une étape intermédiaire de plus »). State k is
  * public/models/<type>-etat<k>-meshy.glb, in the finished model's own frame. A type not listed here keeps the common
  * scaffolding (sites.ts buildingSite).
  */
-export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.33, 0.66, 1] };
+export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.33, 0.66, 1], forge: [0.33, 0.66, 1], metallurgie: [0.33, 0.66, 1] };
 
 /** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
-export const SCAFFOLDED = new Set(['caserne']);
+export const SCAFFOLDED = new Set(['caserne', 'forge', 'metallurgie']);
+/** Those whose hoist stands within the walls, where the finished roof is: gone as the building is finished. */
+export const HOIST_INSIDE = new Set(['forge']);
 export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
 
 /** The models of a type's states, in order; none for a type without. */

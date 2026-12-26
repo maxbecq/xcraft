@@ -147,11 +147,11 @@ export class Scaffold {
     if (rope) rope.scale.y = Math.max(0.01, rope.position.y - o.position.y);
   }
 
-  /** The work done, taken down from the top: `k` of it gone (0 to 1), nothing falling. */
-  down(k: number): void {
+  /** The work done, taken down from the top: `k` of it gone (0 to 1), nothing falling; `inside`: its hoist gone first. */
+  down(k: number, inside = false): void {
     this.rest();
     this.stand(Math.round(this.pieces.ends.length * (1 - k)));
-    for (const o of this.hoist) o.visible = k < 0.4;
+    for (const o of this.hoist) o.visible = !inside && k < 0.4;
   }
 
   /** Out of sight, or gone: nothing left on its way up. */
