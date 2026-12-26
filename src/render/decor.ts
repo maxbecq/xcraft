@@ -1,6 +1,6 @@
 import { type BufferGeometry, type Camera, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture, RedFormat } from 'three';
 import { hdSkin } from './hd';
-import { loadTrunks, PALM_KINDS, palmMeshes, sway, treeTrial } from './desert-trees';
+import { loadTrunks, PALM_KINDS, palmMeshes, sway } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader, loadPicture, SMALL as PHONE } from './gltf';
@@ -340,9 +340,8 @@ export class Decor {
   constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number; flora?: string } = {}) {
     this.rocks = add.rocks;
     this.flora = add.flora;
-    const trial = treeTrial();
-    this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
-    this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
+    this.palms = add.palms ?? 0;
+    this.ferns = !!add.ferns;
     const own = (t?: [string, number][]) => (t ?? []).map(([type, p]): [string, number] => [type, p * ADD_WEIGHT]);
     this.border = [...BORDER, ...own(add.border)];
     const open = [...OPEN, ...own(add.open)];
@@ -1050,7 +1049,6 @@ export class Decor {
   private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number, seed?: [number, number], size?: number): void {
     const scaled = yaw === undefined || !!seed;
     const [sx, sy] = seed ?? [tx, ty];
-    if (type === 'dead_tree' && treeTrial() === 'none') return; // the trial's bare ground, to cut the boards' trees from
     // The desert's crystal palms (desert-trees.ts) in the stead of some of its alien trees, which stay.
     if (type === 'dead_tree' && rand(sx, sy, 61) < this.palms) {
       type = `crystal_palm${Math.floor(rand(sx, sy, 62) * PALM_KINDS)}`;

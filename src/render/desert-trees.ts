@@ -441,12 +441,3 @@ export function palmMeshes(): Mesh[][] {
   });
   return made;
 }
-
-/** The trial key (localStorage `xcraft-arbre`): c2 every alien tree a palm, f2 every one a fern tree, to set beside the boards. */
-export function treeTrial(): string | null {
-  try {
-    return localStorage.getItem('xcraft-arbre');
-  } catch {
-    return null;
-  }
-}
