@@ -1013,14 +1013,15 @@ export function separate(this: World): void {
     const e = units[i];
     gather(e, i, i);
     // e itself is pushed by its pairs: once it has moved past the margin, a bucket skipped from where it stood may
-    // now be in reach (a scene and its mirror, their buckets cut differently, then pushed different pairs).
+    // now be in reach (a scene and its mirror, their buckets cut differently, then pushed different pairs), after the
+    // last of its list too: what was skipped is not in it.
     let [ex, ey] = [e.x, e.y];
     for (let k = 0; k < near.length; k++) {
       const j = near[k];
       this.pushApart(e, units[j]);
       moved(i);
       moved(j);
-      if (Math.max(Math.abs(e.x - ex), Math.abs(e.y - ey)) > SLACK && k < near.length - 1) {
+      if (Math.max(Math.abs(e.x - ex), Math.abs(e.y - ey)) > SLACK) {
         gather(e, i, j);
         [ex, ey] = [e.x, e.y];
         k = -1;

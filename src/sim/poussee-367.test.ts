@@ -162,3 +162,16 @@ describe('a column past a foe standing in a pass', () => {
     }
   });
 });
+
+it('a crowd pushed apart and the same turned half round part alike on a map an odd number of tiles wide, its buckets cut differently', () => {
+  const W = 63;
+  const crowd: [string, number, number][] = [['nain', 31667, 28733], ['titan', 31593, 28933], ['titan', 31529, 29583], ['golem', 31141, 30549], ['golem', 33949, 30049], ['creature', 33941, 30247]];
+  const [a, b] = [false, true].map((turned) => {
+    const at = (v: number) => (turned ? W * FP - v : v);
+    const w = new World({ width: W, height: W, level: new Uint8Array(W * W), ramp: new Array<Dir | null>(W * W).fill(null), rampStep: new Uint8Array(W * W) }, 2);
+    const us = crowd.map(([type, x, y], i) => w.spawn(type, i % 2, at(x), at(y)));
+    w.step([]);
+    return us.map((u) => [at(u.x), at(u.y)]);
+  });
+  expect(b).toEqual(a);
+});
