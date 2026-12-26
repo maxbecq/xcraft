@@ -6801,7 +6801,8 @@ export class EntityRenderer {
     if (v.rotors) {
       // Fans race while flying somewhere and idle down when it hovers in place.
       // The Caserne volante keeps its rotors racing: it holds a whole building up.
-      // The Char Pégase's side fans: still on the ground, their hubs spinning once it has taken off.
+      // The Char Pégase's side propellers: still on the ground, spinning once it has taken off, slowly enough for six
+      // blades to read as turning forward down to 30 frames a second (under half a blade's step a frame).
       // The Bourdon's and Dirigeable's propellers, on the balloon's long axis: driving it along, idling slow once it stops.
       const pegase = e.type === 'pegase';
       const airship = e.type === 'bourdon' || e.type === 'dirigeable';
