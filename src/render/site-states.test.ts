@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D, Scene } from 'three';
+import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D, Scene, Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameMap } from '../map';
@@ -7,7 +7,7 @@ import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
 import { templates } from './models';
 import { Scaffold } from './scaffold';
-import { SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
+import { EVOLVED, SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
 import { siteDust } from './sites';
 import { EntityRenderer } from './units';
 import type { View } from './views';
@@ -40,11 +40,11 @@ function gltf(name: string) {
 
 // (« meshy.001 », as Blender names a copy: no team colour, and half as light as the finished building)
 it("a site's models are painted as the finished building is: their one material is « meshy », the one the game knows", () => {
-  for (const type of Object.keys(SITE_STATES)) for (const m of siteFiles(type)) expect(gltf(m).materials.map((k: { name: string }) => k.name), m).toEqual(['meshy']);
+  for (const type of [...Object.keys(SITE_STATES), ...EVOLVED]) for (const m of siteFiles(type)) expect(gltf(m).materials.map((k: { name: string }) => k.name), m).toEqual(['meshy']);
 });
 
 it("a scaffolding's model, as served, holds its pieces' ranks and its hoist's parts", () => {
-  for (const type of SCAFFOLDED) {
+  for (const type of [...SCAFFOLDED, ...EVOLVED]) {
     const j = gltf(scaffoldModel(type));
     const names = j.nodes.map((n: { name: string }) => n.name);
     expect(names).toEqual(expect.arrayContaining(['echafaudage', 'roue', 'treuil', 'charge', 'corde', 'charge_haut']));
@@ -272,4 +272,54 @@ it('with a scaffolding of its own: round the walls as the work goes, off the fin
   expect(draw(1).names).toEqual(['caserne']);
   expect(r.views.get(b.id)!.stages).toBeUndefined();
   expect(w.entities.has(b.id)).toBe(true);
+});
+
+it("an evolution's scaffolding goes up round the building it starts from, never walls begun again; then the evolved one within it", () => {
+  const { w, b, r, draw } = site('alchimisterie');
+  templates.set('alchimisterie', new Group().add(Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name: 'alchimisterie' })));
+  templates.set(scaffoldModel('grandealchimisterie'), scaffolding());
+  const to = DEFS.grandealchimisterie as BuildingDef;
+  const at = (p: number) => {
+    b.queue = ['grandealchimisterie'];
+    b.trainLeft = Math.round((1 - p) * ticks(to.buildTime));
+    const { v, names } = draw(1);
+    return { names, up: v!.morph!.scaffold!.up, under: !!v!.root.getObjectByName('echafaudage') };
+  };
+  const [a, c] = [at(0.1), at(0.9)];
+  for (const k of [a, c]) expect(k).toMatchObject({ names: ['alchimisterie'], under: true });
+  expect(c.up).toBeGreaterThan(a.up);
+  // cancelled: gone at once
+  b.queue = [];
+  expect(draw(1).v!.morph).toBeUndefined();
+  at(0.9);
+  // done: the evolved building in the scaffolding, soon taken down
+  b.queue = [];
+  Object.assign(b, { type: 'grandealchimisterie', def: to });
+  const end = draw(1);
+  expect(end.names).toEqual(['grandealchimisterie']);
+  expect(end.v!.root.getObjectByName('echafaudage')).toBeDefined();
+  for (let i = 0; i < 80; i++) draw(1);
+  expect(r.views.get(b.id)!.morph).toBeUndefined();
+  expect(r.views.get(b.id)!.root.getObjectByName('echafaudage')).toBeUndefined();
+  expect(w.entities.has(b.id)).toBe(true);
+});
+
+it("a type's site pictures are let go once none has stood for a while, never the finished building's", () => {
+  const { r, draw } = site('caserne', true);
+  const freed: string[] = [];
+  for (const name of [...siteFiles('caserne'), 'caserne']) templates.get(name)!.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const map = new Texture();
+    map.addEventListener('dispose', () => freed.push(name));
+    (o.material as MeshStandardMaterial).map = map;
+  });
+  const look = (now: number) => (r as unknown as { freeSites(now: number): void }).freeSites(now);
+  draw(0.5);
+  look(10_000), look(60_000);
+  expect(freed).toEqual([]);
+  for (let i = 0; i < 80; i++) draw(1);
+  look(70_000);
+  expect(freed).toEqual([]);
+  look(80_000);
+  expect(new Set(freed)).toEqual(new Set(siteFiles('caserne')));
 });

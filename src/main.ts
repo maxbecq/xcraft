@@ -35,7 +35,7 @@ import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
 import { compileScene, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
-import { SITE_STATES, siteFiles } from './render/site-states';
+import { siteFiles } from './render/site-states';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
 import { backSheet, Space } from './render/space';
@@ -1040,7 +1040,7 @@ if (!ATTRACT) {
   /** The building sites' own models (site-states.ts), loaded once the match has begun, never waited for: a site begun
    * before they are in keeps the common scaffolding. Then readied as the warm-up's rest is. */
   const loadSites = async () => {
-    const sites = portraits.filter(([t]) => SITE_STATES[t]);
+    const sites = portraits.filter(([t]) => siteFiles(t).length);
     if (!sites.length) return;
     await loadModels([...new Set(sites.flatMap(([t]) => siteFiles(t)))]);
     if (lateWarm) lateWarm.first(sites);

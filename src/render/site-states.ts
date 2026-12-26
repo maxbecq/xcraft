@@ -21,10 +21,15 @@ export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
 /** The models of a type's states, in order; none for a type without. */
 export const siteModels = (type: string): string[] => (SITE_STATES[type] ?? []).map((_, i) => `${type}-etat${i + 1}`);
 
+/** Evolutions with a scaffolding model of their own, going up round the building they start from, which stands until the
+ * evolved one takes its place (the user 26/12: « Pour une évolution de bâtiment, il ne faut pas que le bâtiment soit
+ * repris de zéro. On peut garder la logique des échafaudages. »): no walls of theirs. */
+export const EVOLVED = new Set(['grandealchimisterie']);
+
 /** All a type's site is drawn with. */
-export const siteFiles = (type: string): string[] => [...siteModels(type), ...(SCAFFOLDED.has(type) ? [scaffoldModel(type)] : [])];
+export const siteFiles = (type: string): string[] => [...siteModels(type), ...(SCAFFOLDED.has(type) || EVOLVED.has(type) ? [scaffoldModel(type)] : [])];
 /** The type each of those models belongs to. */
-export const SITE_OF: Record<string, string> = Object.fromEntries(Object.keys(SITE_STATES).flatMap((t) => siteFiles(t).map((m) => [m, t])));
+export const SITE_OF: Record<string, string> = Object.fromEntries([...Object.keys(SITE_STATES), ...EVOLVED].flatMap((t) => siteFiles(t).map((m) => [m, t])));
 
 /** Which state shows at `p` of the work (0 to 1): its place in the list, or their number once the building is finished. */
 export function siteState(type: string, p: number): number {

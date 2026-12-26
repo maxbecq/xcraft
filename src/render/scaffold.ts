@@ -100,8 +100,8 @@ export class Scaffold {
   private readonly wheel?: { o: Object3D; rest: Quaternion };
   private readonly load?: { o: Object3D; low: Vector3; high: Vector3; rope?: Object3D };
 
-  /** `root`: a view's own copy of the model. `total`: the whole work (s); `lite`: one piece alone seen rising. */
-  constructor(readonly root: Object3D, private readonly total: number, lite = false) {
+  /** `root`: a view's own copy of the model. `total`: the whole work (s); `lite`: one piece alone seen rising; `type`: the building it is for. */
+  constructor(readonly root: Object3D, private readonly total: number, lite = false, readonly type = '') {
     this.body = root.getObjectByName('echafaudage') as Mesh;
     this.source = this.body.geometry;
     this.pieces = piecesOf(this.body, root.getObjectByName('roue') as Mesh | undefined);

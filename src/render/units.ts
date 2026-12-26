@@ -11,7 +11,7 @@ import {
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, type KeyframeTrack, LoopOnce, SkinnedMesh, Sphere, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry, LinearFilter, MeshPhysicalMaterial,
 } from 'three';
-import { GLTFLoader } from './gltf';
+import { GLTFLoader, SMALL } from './gltf';
 import { PLACE_MARKS } from './module-places';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { HOIST_FIRST, SCAFFOLDED, scaffoldModel, siteFiles, siteModels, siteState } from './site-states';
+import { EVOLVED, HOIST_FIRST, SCAFFOLDED, scaffoldModel, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -1268,6 +1268,8 @@ const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternio
 const STAGE_SEEN_MS = 500;
 /** The dust of a site's next state raised this long before it shows (s of the work): grown as the walls change. */
 const DUST_AHEAD_S = 0.15;
+/** How long a type's site pictures are kept after its last site: past a destroyed one's fall (RUIN_S). */
+const SITE_KEPT_MS = 15000;
 /** How long a finished building's scaffolding takes to come down (s). */
 const SCAFFOLD_DOWN_S = 0.8;
 /** The states of a building's site (`names`, site-states.ts), set as its finished model `body` is, and that one last. */
@@ -1287,7 +1289,7 @@ function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<Vie
   });
   const round = Math.max(...all.slice(names.length).map(reach), 0);
   const p = 1 - e.buildLeft / ticks(total);
-  const scaffold = all[names.length] && new Scaffold(all[names.length], total, isLite());
+  const scaffold = all[names.length] && new Scaffold(all[names.length], total, isLite(), e.type);
   scaffold?.work(p);
   for (const o of all) {
     // as create does for what the view holds as it is made
@@ -2288,6 +2290,7 @@ export class EntityRenderer {
       this.scene.remove(v.root);
       if (!v.ring.parent) v.root.add(v.ring); // its geometries freed with the rest
       v.stages?.scaffold?.release();
+      v.morph?.scaffold?.release();
       COMING.delete(v.model);
       const own: Object3D[] = [];
       v.root.traverse((o) => void (o.userData.ownMaterials && own.push(o)));
@@ -2848,6 +2851,27 @@ export class EntityRenderer {
     v.weapon = { name, o, fixed, mod: mods[0], twin: mods[1], tip, rings: ownRings(o, name), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
+  /** Phones and tablets: per type, when a site of it last stood (sites' own models, site-states.ts). */
+  private readonly sitesSeen = new Map<string, number>();
+  private sitesAt = 0;
+  /** A type's site pictures let go of the graphics chip once none has stood for a while (1.33 MB each below haute, kept
+   * to the match's end before); the next site of it sends them again, each as it first shows. */
+  private freeSites(now: number): void {
+    if (now - this.sitesAt < 1000) return;
+    this.sitesAt = now;
+    for (const v of [...this.views.values(), ...this.ghosts]) {
+      if (v.stages) this.sitesSeen.set(v.type, now);
+      else if (v.morph?.scaffold) this.sitesSeen.set(v.morph.scaffold.type, now);
+    }
+    for (const [type, at] of this.sitesSeen) {
+      if (now - at < SITE_KEPT_MS) continue;
+      this.sitesSeen.delete(type);
+      for (const file of siteFiles(type)) templates.get(file)?.traverse((o) => {
+        for (const m of [(o as Mesh).material ?? []].flat()) (m as MeshStandardMaterial).map?.dispose();
+      });
+    }
+  }
+
   /** A site in modelled states (site-states.ts): the walls for `p` of the work at their own size, a little dust as they
    * change; its scaffolding going up with the work, and quickly taken down from the top round the finished building. Come
    * back in sight, it stands at once as it is; off the view, only its state is kept. */
@@ -2894,6 +2918,16 @@ export class EntityRenderer {
   private morphSite(v: View, e: Entity, dt: number): void {
     const to = e.queue[0];
     const morphing = !!to && !!(e.def as BuildingDef).morphs?.includes(to);
+    if (morphing && !v.morph && EVOLVED.has(to) && hasModel(scaffoldModel(to))) {
+      const o = model(scaffoldModel(to), teamMaterials[e.owner] ?? neutral, e.id);
+      o.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
+      o.traverse((q) => (q.userData.noPick = true));
+      const scaffold = new Scaffold(o, (DEFS[to] as BuildingDef).buildTime, isLite(), to);
+      occluder(o, e.owner);
+      stableShadowDepth(o);
+      v.root.add(o);
+      v.morph = { storeys: [], t: 0, down: false, scaffold };
+    }
     if (morphing && !v.morph) {
       const a = siteSize(e.type), b = siteSize(to);
       const tall = Math.max(a.y, b.y);
@@ -2911,6 +2945,15 @@ export class EntityRenderer {
     }
     const m = v.morph;
     if (!m) return;
+    if (m.scaffold) {
+      // the evolved building there at once, its scaffolding quickly down round it; cancelled, gone at once
+      m.t += dt;
+      if (m.down && m.t < SCAFFOLD_DOWN_S) return m.scaffold.down(m.t / SCAFFOLD_DOWN_S);
+      if (morphing) return m.scaffold.work(1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime));
+      m.scaffold.release();
+      v.morph = undefined;
+      return;
+    }
     const STOREY_S = 0.35;
     const n = m.storeys.length;
     if (!morphing && !m.down) m.t = Infinity; // cancelled: gone at once
@@ -3968,6 +4011,7 @@ export class EntityRenderer {
     if (!v.ring.parent) v.root.add(v.ring); // freed with it
     this.unwreck(v);
     v.stages?.scaffold?.release();
+    v.morph?.scaffold?.release();
     COMING.delete(v.model);
     if (v.stages) v.model.add(...v.stages.models); // those not shown freed with it
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
@@ -5188,6 +5232,7 @@ export class EntityRenderer {
     this.runes = world.players[player]?.faction === 'dieux';
     this.syncRallyFlags(world, selected, player, now);
     this.settling = this.settling.filter((d) => (d.step(dt), !d.idle || (d.dispose(), false)));
+    if (SMALL) this.freeSites(now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
       this.scene.remove(v.root);
@@ -5482,9 +5527,12 @@ export class EntityRenderer {
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
           for (const s of old.morph.storeys) s.removeFromParent();
+          old.morph.scaffold?.root.removeFromParent();
           // Not to a unit: the Caserne volante taking off before it was down flew off with it, whole, for good (only a
           // building takes its scaffolding down, morphSite; the user, 11/12). Gone at once instead.
           if (e.def.kind === 'building') carried = old.morph;
+          else old.morph.scaffold?.release();
+          old.morph = undefined; // no longer the old view's to free
         }
         // The Branche turned Protecteur: its tree stays a moment, to fade out of the new one (bloom).
         if (blooming) {
@@ -5539,7 +5587,8 @@ export class EntityRenderer {
       if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && e.inside !== e.id && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
-        v.morph = { storeys: carried.storeys, t: 0, down: true };
+        if (carried.scaffold) v.root.add(carried.scaffold.root);
+        v.morph = { ...carried, t: 0, down: true };
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
