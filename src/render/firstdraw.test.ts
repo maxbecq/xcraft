@@ -1,6 +1,6 @@
-import { Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
+import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
-import { FirstDraw } from './firstdraw';
+import { COMING, FirstDraw } from './firstdraw';
 
 /** A renderer as FirstDraw sees it: compile() gives each material a program, linked once `linked` says so. */
 function fake() {
@@ -43,6 +43,24 @@ describe('FirstDraw', () => {
     expect(mesh.visible).toBe(true); // linked: drawn
     f.show();
     expect(compiles()).toBe(1); // asked for once
+  });
+
+  it('readies ahead what a shown thing will hold next, so that it shows at once', () => {
+    const { renderer, link, compiles } = fake();
+    const scene = new Scene();
+    const camera = new PerspectiveCamera();
+    const [model, next] = [new Group(), new Group().add(new Mesh(undefined, new MeshBasicMaterial()))];
+    scene.add(model);
+    COMING.set(model, next);
+    const f = new FirstDraw(renderer);
+    f.hide([scene], camera, null);
+    f.show();
+    link();
+    model.add(next);
+    f.hide([scene], camera, null);
+    expect(next.children[0].visible).toBe(true);
+    expect(compiles()).toBe(1);
+    expect(COMING.size).toBe(0);
   });
 
   it('leaves alone what is already compiled', () => {

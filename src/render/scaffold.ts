@@ -26,8 +26,9 @@ const RAISE_S = 0.9;
 const RISING = 3;
 /** The scaffolding is whole a little before the work ends. */
 const WHOLE_AT = 0.96;
-/** The hoist: its drum's radius (the rope wound on it), a load's round (s of the work), the share of it going up. */
-const DRUM = 0.055;
+/** The hoist: its drum's radius (the rope wound on it; the model's is 0.055, at which the spokes flicker, seeming to turn
+ * backwards at 30 frames a second), a load's round (s of the work), the share of it going up. */
+const DRUM = 0.14;
 const ROUND_S = 14;
 const UP = 0.65;
 const X = new Vector3(1, 0, 0);

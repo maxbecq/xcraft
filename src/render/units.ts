@@ -21,6 +21,7 @@ import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
+import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
 import { SCAFFOLDED, scaffoldModel, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
@@ -1298,6 +1299,8 @@ function showStage(v: View, i: number): void {
   s.models[s.i].removeFromParent();
   v.model.add(s.models[i]);
   if (s.scaffold) v.model.add(s.scaffold.root); // after it: the first child is the building
+  if (s.models[i + 1]) COMING.set(v.model, s.models[i + 1]);
+  else COMING.delete(v.model);
   s.i = i;
 }
 
@@ -2281,6 +2284,7 @@ export class EntityRenderer {
       this.scene.remove(v.root);
       if (!v.ring.parent) v.root.add(v.ring); // its geometries freed with the rest
       v.stages?.scaffold?.release();
+      COMING.delete(v.model);
       const own: Object3D[] = [];
       v.root.traverse((o) => void (o.userData.ownMaterials && own.push(o)));
       own.forEach((o) => free(o));
@@ -3956,6 +3960,7 @@ export class EntityRenderer {
     if (!v.ring.parent) v.root.add(v.ring); // freed with it
     this.unwreck(v);
     v.stages?.scaffold?.release();
+    COMING.delete(v.model);
     if (v.stages) v.model.add(...v.stages.models); // those not shown freed with it
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);

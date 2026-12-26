@@ -4,6 +4,10 @@ import { type Program, useOnce } from './firstuse';
 type Drawn = Object3D & { material?: Material | Material[]; isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
 type Props = { programs?: Map<string, Program>; currentProgram?: Program };
 
+/** What a shown thing will hold next (a site's next state), off the scene yet, by that thing: its programs asked for once,
+ * ahead, or its first frames would show a hole where the last one stood. */
+export const COMING = new Map<Object3D, Object3D>();
+
 /**
  * What shows in play with a material never drawn before (a building's transformation, a wreck's cut copies, a spell's
  * own) waits, out of the picture, while its programs compile beside the game, instead of holding the frame up while
@@ -28,11 +32,16 @@ export class FirstDraw {
     for (const scene of scenes) {
       this.fresh.length = 0;
       const fresh = (m: Material) => m.visible && (props.get(m) as Props).programs === undefined;
-      scene.traverseVisible((o: Drawn) => {
+      const look = (o: Drawn) => {
         const m = o.material;
         if (!m || !(o.isMesh || o.isPoints || o.isLine || o.isSprite) || this.waiting.has(o)) return;
         // no array made for a single material: this runs for every shown thing, every frame
         if (Array.isArray(m) ? m.some(fresh) : fresh(m)) this.fresh.push(o);
+      };
+      scene.traverseVisible((o: Drawn) => {
+        look(o);
+        const next = COMING.size && COMING.get(o);
+        if (next) COMING.delete(o), next.traverse(look);
       });
       if (!this.fresh.length) continue;
       // Compiled for where the scene is drawn (post.ts sceneTarget): its programs differ (tone mapping, colour space).
