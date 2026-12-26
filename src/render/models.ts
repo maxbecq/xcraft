@@ -2232,6 +2232,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   for (const [look, unit] of Object.entries(MODEL_UNIT)) if (todo.includes(unit) && !todo.includes(look)) todo.push(look);
   // the planted Branche is the walking one, rooted (ROOTED)
   for (const [planted, walker] of Object.entries(ROOTED)) if (todo.includes(planted) && !todo.includes(walker)) todo.push(walker);
+  for (const [made, from] of Object.entries(SAME_BODY)) if (todo.includes(made) && !todo.includes(from) && !templates.has(from)) todo.push(from);
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
     const hd = await hdTexture('marbre-isdaris');
@@ -2527,6 +2528,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
     })(), todo.length, type)),
   );
   for (const [planted, walker] of Object.entries(ROOTED)) if (todo.includes(planted) && templates.has(walker)) rootedTemplate(planted, walker);
+  for (const [made, from] of Object.entries(SAME_BODY)) if (todo.includes(made) && templates.has(made) && templates.has(from)) sameBody(made, from);
 }
 
 /**
@@ -2534,6 +2536,18 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
  * Branche of track B, so taking root and pulling up keep one model, one pose, one place (the user 23/12 chose it).
  */
 const ROOTED: Record<string, string> = { branche: 'branchemob' };
+
+/** Models that are another's, whole, with parts of their own: their file has those parts alone. The Caserne volante is the
+ * Caserne under its rotors (tools/meshy/casernerotors.py): its walls blurred and its vat went out as it took its place (the user 26/12). */
+const SAME_BODY: Record<string, string> = { casernevolante: 'caserne' };
+
+/** `made`'s template: `from`'s, on the same geometries and skins, with the parts of its own file. */
+export function sameBody(made: string, from: string): void {
+  const g = templates.get(from)!.clone(true);
+  g.add(...templates.get(made)!.children.slice());
+  meshySkins.set(made, meshySkins.get(from)!);
+  templates.set(made, g);
+}
 
 /**
  * `planted`'s template: a copy of `walker`'s posed rooted, its skinned meshes baked into still ones in that pose (a

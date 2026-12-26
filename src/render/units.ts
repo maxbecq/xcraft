@@ -2934,9 +2934,8 @@ export class EntityRenderer {
       if (from && hasModel(from)) {
         parts = model(from, teamMaterials[e.owner] ?? neutral, e.id);
         if (own) {
-          const kept = new Set<Object3D>(), rest: Object3D[] = [];
-          parts.traverse((q) => (own.test(q.name) || kept.has(q.parent!) ? kept.add(q) : q instanceof Mesh && rest.push(q)));
-          for (const q of rest) q.removeFromParent();
+          const kept = parts.children.filter((q) => own.test(q.name));
+          parts.clear().add(...kept);
         }
         parts.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
         parts.traverse((q) => (q.userData.noPick = true));

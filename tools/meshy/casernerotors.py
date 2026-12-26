@@ -1,4 +1,4 @@
-"""The Caserne volante built from the Caserne itself: its model and its dress as they are, and a rotor on each of its
+"""The Caserne volante's rotors, placed on the Caserne's own model, which it is drawn with: a rotor on each of its
 four corner turrets: a short iron mast, a brass duct ring (`zduct_N`, still) and a hub with four blades (`zrotor_N`,
 its origin on its axis, which render/units.ts spins: idling on the ground, racing in flight).
 Usage: Blender -b --factory-startup -P tools/meshy/casernerotors.py -- caserne-meshy.glb caserne-dress.glb out.glb
@@ -67,4 +67,7 @@ for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
     bpy.context.scene.cursor.location = (cx, cy, cz)
     bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
     print("ROTOR", i, "on the turret at", round(cx, 3), round(cy, 3), round(zt, 3))
+# The rotors alone: the game puts them on the Caserne's own model (render/models.ts SAME_BODY).
+for o in [o for o in bpy.context.scene.objects if not o.name.startswith(("zmast_", "zduct_", "zrotor_"))]:
+    bpy.data.objects.remove(o)
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_extras=True)

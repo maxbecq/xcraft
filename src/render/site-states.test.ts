@@ -5,7 +5,7 @@ import type { GameMap } from '../map';
 import { type BuildingDef, DEFS } from '../data';
 import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
-import { templates } from './models';
+import { sameBody, templates } from './models';
 import { Scaffold } from './scaffold';
 import { EVOLVED, SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
 import { siteDust } from './sites';
@@ -328,6 +328,21 @@ it("the Caserne volante's masts and rings stand on the Caserne from the middle o
   b.queue = [];
   expect(draw(1).v!.morph).toBeUndefined();
   for (const name of ['zmast_0', 'echafaudage']) expect(r.views.get(b.id)!.root.getObjectByName(name)).toBeUndefined();
+});
+
+it("the Caserne volante is the Caserne itself under its rotors: same geometry, nothing of it in its own file", () => {
+  const file = gltf('casernevolante');
+  expect(file.nodes.every((n: { name: string }) => /^z(mast|duct|rotor)_\d+(_geo)?$/.test(n.name))).toBe(true);
+  expect(file.images).toBeUndefined();
+  const body = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  templates.set('caserne', new Group().add(body));
+  templates.set('casernevolante', new Group().add(Object.assign(new Group(), { name: 'zrotor_0' })));
+  sameBody('casernevolante', 'caserne');
+  const made = templates.get('casernevolante')!;
+  expect((made.children[0] as Mesh).geometry).toBe(body.geometry);
+  expect((made.children[0] as Mesh).material).toBe(body.material);
+  expect(made.children.map((o) => o.name)).toEqual(['', 'zrotor_0']);
+  expect(templates.get('caserne')!.children).toHaveLength(1);
 });
 
 it("a type's site pictures are let go once none has stood for a while, never the finished building's", () => {
