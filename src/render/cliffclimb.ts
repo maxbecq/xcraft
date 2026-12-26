@@ -7,15 +7,15 @@ import { LEVEL_HEIGHT } from '../map';
 
 /** The slope the body rides (rise over run) up to one level, clear of the wall, whose foot leans out; a higher cliff's
  * is steeper, begun no farther from its foot. */
-const SLOPE = 1.7;
-const RUN = 0.62;
+const SLOPE = 2.2;
+const RUN = 0.5;
 /** How far the rock's rim bulges out of the edge the simulation knows (terrain.ts cliffWall), on the low side. */
-const RIM = 0.58;
+const RIM = 0.56;
 /** The wall itself, which the feet hold to. */
 const WALL = 6;
 /** It comes up to the wall a little ahead of its place, takes its time against it and is a little behind over the edge:
  * by how much at most a level climbed (tiles), and round where, before the edge. Else it rose in the air before the wall. */
-const DWELL = 0.24;
+const DWELL = 0.34;
 const AT_WALL = 0.55;
 /** The hull (the Hexapode's, measured): half its length, and its underside over its feet, its walk crouched (gait.ts CROUCH). */
 const HALF = 1.3;
@@ -27,6 +27,9 @@ const LOOK = 3.2;
 /** How far it tilts at most (radians), and how fast it comes to its tilt (a second). */
 const STEEPEST = 1.35;
 const TURN = 9;
+/** No faster than this (radians a second); and how far ahead it is looked for (tiles). */
+const SPIN = 4.5;
+const AHEAD = 0.3;
 const STEP = 0.1;
 /** A rise between two points looked at that is a cliff, not a ramp nor the ground's swell. */
 const CLIFF = 0.35;
@@ -136,7 +139,7 @@ export function climbCliff(c: Climb, x: number, z: number, path: readonly number
   }
   if (cliff) {
     const t = -edge + AT_WALL;
-    const off = -Math.min(0.42, (DWELL * tall) / LEVEL_HEIGHT) * t * Math.exp((1 - t * t) / 2);
+    const off = -Math.min(0.46, (DWELL * tall) / LEVEL_HEIGHT) * t * Math.exp((1 - t * t) / 2);
     const [ax, az] = along(x, z, path, unit, 0.3);
     const [bx, bz] = along(x, z, c.trail, 1, 0.3);
     const way = Math.hypot(ax - bx, az - bz) || 1;
@@ -150,18 +153,25 @@ export function climbCliff(c: Climb, x: number, z: number, path: readonly number
     c.tilt -= c.tilt * Math.min(1, dt * TURN);
     return ground;
   }
-  for (let i = 0; i < RIDE.length; i++) RIDE[i] = envelope(c, (i - MID) * GRID, slope);
+  const lay = (by: number) => {
+    for (let i = 0; i < RIDE.length; i++) RIDE[i] = envelope(c, (i - MID) * GRID + by, slope);
+  };
+  // Its tilt is sought a little ahead of it, the time it takes to come to it.
+  lay(AHEAD);
   // On its feet, and tilted as they are; more, nose up or down, when it would have to be lifted off them to clear the edge.
-  const stand = (ride(CHORD) + ride(-CHORD)) / 2;
+  const bear = () => (ride(CHORD) + ride(-CHORD)) / 2;
+  const stand = bear();
   const lean = Math.atan((ride(CHORD) - ride(-CHORD)) / (2 * CHORD));
   let [want, least] = [lean, Infinity];
   for (let i = -32; i <= 32; i++) {
     const tilt = lean + i * 0.04;
     if (Math.abs(tilt) > STEEPEST) continue;
-    const cost = Math.max(0, clear(tilt) - stand) + 0.15 * Math.abs(tilt - lean);
+    const cost = Math.max(0, clear(tilt) - stand) + 0.12 * Math.abs(tilt - lean);
     if (cost < least) [want, least] = [tilt, cost];
   }
-  c.tilt += (want - c.tilt) * Math.min(1, dt * TURN);
-  const y = Math.max(stand, clear(c.tilt));
+  const by = (want - c.tilt) * Math.min(1, dt * TURN);
+  c.tilt += Math.max(-SPIN * dt, Math.min(SPIN * dt, by));
+  lay(0);
+  const y = Math.max(bear(), clear(c.tilt));
   return ground + (y - ground) * c.on;
 }
