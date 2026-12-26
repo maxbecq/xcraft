@@ -9,7 +9,7 @@ const [base, out, ...types] = process.argv.slice(2);
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] });
 const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 p.on('pageerror', (e) => console.error('pageerror', e.message));
-await p.goto(`${base}?sandbox&camp=dieux&map=carrefour&biome=desert&outils=unlimited,reveal&nostats&ai0=none`);
+await p.goto(`${base}?sandbox&camp=dieux&map=carrefour-remastered&biome=desert&outils=unlimited,reveal&nostats&ai0=none`);
 await p.waitForFunction(() => window.xcraft && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
 await p.waitForTimeout(1500);
 const shots = await p.evaluate(async (types) => {

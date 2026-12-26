@@ -49,7 +49,7 @@ describe('569: what stands in the fog is found on the spot, never before', () =>
 
   /** A spot on a plateau, a tree on the low ground against it, which does not see up there. */
   const foot = (taken: boolean) => {
-    const w = createMatch(['dieux', 'humains']);
+    const w = createMatch(['dieux', 'humains'], undefined, 'origine');
     look(w);
     const g = w.grid;
     let at: [number, number] | undefined;

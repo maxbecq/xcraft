@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import MAIN from '../main.ts?raw';
-import { MAPS, mapFile } from '../maps';
+import { DEFAULT_MAP, MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { analysisMore, autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
 
@@ -139,8 +139,8 @@ describe('replays read from storage or a file', () => {
     const r = parseReplay(text({ ...good, map: 'constructor' })) as Replay;
     expect(r.map).toBeUndefined();
     expect(r.lostMap).toBe('constructor');
-    expect(mapFile('constructor')).toBe(MAPS.origine);
-    expect(mapFile('toString')).toBe(MAPS.origine);
+    expect(mapFile('constructor')).toBe(MAPS[DEFAULT_MAP]);
+    expect(mapFile('toString')).toBe(MAPS[DEFAULT_MAP]);
   });
 
   it('saves a replay being watched as its file was: whole, with its own map', () => {

@@ -17,7 +17,7 @@ describe('scattered scenery', () => {
   });
 
   it('adds the Mars pieces on the desert only, never on a base, a field or a ramp', () => {
-    const w = createMatch(['humains', 'humains']);
+    const w = createMatch(['humains', 'humains'], undefined, 'origine');
     const add = { open: [['hoodoos', 0.004], ['pillars', 0.004], ['fossil', 0.0015], ['yardang', 0.002]] as [string, number][], border: [['mesa', 0.05], ['yardang', 0.04]] as [string, number][] };
     const desert = (new Decor(w.map, w, undefined, false, undefined, false, [], add) as unknown as { placed: { type: string; tx: number; ty: number }[] }).placed;
     const plain = (new Decor(w.map, w) as unknown as { placed: { type: string }[] }).placed;

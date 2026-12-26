@@ -154,8 +154,8 @@ try {
   if (opts.journal) page.on('console', (m) => console.log('page:', m.text()));
   await page.addInitScript(initScript, { essai: opts.essai && opts.essai !== true ? String(opts.essai).split(';').map((kv) => kv.split('=')) : [] });
   const q = army
-    ? new URLSearchParams({ play: '', camp: 'humains', adversaire: 'isdaris', map: 'carrefour', ai: 'you', nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') })
-    : new URLSearchParams({ spectate: '', p: String(opts.joueurs ?? 'normal.humains.0,normal.isdaris.1,normal.z.2,normal.dieux.3'), map: String(opts.carte ?? 'carrefour'), speed: String(speed), nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') });
+    ? new URLSearchParams({ play: '', camp: 'humains', adversaire: 'isdaris', map: 'carrefour-remastered', ai: 'you', nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') })
+    : new URLSearchParams({ spectate: '', p: String(opts.joueurs ?? 'normal.humains.0,normal.isdaris.1,normal.z.2,normal.dieux.3'), map: String(opts.carte ?? 'carrefour-remastered'), speed: String(speed), nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') });
   for (const k of opts.params && opts.params !== true ? String(opts.params).split(',') : []) q.set(k, '');
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 240000 });

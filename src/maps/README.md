@@ -6,7 +6,9 @@ Chaque carte est un fichier JSON de ce dossier. Pour ajouter une carte, déposez
 - chaque emplacement de base a la place pour un QG ;
 - chaque ressource est sur un sol plat, à portée d'une base.
 
-L'id `origine` est la carte d'origine : la carte par défaut, et celle des replays d'avant les fichiers de carte. Ne la modifiez pas, sinon ces replays ne rejouent plus pareil (un test la fige tuile par tuile).
+La carte par défaut est `origine-remastered` (`DEFAULT_MAP` dans `src/maps.ts`).
+
+Les quatre premières cartes, `origine`, `carrefour`, `l-anneau` et `le-col`, ne se jouent plus : le jeu et l'éditeur ne montrent que leurs versions remastered (`RETIRED` dans `src/maps.ts`), et un lien ou un choix gardé qui nomme l'une d'elles ouvre sa version remastered. Leurs fichiers restent pour les replays enregistrés dessus ; `origine` est aussi la carte des replays d'avant les fichiers de carte. Ne les modifiez pas et ne les supprimez pas, sinon ces replays ne rejouent plus pareil (un test les fige tuile par tuile).
 
 ## Le fichier
 
@@ -30,7 +32,7 @@ L'id `origine` est la carte d'origine : la carte par défaut, et celle des repla
 |---|---|
 | `format` | Toujours `3` (depuis la 0.9.245, qui a mis la vignette dans le fichier). Les formats 1 et plus anciens ne sont plus lus : une carte du dossier d'un autre format est ignorée, avec un avertissement dans la console ; une carte importée est refusée, en le disant. Le format 2 est celui du fichier de travail de l'éditeur, que le jeu ne lit pas. |
 | `thumb` | Obligatoire : la vignette de la carte dans le menu, une image PNG de 192 × 192 en data URL (`data:image/png;base64,…`), 120 Ko au plus. Le jeu ne la calcule jamais : l'éditeur la dessine à l'export, et `node tools/maps/vignettes.mjs` la redessine pour les cartes de ce dossier (Google Chrome sans fenêtre, avec le code du jeu, `src/mappicker.ts`). À relancer après chaque changement d'une carte : le test `src/mappicker.test.ts` échoue tant qu'une vignette manque ou ne correspond plus à sa carte (il compare le plan qu'elle dessine, `src/maps/vignettes/index.json`). |
-| `id` | Identifiant unique ; il sert dans l'URL (`?map=le-col`) et dans les replays. |
+| `id` | Identifiant unique ; il sert dans l'URL (`?map=les-ponts`) et dans les replays. |
 | `size` | Côté de la carte en tuiles (la carte est carrée). Prenez une taille impaire si une base doit se trouver pile au centre d'une carte `rot90`. |
 | `players` | Nombres de joueurs possibles, par exemple `[2]` ou `[2, 3, 4]`. Le menu n'ouvre pas plus de places que le plus grand. |
 | `symmetry` | On ne décrit que la part du joueur 1, en haut à gauche ; le jeu la recopie par rotation pour les autres. `rot180` : deux parts (le joueur 2 en bas à droite). `rot90` : quatre parts, une par coin (à deux joueurs, ils sont dans les coins opposés et les deux autres coins restent des bases libres). `auto` : deux parts à deux joueurs, quatre au-delà. |

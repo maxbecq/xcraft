@@ -31,7 +31,7 @@ describe('cliffs', () => {
   const big = Object.keys(DEFS).find((k) => DEFS[k].kind === 'unit' && (DEFS[k] as UnitDef).radius >= 0.6 && !(DEFS[k] as UnitDef).flying && (DEFS[k] as UnitDef).faction === 'humains')!;
 
   const run = () => {
-    const w = createMatch(['humains', 'humains']);
+    const w = createMatch(['humains', 'humains'], undefined, 'origine');
     const [tx, ty] = foot(w);
     const edge = ty * FP;
     const a = w.spawn(big, 0, tx * FP + FP / 2, edge + FP - 30);

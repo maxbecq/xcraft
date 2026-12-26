@@ -136,7 +136,15 @@ export const CORNERS = [0, 2, 1, 3];
 
 const FILES = import.meta.glob<MapFile>('/src/maps/*.json', { eager: true, import: 'default' });
 
-/** Every valid map, by id: the original map first, then by name. */
+/** The original map: a replay from before the map files, or whose map is lost, plays on it. */
+export const FIRST_MAP = 'origine';
+/** The map when none is picked (the user, 26/12: « Origine remastered devient la carte par défaut »). */
+export const DEFAULT_MAP = 'origine-remastered';
+/** The first four maps, replaced by their remastered twins (the user, 26/12: « Seules les versions remastered subsistent »):
+ * never offered nor played any more, their files kept for the replays recorded on them. */
+const RETIRED: Record<string, string> = { origine: DEFAULT_MAP, carrefour: 'carrefour-remastered', 'l-anneau': 'l-anneau-remastered', 'le-col': 'le-col-remastered' };
+
+/** Every valid map, by id, the retired ones too: the default map first, then by name. offeredMaps for those to show. */
 export const MAPS: Record<string, MapFile> = Object.fromEntries(
   Object.values(FILES)
     .filter((m) => {
@@ -144,10 +152,11 @@ export const MAPS: Record<string, MapFile> = Object.fromEntries(
       if (!ok) console.warn(`Carte ignorée (format inconnu ou incomplet) : ${m.id ?? '?'}`);
       return ok;
     })
-    .sort((a, b) => (a.id === 'origine' ? -1 : b.id === 'origine' ? 1 : a.name.localeCompare(b.name, 'fr')))
+    .sort((a, b) => (a.id === DEFAULT_MAP ? -1 : b.id === DEFAULT_MAP ? 1 : a.name.localeCompare(b.name, 'fr')))
     .map((m) => [m.id, m]),
 );
-export const DEFAULT_MAP = 'origine';
+/** The maps a player may pick: all but the retired ones. */
+export const offeredMaps = (): MapFile[] => Object.values(MAPS).filter((m) => !Object.hasOwn(RETIRED, m.id));
 
 /** Where an imported map is kept in this browser: one entry per map, its checked JSON. */
 const STORE = 'xcraft.carte:';
@@ -294,7 +303,6 @@ export function removeMap(id: string): void {
   }
 }
 
-/** The map with this id, or the original map (said in the console when an id was given: a network game checks it first). */
 /** The main buildings' size (the balancer, 2026-11-22: 4x4, in the 5x5 slots the map files keep). */
 const HQ_SIZE = 4;
 
@@ -318,12 +326,16 @@ export function hqSlot(def: MapFile, [tx, ty]: [number, number]): [number, numbe
   return (fit.length ? fit.reduce((a, c) => (c.d < a.d ? c : a)) : corners.reduce((a, c) => (c.d > a.d ? c : a))).at;
 }
 
+/** The map with this id, a retired one too, or the default map (said in the console when an id was given: a network game checks it first). */
 export function mapFile(id: string | null | undefined): MapFile {
   // Own ids only: a name like `constructor` is not a map.
   const known = !!id && Object.hasOwn(MAPS, id);
   if (id && !known) console.warn(`Carte inconnue : ${id}, remplacée par ${DEFAULT_MAP}`);
   return known ? MAPS[id] : MAPS[DEFAULT_MAP];
 }
+
+/** The map a new match plays for an id from a link or kept in this browser: a retired one gives its remastered twin. */
+export const playedMap = (id: string | null | undefined): MapFile => mapFile(id && Object.hasOwn(RETIRED, id) ? RETIRED[id] : id);
 
 /** Quarter turns that copy player 0's part for `players` players. */
 export function turnsOf(def: MapFile, players: number): number[] {

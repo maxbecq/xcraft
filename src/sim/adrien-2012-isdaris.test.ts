@@ -7,7 +7,7 @@ import type { Entity, World } from './world';
 
 // Adrien's mail of 20/12, the Isdaris rules (Discord the same day: the Porte temporelle rises in 20 s).
 const isd = () => {
-  const w = createMatch(['isdaris', 'humains']);
+  const w = createMatch(['isdaris', 'humains'], undefined, 'origine');
   w.players[0].minerals = w.players[0].energy = 50000;
   return w;
 };

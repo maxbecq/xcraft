@@ -113,7 +113,7 @@ it.skipIf(!process.env.EMPREINTE)('empreintes', () => {
   const file = process.env.EMPREINTE_REPLAY;
   if (file && existsSync(file)) {
     const r = JSON.parse(readFileSync(file, 'utf8'));
-    const world = createMatch(r.factions, r.teams, r.map, r.biome);
+    const world = createMatch(r.factions, r.teams, r.map ?? 'origine', r.biome);
     r.handicap.forEach((h: number, i: number) => (world.players[i].handicap = h));
     const byTick = new Map<number, Command[]>(r.ticks);
     play('replay', world, (w) => byTick.get(w.tick) ?? []);

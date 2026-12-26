@@ -1,5 +1,5 @@
 import { type Faction } from '../data';
-import { mapFile } from '../maps';
+import { playedMap } from '../maps';
 import { readReplay, replayMap, versionNote } from './replay';
 import { takeKeys } from '../netmulti';
 import { decodeSeats, seatOf, seatsForMap } from './seats';
@@ -44,7 +44,7 @@ export const gameSpeed = () => (SOLO ? SCROLL.game : SPEED);
 /** Factions: the player's and the AI's, from the URL or the last menu choice. */
 /** The map: a replay's, else from the URL, else the last one picked. */
 // A replay carrying its map plays on that copy, whatever this browser holds under its id.
-export const MAP = REPLAY ? replayMap(REPLAY) : mapFile(params.get('map') ?? stored('xcraft.map'));
+export const MAP = REPLAY ? replayMap(REPLAY) : playedMap(params.get('map') ?? stored('xcraft.map'));
 /** One player of the match: who plays it (you, an AI difficulty, the network, a replay), its faction and team. */
 export interface Slot {
   control: string;

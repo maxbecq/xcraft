@@ -1,4 +1,4 @@
-import { MAPS, seatAt, type MapFile, buildMap, isImported, mirrored, turnsOf } from './maps';
+import { MAPS, offeredMaps, seatAt, type MapFile, buildMap, isImported, mirrored, turnsOf } from './maps';
 import { turnFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { thumbColor } from './terrain';
@@ -121,7 +121,7 @@ function mapView(m: MapFile): string {
  * those that do not play at that count are listed but cannot be picked. wireMaps makes the panel follow.
  */
 export function mapCards(chosen: string, count?: number): string {
-  const rows = Object.values(MAPS)
+  const rows = offeredMaps()
     .map((m) => {
       const off = count !== undefined && !m.players.includes(count);
       return `<button type="button" class="map-card${m.id === chosen ? ' chosen' : ''}" data-map="${m.id}"${off ? ` disabled title="Ne se joue pas à ${count}"` : ''}>
@@ -131,7 +131,7 @@ export function mapCards(chosen: string, count?: number): string {
       </button>`;
     })
     .join('');
-  const shown = MAPS[chosen] ?? Object.values(MAPS)[0];
+  const shown = MAPS[chosen] ?? offeredMaps()[0];
   return `<div class="map-list" role="listbox">${rows}</div><div class="map-view" aria-live="polite">${shown ? mapView(shown) : ''}</div>`;
 }
 

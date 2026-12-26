@@ -1,6 +1,6 @@
 /** The waiting room of a group game online (2 to 8 seats, humans and AIs): docs/reseau-multi.md. */
 import { type Faction, FACTIONS } from '../data';
-import { DEFAULT_MAP, isImported, MAPS, mapFile } from '../maps';
+import { DEFAULT_MAP, isImported, MAPS, mapFile, playedMap } from '../maps';
 import { mapCards, wireMaps } from '../mappicker';
 import { Confirm, HOST_LEAVES_MS, newRoom } from '../net';
 import { type GroupGo, type GroupSetup, keepKeys, MAX_SEATS, newKey, openGroupLobby } from '../netmulti';
@@ -21,7 +21,7 @@ const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, back: () => void, print: string | null = null): void {
   // A reload comes back here (a guest's with its host's print, from the link it came by).
   history.replaceState(null, '', `${location.pathname}?groupe=${room}${host ? '&hote' : print ? `&h=${print}` : ''}`);
-  const last = mapFile(stored('xcraft.map') ?? DEFAULT_MAP);
+  const last = playedMap(stored('xcraft.map'));
   const start = last.players.includes(3) && !isImported(last) ? last : mapFile(DEFAULT_MAP);
   const setup: GroupSetup = {
     seats: [

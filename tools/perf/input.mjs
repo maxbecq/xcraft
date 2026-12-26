@@ -60,7 +60,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(initScript, { touch: !mouse });
-  const q = new URLSearchParams({ play: '', camp: 'humains', adversaire: 'isdaris', map: String(opts.carte ?? 'carrefour'), ai: 'you', nostats: '', quality: String(opts.qualite ?? (mouse ? 'haute' : 'moyenne')) });
+  const q = new URLSearchParams({ play: '', camp: 'humains', adversaire: 'isdaris', map: String(opts.carte ?? 'carrefour-remastered'), ai: 'you', nostats: '', quality: String(opts.qualite ?? (mouse ? 'haute' : 'moyenne')) });
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 240000 });
   const cdp = await ctx.newCDPSession(page);

@@ -5,7 +5,7 @@
 import type { DockviewApi } from 'dockview-core';
 // The browser bundle: it carries dockview's stylesheet, which the package's ES module does not.
 import { createDockview, themeDark } from 'dockview-core/dist/dockview-core.js';
-import { MAPS } from '../maps';
+import { MAPS, offeredMaps } from '../maps';
 import { BIOMES } from '../render/biome';
 import { checkMap, parseMap as parseMapText, PLANETS } from '../mapcheck';
 import { drawMapThumb } from '../mappicker';
@@ -209,7 +209,7 @@ function menus(): [string, Item[]][] {
     ['Fichier', [
       { label: 'Nouvelle carte…', key: '⌥N', run: () => (ed.saved || confirmLoss()) && newMap() },
       { label: 'Ouvrir…', key: '⌘O', run: () => (ed.saved || confirmLoss()) && picker.click() },
-      { label: 'Ouvrir une carte du jeu', sub: () => Object.values(MAPS).filter((m) => !isImported(m)).map((m) => ({ label: m.name, run: () => openGameMap(m.id) })) },
+      { label: 'Ouvrir une carte du jeu', sub: () => offeredMaps().filter((m) => !isImported(m)).map((m) => ({ label: m.name, run: () => openGameMap(m.id) })) },
       SEP,
       { label: 'Enregistrer', key: '⌘S', run: save },
       { label: 'Enregistrer sous…', key: '⇧⌘S', run: saveAs },

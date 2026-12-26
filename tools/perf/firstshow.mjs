@@ -49,7 +49,7 @@ try {
     const page = await ctx.newPage();
     await page.addInitScript(initScript);
     const foe = camp === 'isdaris' ? 'humains' : 'isdaris';
-    await page.goto(`${server.url}?play&camp=${camp}&adversaire=${foe}&map=carrefour&ai=you&nostats&quality=haute`);
+    await page.goto(`${server.url}?play&camp=${camp}&adversaire=${foe}&map=carrefour-remastered&ai=you&nostats&quality=haute`);
     await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 240000 });
     // Le reste du préchauffage (LateWarm) fini d'abord : il compile en jeu et brouillerait la mesure.
     await page.waitForFunction(() => window.xcraft.rec?.load?.warmed, null, { timeout: 180000 }).catch(() => console.log(`${camp} : préchauffage en jeu pas fini en 3 min`));

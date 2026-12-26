@@ -1,6 +1,6 @@
 /** The title screen's menus: home, options, match setup, joining a friend, the friends' lobby; a match starts by loading its URL. */
 import { type Faction, FACTIONS } from '../data';
-import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, receiveMap, removeMap } from '../maps';
+import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, playedMap, receiveMap, removeMap } from '../maps';
 import { MAP_MAX_CHARS, mapPrint, parseMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
 import { mapCards, seatsOf, wireMaps } from '../mappicker';
@@ -69,7 +69,7 @@ function readSetup(): Setup {
       // Older saves had two seats and no teams.
       const old = s.sides;
       s.sides = fallback.sides.map((_, i) => ({ ...fallback.sides[i], ...old[i], team: old[i]?.team ?? i }));
-      if (!Object.hasOwn(MAPS, s.map)) s.map = fallback.map;
+      s.map = Object.hasOwn(MAPS, s.map) ? playedMap(s.map).id : fallback.map;
       return s;
     }
   } catch {

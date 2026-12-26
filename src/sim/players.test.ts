@@ -13,7 +13,7 @@ describe('three and four players', () => {
     const d = hqs.map((h) => Math.round(Math.hypot(h.x - centre, h.y - centre) / FP));
     expect(new Set(d).size).toBe(1);
     expect(new Set(hqs.map((h) => `${h.x > centre},${h.y > centre}`)).size).toBe(4);
-    expect([...w.entities.values()].filter((e) => e.type === 'minerai')).toHaveLength(120); // 10 fields on each of 3 base spots, 4 players
+    expect([...w.entities.values()].filter((e) => e.type === 'minerai')).toHaveLength(160); // 10 fields on each of 4 base spots, 4 players
   });
 
   it('allies share their sight and never fight; the last team standing wins', () => {

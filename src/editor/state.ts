@@ -5,7 +5,7 @@
  */
 import type { Dir } from '../map';
 import { ICON_LOOKS, LOOKS } from '../data';
-import { MAPS } from '../maps';
+import { DEFAULT_MAP, MAPS } from '../maps';
 import { fromGameFile, type MapFile2 } from './format2';
 import type { Triggers } from '../sim/triggers';
 
@@ -50,7 +50,7 @@ export type Selection =
   | { kind: 'start'; i: number };
 
 export const ed = {
-  f: fromGameFile(MAPS.origine, MAPS.origine.biome, 2) as MapFile2,
+  f: fromGameFile(MAPS[DEFAULT_MAP], MAPS[DEFAULT_MAP].biome, 2) as MapFile2,
   tool: 'relief' as Tool,
   brush: 3,
   /** The mineral brush: a square of 1 to 4 tiles a side, one field per tile; `mineErase`: the eraser. */
