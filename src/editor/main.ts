@@ -14,7 +14,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildTerrain, drawnBridgeTiles, drawnWings, landed, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
 import { type GameMap, heightAt, rotateTile } from '../map';
-import { BIOMES } from '../render/biome';
+import { BIOMES, decorStreets } from '../render/biome';
 import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
 import { Decor } from '../render/decor';
@@ -308,7 +308,7 @@ function rebuildThings(full: boolean): void {
   times.rest = Math.round(performance.now() - t);
   units = new EntityRenderer(layer, map);
   if (full && !shown.has('decorSeeded')) {
-    const decor = new Decor(landed(map), world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd);
+    const decor = new Decor(landed(map), world, b.decorTint, !!b.greyStones, decorStreets(b, world), !!b.space, b.decorSkip, b.decorAdd);
     void decor.load(layer, noFog);
   }
   // Scenery placed by hand.

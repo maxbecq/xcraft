@@ -1149,12 +1149,11 @@ export function cityStreets(map: { width: number; height: number; chasm?: Uint8A
 const ROAD_PX = 8;
 
 /**
- * Streets of the city, painted on the decks: the ways a player walks (headquarters to natural expansion, to the
- * centre, and from one expansion to the next), found on the walking grid, kept off cliff edges and mineral fields,
- * smoothed into curves. A texture over the whole map: red = asphalt, green = dashed centre line, blue = edge lines.
- * Also returns the street centre lines (tile units), for the props along them. Render only: the simulation never sees it.
+ * Streets of the city: the ways a player walks (headquarters to natural expansion, to the centre, and from one
+ * expansion to the next), found on the walking grid, kept off cliff edges and mineral fields, smoothed into curves.
+ * Their centre lines (tile units). Render only: the simulation never sees it.
  */
-export function cityRoads(world: World): { texture: CanvasTexture; streets: [number, number][][] } {
+export function cityWays(world: World): [number, number][][] {
   const map = world.map;
   const W = map.width;
   const H = map.height;
@@ -1259,11 +1258,11 @@ export function cityRoads(world: World): { texture: CanvasTexture; streets: [num
     }
   }
   const players = world.players.map((p) => p.id);
-  const nat = players.map((id) => {
-    const [tx, ty] = expansion(world, id);
-    return [tx + 2, ty + 2] as [number, number];
-  });
   const centre: [number, number] = [Math.floor(W / 2), Math.floor(H / 2)];
+  const nat = players.map((id): [number, number] => {
+    const at = expansion(world, id) as [number, number] | undefined; // none on a map being made in the editor: straight to the centre
+    return at ? [at[0] + 2, at[1] + 2] : centre;
+  });
   const ways: [number, number][][] = [];
   players.forEach((id, i) => {
     const home = hq.get(id);
@@ -1272,7 +1271,19 @@ export function cityRoads(world: World): { texture: CanvasTexture; streets: [num
     if (players.length > 1) ways.push(route(nat[i], nat[(i + 1) % players.length]));
   });
 
-  const streets = ways.filter((w) => w.length > 1).map(smooth);
+  return ways.filter((w) => w.length > 1).map(smooth);
+}
+
+/** The streets the scenery lines (Decor's `streets`), as the game has them (main.ts): none on the painted night city, undefined on a planet, whose own scenery stands. */
+export const decorStreets = (b: Biome, world: World): [number, number][][] | undefined => (b.style !== 'city' ? undefined : b.id === 'villenuit' ? [] : cityWays(world));
+
+/**
+ * The streets painted on the decks, a texture over the whole map: red = asphalt, green = dashed centre line, blue =
+ * edge lines. Also returns their centre lines, for the props along them.
+ */
+export function cityRoads(world: World): { texture: CanvasTexture; streets: [number, number][][] } {
+  const { width: W, height: H } = world.map;
+  const streets = cityWays(world);
   const layer = (draw: (g: CanvasRenderingContext2D) => void) => {
     const [c, g] = canvas2d(W * ROAD_PX, H * ROAD_PX);
     g.scale(ROAD_PX, ROAD_PX);
