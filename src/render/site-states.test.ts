@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D, Scene } from 'three';
+import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D, Scene } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameMap } from '../map';
@@ -87,7 +87,9 @@ it('the scaffolding goes up piece by piece from the bottom, each rising to its p
     expect(s.up).toBeGreaterThanOrEqual(last);
     if (s.up !== last) seen.clear();
     last = s.up;
-    if (s.up) expect(body.geometry.boundingBox!.max.y).toBeCloseTo(0.2 + (s.up - 1) * 0.3);
+    // the health bar stands over it: its highest piece, or the wheel's top (1.5), whichever way the wheel is turned
+    expect(new Box3().setFromObject(root).max.y).toBeCloseTo(Math.max(3, 0.2 + (s.up - 1) * 0.3));
+    expect(body.geometry.boundingBox!.max.y).toBeCloseTo(Math.max(1.5, 0.2 + (s.up - 1) * 0.3));
     movers.forEach((m, k) => {
       if (!m.visible) return;
       expect(m.scale.y).toBe(1);

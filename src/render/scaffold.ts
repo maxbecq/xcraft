@@ -34,7 +34,7 @@ const UP = 0.65;
 const X = new Vector3(1, 0, 0);
 const Q = new Quaternion();
 
-function piecesOf(mesh: Mesh): Pieces {
+function piecesOf(mesh: Mesh, wheel?: Mesh): Pieces {
   const g = mesh.geometry;
   let made = PIECES.get(g);
   if (made) return made;
@@ -60,6 +60,13 @@ function piecesOf(mesh: Mesh): Pieces {
     // from the ground up to its place; one that stands on the ground comes up out of it
     lift.push(t.length ? (lo > 0.15 ? lo : hi - lo) : 0);
     bounds.push(box.clone());
+  }
+  // The wheel's height counted once, in the pieces' bounds: its own box, turned with it, would swing the site's health bar.
+  if (wheel) {
+    wheel.geometry.computeBoundingBox();
+    const top = wheel.position.y + wheel.geometry.boundingBox!.max.y;
+    for (const b of bounds) b.max.y = Math.max(b.max.y, top);
+    wheel.geometry.boundingBox!.makeEmpty();
   }
   const list = all.flat();
   made = { index: new BufferAttribute(pos.count > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1), ends, lift, bounds, spare: [] };
@@ -96,7 +103,7 @@ export class Scaffold {
   constructor(readonly root: Object3D, private readonly total: number, lite = false) {
     this.body = root.getObjectByName('echafaudage') as Mesh;
     this.source = this.body.geometry;
-    this.pieces = piecesOf(this.body);
+    this.pieces = piecesOf(this.body, root.getObjectByName('roue') as Mesh | undefined);
     this.rising = Array.from({ length: lite ? 1 : RISING }, () => {
       const m = this.body.clone();
       m.geometry = lend(this.source, this.pieces);
@@ -155,9 +162,9 @@ export class Scaffold {
   private stand(count: number): void {
     this.up = count;
     this.body.visible = count > 0;
+    this.body.geometry.boundingBox!.copy(this.pieces.bounds[Math.max(0, count - 1)]);
     if (!count) return;
     this.body.geometry.setDrawRange(0, this.pieces.ends[count - 1]);
-    this.body.geometry.boundingBox!.copy(this.pieces.bounds[count - 1]);
   }
 
   /** Destroyed: what stands in a geometry of its own, no more of it than shows, for the ruin to break up. */
