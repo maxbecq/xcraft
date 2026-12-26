@@ -94,7 +94,7 @@ def raised(P):
 
 # ---- what breaks the even floors: fittings on the upper plateau, the ground torn open round the energy wells -------
 HASH = np.random.default_rng(71).random((4, 64, 64))
-RIP = os.environ.get('VILLENUIT_RIP', 'ab')  # which wound each base's wells get, one after the other: a (burst slabs), b (a gutted floor)
+RIP = os.environ.get('VILLENUIT_RIP', 'b')  # which wound each base's wells get, one after the other: a (burst slabs), b (a gutted floor, the one kept)
 
 
 def fittings(t, x, z):
