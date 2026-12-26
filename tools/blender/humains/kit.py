@@ -293,7 +293,10 @@ def cook(b, out, lines, samples=48, marks=None):
     ob = bpy.data.objects.new('Mesh', me)
     sc.collection.objects.link(ob)
     img = bpy.data.images.new('ombre', PX, PX, float_buffer=True)
+    for old in list(bpy.data.materials):  # the finished building's, read before: the game wants this very name
+        bpy.data.materials.remove(old)
     m = bpy.data.materials.new('meshy')
+    assert m.name == 'meshy'
     m.use_nodes = True
     nodes, bsdf = m.node_tree.nodes, next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     tex = nodes.new('ShaderNodeTexImage')
