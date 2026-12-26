@@ -12,6 +12,8 @@ describe('the Fontaine du Nil motes (backlog 420)', () => {
     expect(nileMended(unit('protecteurmob'))).toBe(true);
     expect(nileMended(unit('minotaure', 100))).toBe(false);
     expect(nileMended(unit('minotaure', 0))).toBe(false);
+    expect(nileMended(unit('sphinx'))).toBe(true);
+    expect(nileMended({ ...unit('sphinx'), statue: 100 })).toBe(false); // in stone, a heavy machine nothing heals
     expect(nileMended(unit('scarabee'))).toBe(false);
     expect(nileMended(unit('fontaine'))).toBe(false);
   });

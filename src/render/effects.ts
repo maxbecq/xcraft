@@ -15,7 +15,7 @@ import { FireSheets } from './firesheet';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
-import { against } from '../sim/combat';
+import { against, clsOf } from '../sim/combat';
 import { FireAuras } from './fireaura';
 import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
@@ -82,7 +82,7 @@ const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'
  *  Yggdrasill, the one exception of type S (backlog 420, Adrien's mail of 20/12). Drawing only: who it heals is the sim's. */
 export const nileMended = (o: Entity): boolean => {
   if (o.def.kind !== 'unit' || o.hp <= 0 || o.hp >= o.maxHp || (o.def as UnitDef).mechanical) return false;
-  const cls = (o.def as UnitDef).cls ?? 'BL';
+  const cls = clsOf(o);
   return cls === 'BL' || cls === 'BA' || isGod(o.def) || o.type === 'protecteurmob' || o.type === 'furieuxmob';
 };
 /** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
