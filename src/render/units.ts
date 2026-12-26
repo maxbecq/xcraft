@@ -5379,7 +5379,15 @@ export class EntityRenderer {
         d.v.model.position.y = air - sink;
         // laid on its crossbow, level again under its flattened belly
         const bow = d.v.type === 'plesiosaure' && this.bowOf(d.v);
-        if (bow) (levelBow(bow, e), (d.v.model.position.y += PLESIO_LAID * d.v.model.scale.x * e));
+        if (bow) {
+          levelBow(bow, e);
+          // out of the bank, nose-down lean and wingbeat it died in, which took its crossbow under the ground
+          const body = d.v.model.children[0], hips = d.v.rig!.hips;
+          d.v.model.position.y += PLESIO_LAID * body.scale.x * e;
+          body.rotation.x *= 1 - e;
+          body.rotation.z *= 1 - e;
+          hips.position.y += (d.v.rig!.rest[0] - hips.position.y) * e;
+        }
       }
       // Those whose own fall ends kneeling or hunched go on over, onto their face or their back.
       const flat = FALL_FLAT.get(d.v.type);
@@ -7291,7 +7299,8 @@ export class EntityRenderer {
     const { turned, off } = layBow(bow, aim);
     const to = Math.atan2(s.x2 - s.x1, s.y2 - s.y1) - v.heading;
     const turn = Math.abs(Math.atan2(Math.sin(to), Math.cos(to)));
-    const wait = off > 0.03 && (turn > 0.1 || Math.abs(v.model.rotation.z) > 0.05) ? turn / TURN_SPEED + 0.35 : turned > 0.15 ? turned / BOW_TURN : 0;
+    // (within its reach now, but not once it banked further, its crossbow still coming round: the same)
+    const wait = (off > 0.03 || (s.air2 && turned > 0.15)) && (turn > 0.1 || Math.abs(v.model.children[0].rotation.z) > 0.05) ? turn / TURN_SPEED + 0.35 : turned > 0.15 ? turned / BOW_TURN : 0;
     bow.shot = { aim, at: now + wait * 1000 };
     if (!wait) return;
     Object.assign(bow, { yaw, tilt }); // from where it was (stepBow)
