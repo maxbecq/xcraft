@@ -2,7 +2,7 @@ import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, 
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameMap } from '../map';
-import type { BuildingDef } from '../data';
+import { type BuildingDef, DEFS } from '../data';
 import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
 import { templates } from './models';
@@ -25,6 +25,7 @@ it('the state follows the work, one third each, the building only once finished'
 
 it('each type has its states in order up to the end of the work, and their models', () => {
   for (const [type, ends] of Object.entries(SITE_STATES)) {
+    expect((DEFS[type] as BuildingDef).morphOnly).toBeFalsy(); // built from scratch, never an evolution
     expect(ends.at(-1)).toBe(1);
     expect([...ends].sort((a, b) => a - b)).toEqual(ends);
     for (const m of siteFiles(type)) expect(existsSync(`public/models/${m}-meshy.glb`)).toBe(true);
