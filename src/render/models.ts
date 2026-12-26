@@ -771,6 +771,9 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         paint = mix(clamp(zLum + (zGraded - zLum) * 1.5, 0.0, 1.0), paint, zKeep);
         diffuseColor.rgb = paint;` : ''}
         float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));
+        ${living ? `// Human buildings: their night-blue and violet paint too (the user, 26/12: « Les bâtiments définitifs doivent
+        // prendre la couleur joueur à la place du bleu et violet »), told by its hue; slate, blue over green under 1.4, stays slate.
+        teamMask = max(teamMask, smoothstep(1.45, 1.6, paint.b / max(paint.g, 0.001)) * smoothstep(0.8, 1.0, paint.b / max(paint.r, 0.001)) * smoothstep(0.006, 0.014, paint.b));` : ''}
         ${shiny ? `// Human soldiers: livelier colours, and polished steel that catches the light.
         float lum0 = dot(paint, vec3(0.3, 0.59, 0.11));
         float steel = (1.0 - smoothstep(0.04, 0.1, max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b)))) * smoothstep(0.12, 0.3, lum0) * (1.0 - smoothstep(0.45, 0.6, lum0));
