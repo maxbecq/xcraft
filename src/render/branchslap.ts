@@ -33,10 +33,16 @@ type Side = 1 | -1;
 
 /** The curve's points from the shoulder (0) to the claws' tips (NODES), and where along it (0 to 1) lie the joints. */
 const NODES = 24;
-type Spine = { at: Vector3[]; hand: Vector3 };
-const spine = (side: Side): Spine => ({ at: new CatmullRomCurve3(ARM[side].map(([x, y, z]) => new Vector3(x, y, z)), false, 'centripetal').getSpacedPoints(NODES), hand: new Vector3(...ARM[side][4]) });
-const SPINES: Record<Side, Spine> = { 1: spine(1), [-1]: spine(-1) };
 const ELBOW = 0.38, WRIST = 0.68;
+/** `way`: at each point, the way at rest that is turned to where the arm points: the whole arm's, but down the forearm
+ * more and more its own, so the hand, that hangs bent at rest, strikes in line with the arm. */
+type Spine = { at: Vector3[]; way: Vector3[] };
+const spine = (side: Side): Spine => {
+  const at = new CatmullRomCurve3(ARM[side].map(([x, y, z]) => new Vector3(x, y, z)), false, 'centripetal').getSpacedPoints(NODES);
+  const arm = new Vector3(...ARM[side][4]).sub(at[0]).normalize();
+  return { at, way: at.map((p, i) => arm.clone().lerp(p.clone().sub(at[Math.max(0, i - 1)]).normalize(), 0.85 * MathUtils.smoothstep(i / NODES, ELBOW, WRIST)).normalize()) };
+};
+const SPINES: Record<Side, Spine> = { 1: spine(1), [-1]: spine(-1) };
 
 /** How late (s) each part goes after the shoulder, up to the wrist; the hand hardly more. */
 const WRIST_LAG = 0.06;
@@ -81,7 +87,7 @@ const pose = (side: Side): Pose => ({
 const STEP = new Vector3(), WAY = new Vector3(), AXIS = new Vector3(), HALF = new Quaternion(), YAW = new Quaternion(), Y = new Vector3(0, 1, 0);
 /** The tree `t` seconds into its slap, its foe's way (`x`, `z`, unit) in its own frame, taken on from the pose `from`, `k` of the way (0 to 1). */
 function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: Pose, k: number): void {
-  const { at, hand } = SPINES[side];
+  const { at, way } = SPINES[side];
   // round the tree, 0 out on the arm's side, a quarter turn in front: never far across the trunk
   const foe = clamp(Math.atan2(z, x * side), RAD(-80), RAD(85));
   const sweep = foe > RAD(side > 0 ? -25 : 30) ? 1 : -1; // from behind to the front; else backhand: the left arm drawn back behind the trunk is out of the camera's sight,
@@ -103,7 +109,6 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
   const rise = clamp((at[0].y - ROOT) / (TOP - ROOT), 0, 1) * (COLUMN - 1), under = Math.min(COLUMN - 2, Math.floor(rise));
   const base = HALF.slerpQuaternions(trunk.turn[under], trunk.turn[under + 1], rise - under);
 
-  const rest = WAY.copy(hand).sub(at[0]).normalize().clone();
   for (const [row, late] of TRAILS.entries())
     for (let i = 0; i <= NODES; i++) {
       const s = i / NODES, u = t - lagAt(s) - late, p = thrown(u, far);
@@ -113,7 +118,7 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
       WAY.set(side * Math.cos(round) * Math.cos(high), Math.sin(high), Math.sin(round) * Math.cos(high));
       // let go from the trunk little by little, so the shoulder's wood bends too
       const lifted = S(u, 0, READY) * (1 - homeward(u, HOME, REST - WRIST_LAG)) * S(s, 0, 0.2);
-      const q = out.turn[row][i].setFromUnitVectors(rest, WAY).premultiply(YAW.setFromAxisAngle(WAY, side * sweep * ROLL * S(s, 0.2, WRIST)));
+      const q = out.turn[row][i].setFromUnitVectors(way[i], WAY).premultiply(YAW.setFromAxisAngle(WAY, side * sweep * ROLL * S(s, 0.2, WRIST)));
       q.slerpQuaternions(base, YAW.copy(q), lifted);
       if (k < 1) q.slerp(from.turn[row][i], 1 - k);
     }
