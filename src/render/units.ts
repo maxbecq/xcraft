@@ -1241,11 +1241,19 @@ const SETTLE_S = 2;
 const [LOOK_Q, LOOK_C] = [new Quaternion(), new Quaternion()];
 /** How long (s) its barrel takes to go up to fire, and down again. */
 const GUN_UP = 0.18;
-const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [2.8, -1.2, -0.4] };
-/** How it stands to fire (bone, axis, radians): the body turned to the right behind the gun, the neck keeping the head on the foe, the
- * left leg ahead with its knee bent, the right one braced behind, both feet flat; and how much lower that puts it. */
-const STANCE = [['Hips', 'up', -0.66], ['neck', 'up', 0.66], ['LeftUpLeg', 'side', -0.38], ['LeftLeg', 'side', 0.45], ['LeftFoot', 'side', -0.07], ['RightUpLeg', 'side', 0.14], ['RightLeg', 'side', 0.1], ['RightFoot', 'side', -0.24]] as const;
-const STANCE_LOW = 0.024;
+/** How long (s) the kick of a shot that waited for its barrel lasts: about the others' (a fifth of its cooldown). */
+const GUN_BACK = 0.3;
+const GUN_FIRED = { butt: [0.3, -0.45, 0.14], r: [1, -0.6, 1.2], l: [1.6, -1.4, 0] };
+/** How it stands to fire (bone, axis, radians, and what the shot's kick adds): braced behind the gun, as a man fires a grenade
+ * launcher in a lob, its butt clamped against his side (the user 26/12: « Là il tient son arme à distance en tirant »). The
+ * body turned to the right and leaning on, rocked back by the shot, the head staying on the foe (faceAhead); the left leg well
+ * ahead with its knee bent, the right one braced behind, both feet flat; and how much lower that puts it. */
+const STANCE: readonly (readonly [string, 'up' | 'side', number, number?])[] = [['Hips', 'up', -0.66], ['neck', 'up', 0.66], ['Spine02', 'side', 0.15, -0.36], ['LeftUpLeg', 'side', -0.5], ['LeftLeg', 'side', 0.55], ['LeftFoot', 'side', -0.05], ['RightUpLeg', 'side', 0.3], ['RightLeg', 'side', 0.03], ['RightFoot', 'side', -0.33]];
+const STANCE_LOW = 0.04;
+/** How far out its butt swings half way up: round the right arm, not through it. */
+const GUN_ROUND = 0.15;
+/** How far back along itself the gun goes at its shot, and out, clear of the belt. */
+const [GUN_KICK, GUN_CLEAR] = [0.08, 0.06];
 
 /** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
 function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
@@ -6692,6 +6700,11 @@ export class EntityRenderer {
     look.chest.copy(look.from).slerp(LOOK_C, MathUtils.smoothstep(look.t, 0, moving ? 0.2 : SETTLE_S));
     low.quaternion.copy(LOOK_Q.invert()).multiply(look.chest);
 
+    this.faceAhead(look);
+  }
+
+  /** The Phalange's head turned straight ahead, whatever the bones above it do. */
+  private faceAhead(look: NonNullable<View['look']>): void {
     LOOK_Q.identity();
     for (const o of look.above) LOOK_Q.premultiply(o.quaternion);
     look.head.quaternion.copy(look.ahead).premultiply(LOOK_Q.invert());
@@ -6734,8 +6747,8 @@ export class EntityRenderer {
         return arm && fore && hand && grip ? { arm, fore, hand, grip } : undefined;
       });
       if (!r || !l) return null;
-      const stance = STANCE.map(([n, axis, a]): [Object3D, 'up' | 'side', number] => [m.getObjectByName(n)!, axis, a]);
-      return { r, l, stance, fire: 0, clip: [...stance.map((s) => s[0]), r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
+      const stance = STANCE.map(([n, axis, a, back = 0]): [Object3D, 'up' | 'side', number, number] => [m.getObjectByName(n)!, axis, a, back]);
+      return { r, l, stance, fire: 0, kick: 0, clip: [...stance.map((s) => s[0]), r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
     })(v.model);
     const h = this.heldOf(v);
     if (!v.fists || !h) return false;
@@ -6750,6 +6763,9 @@ export class EntityRenderer {
       kick = 0;
     }
     const firing = coming || (kick > 0 && v.aimAt !== undefined);
+    // That shot's kick starts as it leaves: the cooldown's has mostly died away while the barrel went up.
+    v.fists.kick = coming ? 1 : firing ? Math.max(0, v.fists.kick - dt / GUN_BACK) : 0;
+    if (!coming) kick = Math.max(kick, v.fists.kick);
     const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / GUN_UP)));
     if (!this.inView(v.root.position.x, v.root.position.z)) return true;
     if (fire > 0) {
@@ -6757,10 +6773,11 @@ export class EntityRenderer {
       v.model.position.y -= STANCE_LOW * fire;
       // About the world's upright or the body's own side to side: turns about one axis leave it as it is in every bone's
       // space, so the matrices from before them all do for each.
-      for (const [b, axis, a] of stance) {
+      for (const [b, axis, a, back] of stance) {
         FIST_X.set(axis === 'up' ? 0 : Math.cos(v.heading), axis === 'up' ? 1 : 0, axis === 'up' ? 0 : -Math.sin(v.heading));
-        b.quaternion.premultiply(GUN_Q.setFromAxisAngle(FIST_X.transformDirection(FIST_M.copy(b.parent!.matrixWorld).invert()), a * fire));
+        b.quaternion.premultiply(GUN_Q.setFromAxisAngle(FIST_X.transformDirection(FIST_M.copy(b.parent!.matrixWorld).invert()), a * fire + back * Math.min(1, kick)));
       }
+      if (v.look) this.faceAhead(v.look);
     }
     // Each matrix read here worked out once, then read as it stands: getWorldPosition and its like go up the whole chain
     // of parents again at every call, which was most of this function's time.
@@ -6771,7 +6788,8 @@ export class EntityRenderer {
     const [sin, cos] = [Math.sin(v.heading), Math.cos(v.heading)];
     const ahead = GUN_A.set(Math.sin(v.heading + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(v.heading + GUN_CARRY.yaw)).normalize();
     const held = (k: 'butt' | 'r' | 'l') => GUN_CARRY[k].map((x, i) => x + (GUN_FIRED[k][i] - x) * fire);
-    const [out, up, on] = held('butt');
+    const [side, up, on] = held('butt');
+    const out = side + GUN_ROUND * 4 * fire * (1 - fire) + GUN_CLEAR * Math.min(1, kick);
     const [ro, ru, rb] = held('r');
     const [lo, lu, lb] = held('l');
     // The butt's place: the right is (-cos, sin).
@@ -6779,7 +6797,7 @@ export class EntityRenderer {
     // From the butt's place to the gun's origin, at its pistol grip.
     const lay = (way: Vector3) => {
       GUN_Q.setFromRotationMatrix(FIST_M.lookAt(way, FIST_W.set(0, 0, 0), FIST_U.set(0, 1, 0)));
-      GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(way, -0.04 * Math.min(1, kick)).add(from);
+      GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(way, -GUN_KICK * Math.min(1, kick)).add(from);
     };
     if (fire > 0) {
       // Along the start of the grenade's arc from the mouth, which the barrel's own slope moves: a few rounds settle it.
