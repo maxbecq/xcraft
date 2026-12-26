@@ -923,6 +923,18 @@ def canted(poly, c):
     return poly
 
 
+def crown(poly, c):
+    """The polygon with its square corners cut off at `c` along both sides, by less than half of either: the new
+    side lies in one of the city's eight directions, as do the two it joins."""
+    ss = sides(poly)
+    for (p, t, n, length), (_, _, m, far) in zip(ss, ss[1:] + ss[:1]):
+        if abs(n[0] * m[0] + n[1] * m[1]) > 0.01:
+            continue
+        x, z, a, b = p[0] + t[0] * length, p[1] + t[1] * length, n[0] + m[0], n[1] + m[1]
+        poly = clip(poly, -a, -b, -(a * x + b * z) + min(c, 0.45 * length, 0.45 * far))
+    return poly
+
+
 def blade(p, t, n, u, v0, v1, mat):
     """A neon sign standing out from a wall, seen from both sides; flat on a wall that faces the camera."""
     if n[0] + n[1] > 1.35:
@@ -1047,8 +1059,18 @@ def raise_house(lot, tiles, far, key):
         poly = lot if not steps else clip(lot, *way, t)
         if len(poly) >= 3 and abs(area(poly)) > 4:
             steps.append([poly, top])
+    whole, steps = steps, []  # a mass, not a screen: most steps lose their corners, and show sides and roofs turned by 45 degrees
+    for k, (poly, top) in enumerate(whole):
+        cut = crown(poly, math.sqrt(abs(area(poly))) * dice.uniform(0.22, 0.5))
+        n = round((top - floor) / STOREY)
+        if dice.random() < 0.25 or len(cut) < 3 or abs(area(cut)) < 3 or (k == 0 and n < 2):
+            steps.append([poly, top])
+            continue
+        if k == 0:  # the lowest keeps its foot whole: no bare ground a unit cannot walk on
+            steps.append([poly, top - STOREY * (1 if n < 4 else 2)])
+        steps.append([cut, top])
     LOTS.append({"steps": steps, "floor": floor, "far": far})
-    for poly, top in steps:
+    for poly, top in whole if GLB else steps:  # the game's copy keeps the corners: no lighter, and it hides no more ground
         prism(poly, floor - 0.4, top, "wall")
 
 

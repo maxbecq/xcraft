@@ -455,6 +455,14 @@ def flank(P, K, x, z, deep, y0, y1, face):
     box(P, 'S', (x - deep, z), deep - .1, deep + .1, .14, y0, y1, (92, 100, 109))
 
 
+def tower(P, K, side, p, u, w, e, top, face):
+    """A tower of its own standing e tiles before a front, up to `top` under the street: its front, its roof between
+    it and the front, the side of it the camera sees. Without such, a front seen straight on is a board laid flat."""
+    t, n, k, _ = SIDE[side]; m = int(np.ceil((top - DEEP) / ST)); h = round((top - DEEP) * UP); a, out = FACES[face](K, round(w * k), m, k / 80); carve(P, side, p, u, top, a[:h], out[:h], e)
+    q = lambda v, d: (p[0] + t[0] * v + n[0] * d, p[1] + t[1] * v + n[1] * d); terrace(P, K, [q(u, 0), q(u + w, 0), q(u + w, e), q(u, e)], top)
+    if side == 'E': a, out = plain(K, round(e * SIDE['S'][2]), m, SIDE['S'][2] / 80); carve(P, 'S', q(u, 0), 0, top, (a[:h] * 1.5 + 9).clip(0, 255), out[:h] * .5); box(P, 'S', q(u, 0), e - .1, e + .1, .14, DEEP, top, (92, 100, 109))
+
+
 def door(P, side, p, mid, y, e=0.0):
     """A lit double door under its canopy, e tiles before a wall's usual block."""
     k = SIDE[side][2]; half = .62
@@ -572,7 +580,7 @@ def finish(P):
     ripple = .6 + .8 * grain(8, (1.2, 4))
     img += gaussian_filter(np.roll(e * ~P.hole[..., None], 70, 0), (55, 7, 0)) * (wet * ripple * .4)[..., None]
     drift = clouds(5, 14, 20)[..., None]
-    down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - .3 * np.clip(down * 1.4, 0, 1)
+    down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - .3 * np.clip(down * 1.4, 0, 1) - np.where(kept, 0, .22 * np.clip((down - .09) / .3, 0, 1))  # our own fronts sink into the dark below their second storey: seen straight on, a front evenly lit is a board laid flat
     img += img / 70 * np.where(kept, [42, 25, 28], [9, 9, 11]) * np.clip((down - .2) / .5, 0, 1) ** 2  # the lower city's light, from below
     f = np.clip((down - .14) / .5, 0, 1) ** 1.2 * (.22 + .5 * drift); f = np.where(down > .98, .08 + .36 * drift, f).clip(0, .72)
     img = img * (1 - f) + np.where(kept, np.array([30, 27, 44]) + far * .55 + mid * .15, np.array([21, 27, 35]) + far * .3 + mid * .1) * f + e * f * .28
@@ -856,6 +864,8 @@ def canyon(P, K):
     houses(P, K, 'E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
     wall(P, K, 'E', (27, 120), 0, [(7, [(L, 2.4), (G, .8), (L, 2), (B, 1.8)], 0)])  # under the road
     sign(P, K, 9, 'E', (27, 134), 10.4, -.6 * ST, 3); bridge(P, K, 118.6, -.05, 2.8, top=False)
+    for i, q in enumerate((('F', f, 4.1, 2.8, 1.5, -.6 * ST, 'blocs'), ('F', f, 36.2, 3, 1.3, -1.5 * ST, 'lignes'), ('E', e, .4, 2.5, 1.3, -.8 * ST, 'nervures'))):  # towers before the fronts, where nothing else stands
+        with apart(K, 70 + i): tower(P, K, *q)
     # two footbridges, far from the road and from each other
     bridge(P, K, 100.4, -1.25 * ST, 2.6)
     with apart(K, 63): landing(P, K, 27, 100.4, -1.25 * ST, 2.6); steps(P, NX, 100.4, -1.25 * ST, 1.7)

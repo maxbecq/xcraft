@@ -151,7 +151,7 @@ def house(P, K, steps, floor, look, dice, signs=True, shop=False):
             for u, v in uncovered(a, a + l, done.get(plane, [])):
                 o = (p[0] + t[0] * (u - a), p[1] + t[1] * (u - a)); parts = max(1, round((v - u) / dice.uniform(3.2, 4.6))); w = (v - u) / parts
                 if v - u < .5: c.flat(s, o, 0, v - u, 0, floor, top, P, c.plate(max(2, round((v - u) * c.SIDE[s][2])), round((top - floor) * UP)), c.SIDE[s][3]); continue
-                shift = 1 if s == 'E' else 0; houses(P, K, s, o, [(w, look[(i + shift) % 3], top / ST) for i in range(parts)], floor)
+                shift = 1 if s == 'E' else 0; houses(P, K, s, o, [(w, look[(i + shift) % 3] if w >= 1.1 else 'nu', top / ST) for i in range(parts)], floor)  # a cut corner's short face: plain panels
                 if shop and s != 'E' and v - u > 2.6 and floor < .1: c.stall(P, K, int(dice.integers(51, 56)), s, o, .3, min(v - u - .6, dice.uniform(1.8, 3.2)), 0, floor + .002)  # just over 0: its light stays on the ground, never over what stands before it
                 if signs and v - u > 2.5 and up >= 3 and dice.random() < .5: c.sign(P, K, int(dice.integers(0, 11)), s, o, dice.uniform(.5, v - u - 1.4), top - dice.uniform(-.1, .5) * ST, min(up - 1, dice.uniform(1.8, 2.8))); signs = False
             done.setdefault(plane, []).append((a, a + l))
@@ -268,6 +268,8 @@ def north(P, K):
         for y in c.storeys(o[1], c.DEEP)[::2]: box(P, 'F', f2, u - .38, u + .38, .16, y - .3, y, (56, 62, 69), -.6)
     g(P, 'couronne', 'F', f2, 10.1, -6.9 * ST, -.25 * ST, .8, .56); g(P, 'ventilateur', 'E', e1, 11.5, -3.6 * ST, -1.1 * ST, .7)
     for i, s, p, u, y, n in ((3, 'F', f2, .7, -.4, 2.8), (9, 'E', e1, 1.4, 1.7, 2.8), (6, 'E', (87, 8), 6.4, -.4, 2.6)): c.sign(P, K, i, s, p, u, y * ST, n)
+    for i, t in enumerate((('F', f1, .5, 2.8, 1.5, -.5 * ST, 'lignes'), ('F', f2, 12.6, 2.7, 1.3, -1.3 * ST, 'blocs'), ('E', e1, 7.9, 2.5, 1.3, -.8 * ST, 'technique'))):  # towers before the fronts, where nothing else stands
+        with c.apart(K, 73 + i): c.tower(P, K, *t)
     c.bridge(P, K, 13.6, -.05, 2.8, 87, 101, top=False); c.bridge(P, K, 20, -1.25 * ST, 2.6, 87, 101)
     with c.apart(K, 65): c.landing(P, K, 87, 20, -1.25 * ST, 2.6); c.steps(P, 101, 20, -1.25 * ST, 1.7)
     A, F, M = 'glass', 'field', 'solid'; r = lambda *a: c.rails(P, *a)
