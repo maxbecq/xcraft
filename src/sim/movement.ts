@@ -1073,11 +1073,12 @@ export function separate(this: World): void {
     if (air[i] || (e.x === x0[i] && e.y === y0[i])) continue;
     const b = sunk(e);
     if (!b) continue;
-    // Out of it that far, its way along it kept; no room there, or into another: back where its tick began.
+    // Out of it that far, its way along it kept; one standing (an inert unit crept so), no room there, or into another:
+    // back where its tick began.
     const d = dist(e.x, e.y, b.x, b.y);
     // (2 more: idiv and dist round down, half of them fell a unit short, still too deep, and went back)
     const out = e.radius + b.radius - allowed(e, b) + 2;
-    if (!d || !this.tryMove(e, b.x + idiv((e.x - b.x) * out, d), b.y + idiv((e.y - b.y) * out, d)) || sunk(e)) [e.x, e.y] = [e.px, e.py];
+    if (!d || !walks(e) || !this.tryMove(e, b.x + idiv((e.x - b.x) * out, d), b.y + idiv((e.y - b.y) * out, d)) || sunk(e)) [e.x, e.y] = [e.px, e.py];
   }
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
