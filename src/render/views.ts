@@ -121,8 +121,6 @@ export interface View {
   aimAt?: number;
   /** Where that foe is (world, as a shot aims at it), for a lobbing gun's raised barrel. */
   aimTo?: Vector3;
-  /** Until when (performance clock, s) a gunner stays crouched after its last shot. */
-  crouchUntil?: number;
   /** Since when (performance clock, s) a character with a rest clip has stood still (render/units.ts). */
   stillSince?: number;
   /** The Allosaure's Festin under way: seconds since it began (render/units.ts feast). */
@@ -132,13 +130,11 @@ export interface View {
   throwTo?: [number, number];
   /** Its LCD skeleton showing as the kit takes hold: lines per part, revealed one after the other. */
   skel?: { age: number; parts: { line: import('three').LineSegments; n: number; at: number }[]; mat: import('three').LineBasicMaterial };
-  /** Its toe bones, to plant a crouching rigged model's feet (render/units.ts plantFeet). */
-  toes?: Object3D[];
   /** A two-handed gunner's left arm, for its IK onto the gun's front grip (render/units.ts leftGrip). */
   leftArm?: { arm: Object3D; fore: Object3D; hand: Object3D };
   /** A gunner's arms and the nodes in his closed hands, laid on his gun's two grips (render/units.ts holdFists), and those
    * arms' turns as the clip had them; null: none. */
-  fists?: (Record<'r' | 'l', { arm: Object3D; fore: Object3D; hand: Object3D; grip: Object3D }> & { fire: number; clip: { bone: Object3D; q: Quaternion }[] }) | null;
+  fists?: (Record<'r' | 'l', { arm: Object3D; fore: Object3D; hand: Object3D; grip: Object3D }> & { /** Spine, bottom up, then head. */ chest: Object3D[]; fire: number; clip: { bone: Object3D; q: Quaternion }[] }) | null;
   /** Z flyers' lift fans (zrotor_<k>), spinning on their own axes; `spin` is their current rate, rad/s. */
   rotors?: { list: Object3D[]; spin: number };
   /** The Barge's two belly doors (zhatch_0, zhatch_1): how far open (0 to 1), the load it last held, how long yet they

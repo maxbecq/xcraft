@@ -1232,12 +1232,12 @@ const FIST_M = new Matrix4();
 const PISTOL = { at: new Vector3(0, -0.062, 0.016), up: new Vector3(0, 0.968, 0.252) };
 const FOREGRIP = { at: new Vector3(0, -0.062, 0.335), up: new Vector3(0, 1, 0) };
 const BUTT = new Vector3(0, -0.03, -0.325);
-/** Where the butt sits from the right shoulder (out, up, on) and how the barrels lie (radians to the left, slope): carried, then
- * fired. Beside the shoulder, not in it: nearer, the right hand and forearm went into the belly (the user 26/12). */
-const GUN_CARRY = { butt: [0.32, -0.03, 0.13], yaw: 0.62, slope: -0.09 };
-const GUN_FIRED = { butt: [0.15, -0.36, 0.08] };
-/** Which way each elbow goes (out, back) for 1 down: clear of the belly and of the cape. */
-const ELBOWS = { r: [1, 1.1], l: [2.4, 0.45] };
+/** How the gun is held, carried then fired: where its butt sits from the right shoulder (out, up, on), beside it and not in it
+ * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
+ * barrels lie (radians to the left, slope), those of a gun fired being along its shot; how far the chest turns to the right
+ * behind the gun to fire, the head staying on the foe (radians). */
+const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
+const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [1.93, -1.5, 0.3], turn: 0.66 };
 
 /** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
 function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
@@ -6635,16 +6635,6 @@ export class EntityRenderer {
     h.moved = true;
   }
 
-  /** Lowers a rigged model so its lowest toe rests on the ground (a crouching pose that left them hanging). */
-  private plantFeet(v: View): void {
-    const m = v.model;
-    v.toes ??= ['LeftToeBase', 'RightToeBase'].map((n) => m.getObjectByName(n)).filter((o): o is Object3D => !!o);
-    if (!v.toes.length) return;
-    m.updateMatrixWorld(true);
-    const low = Math.min(...v.toes.map((o) => o.getWorldPosition(IK_T).y)) - v.root.position.y;
-    m.position.y -= Math.max(0, low - 0.02);
-  }
-
   /** The aim pose's upper body (spine and arms, its first key), over another clip's: the walk keeps its legs. */
   private aimArms(v: View): void {
     v.aimPose ??= (() => {
@@ -6687,8 +6677,8 @@ export class EntityRenderer {
 
   /**
    * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): its butt beside
-   * the right shoulder, one fist on the pistol grip, the other under the barrels; the butt goes down under the arm and the
-   * barrels up along the lob to fire. False: no such hands.
+   * the right shoulder, one fist on the pistol grip, the other under the barrels; to fire, the chest turns behind the gun,
+   * the butt goes down before the shoulder and the barrels up along the lob. False: no such hands.
    */
   private holdFists(v: View, kick: number, dt: number): boolean {
     if (v.fists === undefined) v.fists = ((m) => {
@@ -6698,15 +6688,24 @@ export class EntityRenderer {
         return arm && fore && hand && grip ? { arm, fore, hand, grip } : undefined;
       });
       if (!r || !l) return null;
-      return { r, l, fire: 0, clip: [r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
+      const chest = ['Spine02', 'Spine01', 'Spine', 'Head'].map((n) => m.getObjectByName(n)!);
+      return { r, l, chest, fire: 0, clip: [...chest, r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
     })(v.model);
     const h = this.heldOf(v);
     if (!v.fists || !h) return false;
-    const { r, l, clip } = v.fists;
+    const { r, l, chest, clip } = v.fists;
     for (const c of clip) c.q.copy(c.bone.quaternion);
     const firing = kick > 0 && v.aimAt !== undefined;
     const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / 0.18)));
     if (!this.inView(v.root.position.x, v.root.position.z)) return true;
+    if (fire > 0) {
+      chest[3].parent!.updateWorldMatrix(true, false);
+      // About the world's upright, which such a turn leaves as it is in every bone's space: the order does not matter.
+      for (const [i, b] of chest.entries()) {
+        const m = b.parent!.matrixWorld.elements;
+        b.quaternion.premultiply(GUN_Q.setFromAxisAngle(FIST_X.set(m[1], m[5], m[9]).normalize(), GUN_FIRED.turn * fire * (i < 3 ? -1 / 3 : 1)));
+      }
+    }
     // Each matrix read here worked out once, then read as it stands: getWorldPosition and its like go up the whole chain
     // of parents again at every call, which was most of this function's time.
     h.tool.updateWorldMatrix(true, false); // the spine and the right arm on its way
@@ -6717,13 +6716,16 @@ export class EntityRenderer {
     const [sin, cos] = [Math.sin(face), Math.cos(face)];
     const ahead = GUN_A.set(Math.sin(face + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(face + GUN_CARRY.yaw)).normalize();
     if (fire > 0) ahead.lerp((v.aimTo && lobLaunch(v.type, from, v.aimTo, HAND_L)) || HAND_L.set(sin, 0.12, cos), fire).normalize();
-    const [out, up, on] = GUN_CARRY.butt.map((x, i) => x + (GUN_FIRED.butt[i] - x) * fire);
+    const held = (k: 'butt' | 'r' | 'l') => GUN_CARRY[k].map((x, i) => x + (GUN_FIRED[k][i] - x) * fire);
+    const [out, up, on] = held('butt');
+    const [ro, ru, rb] = held('r');
+    const [lo, lu, lb] = held('l');
     GUN_Q.setFromRotationMatrix(FIST_M.lookAt(ahead, FIST_W.set(0, 0, 0), FIST_U.set(0, 1, 0)));
     // The right is (-cos, sin). From the butt's place to the gun's origin, at its pistol grip.
     GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(ahead, -0.04 * Math.min(1, kick)).add(from);
     GUN_P.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
-    this.fistOn(r, PISTOL, k, FIST_X.set(-ELBOWS.r[0] * cos - ELBOWS.r[1] * sin, -1, ELBOWS.r[0] * sin - ELBOWS.r[1] * cos));
-    this.fistOn(l, FOREGRIP, k, FIST_X.set(ELBOWS.l[0] * cos - ELBOWS.l[1] * sin, -1, -ELBOWS.l[0] * sin - ELBOWS.l[1] * cos));
+    this.fistOn(r, PISTOL, k, FIST_X.set(-ro * cos - rb * sin, ru, ro * sin - rb * cos));
+    this.fistOn(l, FOREGRIP, k, FIST_X.set(lo * cos - lb * sin, lu, -lo * sin - lb * cos));
     // The gun hangs from the right hand, which has moved: back to its place in the world.
     const parent = h.tool.parent!;
     for (const o of [r.arm, r.fore, r.hand]) o.updateWorldMatrix(false, false);
@@ -6892,10 +6894,6 @@ export class EntityRenderer {
       if (has(CLIP.aim)) {
         // A two-handed gun (the Phalangiste's launcher): held at the hip in the aim pose whether it stands or fires, its
         // arms kept in that pose over the walk's legs, the barrel along its facing (it turns to its foe to shoot).
-        // Firing it crouches like a mortar man, and stays down a moment after its last shot, so it does not bob up
-        // between shots; it stands to walk.
-        if (attacking) v.crouchUntil = t + 1.5;
-        const down = !moving && has(CLIP.crouch) && (v.crouchUntil ?? 0) > t;
         const hast = CHARACTERS[e.type]?.grip === 'hast';
         // A pole arm (the Belluaire's trident): its thrust is driven by the attack's cooldown, so the lunge starts with
         // the blow (and its flame) and it is back in guard before the next.
@@ -6905,7 +6903,7 @@ export class EntityRenderer {
           const act = v.clips!.get(CLIP.attack)!;
           play(v, CLIP.attack, 0);
           act.time = Math.max(0, 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1)) * act.getClip().duration;
-        } else play(v, down ? CLIP.crouch : CLIP.aim, 1);
+        } else play(v, CLIP.aim, 1);
         v.model.position.y = 0;
         v.model.children[0].rotation.x = 0;
         // The arms back as the clip left them: the mixer writes a bone only when its value changes, so what holdFists set
@@ -6913,10 +6911,8 @@ export class EntityRenderer {
         if (v.fists) for (const c of v.fists.clip) c.bone.quaternion.copy(c.q);
         this.pose(v, dt);
         if (moving) this.aimArms(v);
-        // Crouched (or getting there), the pose's feet may hang a little: lower the body until its toes touch the ground.
-        if (down || v.playing === v.clips!.get(CLIP.crouch)) this.plantFeet(v);
         const kick = attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0;
-        if (!hast && this.holdFists(v, kick, dt)) return;
+        if (!hast && this.holdFists(v, moving ? 0 : kick, dt)) return;
         if (hast) this.holdHast(v);
         else this.holdAim(v, kick);
         this.leftGrip(v);
