@@ -5,6 +5,7 @@ import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { fogMaterial } from '../terrain';
 import { canvas2d } from './canvas';
+import { BROKEN_PAVED } from './bains-holes';
 import { KeptTexture } from './kept';
 
 /** Texture size in pixels, and the world tiles one repeat covers. */
@@ -209,6 +210,15 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
   return [map, normal];
 }
 
+/** On a pale ground (Biome.paleGround), the same stones pale, worn and calmer: the darker buildings stand clear of them (the user, 26/12). */
+const PALE = 'diffuseColor.rgb = mix(vec3(0.13), diffuseColor.rgb, 0.6) * vec3(2.5, 2.4, 2.25);';
+
+/** Takes a town's paving away, and the slabs it lays round its Mines. */
+function drop(mesh: Mesh): void {
+  mesh.traverse((o) => (o as Mesh).geometry.dispose());
+  mesh.removeFromParent();
+}
+
 /**
  * Humans: cobbles spread round their finished buildings and along streets from each building to its
  * neighbour, like a town growing out of the ground. Decoration only. One draped mesh per player, rebuilt
@@ -228,7 +238,7 @@ export class Paving {
   private readonly towns = new Map<number, { key: string; mesh: Mesh }>();
   private sample: Mesh | null = null;
 
-  constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean) {
+  constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean, private readonly pale = false, private readonly floor?: { shards: number[]; wells: [number, number][] } | null) {
     scene.add(this.root);
   }
 
@@ -254,8 +264,7 @@ export class Paving {
     const owners = new Set(built.map((e) => e.owner));
     for (const [owner, town] of this.towns) {
       if (owners.has(owner)) continue;
-      town.mesh.geometry.dispose();
-      town.mesh.removeFromParent();
+      drop(town.mesh);
       this.towns.delete(owner);
     }
     for (const owner of owners) {
@@ -263,10 +272,7 @@ export class Paving {
       const ownKey = own.map((e) => `${e.id}:${e.type}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
       const town = this.towns.get(owner);
       if (town?.key === ownKey) continue;
-      if (town) {
-        town.mesh.geometry.dispose();
-        town.mesh.removeFromParent();
-      }
+      if (town) drop(town.mesh);
       this.towns.set(owner, { key: ownKey, mesh: this.build(own, share) });
     }
   }
@@ -292,7 +298,8 @@ export class Paving {
         '#include <color_fragment>',
         `#include <color_fragment>
         float th = sampledDiffuseColor.a;
-        diffuseColor.a = smoothstep(th - 0.03, th + 0.03, vCov * 1.15);`,
+        diffuseColor.a = smoothstep(th - 0.03, th + 0.03, vCov * 1.15);
+        ${this.pale ? PALE : ''}`,
       )}`;
     };
     fogMaterial(m, this.fog, this.map);
@@ -310,6 +317,23 @@ export class Paving {
     const mesh = new Mesh(geo, this.paving());
     mesh.receiveShadow = true;
     mesh.renderOrder = 1;
+    // Round a Mine on the Thermes' broken floor, the stones follow its slabs (the user, 26/12).
+    const mined = (this.floor?.wells ?? []).filter(([x, z]) => own.some((e) => e.type === 'mine' && Math.hypot(e.x / FP - x, e.y / FP - z) < 1));
+    if (mined.length) {
+      const inside = (x: number, z: number) => mined.some((w) => Math.hypot(w[0] - x, w[1] - z) < BROKEN_PAVED);
+      geo.setIndex(index.filter((_, i) => { const v = index[i - (i % 3)]; return !inside(p[v * 3], p[v * 3 + 2]); }));
+      const at = this.floor!.shards.filter((_, i, s) => { const k = i - (i % 9); return inside((s[k] + s[k + 3] + s[k + 6]) / 3, (s[k + 2] + s[k + 5] + s[k + 8]) / 3); });
+      const n = at.length / 3;
+      const laid = new BufferGeometry();
+      laid.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+      laid.setAttribute('uv', new BufferAttribute(new Float32Array(Array.from({ length: n }, (_, i) => [(at[i * 3] + at[i * 3 + 1]) / TILE, -at[i * 3 + 2] / TILE]).flat()), 2));
+      laid.setAttribute('aCov', new BufferAttribute(new Float32Array(n).fill(1), 1));
+      laid.computeVertexNormals();
+      const slabs = new Mesh(laid, this.paving());
+      slabs.receiveShadow = true;
+      slabs.renderOrder = 1;
+      mesh.add(slabs);
+    }
     this.root.add(mesh);
     return mesh;
   }

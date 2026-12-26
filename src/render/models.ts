@@ -8,7 +8,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, TubeGeometry, CatmullRomCurve3, Quaternion,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -47,6 +47,13 @@ teamPaintedBare.forEach((m) => weather(m, 0.8));
 
 /** Team-coloured light (veins, cores): `team_glow` in Blender models. */
 const teamGlow = TEAM_COLORS.map((c) => veinGlow(mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 1.6 })));
+/**
+ * The Métallurgie's tube (the user, 25/12: « Moins de halo, mais le tube doit être cyan tout le long », « il doit rester
+ * cyan chez tous les joueurs »): no team colour. Mostly its own light, little of the sun's: as bright, and as little
+ * haloed, on every side of the building.
+ */
+const TUBE_CYAN = 0x00f4ff;
+const tubeGlow = veinGlow(mat(new Color(TUBE_CYAN).multiplyScalar(0.3).getHex(), { roughness: 0.8, emissive: TUBE_CYAN, emissiveIntensity: 0.6 }));
 /** Light breathing along a material's emission (VEIN_PULSE). */
 function veinGlow(m: MeshStandardMaterial): MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
@@ -82,34 +89,36 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 /** Soft halo around a vein: a shell pushed out along the normals, densest where it faces the eye, added to the scene's light. */
-const veinHalo = TEAM_COLORS.map(
-  (c) =>
-    new ShaderMaterial({
-      uniforms: { color: { value: new Color(c) }, veinTime },
-      vertexShader: `uniform float veinTime;
-        varying float vEdge;
-        varying float vVein;
-        ${VEIN_PULSE}
-        void main() {
-          vec3 p = position + normal * 0.13;
-          vec4 world = modelMatrix * vec4(p, 1.0);
-          vec3 n = normalize(mat3(modelMatrix) * normal);
-          vEdge = abs(dot(n, normalize(cameraPosition - world.xyz)));
-          vVein = veinPulse(modelMatrix, position, veinTime);
-          gl_Position = projectionMatrix * viewMatrix * world;
-        }`,
-      fragmentShader: `uniform vec3 color;
-        varying float vEdge;
-        varying float vVein;
-        void main() {
-          // Thick in the middle of the tube, fading to nothing at its rim: reads as light bleeding into the air.
-          gl_FragColor = vec4(color * 1.8 * vVein, pow(vEdge, 1.5) * 0.65 * vVein);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    }),
-);
+const haloOf = (c: Color, reach: number, gain: number): ShaderMaterial =>
+  new ShaderMaterial({
+    uniforms: { color: { value: c }, reach: { value: reach }, gain: { value: gain }, veinTime },
+    vertexShader: `uniform float veinTime;
+      uniform float reach;
+      varying float vEdge;
+      varying float vVein;
+      ${VEIN_PULSE}
+      void main() {
+        vec3 p = position + normal * reach;
+        vec4 world = modelMatrix * vec4(p, 1.0);
+        vec3 n = normalize(mat3(modelMatrix) * normal);
+        vEdge = abs(dot(n, normalize(cameraPosition - world.xyz)));
+        vVein = veinPulse(modelMatrix, position, veinTime);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `uniform vec3 color;
+      uniform float gain;
+      varying float vEdge;
+      varying float vVein;
+      void main() {
+        // Thick in the middle of the tube, fading to nothing at its rim: reads as light bleeding into the air.
+        gl_FragColor = vec4(color * 1.8 * vVein, pow(vEdge, 1.5) * gain * vVein);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  });
+const veinHalo = TEAM_COLORS.map((c) => haloOf(new Color(c), 0.13, 0.65));
+const tubeHalo = haloOf(new Color(TUBE_CYAN), 0.045, 0.16);
 const teamCanvas = new Map<Texture, MeshStandardMaterial[]>();
 const cloths: MeshStandardMaterial[][] = [];
 /** Team colours of the Meshy and rigged skins, by seat: recoloured with the palette. */
@@ -279,18 +288,19 @@ const templateClips = new Map<string, AnimationClip[]>();
 /** One flight loop played for every role: the Drake breathes the game's fire, its wings beating on. */
 const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLIP.walk, CLIP.attack].map((n) => Object.assign(clips[0].clone(), { name: n }));
 /** `researched`: a research that swaps the held prop for another (`[research, prop]`): both sit in the hand, under 'held',
- * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). */
-export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string] }> = {
-  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle' }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
+ * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). `big`: the held prop drawn
+ * that many times its size, to read from the game's height (the user 25/12). */
+export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string]; big?: number }> = {
+  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle', big: 1.4 }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
-  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
+  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0, big: 1.25 }, // puny next to the soldiers; a wicker basket on its back
   // The Cadavre réanimé's own body (point 408, board A: the dead serf), on the Serf's skeleton and clips (rigto.py), empty-handed.
   // 15 % taller than the Serf it was (0.66), drawn only: its footprint and stats unchanged (the user 22/12, « Go option B », then « Réduire »)
   cadavre: { height: 0.76, rim: 0 },
   // a scutum on the left arm, in the team's colour; Scie d'assaut puts a scie-masse in its hand (point 402, board B2 chosen
   // by the user 21/12, tools/blender/sciemasse.py)
-  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'] },
+  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'], big: 1.25 },
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
@@ -744,6 +754,8 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
   m.userData.teamColor = team;
   const living = vivid && !unit;
   const shiny = unit && !ivory && !matte; // the Z's rusted steel stays matte
+  // The Humans' units: team colour, leather and cloth brighter (the user, 26/12: « les unités humaines semblent très sombres, y compris la couleur joueur »).
+  const clear = human && shiny;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.teamColor = { value: team };
     shader.fragmentShader = `uniform vec3 teamColor;\n${shader.fragmentShader}`
@@ -766,15 +778,15 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         // Steel brighter; dark warm tones (leather, straps) pushed back, so steel and team colour stand out.
         // Pale cloth (the Soigneur's ivory robe) is left alone: saturated, it turned yellow.
         float leather = smoothstep(0.04, 0.12, paint.r - paint.b) * (1.0 - smoothstep(0.35, 0.5, lum0)) * (1.0 - teamMask);
-        paint = mix(paint, vec3(0.72, 0.74, 0.78), steel * ${revive ? '0.3' : '0.7'}) * (1.0 - ${revive ? '0.0' : '0.45'} * leather);` : ''}
+        paint = mix(paint, vec3(0.72, 0.74, 0.78), steel * ${revive ? '0.3' : '0.7'}) * (1.0 - ${revive ? '0.0' : clear ? '0.1' : '0.45'} * leather)${clear ? ' * 1.35' : ''};` : ''}
         ${vivid ? `paint = min(mix(vec3(dot(paint, vec3(0.3, 0.59, 0.11))), paint, ${revive ? '1.8' : '1.35'}) * ${revive ? '1.5' : '1.3'} + 0.01, 1.0);` : ''}
-        diffuseColor.rgb = mix(paint, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
+        diffuseColor.rgb = mix(paint, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${clear ? '2.6 + 0.08' : shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
         ${living ? 'vec4 life = lifeGlow(paint, vLife, vSeed, veinTime);\n        diffuseColor.rgb *= life.a;' : ''}
         `)
         // Isdaris units (ivory): their white marble stays plainly white, the team colour on their blue parts alone (the
         // user 09/12: « trop bleutées … les parties blanches doivent l'être franchement »).
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += teamColor * teamMask * ${shiny ? '0.2' : unit ? '0.7' : '0.3'};${living ? '\n        totalEmissiveRadiance += life.rgb;' : ''}`);
+        totalEmissiveRadiance += teamColor * teamMask * ${clear ? '0.35' : shiny ? '0.2' : unit ? '0.7' : '0.3'};${living ? '\n        totalEmissiveRadiance += life.rgb;' : ''}`);
     if (living) {
       // Human buildings come alive: windows and vats (render/life.ts).
       shader.uniforms.veinTime = veinTime;
@@ -797,7 +809,7 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         metalnessFactor = mix(metalnessFactor, 0.6, steel);`);
     };
   }
-  m.customProgramCacheKey = () => `team-${color}-${vivid}-${unit}-${ivory}-${matte}-${ownMetal}-${revive}`;
+  m.customProgramCacheKey = () => `team-${color}-${vivid}-${unit}-${ivory}-${matte}-${ownMetal}-${revive}-${clear}`;
   // Units glow in their team colour along the silhouette, so sides read at a glance in a melee. Human soldiers
   // are at 0.3: at 1.0 a bright blue outline ran round every figure and vehicle, which read as dirty from afar.
   // The Dieux keep 1.0: on their white marble (the Minotaure) it is most of their team colour.
@@ -2406,7 +2418,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
-            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle');
+            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle', character.big);
           }
           if (character.basket) backBasket(gltf.scene, gltf.animations);
           let shield: MeshStandardMaterial | undefined;
@@ -2862,7 +2874,7 @@ function centerHips(character: Group, clips: AnimationClip[]): void {
  * Puts the weapon in the character's right hand, posed as in the idle clip: a rifle's barrel points at
  * the left hand, a pole stands up and forward, a drill points down. Parented to the hand bone, it follows every animation.
  */
-export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip): void {
+export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip, big = 1): void {
   const stance = clips.find((c) => c.name === 'idle');
   const right = character.getObjectByName('RightHand');
   const left = character.getObjectByName('LeftHand');
@@ -2881,7 +2893,7 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     if (inward.dot(character.getWorldPosition(new Vector3()).sub(weapon.position)) < 0) inward.negate();
     weapon.position.addScaledVector(along, 0.07 * character.scale.x).addScaledVector(inward, 0.03 * character.scale.x);
   }
-  weapon.scale.setScalar(character.scale.x);
+  weapon.scale.setScalar(character.scale.x * big);
   const aim = { rifle: left.getWorldPosition(new Vector3()), hast: left.getWorldPosition(new Vector3()), pole: weapon.position.clone().add(new Vector3(0, 1, 0.45)), staff: weapon.position.clone().add(new Vector3(0, 1, 0.06)), drill: weapon.position.clone().add(new Vector3(0, -1, 0.35)) };
   // Its point along +Z (prop.py), in its own units, measured while it is only moved and scaled: a drilling Serf puts it
   // on the ground (units.ts, holdBit).
@@ -2889,6 +2901,14 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
   weapon.name = 'held';
   weapon.userData.tip = (new Box3().setFromObject(weapon, true).max.z - weapon.position.z) / weapon.scale.z;
   weapon.lookAt(aim[grip]);
+  // Gripped in the fist where the body says so: its `fistgrip` node lies in the closed fingers with the weapon's own
+  // frame, +Z the haft's way (tools/meshy/poigne.mjs, fist.py), not hung on the wrist (the user 21/12 for the scie-masse:
+  // « tenue en main, et pas accrochée en biais au bracelet »; 25/12 for the others).
+  const hold = character.getObjectByName('fistgrip');
+  if (hold) {
+    hold.getWorldPosition(weapon.position);
+    hold.getWorldQuaternion(weapon.quaternion);
+  }
   // A prop built of flat faces (tools/meshy/lancegrenades.py, a glTF extra on its node) opts out of the rim light: seen
   // edge-on by the high camera, whole faces went white.
   let rim = true;
@@ -2905,16 +2925,6 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     // Kept standing as here whatever the hand does (units.ts standStaff): its turn in the character's frame.
     character.userData.staffFrame = true;
     weapon.userData.stand = character.getWorldQuaternion(new Quaternion()).invert().multiply(weapon.quaternion).toArray();
-  }
-  // The researched prop (the Légionnaire's scie-masse) gripped in the fist, along the closed fingers as on board B2, not
-  // slanted up from the wrist like the sword it replaces (the user 21/12: « tenue en main, et pas accrochée en biais au
-  // bracelet »; 22/12: « refermer les doigts sur le manche »): the body's `fistgrip` node lies in the curled fingers
-  // (tools/meshy/fist.py, fistgrip.mjs), its +Z the haft's way.
-  const fist = weapon.getObjectByName('researched');
-  const hold = character.getObjectByName('fistgrip');
-  if (fist && hold) {
-    fist.position.copy(weapon.worldToLocal(hold.getWorldPosition(new Vector3())));
-    fist.quaternion.copy(weapon.quaternion).invert().multiply(hold.getWorldQuaternion(new Quaternion()));
   }
   right.attach(weapon);
   // Its pose in the hand, to go back to when a drilling pose let it go.
@@ -2941,22 +2951,20 @@ function band(r: number, y: number, tube: number, k: number, material: Material)
 /**
  * The Serf's back carrier, as on its board but in riveted sheet metal: the steel and brass of its jackhammer with a
  * small glowing cyan cell. Its load, a heap
- * of the field's glowing ore named `cargo`, shows only while the Serf carries (render/units.ts). Two shoulder straps
- * run from its top over the shoulders down the chest. Placed as the idle clip holds the body, then parented to the
+ * of the field's glowing ore named `cargo`, shows only while the Serf carries (render/units.ts). Its two straps are part of
+ * the body (tools/meshy/poigne.mjs straps, which places the carrier as here). Placed as the idle clip holds the body, then parented to the
  * upper spine: it bends with the drill pose, walks, falls and darkens (toCorpse) with the body.
  */
 function backBasket(character: Group, clips: AnimationClip[]): void {
   const spine = character.getObjectByName('Spine');
-  const shoulders = [character.getObjectByName('LeftArm'), character.getObjectByName('RightArm')].filter((o): o is Object3D => !!o);
   const stance = clips.find((c) => c.name === 'idle');
-  if (!spine || !stance || shoulders.length < 2) return;
+  if (!spine || !stance) return;
   const mixer = new AnimationMixer(character);
   mixer.clipAction(stance).play();
   mixer.update(0);
   character.updateMatrixWorld(true);
   const height = new Box3().setFromObject(character, true).getSize(new Vector3()).y;
-  const k = height / 0.72; // drawn for a 0.72 Serf
-  const leather = mat(0x3d2817, { roughness: 0.85 });
+  const k = (height / 0.72) * 1.3; // drawn for a 0.72 Serf, then larger (the user 25/12: « augmenter la taille du piqueur et de la hotte »)
   const brass = mat(0xb08a3a, { metalness: 0.8, roughness: 0.35 });
   const carrier = new Group();
   carrier.name = 'basket';
@@ -2994,46 +3002,31 @@ function backBasket(character: Group, clips: AnimationClip[]): void {
   carrier.add(cargo);
   // On the back, between the shoulder blades and the waist, its top tipped back a little.
   const at = spine.getWorldPosition(new Vector3());
-  carrier.position.set(at.x, at.y - 0.14 * height, at.z - 0.095 * height);
+  carrier.position.set(at.x, at.y - 0.19 * height, at.z - 0.115 * height);
   carrier.rotation.x = -0.18;
-  // Shoulder straps (world points, the stance's): from the carrier's top, over each shoulder, down the chest.
-  const straps = new Group();
-  for (const shoulder of shoulders) {
-    const s = shoulder.getWorldPosition(new Vector3());
-    const dx = s.x - at.x;
-    const pts = [
-      new Vector3(at.x + dx * 0.55, at.y + 0.1 * height, at.z - 0.085 * height),
-      new Vector3(at.x + dx * 0.7, s.y + 0.03 * height, at.z - 0.03 * height),
-      new Vector3(at.x + dx * 0.72, s.y + 0.02 * height, at.z + 0.045 * height),
-      new Vector3(at.x + dx * 0.65, s.y - 0.1 * height, at.z + 0.075 * height),
-      new Vector3(at.x + dx * 0.6, s.y - 0.22 * height, at.z + 0.07 * height),
-    ];
-    straps.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(pts), 12, 0.006 * k, 4), leather));
+  // Its front wall and bands laid against the cloth, seen from behind, never in his back (the user 25/12: « La hotte ne
+  // devrait pas lui rentrer dans le dos »).
+  const wall = (y: number): number => (0.072 + 0.115 * y + 0.01) * 0.72 * k;
+  const behind = new Raycaster();
+  for (const y of [0, 0.05, 0.1, 0.15, 0.2]) for (const x of [-0.03, 0, 0.03]) {
+    behind.set(new Vector3(at.x + x * k, carrier.position.y + y * k, at.z - height), new Vector3(0, 0, 1));
+    const back = behind.intersectObject(character, true).find((hit) => hit.object instanceof SkinnedMesh)?.point.z;
+    if (back !== undefined) carrier.position.z = Math.min(carrier.position.z, back + 0.18 * y * k - wall(y) * Math.sqrt(1 - (x / 0.1) ** 2) - 0.004 * height);
   }
   mergeByMaterial(cargo);
-  // The carrier and its straps (steel, brass, the cell's glow, leather) as one mesh in the carrier's space: one draw a
-  // pass instead of four, 20 to 40 Serfs a side. The load stays apart (shown only while it carries).
-  carrier.updateMatrixWorld(true);
-  straps.updateMatrixWorld(true);
-  const into = carrier.matrixWorld.clone().invert();
+  // The carrier (steel, brass, the cell's glow) as one mesh in its own space: one draw a pass instead of three, 20 to 40
+  // Serfs a side. The load stays apart (shown only while it carries).
   const pieces = carrier.children.filter((o): o is Mesh => o instanceof Mesh);
-  const one = oneSurface([...pieces.map((o): [Mesh, Matrix4] => [o, o.matrix]), ...straps.children.map((o): [Mesh, Matrix4] => [o as Mesh, into.clone().multiply(o.matrixWorld)])]);
+  const one = oneSurface(pieces.map((o): [Mesh, Matrix4] => (o.updateMatrix(), [o, o.matrix])));
   if (one) {
     carrier.remove(...pieces);
     carrier.add(one);
-    straps.clear();
-  } else {
-    mergeByMaterial(carrier);
-    mergeByMaterial(straps);
-  }
-  for (const part of [carrier, straps]) {
-    if (!part.children.length) continue;
-    part.traverse((o) => {
-      if (o instanceof Mesh) o.castShadow = true;
-    });
-    part.updateMatrixWorld(true);
-    spine.attach(part);
-  }
+  } else mergeByMaterial(carrier);
+  carrier.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = true;
+  });
+  carrier.updateMatrixWorld(true);
+  spine.attach(carrier);
   mixer.stopAllAction();
 }
 
@@ -3474,8 +3467,9 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
-      o.material = teamGlow[ti];
-      veins.push([o, veinHalo[ti]]);
+      const tube = type === 'metallurgie';
+      o.material = tube ? tubeGlow : teamGlow[ti];
+      veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
     }
     if (name === 'tag') {
       const tags = graffiti();

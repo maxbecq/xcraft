@@ -14,18 +14,20 @@ Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|e
 import argparse, io, json, os, struct, subprocess, tempfile
 
 R = 'recherches-visuelles/humains/refonte/'
-UASTC = {'scutum', 'legionnaire'}  # encoded UASTC whatever --mode says (see below)
+UASTC = {'scutum', 'legionnaire', 'plesiosaure'}  # encoded UASTC whatever --mode says (see below)
 SOURCES = {
     # buildings
     'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
     'caserne': 'tools/meshy/out/caserne-img.glb',
     'creaturium': R + 'bat/creaturium/3d/rewired.glb',
     'cuve': R + 'bat/cuve/3d/rewired.glb',
-    'forge': 'tools/meshy/out/forge-img.glb',
+    # modelled anew in Blender (sources-3d/humains-forge-0303), its picture painted at 2048 px
+    'forge': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-forge-0303/forge-couleur.png',
     'fortin': R + 'bat/fortin/3d/rewired.glb',
     'grandealchimisterie': R + 'bat/grandealchimisterie/3d/rewired.glb',
     'grenier': 'tools/meshy/out/grenier-img.glb',
-    'metallurgie': 'tools/meshy/out/metallurgie-img.glb',
+    # modelled anew in Blender (sources-3d/humains-metallurgie-0303), its picture painted at 2048 px
+    'metallurgie': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-metallurgie-0303/metallurgie-couleur.png',
     'mine': 'tools/meshy/out/mine-img.glb',
     'tour': R + 'bat/tour/3d/rewired.glb',
     # units, and the staff and shield they carry
@@ -74,10 +76,18 @@ SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-
 # the infantry lightened on 23/12: their 2048 px colour, the empty UV gutter their coarser triangles showed in black filled
 # (sources-3d/humains-gouttieres-612/remplir.py, backlog 612)
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/{t}-couleur.png' for t in ('alchimiste', 'auxiliaire', 'phalangiste', 'serf', 'soigneur')})
+# the evolutions of backlog 612, then the user's remarks of 25/12 (dark cracks out of the cloth, lighter leather and steel) painted over those same images
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-infanterie-612/{t}-couleur.png' for t in ('auxiliaire', 'legionnaire', 'soigneur')})
+# the Soigneur's staff and the Serf's drill made again in Blender (25/12): their 2048 px colour
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-armes-2512/{t}-couleur.png' for t in ('cristal', 'piqueur')})
 # the two Pods, baked again with the contrast set right (backlog 481): the 2048 px colour in the shipped UVs. The Pod
 # supérieur's (tools/blender/z_podsup.py, cut by z_cut.sh with REBAKE=1) has its own folder, with its full export.
 SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')
 SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/podsup-texture-481/podsup-couleur.png')
+# the Ankylosaure's seat, plume and picture made again (backlog 612, sources-3d/humains-dinosaures-0303/anky.py): its own new UVs
+SOURCES['ankylosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/ankylosaure-couleur.png'
+# the Plésiosaure's picture drawn again, its left shoulder flat (same folder, ple.py): its own new UVs
+SOURCES['plesiosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/plesiosaure-couleur.png'
 
 # the last Z units at 2048 px (backlog 170, 25/12), their colour on the shipped UVs: the Coléoptère's own bake, the
 # Drone's done again from its Blender model (sources-3d/drone-hd-0303/refaire.sh)
@@ -132,7 +142,8 @@ def main():
             dst = os.path.join(out, name + '.ktx2')
             # UASTC for the scutum always: the team shader multiplies its dark blue's light by 2.4, which blew ETC1S's
             # blocks up into patches and stair-steps (the user 23/12: « nettoyer la texture du bouclier »); the Légionnaire's
-            # cloth the same, its team colour edged against its dark folds (point 577)
+            # cloth the same, its team colour edged against its dark folds (point 577); the Plésiosaure's skin and
+            # wood, whose colours the shader deepens by 1.8, came out blotched yellow and green (point 612)
             mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' or name in UASTC else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)
             print(f'{name}: {os.path.getsize(dst) / 1e6:.2f} Mo')
