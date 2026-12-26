@@ -10,7 +10,7 @@ export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES, hasFloor } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { bridgeEdges, bridgeShade } from './render/bridgeslab';
-import { hasLavaRiver, lavaBed, lavaMesh, lavaSlide, RIVER_FADE, RIVER_LAND } from './render/lavariver';
+import { hasLavaRiver, lavaBed, lavaMesh, RIVER_FADE, RIVER_LAND } from './render/lavariver';
 import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
@@ -2778,8 +2778,14 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   const land = yield* b.mesh(mat);
   land.userData.noPick = true;
   if (lavaFlows(map)) {
+    // The banks that show face the game's one angle: the picture runs down them, not drawn out as if laid from above alone.
     const { position: p, uv } = land.geometry.attributes;
-    for (let i = 0; i < p.count; i++) if (outDist(map, p.getX(i), p.getZ(i)) > 0) { const [a, b] = lavaSlide(map, p.getX(i), p.getZ(i)); uv.setXY(i, uv.getX(i) + a / 5, uv.getY(i) + b / 5); }
+    for (let i = 0; i < p.count; i++) {
+      const [x, z] = [p.getX(i), p.getZ(i)];
+      if (outDist(map, x, z) <= 0) continue;
+      const drop = (outskirtHeight(map, Math.min(map.width, Math.max(0, x)), Math.min(map.height, Math.max(0, z))) - p.getY(i)) * 0.7;
+      uv.setXY(i, uv.getX(i) + drop / 5, uv.getY(i) + drop / 5);
+    }
   }
   // Beyond the land, a plain black sheet, so the background never shows.
   const sheet = new Mesh(new PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: B.chasm.void ?? 0x000000, toneMapped: false }));
