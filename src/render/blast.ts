@@ -131,7 +131,7 @@ void main() {
     float f0 = floor(f);
     vec4 s = mix(cell(uVolute, f0, 4.0, uv), cell(uVolute, min(f0 + 1.0, 15.0), 4.0, uv), f - f0);
     vec2 e = min(uv, 1.0 - uv);
-    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.38 : 0.6);
+    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.38 : camp == 2 ? 0.42 : 0.6);
     c = uSmoke[camp] * (0.22 + 0.9 * s.g);
     c += ramp(0.45, camp) * 0.55 * heat * (1.0 - smoothstep(0.1, 0.45, life)) * (1.0 - s.g) * (1.0 - uv.y);
   }
@@ -265,14 +265,14 @@ export class Blasts {
     // a Dieux temple comes down rather than blows up (the user 18/12: « garder le principe d'un effondrement plutôt
     // qu'une explosion », « la boule verte de l'explosion n'est pas encore convaincante »): no fireball, its stone
     // blown out in a burst of dust and smoke, lit green from within by the fire under it, thinning as it climbs
-    // (thicker for some: more puffs, bigger)
+    // (thicker for some: more puffs, bigger); shorter and thinner since 26/12, as every building's cloud below
     const puffs = Math.round(6 * boom);
     if (camp === 2)
       for (let i = 0; i < puffs; i++) {
         const a = seed * 1.9 + (i / puffs) * 6.283 + hash(seed + i * 31) * 0.6;
         const out = new Vector3(Math.cos(a), 0, Math.sin(a));
         const y = h * (0.15 + 0.35 * hash(seed + i * 37));
-        this.shapes.push({ kind: 2, camp: i % 2 ? DUST : camp, p: at.clone().addScaledVector(out, s * 0.15).setY(at.y + y), v: out.multiplyScalar(s * (0.9 + 0.5 * hash(seed + i * 41))).setY(s * (0.25 + 0.2 * hash(seed + i * 43))), life: 0, span: 1.8 + 0.8 * hash(seed + i * 47), delay: 0.03 * i, size: s * Math.sqrt(boom) * (0.5 + 0.2 * hash(seed + i * 53)), grow: 1.8, seed: Math.random(), heat: 1 });
+        this.shapes.push({ kind: 2, camp: i % 2 ? DUST : camp, p: at.clone().addScaledVector(out, s * 0.15).setY(at.y + y), v: out.multiplyScalar(s * (0.9 + 0.5 * hash(seed + i * 41))).setY(s * (0.25 + 0.2 * hash(seed + i * 43))), life: 0, span: 1.2 + 0.5 * hash(seed + i * 47), delay: 0.03 * i, size: s * Math.sqrt(boom) * (0.5 + 0.2 * hash(seed + i * 53)), grow: 1.8, seed: Math.random(), heat: 1 });
       }
     // the main ball starts already swollen, to hide the building going (units.ts: not cut up, PLAIN_WRECKS)
     const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => camp !== 2 && this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big, grow: 0.15, seed: Math.random(), heat: 1 });
