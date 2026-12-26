@@ -272,9 +272,9 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow, marks=()):
     return out
 
 
-def cook(b, out, lines, samples=48, marks=None):
+def cook(b, out, lines, samples=48, marks=None, tone=None):
     """lines: function of points and normals, their distance to the nearest line of energy. marks: the same, a list of
-    (matters, strength, colour) painted over."""
+    (matters, strength, colour) painted over. tone: the same, the shade the rest is multiplied by."""
     sc = bpy.context.scene
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
@@ -387,6 +387,11 @@ def cook(b, out, lines, samples=48, marks=None):
             if 'copie' in kinds:
                 worn = np.clip(0.45 + 1.25 * col[k].mean(1), 0.62, 1.25)  # the stone's joints and wear show through
                 col[k] = mix(col[k], (np.broadcast_to(c, P.shape) * (0.5 + 0.5 * ao[ys, xs])[:, None])[k] * worn[:, None], w[k])
+    if tone:
+        free = np.ones(len(P))
+        for kinds, w, _ in marks(P, N) if marks else ():
+            free = np.minimum(free, 1 - np.where(np.isin(M[ys, xs], [MATS.index(m) for m in kinds]), w, 0))
+        col = mix(col, col * tone(P, N, [MATS[m] for m in M[ys, xs]]), free)
     full = np.zeros((PX, PX, 4), np.float32)
     full[ys, xs, :3], full[ys, xs, 3] = np.clip(col, 0, 1), 1
     for _ in range(6):

@@ -53,5 +53,11 @@ b.lathe(DEN * (1, 0, 1), [(0.05, 0.82), (0.11, 0.82), (0.11, 0.90), (0.0, 0.905)
 b.stones(-0.55, -0.45, 0.14, 4, 0.14)
 b.stones(0.62, -0.30, 0.14, 3, 0.13)
 b.unseen()
+# its paving and its inner face near the finished one's trodden earth, its outer stone a little darker
+def tone(P, N, mat):
+    k = np.clip((1.19 - np.hypot(P[:, 0] / 1.22, P[:, 2] / 1.28) * 1.22) / 0.10, 0, 1)[:, None]
+    return np.where(np.isin(mat, ('pierre', 'dalle', 'copie'))[:, None], np.array([0.90, 0.89, 0.88]) * (1 - k) + np.array([0.72, 0.70, 0.66]) * k, 1.0)
+
+
 # the team's colour: its lower band
-b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.13) & (y < 0.34) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x / 1.22, z / 1.28) > 0.94) & ~((np.abs(x) < 0.23) & (z > 0.9))))
+b.finish(out, int(samples), None, b.team(lambda x, y, z, n: (y > 0.13) & (y < 0.34) & (np.abs(n[:, 1]) < 0.6) & (np.hypot(x / 1.22, z / 1.28) > 0.94) & ~((np.abs(x) < 0.23) & (z > 0.9))), tone)

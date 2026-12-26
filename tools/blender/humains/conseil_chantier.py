@@ -63,4 +63,9 @@ def team(x, y, z, n):
     return (far > R - 0.05) & (np.abs(n[:, 1]) < 0.6) & ~door & ((y > 0.55) & (near > 1.42) | (y > 0.35) & (y < 0.46))
 
 
-b.finish(out, int(samples), None, b.team(team))
+def tone(P, N, mat):  # its floor and its inner faces alone, nearer the finished one's shade
+    k = np.isin(mat, ('pierre', 'dalle')) & (np.maximum(np.abs(P[:, 0]), np.abs(P[:, 2])) < R - 0.05)
+    return np.where(k[:, None], np.array([0.80, 0.80, 0.80]), 1.0)
+
+
+b.finish(out, int(samples), None, b.team(team), tone)

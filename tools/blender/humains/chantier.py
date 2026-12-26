@@ -781,13 +781,13 @@ class Site(Building):
             pic, where = self.copied
             self.copied = pic, {new[c]: (u + span[c][0][0] / k, v + span[c][0][1] / k, k) for c, (u, v, k) in where.items() if c in new}
 
-    def finish(self, out, samples=24, lines=None, marks=None):
+    def finish(self, out, samples=24, lines=None, marks=None, tone=None):
         self.tidy()
         P = np.array([self.verts[i] for f in self.faces for i in f[0]])
         print('chantier : min', P.min(0).round(3), 'max', P.max(0).round(3), len(self.faces), 'faces')
         if os.environ.get('ESSAI'):  # its shape alone, to look at: no light, no paint
             return self.sketch(os.path.abspath(out))
-        ob = kit.cook(self, os.path.abspath(out), lines or (lambda P, N: np.full(len(P), 9.0)), samples, marks)
+        ob = kit.cook(self, os.path.abspath(out), lines or (lambda P, N: np.full(len(P), 9.0)), samples, marks, tone)
         if self.nodes:
             self.split(ob, os.path.abspath(out))
 
