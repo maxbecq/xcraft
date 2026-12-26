@@ -131,6 +131,24 @@ describe('the Scarabée with shooters aboard', () => {
     expect(shooters(w, t, 4)).toEqual(new Set(crew.map((c) => c.id)));
   });
 
+  it('told to attack a building, none of them wastes a shot on it once its Bouclier de plasma is up', () => {
+    const w = world();
+    // Aboard, one older than the Scarabée: its turn comes before the Scarabée lets the shielded building be.
+    const old = w.spawn('archer', 0, 30 * FP, 60 * FP);
+    const { s, crew } = load(w, false, 'archer');
+    old.inside = s.id;
+    const b = Object.assign(w.site('portail', 1, 36, 58), { buildLeft: 0, hp: 1e6, maxHp: 1e6 });
+    const near = dummy(w, 'legionnaire', 1, 34 * FP, 57 * FP);
+    w.step([]);
+    w.step([attack(s, b.x, b.y, b)]);
+    run(w, 5);
+    expect(shooters(w, b, 4)).toEqual(new Set([old.id, crew[0].id]));
+    [old.cooldown, crew[0].cooldown] = [0, 0];
+    b.phased = 1000;
+    w.step([]);
+    expect(new Set(w.shots.map((x) => x.to))).toEqual(new Set([near.id]));
+  });
+
   it('empty, or once they are out, takes no target', () => {
     const w = world();
     const t = dummy(w, 'legionnaire', 1, 36 * FP, 60 * FP);

@@ -750,7 +750,7 @@ export function shelter(this: World, e: Entity): void {
   // The target its Scarabée was given, an ally too, once in reach (Adrien 25/12); else what comes near.
   const o = b.order;
   const named = o?.kind === 'attack' && !o.auto ? this.entities.get(o.target) : undefined;
-  const given = named && named.hp > 0 && !named.inside && hits(a, named) && this.gap(b, named) <= range && this.sees(e.owner, named) && !this.sanded(e, named, a);
+  const given = named && named.hp > 0 && !named.inside && !(named.phased > 0 && named.def.kind === 'building') && hits(a, named) && this.gap(b, named) <= range && this.sees(e.owner, named) && !this.sanded(e, named, a);
   const t = given ? named : this.enemyNear(b, range, false, a);
   if (!t) return;
   e.cooldown = ticks(a.cooldown);
