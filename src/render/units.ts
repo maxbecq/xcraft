@@ -1232,9 +1232,12 @@ const FIST_M = new Matrix4();
 const PISTOL = { at: new Vector3(0, -0.062, 0.016), up: new Vector3(0, 0.968, 0.252) };
 const FOREGRIP = { at: new Vector3(0, -0.062, 0.335), up: new Vector3(0, 1, 0) };
 const BUTT = new Vector3(0, -0.03, -0.325);
-/** Where the butt sits from the right shoulder (out, up, on) and how the barrels lie (radians to the left, slope): carried, then fired. */
-const GUN_CARRY = { butt: [0.03, -0.17, 0.1], yaw: 0.5, slope: -0.26 };
-const GUN_FIRED = { butt: [0.07, -0.36, 0.08] };
+/** Where the butt sits from the right shoulder (out, up, on) and how the barrels lie (radians to the left, slope): carried, then
+ * fired. Beside the shoulder, not in it: nearer, the right hand and forearm went into the belly (the user 26/12). */
+const GUN_CARRY = { butt: [0.32, -0.03, 0.13], yaw: 0.62, slope: -0.09 };
+const GUN_FIRED = { butt: [0.15, -0.36, 0.08] };
+/** Which way each elbow goes (out, back) for 1 down: clear of the belly and of the cape. */
+const ELBOWS = { r: [1, 1.1], l: [2.4, 0.45] };
 
 /** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
 function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
@@ -6683,7 +6686,7 @@ export class EntityRenderer {
   }
 
   /**
-   * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): its butt against
+   * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): its butt beside
    * the right shoulder, one fist on the pistol grip, the other under the barrels; the butt goes down under the arm and the
    * barrels up along the lob to fire. False: no such hands.
    */
@@ -6719,8 +6722,8 @@ export class EntityRenderer {
     // The right is (-cos, sin). From the butt's place to the gun's origin, at its pistol grip.
     GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(ahead, -0.04 * Math.min(1, kick)).add(from);
     GUN_P.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
-    this.fistOn(r, PISTOL, k, FIST_X.set(-0.4 * cos - 0.3 * sin, -1, 0.4 * sin - 0.3 * cos));
-    this.fistOn(l, FOREGRIP, k, FIST_X.set(0.35 * cos, -1, -0.35 * sin));
+    this.fistOn(r, PISTOL, k, FIST_X.set(-ELBOWS.r[0] * cos - ELBOWS.r[1] * sin, -1, ELBOWS.r[0] * sin - ELBOWS.r[1] * cos));
+    this.fistOn(l, FOREGRIP, k, FIST_X.set(ELBOWS.l[0] * cos - ELBOWS.l[1] * sin, -1, -ELBOWS.l[0] * sin - ELBOWS.l[1] * cos));
     // The gun hangs from the right hand, which has moved: back to its place in the world.
     const parent = h.tool.parent!;
     for (const o of [r.arm, r.fore, r.hand]) o.updateWorldMatrix(false, false);
