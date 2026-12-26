@@ -1181,13 +1181,15 @@ export class Effects {
         // The air elemental thins into mist where it stood (the user, 04/12: no fall, nothing on the ground): pale puffs
         // swelling and rising, no blast, no debris, no mark.
         for (let i = 0; i < 14; i++) this.spawn(this.tex.smoke, 0xe6eef8, this.at(d.x, d.y, 0.9 + Math.random() * 1.6).add(rnd(0.4)), rnd(0.5).setY(0.4 + Math.random() * 0.6), 1.4 + Math.random() * 0.6, 0.45, 1.4, 0.55, 0, false);
+      } else if (d.type === 'plesiosaure') {
+        // No machine to blow up (the user 26/12: « enlever les projections de débris : il ne s'agit pas d'un bâtiment »):
+        // the living's dust and blot, as its body comes down (units.ts, dying: 14 tiles/s²).
+        this.later.push({ t: Math.sqrt(this.air(d.x, d.y) / 14), fn: () => this.lieDown(d) });
       } else if (d.air) {
         // A flyer blows up in the air; its wreck falls with the unit's body.
         this.explosion(this.at(d.x, d.y, this.air(d.x, d.y)), 0.8);
       } else if (d.type !== 'minerai') {
-        this.dust(this.at(d.x, d.y, 0.3), d.owner);
-        // Raised clear of the snow's bumps, which cut a mark laid lower in half.
-        this.decal(this.at(d.x, d.y, 0.15), STAIN === 'blot' ? 1.3 : 1.6, 0x2a1a12, 15, this.stain);
+        this.lieDown(d);
       }
     }
     // Rappel: a column of light at the zone and at the Obélisque, a soft one while channelling, a flash on arrival.
@@ -5318,6 +5320,13 @@ export class Effects {
       const v = out.multiplyScalar(1.6 + 2.2 * Math.random() * k).setY(0.15 + Math.random() * 0.35);
       this.spawn(this.tex.smoke, color, at, v, 0.9 + Math.random() * 0.8, 0.35, 1.3 + k, 0.55 * (0.4 + 0.6 * k), -0.05, false);
     }
+  }
+
+  /** A body come to the ground: its dust and its blot. */
+  private lieDown(d: { x: number; y: number; owner: number }): void {
+    this.dust(this.at(d.x, d.y, 0.3), d.owner);
+    // Raised clear of the snow's bumps, which cut a mark laid lower in half.
+    this.decal(this.at(d.x, d.y, 0.15), STAIN === 'blot' ? 1.3 : 1.6, 0x2a1a12, 15, this.stain);
   }
 
   private dust(p: Vector3, owner: number): void {
