@@ -1192,7 +1192,7 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     float strewn = bank + (lNoise(at * 2.3 + 40.0) - 0.5) * 0.5;
     float piece = mix(fine, coarse, smoothstep(-0.55, -0.3, strewn + (lNoise(at * 1.1 + 70.0) - 0.5) * 0.4));
     float lies = smoothstep(-0.95, -0.45, strewn) * smoothstep(0.0, 0.12, a);
-    ground = mix(ground * (1.0 - 0.3 * lies), mix(vec3(0.034, 0.036, 0.039), vec3(0.054, 0.05, 0.047), gDust) * clamp(piece, 0.25, 1.9), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
+    ground = mix(ground * (1.0 - 0.3 * lies), mix(vec3(0.034, 0.036, 0.039), vec3(0.054, 0.05, 0.047), gDust * gDust * gDust) * clamp(piece, 0.25, 1.9), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
     // Its palest faces held back: in the sun they stood out as snow.
     return mix(ground, bare * pow(0.14 / max(high, 0.02), 0.45) * vec3(0.44, 0.415, 0.4), gBare);
   }` : `vec3 lipOver(vec3 ground, vec2 at, float a) {
@@ -2306,12 +2306,12 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         // falaise et les autres terrains ne se fait pas bien »): the ash bites its slabs, their joints first, paler and paler, then
         // its broken pieces lie on the ash (rubbleEdge), and no line follows the grid. off: tiles in from that end, below 0 down a ramp.
         float off = texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).g * ${INLAND.toFixed(1)} - 1.8 * clamp(1.9 - vLevel, 0.0, 1.0);
-        off += ((gFbm(vGround * 0.45 + 61.0) - 0.5) * 2.6 + (gNoise(vGround * 2.1 + 9.0) - 0.5) * 0.6) * smoothstep(-0.6, 1.0, off);
+        off += ((gFbm(vGround * 0.34 + 61.0) - 0.46) * 4.6 + (gNoise(vGround * 2.1 + 9.0) - 0.5) * 0.7) * smoothstep(-0.4, 1.4, off);
         float tone = dot(high, vec3(0.3333)) / ${B.high.mean.toFixed(3)} - 1.0;
         gDust = 1.0 - smoothstep(0.3, 4.4, off);
         float grit = (gNoise(vGround * 5.3 + 2.0) - 0.5) * 0.5 + (gNoise(vGround * 13.0) - 0.5) * 0.3;
-        gHigh = smoothstep(0.0, 0.3, off - 1.15 + clamp(tone, -1.0, 0.8) * 0.8 + grit * 0.5); // whole slabs of it left alone in the ash
-        gBank = 1.0 - smoothstep(0.3, 1.8, abs(off - 0.9));
+        gHigh = smoothstep(0.0, 0.3, off - 0.8 + clamp(tone, -1.0, 0.8) * 0.8 + grit * 0.5); // whole slabs of it left alone in the ash
+        gBank = 1.0 - smoothstep(0.3, 1.8, abs(off - 0.6));
         high = mix(high * mix(vec3(1.0), vec3(1.6, 1.36, 1.1), gDust), texelColor.rgb * 0.9, 0.9 * smoothstep(0.0, 0.35, gDust * 1.55 - 0.72 - clamp(tone, -1.0, 1.0) * 0.55 + grit) + 0.7 * gDust * (1.0 - gDust));
         texelColor.rgb = mix(texelColor.rgb, high, gHigh);` : ''}
         diffuseColor *= texelColor;`)
