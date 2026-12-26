@@ -1236,7 +1236,9 @@ const BUTT = new Vector3(0, -0.03, -0.325);
  * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
  * barrels lie (radians to the left, slope), those of a gun fired being along its shot. */
 const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
-const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [1.93, -1.5, 0.3] };
+/** How long (s) its barrel takes to go up to fire, and down again. */
+const GUN_UP = 0.18;
+const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [2.8, -1.2, -0.4] };
 /** How it stands to fire (bone, axis, radians): the body turned to the right behind the gun, the head staying on the foe, the
  * left leg ahead with its knee bent, the right one braced behind, both feet flat; and how much lower that puts it. */
 const STANCE = [['Hips', 'up', -0.66], ['Head', 'up', 0.66], ['LeftUpLeg', 'side', -0.38], ['LeftLeg', 'side', 0.45], ['LeftFoot', 'side', -0.07], ['RightUpLeg', 'side', 0.14], ['RightLeg', 'side', 0.1], ['RightFoot', 'side', -0.24]] as const;
@@ -6683,7 +6685,7 @@ export class EntityRenderer {
    * the right shoulder, one fist on the pistol grip, the other under the barrels; to fire, the body turns behind the gun,
    * the butt goes down before the shoulder and the barrels up along the lob. False: no such hands.
    */
-  private holdFists(v: View, kick: number, dt: number): boolean {
+  private holdFists(v: View, e: Entity, kick: number, dt: number): boolean {
     if (v.fists === undefined) v.fists = ((m) => {
       const [r, l] = ['Right', 'Left'].map((side) => {
         const [arm, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map((n) => m.getObjectByName(side + n));
@@ -6698,8 +6700,16 @@ export class EntityRenderer {
     if (!v.fists || !h) return false;
     const { r, l, stance, clip } = v.fists;
     for (const c of clip) c.q.copy(c.bone.quaternion);
-    const firing = kick > 0 && v.aimAt !== undefined;
-    const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / 0.18)));
+    // A shot that waits for the barrel to be up (aimShots): raised for it, whatever has become of its foe since.
+    const face = FACE_TO.get(e.id);
+    const coming = face?.fires !== undefined && face.fires > performance.now() / 1000;
+    if (coming) {
+      v.aimAt = Math.atan2(face.x - e.x, face.y - e.y);
+      (v.aimTo ??= new Vector3()).set(face.x / FP, heightAt(this.map, face.x / FP, face.y / FP) + 0.5, face.y / FP);
+      kick = 0;
+    }
+    const firing = coming || (kick > 0 && v.aimAt !== undefined);
+    const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / GUN_UP)));
     if (!this.inView(v.root.position.x, v.root.position.z)) return true;
     if (fire > 0) {
       v.model.updateWorldMatrix(true, true);
@@ -6717,18 +6727,36 @@ export class EntityRenderer {
     for (const o of [l.arm.parent!, l.arm, l.fore, l.hand]) o.updateWorldMatrix(false, false);
     const k = GUN_S.setFromMatrixScale(h.tool.matrixWorld).x;
     const from = HAND_R.setFromMatrixPosition(r.arm.matrixWorld);
-    const face = firing ? v.aimAt! : v.heading;
-    const [sin, cos] = [Math.sin(face), Math.cos(face)];
-    const ahead = GUN_A.set(Math.sin(face + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(face + GUN_CARRY.yaw)).normalize();
-    if (fire > 0) ahead.lerp((v.aimTo && lobLaunch(v.type, from, v.aimTo, HAND_L)) || HAND_L.set(sin, 0.12, cos), fire).normalize();
+    const [sin, cos] = [Math.sin(v.heading), Math.cos(v.heading)];
+    const ahead = GUN_A.set(Math.sin(v.heading + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(v.heading + GUN_CARRY.yaw)).normalize();
     const held = (k: 'butt' | 'r' | 'l') => GUN_CARRY[k].map((x, i) => x + (GUN_FIRED[k][i] - x) * fire);
     const [out, up, on] = held('butt');
     const [ro, ru, rb] = held('r');
     const [lo, lu, lb] = held('l');
-    GUN_Q.setFromRotationMatrix(FIST_M.lookAt(ahead, FIST_W.set(0, 0, 0), FIST_U.set(0, 1, 0)));
-    // The right is (-cos, sin). From the butt's place to the gun's origin, at its pistol grip.
-    GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(ahead, -0.04 * Math.min(1, kick)).add(from);
-    GUN_P.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
+    // The butt's place: the right is (-cos, sin).
+    from.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
+    // From the butt's place to the gun's origin, at its pistol grip.
+    const lay = (way: Vector3) => {
+      GUN_Q.setFromRotationMatrix(FIST_M.lookAt(way, FIST_W.set(0, 0, 0), FIST_U.set(0, 1, 0)));
+      GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(way, -0.04 * Math.min(1, kick)).add(from);
+    };
+    if (fire > 0) {
+      // Along the start of the grenade's arc from the mouth, which the barrel's own slope moves: a few rounds settle it.
+      // Turned with the body, which still comes round to its foe.
+      const round = v.aimAt === undefined ? 0 : v.heading - v.aimAt;
+      const up = HAND_L.set(sin, 0.12, cos).normalize();
+      for (let i = 0; v.aimTo && i < 12; i++) {
+        lay(up);
+        const mouth = HAND_S.copy(up).multiplyScalar(k * (h.tool.userData.tip as number)).add(GUN_P);
+        // Seen from the gunner, the foe is brought round to where the body looks.
+        const to = HAND_P.copy(v.aimTo).sub(v.root.position).applyAxisAngle(FIST_U.set(0, 1, 0), round).add(v.root.position);
+        const way = lobLaunch(v.type, mouth, to, FIST_D);
+        if (!way) break;
+        up.add(way).normalize(); // half the way each round: on a foe at its feet, the whole of it swung to and fro
+      }
+      ahead.lerp(up, fire).normalize();
+    }
+    lay(ahead);
     this.fistOn(r, PISTOL, k, FIST_X.set(-ro * cos - rb * sin, ru, ro * sin - rb * cos));
     this.fistOn(l, FOREGRIP, k, FIST_X.set(lo * cos - lb * sin, lu, -lo * sin - lb * cos));
     // The gun hangs from the right hand, which has moved: back to its place in the world.
@@ -6917,7 +6945,7 @@ export class EntityRenderer {
         this.pose(v, dt);
         if (moving) this.aimArms(v);
         const kick = attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0;
-        if (!hast && this.holdFists(v, moving ? 0 : kick, dt)) return;
+        if (!hast && this.holdFists(v, e, moving ? 0 : kick, dt)) return;
         if (hast) this.holdHast(v);
         else this.holdAim(v, kick);
         this.leftGrip(v);
@@ -7400,6 +7428,14 @@ export class EntityRenderer {
     const now = performance.now();
     for (const id of new Set(world.shots.map((s) => s.id))) {
       const v = id === undefined ? undefined : this.views.get(id);
+      // The Phalange's first grenade waits for its barrel to be up and its body round (holdFists), not leaving from the hip.
+      if (v?.fists) {
+        const [e, s] = [world.entities.get(id!), world.shots.find((s) => s.id === id)!];
+        const off = e ? Math.atan2(s.x2 - e.x, s.y2 - e.y) - v.heading : 0;
+        const wait = Math.max((1 - v.fists.fire) * GUN_UP, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) / TURN_SPEED);
+        if (wait > 0.01) FACE_TO.set(id!, { x: s.x2, y: s.y2, until: now / 1000 + wait + 0.05, fires: now / 1000 + wait });
+        continue;
+      }
       const o = v?.weapon ? (v.weapon.pivot ? undefined : v.weapon.o) : (v?.model.userData.turret as Object3D | null | undefined);
       if (!v || !o?.parent) continue;
       const ud = o.userData;

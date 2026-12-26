@@ -62,3 +62,17 @@ it('its shot is drawn once its body is round, not before', () => {
   collect();
   expect(fire).toHaveBeenCalledTimes(2);
 });
+
+it("a Phalange's grenade waits for its barrel to be up and its body round, not once it stands so", () => {
+  const e = { id: 7, x: 4 * FP, y: 4 * FP };
+  const units = new EntityRenderer(new Scene(), map) as unknown as { views: Map<number, unknown>; aimShots(w: World): void };
+  const waits = (fire: number, heading: number) => {
+    FACE_TO.clear();
+    units.views.set(7, { type: 'phalangiste', model: new Group(), heading, fists: { fire } });
+    units.aimShots({ tick: 1, entities: new Map([[7, e]]), shots: [{ x1: e.x, y1: e.y, x2: e.x, y2: e.y + 3 * FP, kind: 'ranged', id: 7 }] } as unknown as World);
+    return (FACE_TO.get(7)?.fires ?? performance.now() / 1000) - performance.now() / 1000;
+  };
+  expect(waits(1, 0)).toBeCloseTo(0, 3);
+  expect(waits(0, 0)).toBeCloseTo(0.18, 3);
+  expect(waits(1, Math.PI)).toBeCloseTo(Math.PI / 9, 3);
+});
