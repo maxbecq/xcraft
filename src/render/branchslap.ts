@@ -45,10 +45,10 @@ const spine = (side: Side): Spine => {
 const SPINES: Record<Side, Spine> = { 1: spine(1), [-1]: spine(-1) };
 
 /** How late (s) each part goes after the shoulder, up to the wrist; the hand hardly more. */
-const WRIST_LAG = 0.06;
-const lagAt = (s: number) => WRIST_LAG * (s < WRIST ? s / WRIST : 1 + 0.25 * ((s - WRIST) / (1 - WRIST)));
+const WRIST_LAG = 0.045;
+const lagAt = (s: number) => WRIST_LAG * (s < WRIST ? s / WRIST : 1 + 0.1 * ((s - WRIST) / (1 - WRIST)));
 /** Rows of the pose's table: a point off the wood (a twig, a leaf, a claw to the side) trails its place on it by so many. */
-const TRAILS = [0, 0.012];
+const TRAILS = [0, 0.008];
 
 const S = MathUtils.smootherstep, { degToRad: RAD, clamp, lerp } = MathUtils;
 /** Drawn back by READY; thrown from GO, faster and faster; the shoulder passes its foe at DOWN (the hand lands at SLAP_HIT:
