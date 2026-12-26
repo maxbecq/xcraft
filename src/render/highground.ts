@@ -8,7 +8,7 @@ import { isLite } from './textures';
  */
 export interface HighGround { biome: string; size: [number, number]; mean: number; gain: number }
 export const HIGH_GROUNDS: Record<string, HighGround> = {
-  'lune-mer': { biome: 'lune', size: [20, 15], mean: 0.05, gain: 0.85 },
+  'lune-mer': { biome: 'lune', size: [20, 15], mean: 0.05, gain: 0.82 },
   'glace-bleue': { biome: 'glace', size: [20, 15], mean: 0.14, gain: 1.25 },
   'etrange-schiste': { biome: 'alien', size: [20, 15], mean: 0.06, gain: 1.05 },
 };
