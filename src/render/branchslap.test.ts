@@ -66,3 +66,17 @@ it('bends as it comes down: the hand behind the forearm, not one block', () => {
 it("its arm is back at rest before its next blow (cooldown 2.5: 36 ticks, 1.8 s)", () => {
   expect(SLAP_END).toBeLessThanOrEqual(1.8);
 });
+
+it('takes each arm in turn for a foe in front, always the right one for a foe behind (the trunk hides the other)', () => {
+  const arms = (z: number) => {
+    const { model, mesh, trunk } = tree();
+    return [1, 2, 3].map((k) => {
+      branchSlap(model, 7, new Map([[7, { x: 0.18, z, t: 0 }]]), SLAP_HIT - 0.16);
+      const right = middle(mesh, trunk, 24).y > 1.2 ? 'right' : 'left';
+      branchSlap(model, 7, new Map(), k);
+      return right;
+    });
+  };
+  expect(arms(0.98)).toEqual(['right', 'left', 'right']);
+  expect(arms(-0.98)).toEqual(['right', 'right', 'right']);
+});

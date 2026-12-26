@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DataTexture, FloatType, type Material, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, RGBAFormat, Skeleton, type SkinnedMesh, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, DataTexture, FloatType, type Material, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, RGBAFormat, Skeleton, type SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { LUNGES } from './effects';
 import { SHARED } from './models';
 import { depthFor } from './shadowdepth';
@@ -137,6 +137,19 @@ class ArmBones extends Skeleton {
 /** Bones no arm uses now, their pictures kept on the graphics chip for the next slap. */
 const SPARE: ArmBones[] = [];
 
+/** The node of the arm on `side` nearest to a point, and how far. */
+function nearest(q: Vector3, side: Side): readonly [number, number] {
+  let [k, d] = [0, Infinity];
+  for (let j = 0; j <= NODES; j++) {
+    const e = SPINES[side].at[j].distanceToSquared(q);
+    if (e < d) [k, d] = [j, e];
+  }
+  return [k, Math.sqrt(d)];
+}
+
+/** Whether a loose piece, by its middle, goes with the arm on `side`. */
+const held = (mid: Vector3, side: Side) => mid.x * side >= 0.34 && mid.y <= 1.75 && nearest(mid, side)[1] <= 0.5;
+
 /** The bones (four at most) that carry a point with the arm on `side`, into `index` and `weight` at `i`. `mid`: the middle
  * of its piece, when that is one of its own (forearm and hand, cuff, twig, leaf), carried whole, and `stiff` when small
  * (a twig, a leaf: turned as one); the trunk's own mass only from the shoulder out. */
@@ -144,17 +157,9 @@ function carry(p: Vector3, side: Side, i: number, index: Uint8Array, weight: Flo
   index[i * 4] = STILL;
   weight[i * 4] = 1;
   const { at } = SPINES[side];
-  const near = (q: Vector3) => {
-    let [k, d] = [0, Infinity];
-    for (let j = 0; j <= NODES; j++) {
-      const e = at[j].distanceToSquared(q);
-      if (e < d) [k, d] = [j, e];
-    }
-    return [k, Math.sqrt(d)] as const;
-  };
   let w = 1;
   if (mid) {
-    if (mid.x * side < 0.34 || mid.y > 1.75 || near(mid)[1] > 0.5) return;
+    if (!held(mid, side)) return;
   } else {
     if (p.x * side < 0.28 || p.y > 1.85 || p.y < 0.85) return;
     // measured on the model: down by the belt a clear gap parts the arm (from 0.4 out) from the trunk, whose foot
@@ -165,7 +170,7 @@ function carry(p: Vector3, side: Side, i: number, index: Uint8Array, weight: Flo
     if (w <= 0) return;
   }
   if (stiff) p = mid!;
-  const [k, off] = near(p);
+  const [k, far] = nearest(p, side), off = stiff ? 0 : far; // a twig or a leaf goes with the wood it is on, never away from it
   const node = Math.min(NODES - 1, k > 0 && at[k - 1].distanceToSquared(p) < (at[k + 1]?.distanceToSquared(p) ?? Infinity) ? k - 1 : k);
   const step = STEP.copy(at[node + 1]).sub(at[node]);
   const next = MathUtils.clamp(p.clone().sub(at[node]).dot(step) / step.lengthSq(), 0, 1);
@@ -182,6 +187,9 @@ function carry(p: Vector3, side: Side, i: number, index: Uint8Array, weight: Flo
   const sum = bones.reduce((n, b) => n + b[1], 0);
   bones.forEach(([bone, share], n) => ((index[i * 4 + n] = bone), (weight[i * 4 + n] = share / sum)));
 }
+
+/** Points under which a loose piece is a twig, a leaf: turned as one, never bent. */
+const STIFF = 140;
 
 /** A shape with the bones of each arm, its other data the resting shape's own: made once for all the trees that share it. */
 const ARMED = new WeakMap<BufferGeometry, Record<Side, BufferGeometry>>();
@@ -206,16 +214,30 @@ function armed(mesh: Mesh): Record<Side, BufferGeometry> {
   }
   const index = rest.index!.array;
   for (let k = 0; k < index.length; k += 3) up[find(index[k + 1])] = up[find(index[k + 2])] = find(index[k]);
-  const pieces = new Map<number, { mid: Vector3; count: number }>();
+  type Piece = { mid: Vector3; count: number; box: Box3 };
+  const pieces = new Map<number, Piece>();
   for (let i = 0; i < pos.count; i++) {
     const r = find(i);
-    const q = pieces.get(r) ?? { mid: new Vector3(), count: 0 };
+    const q = pieces.get(r) ?? { mid: new Vector3(), count: 0, box: new Box3() };
     q.mid.add(v.fromArray(p, i * 3));
+    q.box.expandByPoint(v);
     q.count++;
     pieces.set(r, q);
   }
   const trunk = Math.max(...[...pieces.values()].map((q) => q.count));
   for (const q of pieces.values()) q.mid.divideScalar(q.count);
+  // the bits of one twig, each a piece of its own, turn as one: about the same middle (not the
+  // leaves: a crown of them); only those an arm holds, or the belt's knot would go with the twigs that touch it
+  if (trunk >= 100) {
+    const small = [...pieces.values()].filter((q) => q.count < STIFF && held(q.mid, q.mid.x < 0 ? -1 : 1)).map((q) => ({ all: [q], box: q.box.clone().expandByScalar(0.01) }));
+    for (let i = 0; i < small.length; i++)
+      for (let j = i + 1; j < small.length; j++)
+        if (small[i].box.intersectsBox(small[j].box)) {
+          small[i].all.push(...small[j].all), small[i].box.union(small[j].box);
+          small.splice(j, 1), (j = i);
+        }
+    for (const { all, box } of small) for (const q of all) box.getCenter(q.mid);
+  }
   if (!rest.boundingSphere) rest.computeBoundingSphere();
   if (!rest.boundingBox) rest.computeBoundingBox();
   const arm = (side: Side) => {
@@ -223,7 +245,7 @@ function armed(mesh: Mesh): Record<Side, BufferGeometry> {
     for (let i = 0; i < pos.count; i++) {
       const q = pieces.get(find(i))!;
       const loose = q.count < trunk || q.count < 100; // the leaves have no trunk: every one is loose
-      carry(v.fromArray(p, i * 3), side, i, bones, shares, loose ? q.mid : undefined, q.count < 140);
+      carry(v.fromArray(p, i * 3), side, i, bones, shares, loose ? q.mid : undefined, q.count < STIFF);
     }
     const g = new BufferGeometry();
     for (const [name, a] of Object.entries(rest.attributes)) g.setAttribute(name, a);
@@ -303,7 +325,8 @@ export function branchSlap(model: Object3D, id: number, lunges: typeof LUNGES, d
     if (!parts.length) return;
     // the way to its foe in its own frame
     const { x, z } = V.set(l.x, 0, l.z).applyQuaternion(parts[0].mesh.parent!.getWorldQuaternion(Q).invert());
-    const side: Side = Math.abs(x) > 0.55 ? (x > 0 ? 1 : -1) : LAST.get(model) === 1 ? -1 : 1;
+    // the arm on its foe's side; each in turn for one in front; behind, the right one: the trunk hides the left from the camera
+    const side: Side = Math.abs(x) > 0.55 ? (x > 0 ? 1 : -1) : z > 0 && LAST.get(model) === 1 ? -1 : 1;
     LAST.set(model, side);
     // the same arm goes on from where it is
     const from = s?.side === side ? s.pose : pose(side);
