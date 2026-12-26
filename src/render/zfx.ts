@@ -200,85 +200,75 @@ function cutHorns(g: BufferGeometry, cut: number) {
   return c;
 }
 
-const CLAW_METAL = new MeshStandardMaterial({ color: 0x5a645e, metalness: 0.75, roughness: 0.4 });
-const CLAW_DARK = new MeshStandardMaterial({ color: 0x2a302c, metalness: 0.6, roughness: 0.55 });
-const CLAW_LIGHT = new MeshStandardMaterial({ color: 0x1a2a14, emissive: 0x8cff5a, emissiveIntensity: 1.2 });
+/** How far over its ground the claw's shoulder is drawn (tools/blender/z_patte.py FOOT). */
+const CLAW_FOOT = 0.4;
+/** The claw's rams: the joint whose bending slides each. */
+const CLAW_RAMS = ['clawElbow', 'clawWrist'] as const;
 
 /**
  * The Kit Patte ultramécanique fitted (the user 07/12: « pas une icône, mais un vrai ajout, comme une grande patte
- * greffée à côté de l'arme, comme une sorte de bras agrippeur »): a long arm of Z metal on a socle's flank, shoulder,
- * upper arm, forearm and a claw of three hooked fingers, a green light at its joints; built once, laid on the socle's
- * model (render/units.ts), a little over its height in reach. Its pose: poseClaw.
+ * greffée à côté de l'arme, comme une sorte de bras agrippeur »): an arm built as the walkers' legs (`kit`, a copy of
+ * tools/blender/z_patte.py's model; the user 26/12: « il faut la détailler et la texturer mieux, en s'inspirant du design
+ * des pattes existantes »), its shoulder at the group's origin, laid on the socle's model (render/units.ts). The model
+ * holds one finger, set here three times round the wrist, and its rams' rods beside it, hung here on their pins. Its
+ * pose: poseClaw.
  */
-export function clawArm(size: number): Group {
+export function clawArm(size: number, kit: Object3D): Group {
   const g = new Group();
   g.name = 'clawArm';
-  const part = (geo: BufferGeometry, mat: MeshStandardMaterial, parent: Object3D, x = 0, y = 0, z = 0) => {
-    const m = new Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    m.userData.noPick = true;
-    parent.add(m);
-    return m;
-  };
-  const joint = (name: string, parent: Object3D, y: number) => {
-    const j = new Group();
-    j.name = name;
-    j.position.y = y;
-    parent.add(j);
-    part(new CylinderGeometry(0.075, 0.075, 0.13, 12).rotateZ(Math.PI / 2), CLAW_DARK, j);
-    part(new CylinderGeometry(0.03, 0.03, 0.14, 8).rotateZ(Math.PI / 2), CLAW_LIGHT, j);
-    return j;
-  };
-  // its mount, bolted to the flank, and the shoulder turning on it
-  part(new BoxGeometry(0.1, 0.22, 0.26), CLAW_DARK, g);
-  const shoulder = joint('clawShoulder', g, 0);
-  part(new BoxGeometry(0.09, 0.62, 0.1).translate(0, 0.31, 0), CLAW_METAL, shoulder);
-  part(new BoxGeometry(0.03, 0.5, 0.12).translate(0.05, 0.31, 0), CLAW_DARK, shoulder); // a piston along it
-  const elbow = joint('clawElbow', shoulder, 0.62);
-  part(new BoxGeometry(0.08, 0.56, 0.085).translate(0, 0.28, 0), CLAW_METAL, elbow);
-  const wrist = joint('clawWrist', elbow, 0.56);
-  part(new CylinderGeometry(0.06, 0.08, 0.1, 10).translate(0, 0.05, 0), CLAW_DARK, wrist);
-  // three hooked fingers round the wrist, each two links
-  for (let i = 0; i < 3; i++) {
-    const f = new Group();
-    f.name = `clawFinger${i}`;
-    f.rotation.y = (i * Math.PI * 2) / 3;
-    f.position.y = 0.09;
-    wrist.add(f);
-    const base = new Group();
-    base.position.z = 0.05;
-    f.add(base);
-    part(new BoxGeometry(0.035, 0.2, 0.035).translate(0, 0.1, 0), CLAW_METAL, base);
-    const tip = new Group();
-    tip.position.y = 0.2;
-    tip.rotation.x = -0.9;
-    base.add(tip);
-    part(new ConeGeometry(0.022, 0.14, 6).translate(0, 0.07, 0), CLAW_DARK, tip);
-  }
+  g.add(kit);
+  kit.position.y = -CLAW_FOOT;
+  const at = (name: string) => kit.getObjectByName(name)!;
+  const wrist = at('clawWrist'), finger = at('clawFinger');
+  finger.removeFromParent();
+  const fingers = [0, 1, 2].map((i) => {
+    const turn = new Group();
+    turn.position.y = finger.position.y;
+    turn.rotation.y = (i * Math.PI * 2) / 3;
+    const f = i ? finger.clone() : finger;
+    f.position.y = 0;
+    turn.add(f);
+    wrist.add(turn);
+    return f;
+  });
+  const rams = CLAW_RAMS.map((joint, k) => {
+    const rod = at(`clawRod${k}`), pin = at(`clawPin${k}`);
+    pin.add(rod);
+    rod.position.set(0, 0, 0);
+    return { joint: at(joint), ram: at(`clawRam${k}`), pin, rod };
+  });
+  g.userData.claw = { kit, shoulder: at('clawShoulder'), elbow: at('clawElbow'), wrist, fingers, rams };
+  g.traverse((o) => (o.userData.noPick = true));
   g.scale.setScalar(size);
   return g;
 }
 
 /**
  * The claw's pose: folded along the flank at rest (`reach` 0), its fingers half shut and stirring now and then; reaching
- * forward and down to grip a cliff's edge as the socle climbs (`reach` 1), its fingers shut on it.
+ * forward and down to grip a cliff's edge as the socle climbs (`reach` 1), its fingers shut on it. Its rams follow.
  */
 export function poseClaw(g: Object3D, t: number, reach: number): void {
-  const s = g.getObjectByName('clawShoulder');
-  const e = g.getObjectByName('clawElbow');
-  const w = g.getObjectByName('clawWrist');
-  if (!s || !e || !w) return;
+  const { kit, shoulder, elbow, wrist, fingers, rams } = g.userData.claw as {
+    kit: Object3D; shoulder: Object3D; elbow: Object3D; wrist: Object3D; fingers: Object3D[]; rams: Record<'joint' | 'ram' | 'pin' | 'rod', Object3D>[];
+  };
   const k = MathUtils.smoothstep(reach, 0, 1);
+  // turned outwards on its round base, its wrist up at rest: straight ahead, its fingers went into the hull at rest and
+  // into the hull and the legs as it reached out (634, measured on the three socles)
+  kit.rotation.y = MathUtils.lerp(-0.25, -0.7, k);
   // folded: the upper arm back and up, the forearm folded forward over it; reaching: ahead and down, its claw kept
   // close in front of the body so it grips the edge and does not plunge into the cliff (the user 07/12)
-  s.rotation.x = MathUtils.lerp(-0.93, 0.72, k) + 0.04 * Math.sin(t * 1.3);
-  e.rotation.x = MathUtils.lerp(2.8, 1.75, k);
-  w.rotation.x = MathUtils.lerp(0.3, 0.6, k);
+  shoulder.rotation.x = MathUtils.lerp(-0.93, 0.72, k) + 0.04 * Math.sin(t * 1.3);
+  elbow.rotation.x = MathUtils.lerp(2.8, 1.75, k);
+  wrist.rotation.x = MathUtils.lerp(-0.2, 0.6, k);
   const stir = Math.max(0, Math.sin(t * 0.9)) ** 8; // a flex of the fingers every few seconds
-  for (let i = 0; i < 3; i++) {
-    const f = g.getObjectByName(`clawFinger${i}`)?.children[0];
-    if (f) f.rotation.x = MathUtils.lerp(0.45 - 0.35 * stir, 0.15, k);
+  for (const f of fingers) f.rotation.x = MathUtils.lerp(0.45 - 0.35 * stir, 0.15, k);
+  // each ram on the line from its foot to its pin, which turns with the joint; its rod back along that line
+  for (const { joint, ram, pin, rod } of rams) {
+    const bend = joint.rotation.x, c = Math.cos(bend), s = Math.sin(bend);
+    const y = joint.position.y + pin.position.y * c - pin.position.z * s - ram.position.y;
+    const z = joint.position.z + pin.position.y * s + pin.position.z * c - ram.position.z;
+    ram.rotation.x = Math.atan2(z, y);
+    rod.rotation.x = ram.rotation.x + Math.PI - bend;
   }
 }
 

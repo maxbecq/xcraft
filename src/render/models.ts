@@ -679,8 +679,8 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'] };
 /** Their team materials, by type and material name (`isis:cape`), one per seat. */
 const partSkins = new Map<string, MeshStandardMaterial[]>();
-/** The Z modules wearing a band of the player's colour. */
-const TEAM_MODULES = new Set(['zw_affut', 'zw_fuseau', 'zw_potence']);
+/** The Z modules and kits wearing a band of the player's colour. */
+const TEAM_MODULES = new Set(['zw_affut', 'zw_fuseau', 'zw_potence', 'kitpatte']);
 const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis', 'branchemob']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -2468,7 +2468,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         // Rust, damp and grime: heavy on buildings, light on soldiers, none on mineral fields.
         // Isdaris technology stays almost pristine.
         const d = DEFS[type];
-        if (type.startsWith('zw_') || type === 'kitdetection' || type === 'kitreparateur') {
+        if (type.startsWith('zw_') || type === 'kitdetection' || type === 'kitreparateur' || type === 'kitpatte') {
           // A Z weapon module, or a socle's kit (render/units.ts KIT_POSES): the light wear of the Z machines it sits on,
           // and only a faint rim (a strong warm one read as a pale yellow outline round every module).
           if (WEAPON_DISCS[type]) trimDisc(gltf.scene, WEAPON_DISCS[type]);

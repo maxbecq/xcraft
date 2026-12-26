@@ -445,7 +445,7 @@ const CLAW_BACK: Record<string, number> = { quadripode: 0.4, hexapode: 0.3, octo
 /** Its size, in machine heights: too small on the two bigger ones at the Quadripode's 0.75. At 1.5 it touches the radar on the
  * Hexapode and the Réparateur's arms on the Octopode (634). */
 const CLAW_SIZE: Record<string, number> = { hexapode: 1.31, octopode: 1.31 };
-const KIT_MODELS = ['kitdetection', 'kitreparateur'];
+const KIT_MODELS = ['kitdetection', 'kitreparateur', 'kitpatte'];
 WEAPON_MODELS.push(...KIT_MODELS);
 /** The radar's turn, rad/s: once every 3 s, as on the board's film. */
 const RADAR_SPIN = (2 * Math.PI) / 3;
@@ -2353,7 +2353,7 @@ export class EntityRenderer {
     };
     measure(body);
     const size = (drawn.max.y - drawn.min.y) * (CLAW_SIZE[e.type] ?? 0.75);
-    const arm = clawArm(size);
+    const arm = clawArm(size, model('kitpatte', teamMaterials[e.owner] ?? teamMaterials[0]));
     // Its foot on the hull, found by rays dropped from the flank inwards: the first to land on its back, not lower down its
     // side. It was set against the box of the topmost part, which reaches wider and lower than the hull: seen from
     // behind, it hung in the air or lay beside the feet (634, Adrien 25/12).
@@ -5758,7 +5758,7 @@ export class EntityRenderer {
       // rest, it reaches out and grips the edge while the socle climbs a cliff (render/zfx.ts clawArm, poseClaw).
       // Kept on the model as it is bolted on: looked for by name, every unit's whole model was walked every frame.
       const claw = v.claw;
-      const fitted = climber && (KIT_LANDS.get(`${e.id}:kitpatte`) ?? 0) <= now / 1000;
+      const fitted = climber && templates.has('kitpatte') && (KIT_LANDS.get(`${e.id}:kitpatte`) ?? 0) <= now / 1000;
       if (fitted && !claw) {
         v.claw = this.fitClaw(v, e);
       } else if (!fitted && claw) {
