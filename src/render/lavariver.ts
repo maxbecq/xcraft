@@ -57,10 +57,24 @@ export function lavaRivers(map: GameMap): Point[][] {
   return lines;
 }
 
+/** The river's point whose side lies nearest, and how far off that is (below 0: in the lava). */
+function nearest(map: GameMap, x: number, z: number): [d: number, at: Point] {
+  let [d, at]: [number, Point] = [Infinity, [0, 0, 0]];
+  for (const l of lavaRivers(map)) for (const p of l) { const e = Math.hypot(p[0] - x, p[1] - z) - p[2]; if (e < d) [d, at] = [e, p]; }
+  return [d, at];
+}
+
+/** How far the ground's picture slides at a point of a river's bank, in tiles: laid from above alone, it would be drawn out down the slope. */
+export function lavaSlide(map: GameMap, x: number, z: number): [number, number] {
+  const deep = lavaBed(map, x, z)[0];
+  if (!deep) return [0, 0];
+  const [, [px, pz]] = nearest(map, x, z), k = (-deep * LEVEL_HEIGHT * 0.65) / (Math.hypot(x - px, z - pz) || 1);
+  return [(x - px) * k, (z - pz) * k];
+}
+
 /** How deep the land beyond the edges is cut at a point by a river, 0 to 1 (a level), and how near its lava is, 0 to 1. */
 export function lavaBed(map: GameMap, x: number, z: number): [deep: number, near: number] {
-  let [d, half] = [Infinity, 0];
-  for (const l of lavaRivers(map)) for (const [px, pz, h] of l) { const e = Math.hypot(px - x, pz - z) - h; if (e < d) [d, half] = [e, h]; }
+  const [d, [, , half]] = nearest(map, x, z);
   if (d > RIM) return [0, 0];
   const whole = Math.min(1, half / 0.8); // shallower and narrower where it rises
   // Its banks jut out and draw back as broken rock does, only ever inwards: the map's edge stays whole.
@@ -75,12 +89,14 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number)
   const g = ribbon(lavaRivers(map), [-99, -99, 999, 999], (x, z) => ground(x, z) + LEVEL_HEIGHT, 0.05, across, (half) => (half / BED[2]) * (BED[1] / 2), true);
   return g && carved(g, 'lava-river', 3, looked(`
     ${MATTER_FLOW.replaceAll('lavaTime', '(lavaTime * 0.62)')}
-    // Its heart shows seldom, and wide: the crust holds over long stretches, then gives way over a whole one.
-    float gives = texture2D(matterMap, hit * vec2(0.55, 0.2) + vec2(0.31 - lavaTime * 0.004, 0.17)).g;
-    open_ = smoothstep(0.30, 0.20, skin + mix(0.20, -0.14, smoothstep(0.46, 0.68, gives)) * (1.0 - 0.8 * hold));
+    // Its heart shows seldom, and wide: the crust holds over long stretches, whole along the rock, then gives way.
+    float gives = texture2D(matterMap, hit * vec2(0.36, 0.13) + vec2(0.31 - lavaTime * 0.003, 0.17)).g;
+    float rare = 0.12 * texture2D(matterMap, vec2(hit.x * 0.17 + 0.4, 0.63)).r;
+    float heart = smoothstep(0.48 + rare, 0.66 + rare, gives), rim = 1.0 - smoothstep(0.02, 0.24, d);
+    open_ = smoothstep(0.32, 0.18, skin + mix(0.24, -0.16, heart) * (1.0 - 0.7 * hold) + rim * mix(0.5, 0.08, heart));
     // The crust, near black and rough, reddening as it thins; under it the heart, orange to yellow, whitest where it wells up.
     vec3 matter = vec3(0.030, 0.021, 0.019) * (0.45 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.0);
-    matter += vec3(0.30, 0.028, 0.0) * smoothstep(0.52, 0.26, skin);
+    matter += vec3(0.30, 0.028, 0.0) * smoothstep(0.52, 0.26, skin + rim * 0.4 * (1.0 - heart));
     float heat = clamp(smoothstep(0.35, 0.9, a.g * 0.55 + a.r * 0.5) * 0.55 + smoothstep(0.22, 0.04, skin) * 0.32, 0.0, 1.0);
     vec3 deep = mix(vec3(0.66, 0.055, 0.001), vec3(1.0, 0.31, 0.020), heat) + vec3(0.0, 0.18, 0.05) * smoothstep(0.72, 0.95, heat);
     matter = mix(matter, deep, open_);`, `
@@ -89,5 +105,5 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number)
     float lean = tall - texture2D(bedMap, hit + sun * 0.06).b;
     vec3 stone = vec3(0.105, 0.095, 0.088) * max(0.12, 3.6 * bare.z - 0.1);
     vec3 rock = stone * (0.10 + 0.55 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
-    rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * smoothstep(0.3, 0.7, texture2D(matterMap, hit * vec2(1.3, 0.1) + 0.4).g) * exp(-down / 0.2);`));
+    rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * (0.12 + 0.88 * heart) * exp(-down / 0.2);`));
 }
