@@ -66,6 +66,14 @@ function nearest(map: GameMap, x: number, z: number): [d: number, at: Point] {
   return [d, at];
 }
 
+/** How far the ground's picture slides at a point of a river's bank, in tiles: laid from above alone, it would be drawn out down the slope. */
+export function lavaSlide(map: GameMap, x: number, z: number): [number, number] {
+  const deep = lavaBed(map, x, z)[0];
+  if (!deep) return [0, 0];
+  const [, [px, pz]] = nearest(map, x, z), k = (-deep * LEVEL_HEIGHT * 0.65) / (Math.hypot(x - px, z - pz) || 1);
+  return [(x - px) * k, (z - pz) * k];
+}
+
 /** How deep the land beyond the edges is cut at a point by a river, 0 to 1 (a level), and how near its lava is, 0 to 1. */
 export function lavaBed(map: GameMap, x: number, z: number): [deep: number, near: number] {
   const [d, [, , half]] = nearest(map, x, z);
