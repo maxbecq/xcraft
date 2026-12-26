@@ -2601,7 +2601,7 @@ export function outskirtHeight(map: GameMap, x: number, z: number): number {
   const t = smooth01(d / 9);
   const far = (noise(x, z, 9, 81) * 2.4 - 0.75) * LEVEL_HEIGHT + (noise(x, z, 3, 83) - 0.5) * 0.5;
   const cut = d > 0 && lavaFlows(map) ? lavaBed(map, x, z)[0] : 0;
-  return (edge * (1 - t) + far * t) * (1 - cut) - cut * LEVEL_HEIGHT;
+  return edge * (1 - t * (1 - cut)) + far * t * (1 - cut) - cut * LEVEL_HEIGHT; // (a river's bed a level under the edge beside it)
 }
 
 /** What lies on the ground (render/basemarks.ts) rises with it under Thor's blows, or the wave would pass over it. */

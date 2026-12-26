@@ -11,9 +11,9 @@ describe('the rivers of lava', () => {
 
   it('run on Le Col remastered alone, out of its tiles, each the other turned half a turn, with whirls', () => {
     expect(lavaRivers(old)).toEqual([]);
-    const [a, b] = lavaRivers(map);
-    a.forEach(([x, z], i) => { expect(b[i][0]).toBeCloseTo(map.width - x); expect(b[i][1]).toBeCloseTo(map.height - z); });
-    for (const [x, z, half] of [...a, ...b]) expect(Math.max(-x, -z, x - map.width, z - map.height)).toBeGreaterThan(half);
+    const [a, b, c, d] = lavaRivers(map);
+    for (const [one, two] of [[a, b], [c, d]]) one.forEach(([x, z], i) => { expect(two[i][0]).toBeCloseTo(map.width - x); expect(two[i][1]).toBeCloseTo(map.height - z); });
+    for (const [x, z, half] of [...a, ...b, ...c, ...d]) expect(Math.max(-x, -z, x - map.width, z - map.height)).toBeGreaterThan(half);
     expect(whirls(a).length).toBeGreaterThan(5);
   });
 
@@ -21,6 +21,7 @@ describe('the rivers of lava', () => {
     setBiome(BIOMES.volcan);
     for (let i = 0; i <= map.width; i++) for (const [x, z] of [[i, 0], [0, i], [i, map.height], [map.width, i]]) expect(lavaBed(map, x, z)[0]).toBe(0);
     expect(outskirtHeight(map, 70, -3)).toBeCloseTo(-1.25, 1);
+    expect(outskirtHeight(map, 20, -3)).toBeCloseTo(1.25, 0); // by the start plateau, a level under it
     expect(outskirtHeight(old, 70, -3)).toBeGreaterThan(-0.6);
   });
 });

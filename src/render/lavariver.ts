@@ -3,7 +3,7 @@ import { type GameMap, LEVEL_HEIGHT } from '../map';
 import { BED, carved, looked, MATTER_FLOW, type Point, ribbon } from './streams';
 
 /**
- * Le Col remastered's two rivers of lava (the user, 26/12: « la création de rivières de lave avec tourbillons lents, pour le niveau
+ * Le Col remastered's rivers of lava (the user, 26/12: « la création de rivières de lave avec tourbillons lents, pour le niveau
  * N-1 »), a level down, just beyond the map's edges: no tile is dug, no one walks there. The strange world's streams' heavy matter
  * (streams.ts), in the volcano's colours. For the eye only.
  */
@@ -18,27 +18,29 @@ export const RIVER_LAND = 9;
 export const RIVER_FADE = [5.2, 7.6] as const;
 
 const linesOf = new WeakMap<GameMap, Point[][]>();
-/** The rivers' ways, a point every half tile: along the north edge then down the east one, and the same turned half a turn. */
+/** The rivers' ways, a point every half tile, each followed by the same turned half a turn. */
 export function lavaRivers(map: GameMap): Point[][] {
   const known = linesOf.get(map);
   if (known) return known;
-  const W = map.width, line: Point[] = [];
+  const W = map.width, lines: Point[][] = [];
   if (hasLavaRiver(map)) {
-    // From the foot of the start plateau's cliff, round the corner in a bend, to where the other side's middle level begins.
-    const [from, to, bend] = [38, W - 60, OUT]; // (where the edge's ground is all on the lowest level; the bend turns about the map's corner)
-    const way: [number, number][] = [];
-    for (let x = from; x < W + OUT - bend; x += 0.5) way.push([x, -OUT]);
-    for (let a = 0; a < Math.PI / 2; a += 0.5 / bend) way.push([W + OUT - bend + Math.sin(a) * bend, -OUT + bend - Math.cos(a) * bend]);
-    for (let z = -OUT + bend; z <= to; z += 0.5) way.push([W + OUT, z]);
-    way.forEach(([x, z], i) => {
-      const sway = 0.12 + 0.32 * Math.sin(i * 0.17) + 0.2 * Math.sin(i * 0.071 + 2); // never so near that its bed bites the map's edge
-      const corner = x > W + OUT - bend && z < -OUT + bend ? Math.SQRT1_2 : 0;
-      const [nx, nz] = corner ? [corner, -corner] : z < 0 ? [0, -1] : [1, 0];
-      const end = Math.min(1, Math.min(i, way.length - 1 - i) / 9) ** 0.6;
-      line.push([x + nx * sway, z + nz * sway, (0.84 + 0.2 * Math.sin(i * 0.115 + 1) + 0.1 * Math.sin(i * 0.31)) * end]);
-    });
+    // Both rise by the start base's corner and run a level under the ground beside them, over a fall where that goes down: one along
+    // the north edge, round the map's corner and down the east one, one down the west edge past the natural base.
+    const north: [number, number][] = [], west: [number, number][] = [];
+    for (let x = 9; x < W; x += 0.5) north.push([x, -OUT]);
+    for (let a = 0; a < Math.PI / 2; a += 0.5 / OUT) north.push([W + Math.sin(a) * OUT, -Math.cos(a) * OUT]);
+    for (let z = 0; z <= W - 58; z += 0.5) north.push([W + OUT, z]);
+    for (let z = 9; z <= 54; z += 0.5) west.push([-OUT, z]);
+    for (const way of [north, west]) {
+      const line = way.map(([x, z], i): Point => {
+        const sway = 1 + (0.12 + 0.32 * Math.sin(i * 0.17) + 0.2 * Math.sin(i * 0.071 + 2)) / OUT; // never so near that its bed bites the map's edge
+        const [cx, cz] = [Math.min(W, Math.max(0, x)), Math.min(W, Math.max(0, z))];
+        const end = Math.min(1, Math.min(i, way.length - 1 - i) / 9) ** 0.6;
+        return [cx + (x - cx) * sway, cz + (z - cz) * sway, (0.84 + 0.2 * Math.sin(i * 0.115 + 1) + 0.1 * Math.sin(i * 0.31)) * end];
+      });
+      lines.push(line, line.map(([x, z, h]): Point => [W - x, map.height - z, h]));
+    }
   }
-  const lines = line.length ? [line, line.map(([x, z, h]): Point => [W - x, map.height - z, h])] : [];
   linesOf.set(map, lines);
   return lines;
 }
