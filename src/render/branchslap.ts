@@ -45,10 +45,15 @@ const lagAt = (s: number) => WRIST_LAG * (s < WRIST ? s / WRIST : 1 + 0.25 * ((s
 const TRAILS = [0, 0.012];
 
 const S = MathUtils.smootherstep, { degToRad: RAD, clamp, lerp } = MathUtils;
-/** Drawn back by READY; thrown from GO, faster and faster; the shoulder passes its foe at DOWN, stops FAR past it, goes home. */
-const READY = 0.36, GO = 0.38, DOWN = SLAP_HIT - WRIST_LAG, HOME = 0.7, REST = 1.02;
+/** Drawn back by READY; thrown from GO, faster and faster; the shoulder passes its foe at DOWN (the hand lands at SLAP_HIT:
+ * carried by the whole arm, it is about half the wrist's time late), and goes home from HOME, before it has stopped past it. */
+const READY = 0.36, GO = 0.38, DOWN = SLAP_HIT - WRIST_LAG / 2, HOME = 0.67, REST = 1;
+/** 0 to 1, off at once and slow to stop: the way home. */
+const homeward = (t: number, from: number, to: number) => MathUtils.smoothstep(Math.sqrt(clamp((t - from) / (to - from), 0, 1)), 0, 1);
 /** Where the arm points, round the tree from its foe's way: behind it, then past it; and how high, drawn back and landing. */
-const BACK = RAD(80), PAST = RAD(55), PAST_BACKHAND = RAD(30), HIGH = RAD(42), LOW = RAD(-26);
+const BACK = RAD(80), PAST = RAD(55), PAST_BACKHAND = RAD(30), HIGH = RAD(42), LOW = RAD(-38);
+/** The forearm's turn on itself: its claws, curled outwards at rest, curl the way it slaps, not up. */
+const ROLL = RAD(90);
 /** The trunk's twist and lean, back then into the blow. */
 const TWIST = RAD(32), LEAN = RAD(15);
 
@@ -82,10 +87,10 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
   const sweep = foe > RAD(side > 0 ? -25 : 30) ? 1 : -1; // from behind to the front; else backhand: the left arm drawn back behind the trunk is out of the camera's sight,
   // so is a long way past
   const back = clamp(foe - sweep * BACK, RAD(-110), RAD(110)), swing = foe - back;
-  const far = (clamp(foe + (sweep > 0 ? PAST : -PAST_BACKHAND), RAD(-110), RAD(110)) - foe) / swing;
+  const far = (clamp(foe + (sweep > 0 ? PAST : -PAST_BACKHAND), RAD(-110), RAD(130)) - foe) / swing;
 
   // the trunk: ahead of the arm
-  const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - S(t, HOME, REST);
+  const into = S(t, GO - 0.03, SLAP_HIT + 0.03), home = 1 - homeward(t, HOME + 0.04, REST); // and carried a little further
   const drive = -S(t, 0, READY) * (1 - into) + into * home;
   const { trunk } = out;
   AXIS.set(z, 0, -x).normalize();
@@ -107,8 +112,8 @@ function slapPose(t: number, side: Side, x: number, z: number, out: Pose, from: 
       const high = lerp(HIGH + RAD(35) * MathUtils.smoothstep(s, ELBOW - 0.15, ELBOW + 0.15), LOW, Math.min(1, p)) + RAD(16) * Math.max(0, p - 1);
       WAY.set(side * Math.cos(round) * Math.cos(high), Math.sin(high), Math.sin(round) * Math.cos(high));
       // let go from the trunk little by little, so the shoulder's wood bends too
-      const lifted = S(u, 0, READY) * (1 - S(u, HOME - 0.02, REST - WRIST_LAG)) * S(s, 0, 0.2);
-      const q = out.turn[row][i].setFromUnitVectors(rest, WAY);
+      const lifted = S(u, 0, READY) * (1 - homeward(u, HOME, REST - WRIST_LAG)) * S(s, 0, 0.2);
+      const q = out.turn[row][i].setFromUnitVectors(rest, WAY).premultiply(YAW.setFromAxisAngle(WAY, side * sweep * ROLL * S(s, 0.2, WRIST)));
       q.slerpQuaternions(base, YAW.copy(q), lifted);
       if (k < 1) q.slerp(from.turn[row][i], 1 - k);
     }

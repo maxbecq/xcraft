@@ -60,7 +60,7 @@ it('is a real slap: drawn back, trunk and arm, then past its foe, then straight 
   const past = [round(), crown()];
   expect(back[0]).toBeLessThan(-0.7);
   expect(back[1]).toBeLessThan(-0.1);
-  expect(Math.abs(hit)).toBeLessThan(0.45);
+  expect(Math.abs(hit)).toBeLessThan(0.2); // on its foe as the blow lands
   expect(past[0]).toBeGreaterThan(hit + 0.3);
   expect(past[1]).toBeGreaterThan(0.1);
   branchSlap(model, 7, lunges, SLAP_END - SLAP_HIT - 0.13);
