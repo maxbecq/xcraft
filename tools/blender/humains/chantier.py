@@ -169,8 +169,9 @@ class Site(Building):
         if full.copied:
             self.copied = full.copied[0], where
 
-    def unseen(self, rays=140, step=0.004):
-        """Drops the faces nobody can see from anywhere: against a wall, on the ground, between two stones."""
+    def unseen(self, rays=140, step=0.004, back=False):
+        """Drops the faces nobody can see from anywhere: against a wall, on the ground, between two stones. back: those of
+        the finished building turned away from the game's camera too, which never turns; plain walls stand behind them."""
         P, rng = np.array(self.verts), np.random.default_rng(3)
         t = tree(self)
         ways = rng.normal(size=(rays, 3))
@@ -183,6 +184,8 @@ class Site(Building):
             if np.linalg.norm(n) < 1e-9:
                 continue
             n = unit(n)
+            if back and f[2] == 'copie' and n @ game[4] < -0.12:
+                continue
             spots = [p.mean(0)] + [p.mean(0) + (q - p.mean(0)) * k for q in p for k in (0.5, 0.93)]
             seen = [d for d in game if d @ n > 0.01] + list(np.where((ways @ n)[:, None] > 0, ways, -ways))
             if any(d[1] > -0.02 and t.ray_cast(q + n * step, d)[0] is None for d in seen for q in spots):
@@ -546,6 +549,31 @@ class Site(Building):
         self.beam(P + V(0, 0.015, 0), P + V(0, 0.075, 0), 0.03, 0.06, 'fer', up=X)
         return P
 
+    def crane(self, foot, head, tip, axle, R=0.25):
+        """A small one, on the ground: a mast at `foot`, `head` high, its jib out to the pulley `tip`, a peg wheel on its
+        front at height `axle`."""
+        F, P = V(foot[0], 0, foot[1]), V(*tip)
+        way = (P - F) * (1, 0, 1)
+        far = np.linalg.norm(way)
+        way, up = way / far, V(0, 1, 0)
+        self.beam(F, F + up * head, 0.06, up=(0, 0, 1))
+        arm = lambda s: F + way * s + up * (head - 0.08 + (P[1] + 0.165 - head) * s / far)
+        self.beam(arm(-0.07), arm(far + 0.04), 0.05, 0.06)
+        self.beam(F + way * 0.025 + up * (head - 0.50), arm(far * 0.5), 0.038)
+        self.beam(F + V(-0.20, 0.025, 0), F + V(0.20, 0.025, 0), 0.055, 0.05)
+        self.beam(F + V(0, 0.027, -0.12), F + V(0, 0.027, 0.32), 0.055, 0.048)
+        for e in (-1, 1):
+            self.beam(F + V(e * 0.18, 0.04, 0), F + V(e * 0.02, axle * 0.75, 0), 0.036, up=(0, 0, 1))
+        top = F + V(0, head - 0.16, 0) + V(-0.02, 0, 0.075)
+        for p in (top, P):
+            self.pulley(self.frame(p, np.cross(way, up), up)[1])
+        self.beam(P + up * 0.015, P + up * 0.06, 0.05, 0.026, 'fer', up=way)
+        A = F + V(0, axle, 0.27)
+        self.rope(A + V(-0.054, 0, -0.13), top - V(0.02, 0.02, 0))
+        self.rope(top + up * 0.034, P + up * 0.034)
+        self.pegwheel(A, (0, 0, -1), R=R, drum=(0.09, 0.17), end=0.235, n=10)
+        return way
+
     def treadwheel(self, at, axis, R=0.40, half=0.095, n=16, drum=(0.15, 0.36), end=0.445):
         """A wheel men walk in, about `axis`; its drum beside it, where the rope is wound (radius 0.055)."""
         M, W = self.frame(at, axis, (0, 1, 0))
@@ -631,7 +659,29 @@ class Site(Building):
         self.grid(rows, mat)
         self.grid([[v - n * 0.035 for v in r][::-1] for r in rows], mat)
 
+    def tidy(self):
+        """Before painting: no face twice nor with a corner twice (Blender drops them, and every colour after them slips),
+        no room in the picture for what is no longer there."""
+        seen, faces, span = set(), [], {}
+        for ids, st, mat, c in self.faces:
+            on = [i for i in range(len(ids)) if ids[i] != ids[i - 1]]
+            key = frozenset(ids[i] for i in on)
+            if len(key) < 3 or len(key) < len(on) or key in seen:
+                continue
+            seen.add(key)
+            faces.append(([ids[i] for i in on], [st[i] for i in on], mat, c))
+            q = np.array(faces[-1][1], float)
+            lo, hi = span.get(c, (q[0], q[0]))
+            span[c] = np.minimum(lo, q.min(0)), np.maximum(hi, q.max(0))
+        new = {c: i for i, c in enumerate(sorted(span))}
+        self.charts = [tuple(np.maximum(span[c][1] - span[c][0], 0.004)) for c in sorted(span)]
+        self.faces = [(ids, [tuple(np.array(q, float) - span[c][0]) for q in st], mat, new[c]) for ids, st, mat, c in faces]
+        if self.copied:
+            pic, where = self.copied
+            self.copied = pic, {new[c]: (u + span[c][0][0] / k, v + span[c][0][1] / k, k) for c, (u, v, k) in where.items() if c in new}
+
     def finish(self, out, samples=24, lines=None, marks=None):
+        self.tidy()
         P = np.array([self.verts[i] for f in self.faces for i in f[0]])
         print('chantier : min', P.min(0).round(3), 'max', P.max(0).round(3), len(self.faces), 'faces')
         if os.environ.get('ESSAI'):  # its shape alone, to look at: no light, no paint
