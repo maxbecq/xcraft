@@ -243,6 +243,9 @@ export function clawArm(size: number, kit: Object3D): Group {
   return g;
 }
 
+/** Scratch for its rams, which lie along +y. */
+const [RAM_WAY, RAM_UP, RAM_Q] = [new Vector3(), new Vector3(0, 1, 0), new Quaternion()];
+
 /**
  * The claw's pose: folded along the flank at rest (`reach` 0), its fingers half shut and stirring now and then; reaching
  * forward and down to grip a cliff's edge as the socle climbs (`reach` 1), its fingers shut on it. Its rams follow.
@@ -254,21 +257,23 @@ export function poseClaw(g: Object3D, t: number, reach: number): void {
   const k = MathUtils.smoothstep(reach, 0, 1);
   // turned outwards on its round base, its wrist up at rest: straight ahead, its fingers went into the hull at rest and
   // into the hull and the legs as it reached out (634, measured on the three socles)
-  kit.rotation.y = MathUtils.lerp(-0.25, -0.7, k);
+  kit.rotation.y = MathUtils.lerp(-0.6, -0.9, k);
+  // leaning out from the shoulder, further as the arm swings over: upright, its elbow went through the radar's dish,
+  // which turns all the way round, and at rest a finger through the Octopode's rockets
+  shoulder.rotation.order = 'ZXY';
+  shoulder.rotation.z = MathUtils.lerp(0.38, 0.2, k) + 0.65 * Math.sin(Math.PI * k);
   // folded: the upper arm back and up, the forearm folded forward over it; reaching: ahead and down, its claw kept
   // close in front of the body so it grips the edge and does not plunge into the cliff (the user 07/12)
-  shoulder.rotation.x = MathUtils.lerp(-0.93, 0.72, k) + 0.04 * Math.sin(t * 1.3);
-  elbow.rotation.x = MathUtils.lerp(2.8, 1.75, k);
+  shoulder.rotation.x = MathUtils.lerp(-0.93, 0.9, k) + 0.04 * Math.sin(t * 1.3);
+  elbow.rotation.x = MathUtils.lerp(2.8, 1.5, k);
   wrist.rotation.x = MathUtils.lerp(-0.2, 0.6, k);
   const stir = Math.max(0, Math.sin(t * 0.9)) ** 8; // a flex of the fingers every few seconds
   for (const f of fingers) f.rotation.x = MathUtils.lerp(0.45 - 0.35 * stir, 0.15, k);
   // each ram on the line from its foot to its pin, which turns with the joint; its rod back along that line
   for (const { joint, ram, pin, rod } of rams) {
-    const bend = joint.rotation.x, c = Math.cos(bend), s = Math.sin(bend);
-    const y = joint.position.y + pin.position.y * c - pin.position.z * s - ram.position.y;
-    const z = joint.position.z + pin.position.y * s + pin.position.z * c - ram.position.z;
-    ram.rotation.x = Math.atan2(z, y);
-    rod.rotation.x = ram.rotation.x + Math.PI - bend;
+    const way = RAM_WAY.copy(pin.position).applyQuaternion(joint.quaternion).add(joint.position).sub(ram.position).normalize();
+    ram.quaternion.setFromUnitVectors(RAM_UP, way);
+    rod.quaternion.setFromUnitVectors(RAM_UP, way.negate().applyQuaternion(RAM_Q.copy(joint.quaternion).invert()));
   }
 }
 
