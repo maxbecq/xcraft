@@ -20,7 +20,7 @@ ring, stretch = b.square(*A, 5)
 quench(full)
 ring2, stretch2 = b.square(*B, 3)
 H = [0.72, 0.62, 0.54, 0.62, 0.70, 0.70, 0.58, 0.80, 0.80, 0.66, 0.66, 0.72, 0.60, 0.72, 0.72, 0.72, 0.72, 0.66, 0.72, 0.72]
-H2 = [0.66, 0.58, 0.72, 0.72, 0.72, 0.72, 0.72, 0.60, 0.72, 0.72, 0.60, 0.66]
+H2 = [0.66, 0.58, 0.70, 0.70, 0.70, 0.70, 0.70, 0.60, 0.72, 0.72, 0.60, 0.66]  # lower against the house: two tops never at one height
 
 
 def height(lo, hi, c, mat):
@@ -33,8 +33,8 @@ def height(lo, hi, c, mat):
 
 
 b.take(full, height)
-for r, h, away in ((ring, H, (7, 8)), (ring2, H2, ())):
-    b.inside(r, h, 0.05, 0.12, ground='dalle')
+for r, h, away, floor in ((ring, H, (7, 8), 0.05), (ring2, H2, (), 0.50)):  # the tank's base is filled in
+    b.inside(r, h, floor, 0.12, ground='dalle')
     b.backing(r, h, 0.02, away)
     b.crown(solid, r, h)
 b.course(ring, H, 0.12, chance=0.5, most=0.82)
@@ -55,7 +55,7 @@ for s in (-1, 1):
 # the shaft's kerb, and the tank's bed of joists
 for s in (-1, 1):
     b.beam((X - 0.27, 0.10, Z + s * 0.22), (X + 0.27, 0.10, Z + s * 0.22), 0.07, 0.10)
-    b.beam((X + s * 0.24, 0.10, Z - 0.2), (X + s * 0.24, 0.10, Z + 0.2), 0.07, 0.10)
+    b.beam((X + s * 0.24, 0.09, Z - 0.2), (X + s * 0.24, 0.09, Z + 0.2), 0.07, 0.10)
 b.quad([(X - 0.2, 0.062, Z - 0.18), (X + 0.2, 0.062, Z - 0.18), (X + 0.2, 0.062, Z + 0.18), (X - 0.2, 0.062, Z + 0.18)], (0, 1, 0), 'noir')
 for z in (-0.95, -0.76, -0.57):
     b.beam((0.36, 0.76, z), (0.97, 0.76, z), 0.06, 0.07)

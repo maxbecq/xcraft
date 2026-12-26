@@ -16,7 +16,7 @@ b = Site(74)
 PLAN = [(1.27, -1.38), (1.27, 0.95), (0.40, 0.95), (-0.60, 0.95), (-1.27, 0.95), (-1.27, -0.74), (-0.16, -0.74), (-0.16, -1.38)]
 b.node('echafaudage')
 ends = b.fit([
-    dict(plan=PLAN, y=0.72, top=1.14, on='sol', open=(2, 3), ladders={0: 0.62}, braces={0: 0, 4: 0}),
+    dict(plan=PLAN, y=0.72, top=1.14, on='sol', open=(2, 3), ladders={0: 0.50}, braces={0: 0, 4: 0}),
     dict(plan=PLAN, y=1.30, top=1.74, on='poteaux', ground=True, open=(1, 2, 3, 4), ladders={5: 0.45}, sheets=[(7, 0.10, 0.60, 'toile')]),
 ], solid, 0.85)
 print('chantier : pièces à la fin de chaque niveau', ends)
