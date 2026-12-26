@@ -565,8 +565,8 @@ class Site(Building):
         """A wheel turned by the pegs on its rim, hand over hand; its drum beside it."""
         M, W = self.frame(at, axis, (0, 1, 0))
         self.node('roue', at, M)
-        self.felloe(W, 0, R - 0.06, R, 0.024, n)
-        self.spokes(W, 0, R - 0.03, 3, M, 0.04)
+        self.felloe(W, 0, R - 0.085, R, 0.036, n)
+        self.spokes(W, 0, R - 0.03, 3, M, 0.05)
         for k in range(n):
             t = (k + 0.5) * 2 * math.pi / n
             self.beam(W(-0.085, math.sin(t) * (R - 0.028), math.cos(t) * (R - 0.028)), W(0.085, math.sin(t) * (R - 0.028), math.cos(t) * (R - 0.028)), 0.026, mat='neuf', up=M @ V(0, math.sin(t), math.cos(t)))
@@ -575,14 +575,15 @@ class Site(Building):
                     ['fer'] * 6 + ['bois'] * 3 + ['toile'] + ['bois'] * 3 + ['fer'] * 2)
 
     def capstan(self, at, R=0.36, high=0.34):
-        """An upright drum with its four bars, walked round; `at`: the middle of its bars."""
+        """An upright drum with its four bars in a wide rim, walked round; `at`: the middle of its bars."""
         M, W = self.frame(at, (0, 1, 0), (0, 0, 1))
         self.node('roue', at, M)
         self.turned(W, [(-high, 0), (-high, 0.05), (-high + 0.02, 0.09), (-0.22, 0.09), (-0.20, 0.055), (-0.07, 0.055), (-0.055, 0.10), (0.055, 0.10), (0.075, 0.07), (0.085, 0)], ['fer', 'fer', 'bois', 'bois', 'toile', 'bois', 'bois', 'fer', 'fer'], 12)
         for k in range(2):
             t = k * math.pi / 2 + 0.35
             d = (math.sin(t) * R, math.cos(t) * R)
-            self.beam(W(0.016 - 0.032 * k, -d[0], -d[1]), W(0.016 - 0.032 * k, *d), 0.036, mat='neuf')
+            self.beam(W(0.016 - 0.032 * k, -d[0], -d[1]), W(0.016 - 0.032 * k, *d), 0.040, mat='neuf')
+        self.felloe(W, 0, R - 0.055, R, 0.024)
 
     def load(self, pulley, low, high, across=(1, 0, 0), kind='pierre'):
         """What hangs from a pulley: the load at its low point, its rope (one tile, the game stretches it), its high point."""
