@@ -170,6 +170,7 @@ export class Scaffold {
   /** Destroyed: what stands in a geometry of its own, no more of it than shows, for the ruin to break up. */
   wreck(): void {
     for (const m of this.rising) m.removeFromParent();
+    if (this.load?.rope) this.load.rope.visible = false; // gone slack: never a stiff rod among the pieces
     if (!this.up) return void this.body.removeFromParent();
     const g = new BufferGeometry();
     const n = this.pieces.ends[this.up - 1];

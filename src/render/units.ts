@@ -4666,13 +4666,15 @@ export class EntityRenderer {
       for (let i = 1; i <= k; i++) bands.push({ to: from + ((to - from) * i) / k, n, role });
     };
     const top = ground + h;
-    const narrow = topAt < Infinity;
+    // a site in its scaffolding: its hoist is no dome to tip over whole (its parts: hoistOf)
+    const scaffolded = !!v.stages?.scaffold;
+    const narrow = topAt < Infinity && !scaffolded;
     // below which it stays, its footing
     let kept = footAt;
     // a tower, taller than wide (not an Isdaris one, broken its own way, nor one of those already settled), never split
     // along its height either (the user 18/12: « une tour ne se divise jamais verticalement »): cut once across about
     // its middle, its top tipping over whole and smashed on the ground, its foot coming down where it stands
-    const tower = (h > wide * 1.3 || !!tune.tree) && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
+    const tower = (h > wide * 1.3 || !!tune.tree) && !scaffolded && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
     if (tower) split(footAt, top, 1, 6, FELL);
     else if (tune.slump) {
       split(footAt, ground + h * 0.3, 1, 10, BODY);
@@ -4712,12 +4714,16 @@ export class EntityRenderer {
     if (tune.places) for (const g of PLACE_MARKS.get(id) ?? []) g.traverse((o) => (o as Mesh).isMesh && pads.add(o as Mesh));
     const padFrom = roleOf.length;
     if (pads.size) for (let i = 0; i < 12; i++) roleOf.push(BODY), bandOf.push(0);
+    // a site's hoist in parts of its own, the wheel's rim in three, its spokes in two, its frame in four, its load
+    const hoistFrom = roleOf.length;
+    if (scaffolded) for (let i = 0; i < HOIST_CELLS; i++) roleOf.push(BODY), bandOf.push(bands.length - 1);
     const N = roleOf.length;
     // the great obelisk, all within its girth, in two about its middle; the corners' small ones each in a quarter round
     // its corner
     const corner = Math.atan2(box.max.z - cz0, box.max.x - cx0);
     const breakAt = ground + h * 0.05 + h * 0.95 * (0.4 + 0.2 * Math.random());
-    const cutY = bands.some((B) => B.role === FELL) ? breakAt : Infinity;
+    // (a scaffolding's long posts in two there too, at the seam of its bands)
+    const cutY = scaffolded ? bands[(bands.length >> 1) - 1].to : bands.some((B) => B.role === FELL) ? breakAt : Infinity;
     const cellOf = (x: number, y: number, z: number) => {
       if (y < kept) return 0;
       const b = bands.findIndex((B) => y < B.to);
@@ -4732,6 +4738,7 @@ export class EntityRenderer {
       return first[b] + Math.min(n - 1, Math.floor((a / 6.2832) * n));
     };
     const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
+    const cellsOf = (mesh: Mesh) => (pads.has(mesh) ? padOf : (scaffolded && hoistOf(mesh, hoistFrom)) || cellOf);
     // (`held`: on bones, some of each piece's points as they hold them, x, y, z in a row in the mesh's own frame)
     const parts: { mesh: Mesh; geos: (BufferGeometry | null)[]; held?: Float32Array[] }[] = [];
     for (const mesh of own) {
@@ -4743,7 +4750,7 @@ export class EntityRenderer {
           yield;
         }
         parts.push({ mesh, geos, held });
-      } else parts.push({ mesh, geos: yield* breakUpSteps(mesh.geometry, mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
+      } else parts.push({ mesh, geos: yield* breakUpSteps(mesh.geometry, mesh.matrixWorld, cellsOf(mesh), N, cutY) });
       yield;
     }
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
@@ -4778,7 +4785,7 @@ export class EntityRenderer {
       }
       extent.push(k.isEmpty() ? 0 : k.getSize(new Vector3()).length());
     }
-    const loose = roleOf.map((q, c) => (c && q === BODY && extent[c] > 0 ? c : 0)).filter((c) => c).sort((a, b) => extent[a] - extent[b]);
+    const loose = roleOf.map((q, c) => (c && c < hoistFrom && q === BODY && extent[c] > 0 ? c : 0)).filter((c) => c).sort((a, b) => extent[a] - extent[b]);
     // (the Isdaris ones too, but for the obelisk already settled)
     const big = new Set(near || (atOnce && SETTLED_RUINS.has(v.type)) ? [] : loose.slice(Math.ceil(loose.length / 2)));
     const fates = new Map<number, Fate>();
@@ -4821,7 +4828,8 @@ export class EntityRenderer {
       // the great obelisk's foot, its top half, then the small ones at the corners
       const foot = role === FELL && c === fb;
       const middle = role === FELL && c === fb + 1;
-      const fate: Fate = !c ? DROP : foot ? PANCAKE : role === FELL ? TIMBER : role === DOME || role === COLUMN ? TOPPLE : role === SPIRE ? PANCAKE : role === LINTEL ? DROP : fates.get(c)!;
+      const hoist = c >= hoistFrom;
+      const fate: Fate = !c || hoist ? DROP : foot ? PANCAKE : role === FELL ? TIMBER : role === DOME || role === COLUMN ? TOPPLE : role === SPIRE ? PANCAKE : role === LINTEL ? DROP : fates.get(c)!;
       const out = mid3.clone().sub(box.getCenter(new Vector3())).setY(0);
       if (out.lengthSq() < 1e-3) out.set(Math.cos(sideOf(b)), 0, Math.sin(sideOf(b)));
       // the dome comes down on the side seen from the game's camera, never hidden behind the building
@@ -4881,6 +4889,7 @@ export class EntityRenderer {
         : fate === TIMBER ? new Vector3()
         : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? (tune.spray ? 0.15 : tune.slump ? 0.3 : 0.5) : tune.spray ? 0.5 : 1)).setY(0.6 + 1.2 * Math.random());
       if (foot && still) vel.set(0, 0, 0);
+      if (hoist) vel.set(0, 0.4 * Math.random(), 0);
       if (role === BODY && (tune.inPlace || tune.fine)) vel.multiply(tune.inPlace ? new Vector3(0.12, 0.3, 0.12) : new Vector3(0.5, 1, 0.5));
       const drop = Math.max(0.2, pivot.y - ground);
       const flight = (vel.y + Math.sqrt(vel.y * vel.y + 2 * RUIN_G * drop)) / RUIN_G;
@@ -4890,6 +4899,10 @@ export class EntityRenderer {
         const from = (pivot.x - cx0) * out.x + (pivot.z - cz0) * out.z;
         vel.copy(out).multiplyScalar(Math.max(0.5, (edge - from + 0.3) / flight));
       }
+      // a site's hoist comes down at its foot, on the side it is nearest to; no other big piece goes far either (the user
+      // 18/12: « les projectiles lointains doivent être petits. Les gros restent proches »)
+      if (hoist) landBeside(pivot, box, HOIST_NEAR - extent[c] / 2, flight, vel);
+      else if (c && scaffolded && extent[c] > HOIST_QUARTER) keepNear(pivot, box, HOIST_NEAR - extent[c] / 2, flight, vel);
       // the dome first teeters on its roof; the columns rock a while, one after the other, then lean over; the lintels
       // fall as they go; the spire comes down all at once, each slice crumbling as it reaches the foot
       const delay = !c ? 0 : tune.tree && (middle || foot) ? 0.3 + 0.1 * Math.random() : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : middle ? 0.2 : foot ? 0.55 : role === FELL ? when[c - fb - 2] + 0.1 * Math.random() : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
@@ -4906,7 +4919,7 @@ export class EntityRenderer {
         // how long it lies there once down: a Humains building's crumbling away at once, its dome to the last
         // the dome's globe gone soon (the user 18/12: « faire disparaître le globe tôt »), and what was thrown far (« faire
         // disparaître les gros bouts qui vont loin plus vite »)
-        lie: role === DOME ? 0.7 + 0.4 * Math.random() : fate === TIMBER ? 0.6 + 0.8 * Math.random() : fate === FAR ? 0.4 + 0.4 * Math.random() : crumbly ? 0.15 + 0.35 * Math.random() : 0.7 + 1.6 * Math.random(),
+        lie: role === DOME || hoist ? 0.7 + 0.4 * Math.random() : fate === TIMBER ? 0.6 + 0.8 * Math.random() : fate === FAR ? 0.4 + 0.4 * Math.random() : crumbly ? 0.15 + 0.35 * Math.random() : 0.7 + 1.6 * Math.random(),
         // the dust it goes in: none at the very end of a Humains building (« pas besoin d'un nuage à la fin lors de la
         // disparition des derniers restes »)
         dust: crumbly ? (c && role !== DOME ? 0.35 : 0) : 0.5,
@@ -9248,6 +9261,53 @@ const HATCH_S = 3;
 const RUIN_S = 7;
 /** Longest a destroyed building waits to break up when many go at once (units.ts ruinStarts), s. */
 const RUIN_WAIT_S = 0.3;
+/** A destroyed site's hoist (ruinBuild): how many parts it breaks into, and a quarter of its wheel (tiles), over which a
+ * piece of the site comes down no further than HOIST_NEAR from it. */
+const HOIST_CELLS = 10;
+const HOIST_QUARTER = 0.57;
+const HOIST_NEAR = 0.4;
+/** The part of its hoist a point of `mesh` goes in, numbered from `from`; undefined for what is not the hoist. */
+function hoistOf(mesh: Mesh, from: number): ((x: number, y: number, z: number) => number) | undefined {
+  if (mesh.name === 'charge') return () => from + 9;
+  if (mesh.name !== 'roue' && mesh.name !== 'treuil') return;
+  const pos = mesh.geometry.getAttribute('position'), p = new Vector3();
+  if (mesh.name === 'treuil') {
+    // its post low and high, its arm near and far
+    const k = new Box3();
+    for (let i = 0; i < pos.count; i++) k.expandByPoint(p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+    const mid = k.getCenter(new Vector3()), long = k.getSize(new Vector3());
+    return (x, y, z) => from + 5 + (y > mid.y ? 1 : 0) + ((long.x > long.z ? x > mid.x : z > mid.z) ? 2 : 0);
+  }
+  // round its own x, as it turns (scaffold.ts)
+  let rim = 0;
+  for (let i = 0; i < pos.count; i++) p.fromBufferAttribute(pos, i), (rim = Math.max(rim, Math.hypot(p.y, p.z)));
+  const back = mesh.matrixWorld.clone().invert();
+  return (x, y, z) => {
+    p.set(x, y, z).applyMatrix4(back);
+    const a = (Math.atan2(p.z, p.y) / 6.2832 + 1) % 1;
+    return from + (Math.hypot(p.y, p.z) > rim * 0.75 ? Math.floor(a * 3) : 3 + Math.floor(a * 2));
+  };
+}
+/** Its way (`vel`, x and z) set to come down just out of `box`, up to `out` further, by the side it is nearest to; a long
+ * piece (`out` under 0), that lies down outwards, set down that much closer in. */
+function landBeside(at: Vector3, box: Box3, out: number, flight: number, vel: Vector3): void {
+  const sides = [box.max.x - at.x, at.x - box.min.x, box.max.z - at.z, at.z - box.min.z];
+  const k = sides.indexOf(Math.min(...sides));
+  const over = Math.max(0, -out);
+  const go = (sides[k] + 0.05 + Math.max(0, out) * Math.random() - over) / flight;
+  // and along that side towards its middle, off the corner
+  const along = (0.3 * Math.random() + over) / flight, mid = box.getCenter(new Vector3());
+  if (k < 2) (vel.x = k ? -go : go), (vel.z = at.z > mid.z ? -along : along);
+  else (vel.z = k > 2 ? -go : go), (vel.x = at.x > mid.x ? -along : along);
+}
+/** Its way shortened, if need be, to come down no further than `out` from `box`; a long one at the edge drawn in a
+ * little, no more, as it lies down outwards. */
+function keepNear(at: Vector3, box: Box3, out: number, flight: number, vel: Vector3): void {
+  for (const k of ['x', 'z'] as const) {
+    const room = Math.max(-0.15, out + (vel[k] > 0 ? box.max[k] - at[k] : at[k] - box.min[k])) / flight;
+    vel[k] = Math.sign(vel[k]) * Math.min(Math.abs(vel[k]), room);
+  }
+}
 /** What a frame spends at most breaking up more than its one destroyed building, ms. */
 const RUIN_BUDGET_MS = 6;
 /** A building badly damaged: broken below this share of its hp (provisional, the user 08/12 gave none), whole again
