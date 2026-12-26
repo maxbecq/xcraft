@@ -1236,9 +1236,9 @@ const BUTT = new Vector3(0, -0.03, -0.325);
  * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
  * barrels lie (radians to the left, slope), those of a gun fired being along its shot. */
 const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
-/** How long (s) the Phalange's head takes to come round ahead as it sets off, and back aside as it stops. */
-const LOOK_S = 0.5;
-const LOOK_Q = new Quaternion();
+/** How long (s) the Phalange's head takes to turn to its barrels as it fires, and back ahead; its chest to settle once stopped. */
+const [LOOK_S, SETTLE_S] = [0.5, 2];
+const [LOOK_Q, LOOK_C] = [new Quaternion(), new Quaternion()];
 /** How long (s) its barrel takes to go up to fire, and down again. */
 const GUN_UP = 0.18;
 const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [2.8, -1.2, -0.4] };
@@ -6660,13 +6660,12 @@ export class EntityRenderer {
   }
 
   /**
-   * The Phalange's head as it walks: still, its eyes straight ahead (the user 26/12: « Pas de mouvement de la tête », « La
-   * tête doit regarder devant, pas de biais »), whatever its body does below. Standing, it goes back to the aim pose's
-   * look, aside, in LOOK_S; the walk's own turns of it made up for a chest's swing that aimArms takes away.
+   * The Phalange's head, still, its eyes straight ahead whatever its body does below, walking or standing (the user 26/12:
+   * « Pas de mouvement de la tête », « La tête doit toujours regarder devant »); as it fires, the aim pose's look, aside at
+   * its barrels, in LOOK_S. Its chest (« pas de mouvement du buste non plus ») stays where the walk left it as it stops,
+   * and settles in SETTLE_S while its hips come to rest at once.
    */
   private lookAhead(v: View, moving: boolean, dt: number): void {
-    const was = v.look?.on ?? 0;
-    if (!moving && !was) return;
     const look = (v.look ??= (() => {
       const head = v.model.getObjectByName('Head')!;
       const above: Object3D[] = [];
@@ -6681,9 +6680,25 @@ export class EntityRenderer {
       const { bones, boneInverses } = (v.model.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh).skeleton;
       const ahead = new Quaternion();
       boneInverses[bones.indexOf(head as (typeof bones)[number])].clone().invert().decompose(new Vector3(), ahead, new Vector3());
-      return { head, above, aside, ahead, on: 0 };
+      const hips = above.findIndex((o) => o.name === 'Hips');
+      return { head, above, aside, ahead, on: 1, hips, chest: new Quaternion(), from: new Quaternion(), moving, t: SETTLE_S };
     })());
-    look.on = Math.max(0, Math.min(1, was + (moving ? dt : -dt) / LOOK_S));
+    // The chest's bearing in its model's space: its lowest bone's, the others being the aim pose's.
+    const low = look.above[look.hips - 1];
+    LOOK_Q.identity();
+    for (let i = look.hips; i < look.above.length; i++) LOOK_Q.premultiply(look.above[i].quaternion);
+    LOOK_C.copy(LOOK_Q).multiply(low.quaternion);
+    if (moving !== look.moving) {
+      // Setting off again before it has settled, it joins the walk as quickly as its legs do.
+      look.t = moving && look.t >= SETTLE_S ? SETTLE_S : 0;
+      look.from.copy(look.chest);
+      look.moving = moving;
+    }
+    look.t += dt;
+    look.chest.copy(look.from).slerp(LOOK_C, MathUtils.smoothstep(look.t, 0, moving ? 0.2 : SETTLE_S));
+    low.quaternion.copy(LOOK_Q.invert()).multiply(look.chest);
+
+    look.on = Math.max(0, Math.min(1, look.on + (moving || !v.fists!.fire ? dt : -dt) / LOOK_S));
     LOOK_Q.identity();
     for (const o of look.above) LOOK_Q.premultiply(o.quaternion);
     look.head.quaternion.copy(look.aside).slerp(look.ahead, MathUtils.smoothstep(look.on, 0, 1)).premultiply(LOOK_Q.invert());
@@ -6976,7 +6991,8 @@ export class EntityRenderer {
         // stayed, and added up frame after frame.
         if (v.fists) for (const c of v.fists.clip) c.bone.quaternion.copy(c.q);
         this.pose(v, dt);
-        if (moving) this.aimArms(v);
+        // The Phalange's chest held as it stops too: the walk's own, fading out, twisted it for a moment.
+        if (moving || v.fists) this.aimArms(v);
         if (v.fists) this.lookAhead(v, moving, dt);
         const kick = attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0;
         if (!hast && this.holdFists(v, e, moving ? 0 : kick, dt)) return;
