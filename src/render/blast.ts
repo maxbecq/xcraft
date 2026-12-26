@@ -131,7 +131,7 @@ void main() {
     float f0 = floor(f);
     vec4 s = mix(cell(uVolute, f0, 4.0, uv), cell(uVolute, min(f0 + 1.0, 15.0), 4.0, uv), f - f0);
     vec2 e = min(uv, 1.0 - uv);
-    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.55 : 0.6);
+    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.38 : 0.6);
     c = uSmoke[camp] * (0.22 + 0.9 * s.g);
     c += ramp(0.45, camp) * 0.55 * heat * (1.0 - smoothstep(0.1, 0.45, life)) * (1.0 - s.g) * (1.0 - uv.y);
   }
@@ -257,7 +257,7 @@ export class Blasts {
   /**
    * A building blowing up, at the foot of its heap, its size (tiles) and height `h`: a big fireball and two smaller ones
    * a moment later, rising a little; small blasts running up the building; puffs of smoke rolling off them and
-   * climbing for some seconds; the flash and the ring of the shock on the ground (its height there: `ground`); a
+   * climbing for a second or two; the flash and the ring of the shock on the ground (its height there: `ground`); a
    * skirt of dust rolling out along the ground as the building comes down (units.ts ruinStep).
    */
   blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp, h = size, chain = true, boom = 1): void {
@@ -287,16 +287,18 @@ export class Blasts {
       const a = seed * 3.1 + i * 2.1, y = h * (0.35 + 0.25 * i);
       ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.3, y, Math.sin(a) * s * 0.3)), Math.min(s * (0.95 - 0.15 * i), 0.5 + h * 0.4), 0.22 + 0.2 * i + 0.05 * hash(seed + i), 1.2);
     }
-    // the dust of it coming down: low puffs rolling out along the ground, light and earthy, never glowing
+    // the dust of it coming down: low puffs rolling out along the ground, light and earthy, never glowing; thin, small and
+    // soon gone (the user 26/12: « atténuer ou raccourcir le temps d'apparition des nuages de destruction, car cela nuit à
+    // la lisibilité d'une base »)
     for (let i = 0; i < 7; i++) {
       const a = seed * 0.7 + (i / 7) * 6.283 + hash(seed + i * 11) * 0.5, o = s * (0.35 + 0.2 * hash(seed + i * 13));
       const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-      this.shapes.push({ kind: 2, camp: DUST, p: new Vector3(at.x, ground + s * 0.18, at.z).addScaledVector(out, o), v: out.multiplyScalar(s * (0.7 + 0.4 * hash(seed + i * 17))).setY(s * 0.05), life: 0, span: 3.5 + 1.5 * hash(seed + i * 19), delay: 0.75 + 0.35 * hash(seed + i * 23), size: s * (0.35 + 0.3 * hash(seed + i * 29)), grow: 1.6, seed: Math.random(), heat: 0 });
+      this.shapes.push({ kind: 2, camp: DUST, p: new Vector3(at.x, ground + s * 0.18, at.z).addScaledVector(out, o), v: out.multiplyScalar(s * (0.7 + 0.4 * hash(seed + i * 17))).setY(s * 0.05), life: 0, span: 1.4 + 0.6 * hash(seed + i * 19), delay: 0.75 + 0.35 * hash(seed + i * 23), size: s * (0.25 + 0.2 * hash(seed + i * 29)), grow: 1.6, seed: Math.random(), heat: 0 });
     }
-    // the smoke the fireballs leave, rolling up and spreading for a long while
+    // the smoke the fireballs leave, rolling up and soon gone, for the same reason
     for (let i = 0; i < 2; i++) {
       const a = seed * 1.1 + i * 3.1, o = s * (0.15 + 0.35 * hash(seed + i));
-      this.shapes.push({ kind: 2, camp, p: at.clone().add(new Vector3(Math.cos(a) * o, s * (0.5 + 0.5 * hash(seed + i * 3)), Math.sin(a) * o)), v: new Vector3(Math.cos(a) * 0.15, s * (0.12 + 0.1 * hash(seed + i * 5)), Math.sin(a) * 0.15), life: 0, span: 3 + 1.5 * hash(seed + i * 7), delay: 0.45 + 0.12 * i, size: s * (0.45 + 0.2 * hash(seed + i * 9)), grow: 1.3, seed: Math.random(), heat: 1 });
+      this.shapes.push({ kind: 2, camp, p: at.clone().add(new Vector3(Math.cos(a) * o, s * (0.5 + 0.5 * hash(seed + i * 3)), Math.sin(a) * o)), v: new Vector3(Math.cos(a) * 0.15, s * (0.12 + 0.1 * hash(seed + i * 5)), Math.sin(a) * 0.15), life: 0, span: 1.2 + 0.6 * hash(seed + i * 7), delay: 0.45 + 0.12 * i, size: s * (0.32 + 0.14 * hash(seed + i * 9)), grow: 1.3, seed: Math.random(), heat: 1 });
     }
     const mesh = new Mesh(DISC, new ShaderMaterial({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, uniforms: { uFlame: this.uniforms.uFlame, uRamp: this.uniforms.uRamp, uSmoke: this.uniforms.uSmoke, uT: { value: 0 }, uSeed: { value: hash(seed) }, uCamp: { value: camp } }, transparent: true, depthWrite: false, toneMapped: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
     mesh.position.set(at.x, ground + 0.05, at.z);
