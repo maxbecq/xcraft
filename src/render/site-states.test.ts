@@ -137,6 +137,18 @@ it('the wheel turns and its load goes up with the work, both still while it is',
   expect(b.load).toBeGreaterThan(a.load);
   expect(b.load + b.rope).toBeCloseTo(3); // hung from the rope
   expect(at(0.21)).toEqual(b);
+  // never off its rope, up to the top and back
+  const round = Array.from({ length: 200 }, (_, k) => (s.work(k / 200), part(root, 'charge')));
+  expect(round.every((o) => o.visible)).toBe(true);
+  expect(Math.max(...Array.from({ length: 200 }, (_, k) => at(k / 200).load))).toBeCloseTo(2.5);
+});
+
+it('the dust of the next state raised just before it shows, once', () => {
+  const { draw } = site();
+  const ahead = 0.1 / (DEFS.caserne as BuildingDef).buildTime;
+  draw(0.32);
+  expect(draw(0.33 - ahead)).toMatchObject({ names: ['caserne-etat1'], dusts: 1 });
+  expect(draw(0.335)).toMatchObject({ names: ['caserne-etat2'], dusts: 1 });
 });
 
 it('two sites share the buffers, never what each draws; a site gone leaves its geometries to the next', () => {

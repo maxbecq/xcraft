@@ -1266,6 +1266,8 @@ const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternio
 
 /** A site's state changed more than this since it was last drawn (ms): it came out of sight, no dust. */
 const STAGE_SEEN_MS = 500;
+/** The dust of a site's next state raised this long before it shows (s of the work): grown as the walls change. */
+const DUST_AHEAD_S = 0.15;
 /** How long a finished building's scaffolding takes to come down (s). */
 const SCAFFOLD_DOWN_S = 0.8;
 /** The states of a building's site (`names`, site-states.ts), set as its finished model `body` is, and that one last. */
@@ -1293,7 +1295,7 @@ function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<Vie
     stableShadowDepth(o);
   }
   const states = all.slice(0, names.length);
-  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full, round / full)), 1], i: names.length, at: -Infinity, scaffold, p, down: 0 };
+  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full, round / full)), 1], i: names.length, dusted: siteState(e.type, p), at: -Infinity, scaffold, p, down: 0 };
 }
 /** State `i` alone in the view's model: what breaks it up, greys, picks or measures it meets that one only. */
 function showStage(v: View, i: number): void {
@@ -2855,10 +2857,9 @@ export class EntityRenderer {
     s.at = now;
     const inView = this.inView(v.root.position.x, v.root.position.z);
     const i = siteState(e.type, p);
-    if (i !== s.i) {
-      unflash(v);
-      showStage(v, i);
-      v.extParts = undefined; // looked for in the finished model
+    const next = siteState(e.type, Math.min(1, p + DUST_AHEAD_S / (e.def as BuildingDef).buildTime));
+    if (next !== s.dusted) {
+      s.dusted = next;
       if (!missed && inView) {
         const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
         const dust = siteDust((e.def as BuildingDef).size / 2, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3));
@@ -2866,6 +2867,11 @@ export class EntityRenderer {
         this.scene.add(dust.group);
         this.settling.push(dust);
       }
+    }
+    if (i !== s.i) {
+      unflash(v);
+      showStage(v, i);
+      v.extParts = undefined; // looked for in the finished model
     }
     if (p < 1) {
       s.p = missed || !inView ? p : s.p + (p - s.p) * Math.min(1, dt * 12);

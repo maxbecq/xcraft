@@ -27,10 +27,11 @@ const RISING = 3;
 /** The scaffolding is whole a little before the work ends. */
 const WHOLE_AT = 0.96;
 /** The hoist: its drum's radius (the rope wound on it; the model's is 0.055, at which the spokes flicker, seeming to turn
- * backwards at 30 frames a second), a load's round (s of the work), the share of it going up. */
+ * backwards at 30 frames a second), a load's round (s of the work), the shares of it going up, then held at the top. */
 const DRUM = 0.14;
 const ROUND_S = 14;
-const UP = 0.65;
+const UP = 0.55;
+const HELD = 0.1;
 const X = new Vector3(1, 0, 0);
 const Q = new Quaternion();
 
@@ -140,8 +141,8 @@ export class Scaffold {
     if (!this.load) return;
     const { o, low, high, rope } = this.load;
     const k = ((p * this.total) / ROUND_S) % 1;
-    o.visible = k < UP; // taken off at the top, the rope comes back down for the next
-    o.position.lerpVectors(low, high, k < UP ? MathUtils.smoothstep(k, 0, UP) : 1 - MathUtils.smoothstep(k, UP, 1));
+    // always on its rope, never the bare rope coming back for seconds
+    o.position.lerpVectors(low, high, k < UP + HELD ? MathUtils.smoothstep(k, 0, UP) : 1 - MathUtils.smoothstep(k, UP + HELD, 1));
     // the rope wound as the load goes up, let out as it comes back
     this.wheel?.o.quaternion.copy(this.wheel.rest).multiply(Q.setFromAxisAngle(X, (low.y - o.position.y) / DRUM));
     if (rope) rope.scale.y = Math.max(0.01, rope.position.y - o.position.y);
