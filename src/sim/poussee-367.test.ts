@@ -119,3 +119,36 @@ describe('pushes (point 367, Q16)', () => {
     expect(r).toEqual(scene(0, { walker: 'thor', stand: 'legionnaire', owner: 1, spots: [[20, 23.5], [20, 24.5], [20, 25.5]], hold: true, high: wide, ticks: 600 }));
   });
 });
+
+/** Review of the 0.9.304: a foe standing is never moved by the other side's crowd (Adrien 25/12), nor does it jam a pass with room beside it. */
+describe('a column past a foe standing in a pass', () => {
+  const three = (x: number, y: number) => x >= 16 && x <= 32 && (y < 23 || y > 25);
+  /** Thirty of a type, `abreast` in a row, sent through the pass, a foe in its middle: the ticks till all are past it. */
+  const column = (q: number, type: string, stand: string, abreast: number) => {
+    const w = new World(ground(q, three), 2);
+    const foe = Object.assign(w.spawn(stand, 1, ...turn(24 * FP, 24.5 * FP, q)), { hp: 1e6, maxHp: 1e6, held: 1e6 });
+    const at = [foe.x, foe.y];
+    const us = Array.from({ length: 30 }, (_, i) => Object.assign(w.spawn(type, 0, ...turn(Math.round((12 - Math.floor(i / abreast) * 0.9) * FP), Math.round((24.5 + ((i % abreast) - (abreast - 1) / 2) * 0.9) * FP), q)), { hp: 1e6, maxHp: 1e6 }));
+    w.step([{ player: 0, kind: 'move', ids: us.map((u) => u.id), x: turn(44 * FP, 24.5 * FP, q)[0], y: turn(44 * FP, 24.5 * FP, q)[1] }]);
+    let t = 0;
+    while (t < 600 && us.some((u) => turn(u.x, u.y, (4 - q) % 4)[0] < 26.5 * FP)) (w.step([]), t++);
+    expect([foe.x, foe.y]).toEqual(at);
+    return t;
+  };
+  // The ticks it took in 0.9.303.
+  it.each([['legionnaire', 'legionnaire', 3, 136], ['legionnaire', 'sphinx', 3, 132], ['legionnaire', 'sphinx', 5, 127], ['creature', 'sphinx', 3, 109], ['nain', 'legionnaire', 5, 190]] as const)('%s past a %s, %i abreast: no more than a tenth longer than %i ticks', (type, stand, abreast, before) => {
+    for (const q of [0, 1, 2, 3]) expect(column(q, type, stand, abreast), `turn ${q}`).toBeLessThanOrEqual(before * 1.1);
+  });
+
+  it.each([['sphinx', 45], ['sphinx', 30], ['legionnaire', 30]])('%s holding its ground amid %i Créatures sent at it and through it by turns never moves', (stand, n) => {
+    const w = new World(ground(0), 2);
+    const e = Object.assign(w.spawn(stand, 0, 24 * FP, 24 * FP), { hp: 1e6, maxHp: 1e6 });
+    const at = [e.x, e.y];
+    w.step([{ player: 0, kind: 'hold', ids: [e.id] }]);
+    const ids = Array.from({ length: n }, (_, i) => Object.assign(w.spawn('creature', 1, e.x + Math.round(Math.cos((i / n) * 2 * Math.PI) * 4 * FP), e.y + Math.round(Math.sin((i / n) * 2 * Math.PI) * 3 * FP)), { hp: 1e6, maxHp: 1e6 }).id);
+    for (let t = 0; t < 300; t++) {
+      w.step(t % 60 ? [] : [t % 120 ? { player: 1, kind: 'move', ids, x: e.x + 6 * FP, y: e.y } : { player: 1, kind: 'attack', ids, x: e.x, y: e.y, target: e.id }]);
+      expect([e.x, e.y]).toEqual(at);
+    }
+  });
+});

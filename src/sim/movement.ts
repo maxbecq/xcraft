@@ -1041,9 +1041,14 @@ export function separate(this: World): void {
   // turning it along itself toward the other, let it through: point 367): back where it stood.
   const depth = (e: Entity, b: Entity, x: number, y: number) => e.radius + b.radius - dist(x, y, b.x, b.y);
   for (const [e, bodies] of pressed) if (bodies.length > 1 && bodies.some((b) => depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py)))) [e.x, e.y] = [e.px, e.py];
-  // So too one its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12). Any one will do,
-  // so looked for in no order, without gather's sorted list.
-  const sunk = (e: Entity): boolean => {
+  // One its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12). The foe it was pushed
+  // the deepest into, past where its tick began (the oldest of equals: the buckets' order turns with the map).
+  // One walking may press as deep as short of standing in it (embedded): kept as shallow as one standing, a column past a
+  // foe in a pass with room enough jammed there for good.
+  const allowed = (e: Entity, b: Entity) => Math.max(walks(e) ? Math.min(e.radius, b.radius) - 1 : FP / 16, depth(e, b, e.px, e.py));
+  const sunk = (e: Entity): Entity | undefined => {
+    let into: Entity | undefined;
+    let most = 0;
     const [bx, by] = [tileOf(e.x) >> 1, tileOf(e.y) >> 1];
     for (let dy = -reach; dy <= reach; dy++) {
       for (let dx = -reach; dx <= reach; dx++) {
@@ -1054,15 +1059,22 @@ export function separate(this: World): void {
           if (b.owner === e.owner || air[j]) continue;
           const r = e.radius + b.radius - FP / 16;
           if (Math.abs(b.x - e.x) >= r || Math.abs(b.y - e.y) >= r || walks(b) || !this.hostile(e.owner, b.owner)) continue;
-          if (depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py))) return true;
+          const over = depth(e, b, e.x, e.y) - allowed(e, b);
+          if (over > most || (over > 0 && over === most && b.id < into!.id)) [into, most] = [b, over];
         }
       }
     }
-    return false;
+    return into;
   };
   for (let i = 0; i < n; i++) {
     const e = units[i];
-    if (!air[i] && (e.x !== x0[i] || e.y !== y0[i]) && sunk(e)) [e.x, e.y] = [e.px, e.py];
+    if (air[i] || (e.x === x0[i] && e.y === y0[i])) continue;
+    const b = sunk(e);
+    if (!b) continue;
+    // Out of it that far, its way along it kept; no room there, or into another: back where its tick began.
+    const d = dist(e.x, e.y, b.x, b.y);
+    const out = e.radius + b.radius - allowed(e, b);
+    if (!d || !this.tryMove(e, b.x + idiv((e.x - b.x) * out, d), b.y + idiv((e.y - b.y) * out, d)) || sunk(e)) [e.x, e.y] = [e.px, e.py];
   }
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
