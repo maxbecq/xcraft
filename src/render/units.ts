@@ -1236,6 +1236,7 @@ const BUTT = new Vector3(0, -0.03, -0.325);
  * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
  * barrels lie (radians to the left, slope), those of a gun fired being along its shot. */
 const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
+const HEAD_Q = new Quaternion();
 /** How long (s) its barrel takes to go up to fire, and down again. */
 const GUN_UP = 0.18;
 const GUN_FIRED = { butt: [0.483, -0.299, 0.012], r: [0.05, -1.2, 1.61], l: [2.8, -1.2, -0.4] };
@@ -6654,6 +6655,29 @@ export class EntityRenderer {
       return out;
     })();
     for (const [o, q] of v.aimPose) o.quaternion.copy(q);
+    if (v.fists) this.stillHead(v);
+  }
+
+  /**
+   * The Phalange's head, held on its way as it walks, as the aim pose has it (the user 26/12: « Pas de mouvement de la
+   * tête »): the walk's own turns of it made up for a chest's swing that aimArms has taken away, and swung it instead.
+   */
+  private stillHead(v: View): void {
+    const head = v.model.getObjectByName('Head');
+    if (!head) return;
+    const above: Object3D[] = [];
+    for (let o = head.parent; o && o !== v.model; o = o.parent) above.push(o);
+    v.headAim ??= (() => {
+      const clip = v.clips!.get(CLIP.aim)!.getClip();
+      const aimed = (o: Object3D) => {
+        const t = clip.tracks.find((k) => k.name === `${o.name}.quaternion`);
+        return t ? new Quaternion().fromArray(t.values as unknown as number[], 0) : o.quaternion;
+      };
+      return [head, ...above].reduce((q, o) => q.premultiply(aimed(o)), new Quaternion());
+    })();
+    HEAD_Q.identity();
+    for (const o of above) HEAD_Q.premultiply(o.quaternion);
+    head.quaternion.copy(HEAD_Q.invert()).multiply(v.headAim);
   }
 
   /**
