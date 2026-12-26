@@ -127,6 +127,7 @@ class Site(Building):
         self.rng = np.random.default_rng(seed)
         self.starts = []  # the first vertex of each piece, in the order they go up
         self.nodes = []  # (name, first vertex, origin)
+        self.snug = False  # its scaffolding close round its poles, kept within its footprint (fit)
 
     # ---- the building itself ----
     def take(self, full, height, cap=None, parts=False):
@@ -476,7 +477,7 @@ class Site(Building):
         and of its edges: open, gates {edge: (from, to)}, ladders {edge: share}, braces {edge: bay}, sheets [(edge, from,
         to, matter)], wide (how far in its boards reach), rows of boards, ground (its ladders
         go up from the ground). Returns how many pieces stand at the end of each storey."""
-        rng, ends, before = self.rng, [], None
+        rng, ends, before, k = self.rng, [], None, 0.45 if self.snug else 1.0  # how far what is lashed outside stands from the poles
         for level, st in enumerate(storeys):
             plan, y, top = [V(x, 0, z) for x, z in st['plan']], st['y'], st['top']
             rail, wide = y + 0.38, st.get('wide', 0.125)
@@ -511,21 +512,21 @@ class Site(Building):
                         self.lathe(at, [(0.041, foot - 0.05), (0.043, foot), (0.036, foot + 0.045)], 5, 'fer', turn=0.3)
             for e, a, c, n, d, far, stops, low in shut:
                 self.piece()
-                self.beam(a - d * 0.07 + n * 0.035 + V(0, y - low, 0), c + d * 0.07 + n * 0.035 + V(0, y - low, 0), 0.036, 0.05)
+                self.beam(a - d * 0.07 * k + n * 0.035 * k + V(0, y - low, 0), c + d * 0.07 * k + n * 0.035 * k + V(0, y - low, 0), 0.036, 0.05)
             for e, a, c, n, d, far, stops, low in shut:
                 inner = stops[1:-1] or [far / 2]
                 self.piece()
                 for q in inner:
                     at = a + d * q + V(0, y - 0.04, 0)
-                    hits = [solid.ray_cast(at + d * k + V(0, h, 0), -n) for k in (-0.03, 0, 0.03) for h in (-0.03, 0.03)]
+                    hits = [solid.ray_cast(at + d * u + V(0, h, 0), -n) for u in (-0.03, 0, 0.03) for h in (-0.03, 0.03)]
                     near = min([h[3] for h in hits if h[0] is not None] or [9])
                     reach = near - 0.012 if near < 0.5 else wide + 0.06
-                    while reach > 0.08 and any(solid.near(at - n * k) < 0.034 for k in np.arange(0, reach, 0.02)):
+                    while reach > 0.08 and any(solid.near(at - n * u) < 0.034 for u in np.arange(0, reach, 0.02)):
                         reach -= 0.02  # a pipe on its way
-                    self.beam(at + n * 0.045, at - n * max(reach, 0.06), 0.04)
+                    self.beam(at + n * 0.045 * k, at - n * max(reach, 0.06), 0.04)
             for e, a, c, n, d, far, stops, low in shut:
-                for k, w in enumerate((wide, wide - 0.08)[:st.get('rows', 2)]):
-                    q, long = -0.02, 0.75 if k else 1.25
+                for row, w in enumerate((wide, wide - 0.08)[:st.get('rows', 2)]):
+                    q, long = -0.02, 0.75 if row else 1.25
                     while q < far:
                         z = min(q + long, far + 0.02)
                         z = far + 0.02 if far + 0.02 - z < 0.25 else z
@@ -539,21 +540,21 @@ class Site(Building):
                     at = a + d * st['ladders'][e] * far
                     low_y = 0 if st['on'] == 'sol' or st.get('ground') else storeys[level - 1]['y'] if st['on'] == 'poteaux' else solid.ray_cast(at + n * 0.085 + V(0, y, 0), V(0, -1, 0))[0][1]
                     self.piece()
-                    self.ladder(at + n * 0.085 + V(0, low_y, 0), at + n * 0.065 + V(0, y + 0.17, 0))
+                    self.ladder(at + n * (0.055 if self.snug else 0.085) + V(0, low_y, 0), at + n * (0.050 if self.snug else 0.065) + V(0, y + 0.17, 0))
             for e, a, c, n, d, far, stops, low in shut:
                 if e in st.get('braces', {}):
                     i = st['braces'][e] % (len(stops) - 1)
                     foot = 0 if st['on'] == 'sol' else before if st['on'] == 'poteaux' else y - 0.5
                     lo, hi = (i, i + 1) if level % 2 == 0 else (i + 1, i)
                     self.piece()
-                    self.beam(a + d * stops[lo] + n * 0.05 + V(0, foot + 0.08, 0), a + d * stops[hi] + n * 0.05 + V(0, y - 0.05, 0), 0.03, 0.04, up=n)
+                    self.beam(a + d * stops[lo] + n * 0.05 * k + V(0, foot + 0.08, 0), a + d * stops[hi] + n * 0.05 * k + V(0, y - 0.05, 0), 0.03, 0.04, up=n)
             for e, a, c, n, d, far, stops, low in shut:
                 self.piece()
-                self.beam(a - d * 0.05 + n * 0.03 + V(0, rail - low, 0), c + d * 0.05 + n * 0.03 + V(0, rail - low, 0), 0.03, 0.04)
+                self.beam(a - d * 0.05 * k + n * 0.03 * k + V(0, rail - low, 0), c + d * 0.05 * k + n * 0.03 * k + V(0, rail - low, 0), 0.03, 0.04)
             for e, u0, u1, mat in st.get('sheets', ()):
                 _, a, c, n, d, far, stops, low = sides[e]
                 self.piece()
-                self.sheet(a + d * u0 * far + n * 0.10, a + d * u1 * far + n * 0.10, rail - low - 0.40, rail - low, n, mat)
+                self.sheet(a + d * u0 * far + n * (0.06 if self.snug else 0.10), a + d * u1 * far + n * (0.06 if self.snug else 0.10), rail - low - 0.40, rail - low, n, mat)
             ends.append(len(self.starts))
             before = top
         return ends

@@ -13,10 +13,11 @@ from chantier import Site, V, from_glb, tree  # noqa: E402
 out, samples, glb, png = sys.argv[sys.argv.index('--') + 1:]
 solid = tree(from_glb(glb, png))
 b = Site(80)
-PLAN = [(1.50, -0.62), (1.50, 0.62), (0.70, 1.50), (-0.70, 1.50), (-1.50, 0.62), (-1.50, -0.62), (-0.62, -1.50), (0.62, -1.50)]
+b.snug = True
+PLAN = [(1.45, -0.62), (1.45, 0.62), (0.70, 1.45), (-0.70, 1.45), (-1.45, 0.62), (-1.45, -0.62), (-0.62, -1.48), (0.62, -1.48)]
 b.node('echafaudage')
 ends = b.fit([
-    dict(plan=PLAN, y=0.58, top=1.00, on='sol', open=(2, 3), wide=0.12, ladders={0: 0.55}, braces={1: 0, 5: 0}, sheets=[(6, 0.10, 0.60, 'toile')]),
+    dict(plan=PLAN, y=0.58, top=1.00, on='sol', open=(2, 3), wide=0.09, ladders={0: 0.55}, braces={1: 0, 5: 0}, sheets=[(4, 0.10, 0.60, 'toile')]),
 ], solid, 0.9)
 print('chantier : pièces à la fin de chaque niveau', ends)
 b.node('treuil')

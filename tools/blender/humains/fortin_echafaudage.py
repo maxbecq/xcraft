@@ -12,7 +12,8 @@ from chantier import Site, V, from_glb, tree  # noqa: E402
 out, samples, glb, png = sys.argv[sys.argv.index('--') + 1:]
 solid = tree(from_glb(glb, png))
 b = Site(58)
-PLAN = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
+b.snug = True
+PLAN = [(0.95, -0.95), (0.95, 0.95), (-0.95, 0.95), (-0.95, -0.95)]
 b.node('echafaudage')
 ends = b.fit([
     dict(plan=PLAN, y=0.70, top=1.12, on='sol', open=(1,), wide=0.15, ladders={0: 0.62}, braces={0: 0, 3: 0}, sheets=[(2, 0.10, 0.45, 'toile')]),

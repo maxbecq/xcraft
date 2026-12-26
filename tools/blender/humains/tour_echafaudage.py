@@ -14,13 +14,14 @@ from chantier import Site, V, from_glb, tree  # noqa: E402
 out, samples, glb, png = sys.argv[sys.argv.index('--') + 1:]
 solid = tree(from_glb(glb, png))
 b = Site(72)
-PLAN = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
+b.snug = True
+PLAN = [(0.95, -0.95), (0.95, 0.95), (-0.95, 0.95), (-0.95, -0.95)]
 b.node('echafaudage')
 ends = b.fit([
-    dict(plan=PLAN, y=0.92, top=1.36, on='sol', open=(1,), wide=0.15, ladders={0: 0.62}, braces={0: 0, 3: 0}),
-    dict(plan=PLAN, y=1.60, top=2.04, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={2: 0.45}, braces={3: 1}),
-    dict(plan=PLAN, y=2.28, top=2.72, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={0: 0.40}, braces={0: 1}, sheets=[(2, 0.10, 0.45, 'toile')]),
-    dict(plan=PLAN, y=2.96, top=3.44, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={2: 0.62}, braces={3: 0}),
+    dict(plan=PLAN, y=0.92, top=1.36, on='sol', open=(1,), wide=0.15, ladders={0: 0.62}, braces={2: 0, 3: 0}),
+    dict(plan=PLAN, y=1.60, top=2.04, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={0: 0.40}, braces={2: 1, 3: 1}),
+    dict(plan=PLAN, y=2.28, top=2.72, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={0: 0.62}, braces={2: 0, 3: 0}, sheets=[(2, 0.10, 0.45, 'toile')]),
+    dict(plan=PLAN, y=2.96, top=3.44, on='poteaux', open=(1,), wide=0.13, rows=1, ladders={0: 0.40}, braces={2: 1, 3: 1}),
 ], solid, 1.0)
 print('chantier : pièces à la fin de chaque niveau', ends)
 b.node('treuil')
