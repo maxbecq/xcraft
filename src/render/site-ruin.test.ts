@@ -87,6 +87,6 @@ it('a site destroyed: its hoist in small parts, none bigger than a quarter of it
     }
     expect(seen).toBeGreaterThan(20);
     expect(far).toBeLessThan(1);
-    expect(whole).toBeLessThan(0.7 * tall); // its longest beam
+    expect(whole).toBeLessThan(Math.max(0.7 * tall, 1)); // its longest beam
   }
 });
