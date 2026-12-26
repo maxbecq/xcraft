@@ -172,7 +172,7 @@ export interface RigSpec {
    * An arm that is a part of its own bends there too, the weapon held on its forearm (the Minotaures, 23/12).
    */
   elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
-  /** A bow held in the props hand (units.ts drawBow): how far it turns about the vertical, raised at the foe, to show
+  /** A bow held in the props hand (units.ts bowShotRig): how far it turns about the vertical, raised at the foe, to show
    * its belly there (rad): Apollon B's faces out to his right at rest (π/2). */
   bowTurn?: number;
   /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike; only
@@ -355,7 +355,7 @@ export const RIGS: Record<string, RigSpec> = {
   // his bow a part of its own, whole on arm 1 (his right hand, -x), upright through the fist at (-0.613, 2.058, 0.239),
   // the forearm level and forward from the elbow at (-0.628, 2.09, -0.107); his left arm hanging, bent at the elbow
   // (fore), its hand by his thigh. Skirt hem at 1.45, knees at 1.0; his cloth cape on its chain (flutter). His head on a
-  // bone of its own (his eyes on his foe as he draws: units.ts drawBow). Arms and elbows swinging with the walk (the user
+  // bone of its own (his eyes on his foe as he draws: units.ts bowShotRig). Arms and elbows swinging with the walk (the user
   // 16/12: « Animer les épaules et les coudes pour accompagner la marche »), his left one more (« plus de mouvement du
   // bras gauche »). No arm weight below 1.95 (armLow; his left forearm by `fore`, his fist by `hands`): the skirt's side
   // flaps there, past |x| 0.39, went with the bow arm (the user: « Une texture de la jupe est attachée à l'arc »).

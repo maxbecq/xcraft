@@ -443,7 +443,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // Apollon B of 16/12 (the user: « Pour Apollon on garde le marbre »): Meshy t2.5 from board B's face view, his skin
   // painted cream marble veined with gold, his eyes lit, the common fist on his bow, his bracer's edge a clean ring, his
   // cloth cape in the team colour (tools/meshy/apollonb*.py; xcraft-revues/dieux/apollon/b-3d-1512), rigged in game
-  // (godrig.ts RIGS.apollon: his bow on his right arm) and shooting as before (units.ts drawBow); 3.5 high as the old one
+  // (godrig.ts RIGS.apollon: his bow on his right arm) and shooting as before (units.ts bowShotRig); 3.5 high as the old one
   'apollon',
   // Odin E2 of 15/12 as Thor: Meshy t2.5 from the E2 face view, painted matte to the board (tools/meshy/odinarmure.py),
   // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
