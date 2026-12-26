@@ -1,9 +1,10 @@
-"""The Caserne's building site, its walls in two states (the user, 25/12: « Pour les chantiers : ne surtout pas les faire en
-gonflement. »): 1 the foundations and a low frame, 2 the walls up, the roof open. The scaffolding and the wheel are apart
+"""The Caserne's building site, its walls in three states (the user, 25/12: « Pour les chantiers : ne surtout pas les faire en
+gonflement. »; 26/12: « il nous manque sans doute une étape intermédiaire de plus »): 1 the foundations and a low frame,
+milieu the walls half up round that frame, 2 the walls up, the roof open. The scaffolding and the wheel are apart
 (caserne_echafaudage.py), as they go up piece by piece. Everything of the building itself is cut
 out of the finished one (caserne.py), so it stands at the same place to the thousandth.
 
-  blender -b --factory-startup -P tools/blender/humains/caserne_chantier.py -- <1|2> <out, without extension> [samples]
+  blender -b --factory-startup -P tools/blender/humains/caserne_chantier.py -- <1|milieu|2> <out, without extension> [samples]
 """
 import math
 import os
@@ -18,15 +19,15 @@ import kit  # noqa: E402
 from kit import Building, V  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
-STATE = int(args[0])
+STATE = args[0]
 cook, kit.cook = kit.cook, lambda *a: None
 sys.argv = ['', '--', '']
 done = runpy.run_path(os.path.join(HERE, 'caserne.py'))
 kit.cook = cook
 full, box, walls, wx, wz, batter = (done[k] for k in ('b', 'box', 'walls', 'wx', 'wz', 'batter'))
 b = Building()
-rng = np.random.default_rng(12 + STATE)
-two = STATE == 2
+rng = np.random.default_rng({'1': 13, 'milieu': 15, '2': 14}[STATE])
+two, half = STATE == '2', STATE == 'milieu'
 
 
 # ---- the finished building, cut at a height ----
@@ -93,9 +94,13 @@ def beam(p, q, w=0.05, h=None, mat='bois', up=(0, 1, 0), ends=True):
 if two:
     H = [1.45, 1.75, 1.75, 1.75, 1.815, 1.815, 1.815, 1.75, 1.75, 1.75, 1.45, 1.30]
     T = {(1, 1): 1.81, (-1, 1): 1.92, (-1, -1): 1.79, (1, -1): 1.40}
+elif half:  # under the iron belt: no blue band yet
+    H = [1.24, 1.42, 1.30, 1.21, 1.36, 1.28, 1.41, 1.26, 1.43, 1.44, 1.37, 1.20]
+    T = {(1, 1): 1.36, (-1, 1): 1.44, (-1, -1): 1.42, (1, -1): 1.30}
 else:
     H = [1.13, 0.98, 0.87, 0.87, 0.87, 0.87, 0.87, 0.98, 1.13, 1.29, 1.29, 1.13]
     T = {(1, 1): 0.98, (-1, 1): 0.98, (-1, -1): 1.38, (1, -1): 1.24}
+PYLON = {-1: 1.15, 1: 0.99}
 
 
 def stretch(c):
@@ -116,7 +121,7 @@ def height(lo, hi, c, mat):
     if abs(mid[0]) > 0.9 and abs(mid[2]) > 0.8 and size[1] > 1:
         return T[int(np.sign(mid[0])), int(np.sign(mid[2]))]
     if mid[2] > 0.95 and size[1] > 0.8 and abs(mid[0]) > 0.45:
-        return 9 if two else 0.745  # a pylon
+        return 9 if two else PYLON[int(np.sign(mid[0]))] if half else 0.745  # a pylon
     if mid[2] > 0.95 and hi[1] < 0.5:
         return 9  # the sill
     if mid[2] > 0.95 and abs(mid[0]) < 0.45 and lo[1] < 0.45 and size[0] < 0.2:
@@ -152,6 +157,8 @@ for k, h in enumerate(H):
         lo, hi = sorted((h, H[j]))
         way = kit.unit(outer(h)[j] - outer(h)[k]) * (1 if h > H[j] else -1)
         quad([outer(lo)[j], outer(hi)[j], inner(hi)[j], inner(lo)[j]], way, 'pierre')
+X, Z = wx(1.4) - 0.05, wz(1.4) - 0.05  # the low frame's posts
+POSTS = ((X, Z), (X, 0.0), (X, -Z), (0.40, -Z), (-0.40, -Z), (-X, -Z), (-X, 0.0), (-X, Z), (0.36, Z), (-0.36, Z))
 quad(box(-wx(1) + IN, wx(1) - IN, -wz(1) + IN, wz(1) - IN, FLOOR), (0, 1, 0), 'noir')
 for (sx, sz), h in T.items():
     at = lambda y, i: box(*sorted((sx * (0.90 + i), sx * (1.18 + 0.085 * batter(y) - i))), *sorted((sz * (0.75 + i), sz * (1.03 + 0.085 * batter(y) - i))), y)
@@ -161,6 +168,24 @@ for (sx, sz), h in T.items():
         quad([o[k], o[j], i[j], i[k]], (0, 1, 0), 'pierre')
         quad([i[k], i[j], f[j], f[k]], sum(i) / 4 - (i[k] + i[j]) / 2, 'pierre')
     quad(f, (0, 1, 0), 'noir')
+
+if half:
+    for sx, h in PYLON.items():
+        quad(box(sx * 0.53 - 0.125 - 0.02 * batter(h), sx * 0.53 + 0.125 + 0.02 * batter(h), 0.90, 1.135 + 0.03 * batter(h), h), (0, 1, 0), 'pierre')
+    # the next course begun: stones laid here and there on the walls, round the frame's posts, under its rails
+    for k, h in enumerate(H):
+        p, q = outer(h)[k] - NORMAL[k // 3] * 0.06, outer(h)[(k + 1) % 12] - NORMAL[k // 3] * 0.06
+        far, d, s = np.linalg.norm(q - p), kit.unit(q - p), 0.02
+        while s < far - 0.1:
+            long = min(rng.uniform(0.11, 0.19), far - s - 0.01)
+            c, r = p + d * (s + long / 2), np.abs(d) * long / 2 + np.abs(NORMAL[k // 3]) * 0.052
+            s += long + 0.008
+            if (abs(c[0]) > 0.84 and abs(c[2]) > 0.70) or rng.random() < 0.35 or h > 1.42:
+                continue
+            if any(abs(c[0] - x) < r[0] + 0.03 and abs(c[2] - z) < r[2] + 0.03 for x, z in POSTS):
+                continue
+            tall = min(rng.uniform(0.07, 0.10), 1.455 - h)
+            b.loft([box(c[0] - r[0], c[0] + r[0], c[2] - r[2], c[2] + r[2], y) for y in (h, h + tall)], 'pierre', 'pierre')
 
 
 # the footings, low walls of stone from foot to foot
@@ -191,8 +216,7 @@ else:  # the floor's joists, posts and rails where the walls will stand
         beam((x, 0.85, -wz(1) + 0.06), (x, 0.85, wz(1) - 0.06), 0.055, 0.07)
     for n, z in enumerate((-0.60, -0.50, -0.40, -0.30, -0.20)):
         beam((-0.88 + 0.02 * n, 0.898, z), (0.18 + 0.14 * (n % 2), 0.898, z), 0.09, 0.022)
-    X, Z = wx(1.4) - 0.05, wz(1.4) - 0.05
-    for x, z in ((X, Z), (X, 0.0), (X, -Z), (0.40, -Z), (-0.40, -Z), (-X, -Z), (-X, 0.0), (-X, Z), (0.36, Z), (-0.36, Z)):
+    for x, z in POSTS:
         beam((x, 0.82, z), (x, 1.50, z), 0.055, up=(0, 0, 1))
     for z in (Z, -Z):
         beam((-X - 0.06, 1.50, z), (X + 0.06, 1.50, z), 0.065)
@@ -201,6 +225,9 @@ else:  # the floor's joists, posts and rails where the walls will stand
     beam((-X, 1.535, 0), (X, 1.535, 0), 0.06)
     for x, z, q in ((X, Z, -0.34), (X, -Z, 0.34)):
         beam((x, 1.12, z), (x, 1.50, z + q), 0.04, up=(1, 0, 0))
+    if half:  # the first of the roof's joists, waiting on the frame
+        for x, e in ((0.26, 0.0), (0.45, 0.05), (0.62, -0.04)):
+            beam((x, 1.5825, -Z - 0.03 + e), (x, 1.5825, Z + 0.03 + e), 0.05, 0.10)
     stones(0.52, 0.42, 0.885, 5)
 
 print('etat', STATE, ': max', np.max(b.verts, 0).round(3), 'min', np.min(b.verts, 0).round(3))
