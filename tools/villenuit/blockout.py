@@ -605,8 +605,8 @@ def slanted_ramp(t, turn):
     for side in (-1, 1):
         k = -0.9
         while k < 5.3:  # in short lengths that follow the slope
-            h = height(*at(k + 0.3, 0)) + 0.4
-            prism([at(k, side * half), at(k + 0.62, side * half), at(k + 0.62, side * (half + 0.8)), at(k, side * (half + 0.8))], -0.5, h, "wall2")
+            h = height(*at(k + 0.3, 0)) + 0.08  # a low thin stringer: a soldier on the tiles beside it stays in sight
+            prism([at(k, side * half), at(k + 0.62, side * half), at(k + 0.62, side * (half + 0.25)), at(k, side * (half + 0.25))], -0.5, h, "wall2")
             if not GLB:
                 x, z = at(k + 0.3, side * (half + 0.12))
                 box(x - 0.05, z - 0.05, x + 0.05, z + 0.05, h, h + 0.05, "lamp")

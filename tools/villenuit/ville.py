@@ -38,11 +38,14 @@ def high(x, z):
     nw, ne, se, sw = (CORNERS[j, i, k] for k in range(4)); h = (nw * (1 - u) + ne * u) * (1 - v) + (sw * (1 - u) + se * u) * v; cut = CUT[j, i]; top = CORNERS[j, i].max(-1)
     for k, low, off in ((0, nw, u + v < 1), (1, ne, 1 - u + v < 1), (2, se, u + v > 1), (3, sw, u + 1 - v < 1)): h = np.where(cut == k, np.where(off, low, top), h)
     h = np.where(on, h, 0)
+    tip = (CORNERS[j, i].max(-1) - CORNERS[j, i].min(-1) > .01) & (cut < 0)
     for o, d, e, half, k0, k1, top, low in SLANTS:  # the tiles make a stair of a slanted ramp's sides and ends: one even slope instead
-        k, v = (x - o[0]) * d[0] + (z - o[1]) * d[1], (x - o[0]) * e[0] + (z - o[1]) * e[1]; h = np.where((np.abs(v) < half + .8) & (k > k0 - .7) & (k < k1 + .7), top + (low - top) * np.clip((k - k0) / (k1 - k0), 0, 1), h)
+        k, v = (x - o[0]) * d[0] + (z - o[1]) * d[1], (x - o[0]) * e[0] + (z - o[1]) * e[1]; by = (k > k0 - .7) & (k < k1 + .7)
+        h = np.where((np.abs(v) < half + CHEEK[0]) & by, top + (low - top) * np.clip((k - k0) / (k1 - k0), 0, 1), np.where((np.abs(v) < half + .8) & by & tip, low, h))  # past its thin cheeks, the tips of its tiles are the floor below
     return h
 
 
+CHEEK = .25, .08  # a slanted ramp's cheek: its width, its height over the flight; low and thin, the tiles beside it stay in sight (blockout.py `slanted_ramp`)
 SLANTS = []  # the slanted ramps: middle, downhill, across, half width, where the slope starts and ends along it, its heights
 
 
@@ -218,7 +221,7 @@ def cliffs(P, K, path):
         if frame([(o[0] + d[0] * u, y, o[1] + d[1] * u) for u in (0, l) for y in (low, top)]):
             with c.apart(K, round(p[0] * 131 + p[1] * 7 + top * 3) + 90000): cliff(P, K, s, tuple(o), l, top, low)
     for i, t in enumerate(SLANTS):
-        with c.apart(K, 77 + i): stair(P, *t)
+        with c.apart(K, 77 + i): stair(P, *t, *CHEEK)
     for t in [t for t in json.load(open(MAP))['terrain'] if t['shape'] == 'ramp' and len(t['up']) == 1]:  # the straight ones, their cheeks within their own tiles
         deep = 4; d = {'W': (1, 0), 'E': (-1, 0), 'N': (0, 1), 'S': (0, -1)}[t['up']]; (x, z), w = t['at'], t['width']; size = (deep, w) if d[0] else (w, deep); o = (x + size[0] / 2, z + size[1] / 2)
         for turn in (0, 1):
