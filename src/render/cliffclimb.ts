@@ -17,11 +17,20 @@ const WALL = 6;
  * by how much at most a level climbed (tiles), and round where, before the edge. Else it rose in the air before the wall. */
 const DWELL = 0.34;
 const AT_WALL = 0.55;
-/** The hull (the Hexapode's, measured): half its length, and its underside over its feet, its walk crouched (gait.ts CROUCH). */
-const HALF = 1.3;
-const BELLY = 0.11;
-/** Where its feet bear it, each way: its tilt and its height are read there. */
-const CHORD = 0.65;
+/** A socle's hull, measured in play: half its length; its underside over its feet, its walk crouched (gait.ts CROUCH); and
+ * how far its feet bear it, each way: its tilt and its height are read there.
+ * `barrel`: the tip of a weapon that reaches the wall long before it, how far ahead and how high; it tilts to clear it too. */
+export interface Hull {
+  half: number;
+  belly: number;
+  chord: number;
+  barrel?: [number, number];
+}
+export const HULLS: Record<string, Hull> = {
+  hexapode: { half: 1.3, belly: 0.11, chord: 0.65 },
+  quadripode: { half: 0.55, belly: 0.2, chord: 0.3, barrel: [1.35, 0.4] },
+  octopode: { half: 1.8, belly: 0.13, chord: 0.95 },
+};
 /** How far the way is looked at, each way: a cliff of two levels and the body's length. */
 const LOOK = 3.2;
 /** How far it tilts at most (radians), and how fast it comes to its tilt (a second). */
@@ -35,6 +44,7 @@ const STEP = 0.1;
 const CLIFF = 0.35;
 
 export interface Climb {
+  hull: Hull;
   /** Where it has been, newest first (x, z). */
   trail: number[];
   /** Its nose up (radians), and how far it is given to the climb, both eased. */
@@ -48,7 +58,7 @@ export interface Climb {
   high: number[];
 }
 
-export const newClimb = (): Climb => ({ trail: [], tilt: 0, on: 0, dx: 0, dz: 0, far: [], high: [] });
+export const newClimb = (hull: Hull): Climb => ({ hull, trail: [], tilt: 0, on: 0, dx: 0, dz: 0, far: [], high: [] });
 
 /** The point `d` along a line of points starting at (x, z), its last one past its end. */
 function along(x: number, z: number, line: readonly number[], unit: number, d: number): [number, number] {
@@ -76,7 +86,7 @@ export function envelope(c: Climb, u: number, slope: number): number {
 
 /** The envelope the body rides, worked out once a frame every GRID over the hull's length. */
 const GRID = 0.05;
-const RIDE = new Float64Array(2 * Math.ceil((HALF + BELLY) / GRID) + 3);
+const RIDE = new Float64Array(2 * Math.ceil(Math.max(...Object.values(HULLS).map((h) => h.half + h.belly)) / GRID) + 3);
 const MID = (RIDE.length - 1) / 2;
 const ride = (u: number): number => {
   const i = Math.floor(u / GRID), k = u / GRID - i;
@@ -84,12 +94,12 @@ const ride = (u: number): number => {
 };
 
 /** How high the body has to be, tilted by `tilt`, for its underside to clear all it rides. */
-function clear(tilt: number): number {
+function clear(tilt: number, { half, belly }: Hull): number {
   const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
   let y = -Infinity;
   for (let i = -10; i <= 10; i++) {
-    const u = (i / 10) * HALF;
-    y = Math.max(y, ride(u * cos - BELLY * sin) - u * sin - BELLY * cos);
+    const u = (i / 10) * half;
+    y = Math.max(y, ride(u * cos - belly * sin) - u * sin - belly * cos);
   }
   return y;
 }
@@ -159,19 +169,22 @@ export function climbCliff(c: Climb, x: number, z: number, path: readonly number
   // Its tilt is sought a little ahead of it, the time it takes to come to it.
   lay(AHEAD);
   // On its feet, and tilted as they are; more, nose up or down, when it would have to be lifted off them to clear the edge.
-  const bear = () => (ride(CHORD) + ride(-CHORD)) / 2;
+  const { chord, barrel } = c.hull;
+  const bear = () => (ride(chord) + ride(-chord)) / 2;
   const stand = bear();
-  const lean = Math.atan((ride(CHORD) - ride(-CHORD)) / (2 * CHORD));
+  const lean = Math.atan((ride(chord) - ride(-chord)) / (2 * chord));
   let [want, least] = [lean, Infinity];
   for (let i = -32; i <= 32; i++) {
     const tilt = lean + i * 0.04;
     if (Math.abs(tilt) > STEEPEST) continue;
-    const cost = Math.max(0, clear(tilt) - stand) + 0.12 * Math.abs(tilt - lean);
+    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
+    const tip = barrel ? ride(barrel[0] * cos - barrel[1] * sin) - barrel[0] * sin - barrel[1] * cos : -Infinity;
+    const cost = Math.max(0, clear(tilt, c.hull) - stand, tip - stand) + 0.12 * Math.abs(tilt - lean);
     if (cost < least) [want, least] = [tilt, cost];
   }
   const by = (want - c.tilt) * Math.min(1, dt * TURN);
   c.tilt += Math.max(-SPIN * dt, Math.min(SPIN * dt, by));
   lay(0);
-  const y = Math.max(bear(), clear(c.tilt));
+  const y = Math.max(bear(), clear(c.tilt, c.hull));
   return ground + (y - ground) * c.on;
 }
