@@ -217,7 +217,10 @@ export function parseReplay(text: string): Replay | string {
 // 60: Adrien's rules of 25/12: the Caserne's units 10 hp more with Croissance économique; the Branche's blow by class,
 //     every 2.5 s; Odin's Foudre holds a zone; the Barge takes the Centre K's kits; the Scarabée's shooters fire at the
 //     target it is given, an ally too; the Hexapode N3 and the Barge N2 are MM; on the ground a foe never moves a unit
-//     standing, nor sends a walker backwards, and nobody moves a Sphinx in stone.
+//     standing, nor sends a walker backwards, and nobody moves a Sphinx in stone. A passenger that only shelters in the
+//     Scarabée no longer shortens its reach, and none aboard fires at a building under a Bouclier de plasma.
+//     And the ground: no building on the Thermes' parapets (replayMap); the big stones' tiles moved on Origine, Carrefour,
+//     their remastered twins, trois-contre-trois and quatre-contre-quatre.
 export const REPLAY_RULES = 60;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
