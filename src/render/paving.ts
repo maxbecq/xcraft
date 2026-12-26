@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, type DataTexture, Group, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
 import { type BuildingDef, halfOf } from '../data';
-import { type GameMap, heightAt } from '../map';
+import { type GameMap, heightAt, tileAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { fogMaterial } from '../terrain';
@@ -393,7 +393,10 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
   for (const e of own) {
     const [ex, ez] = pos(e);
     const r = reach(e);
-    stamp(ex - r, ez - r, ex + r, ez + r, (x, z) => (r - Math.hypot(x - ex, z - ez)) / FRAY);
+    // None on the plateau over it, nor under it down a cliff (backlog 635); a ramp by it is paved.
+    const level = tileAt(map, Math.floor(ex), Math.floor(ez))?.level;
+    const same = (x: number, z: number) => { const t = tileAt(map, Math.floor(x), Math.floor(z)); return !t || !!t.ramp || t.level === level; };
+    stamp(ex - r, ez - r, ex + r, ez + r, (x, z) => (same(x, z) ? (r - Math.hypot(x - ex, z - ez)) / FRAY : 0));
   }
   for (const s of streets) stamp(Math.min(s[0], s[2]) - STREET, Math.min(s[1], s[3]) - STREET, Math.max(s[0], s[2]) + STREET, Math.max(s[1], s[3]) + STREET, (x, z) => (STREET - segDist(x, z, s)) / FRAY);
   // Only the corners of a square something reaches can be drawn: the others (most of a town's box, between a base and

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS } from '../data';
-import { heightAt } from '../map';
+import { heightAt, tileAt } from '../map';
 import { buildMap, mapFile } from '../maps';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
@@ -56,6 +56,16 @@ describe('paving', () => {
     const own = [20, 60].map((x, i) => ({ id: i + 1, type: 'caserne', def: DEFS.caserne, x: x * FP, y: 40 * FP }) as unknown as Entity);
     const { p, cov } = pave(w.map, own, new Map());
     for (let k = 0; k < cov.length; k++) if (Math.abs(p[k * 3] - 40) < 12) expect(cov[k]).toBe(0);
+  });
+
+  it('lays no stone of a building on the terrace over it (backlog 635: the Thermes)', () => {
+    const map = buildMap(mapFile('thermes'), 2, 'bains');
+    const own = [{ id: 1, type: 'caserne', def: DEFS.caserne, x: 2.5 * FP, y: 30.5 * FP } as unknown as Entity];
+    const level = tileAt(map, 2, 30)!.level;
+    const { p, cov } = pave(map, own, new Map());
+    const paved = [...cov.keys()].filter((k) => cov[k] > 0).map((k) => tileAt(map, Math.floor(p[k * 3]), Math.floor(p[k * 3 + 2]))).filter((t) => !!t);
+    expect(paved.length).toBeGreaterThan(20);
+    for (const t of paved) if (!t!.ramp) expect(t!.level).toBe(level);
   });
 
   it('lays no stone over the void (point 373: paving floating in space on the asteroids)', () => {
@@ -127,7 +137,8 @@ function reference(map: Parameters<typeof pave>[0], own: Entity[]) {
       let c = 0;
       for (const e of own) {
         const [ex, ez] = pos(e);
-        c = Math.max(c, (reach(e) - Math.hypot(x - ex, z - ez)) / FRAY);
+        const [t, own] = [tileAt(map, Math.floor(x), Math.floor(z)), tileAt(map, Math.floor(ex), Math.floor(ez))];
+        if (!t || t.ramp || t.level === own?.level) c = Math.max(c, (reach(e) - Math.hypot(x - ex, z - ez)) / FRAY); // backlog 635
       }
       for (const s of streets) c = Math.max(c, (STREET - segDist(x, z, s)) / FRAY);
       cov[k] = c > 0 ? Math.max(0, Math.min(1, c + wobble)) : 0;
