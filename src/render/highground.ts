@@ -8,7 +8,7 @@ import { isLite, picture } from './textures';
  */
 export interface HighGround { biome: string; size: [number, number]; mean: number; gain: number; worn?: true }
 export const HIGH_GROUNDS: Record<string, HighGround> = {
-  'lune-mer': { biome: 'lune', size: [20, 15], mean: 0.05, gain: 0.82 },
+  'lune-mer': { biome: 'lune', size: [20, 15], mean: 0.05, gain: 0.91 },
   'glace-bleue': { biome: 'glace', size: [20, 15], mean: 0.14, gain: 1.25 },
   'etrange-schiste': { biome: 'alien', size: [20, 15], mean: 0.06, gain: 1.05, worn: true },
 };
@@ -38,6 +38,11 @@ export function highGround(m: MeshStandardMaterial, name: string, levelHeight: n
   const { size, mean, gain } = HIGH_GROUNDS[name];
   // The moon's is painted cold: warmed to its dunes' grey-brown, more so without the haute level's warm grade.
   const tint = `vec3(${(name !== 'lune-mer' ? [1, 1, 1] : isLite() ? [1.15, 1, 0.85] : [1.06, 1, 0.93]).map((k) => (k * gain).toFixed(3)).join(', ')})`;
+  // The moon's dust thins out over about a tile, in grains, its hollows levelled there: no dark cut-out line on the pale rock.
+  const edge = name !== 'lune-mer' ? 'gHigh *= smoothstep(-0.12, 0.3, open + relief * 0.22);'
+    : `float dust = smoothstep(-0.5, 0.6, open + relief * 0.3 + (gFbm(vGround * 3.1 + 29.0) - 0.5) * 0.55);
+        high = mix(max(high, vec3(${mean.toFixed(3)})), high, smoothstep(0.5, 1.0, dust));
+        gHigh *= dust;`;
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `haut-${name}-${key()}`;
@@ -62,7 +67,7 @@ export function highGround(m: MeshStandardMaterial, name: string, levelHeight: n
         float tongues = (gFbm(vGround * 0.33 + 17.0) - 0.5) * 1.7 + (gFbm(vGround * 1.3 + 5.0) - 0.5) * 0.7;
         float open = min((${isLite() ? '0.68' : '0.6'} - gFbm(vGround * 0.16 + 83.0)) * 5.0 + tongues * 0.35,
           min((min(toEdge.x, toEdge.y) - 1.9) * 0.6 + tongues, (0.34 - max(vStone, 0.0)) * 2.2 + tongues * 1.3));
-        gHigh *= smoothstep(-0.12, 0.3, open + relief * 0.22);
+        ${edge}
         // Its own colours, whatever the level's tint under it.
         texelColor.rgb = mix(texelColor.rgb, high * ${tint} / max(vColor.rgb, vec3(0.05)), gHigh);
         diffuseColor *= texelColor;`)
