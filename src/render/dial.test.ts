@@ -84,6 +84,18 @@ describe('the selection ring of a model wider than its footprint', () => {
   });
 });
 
+describe('the Grande Alchimisterie beside the Alchimisterie it comes from', () => {
+  // Made lower than it, the building shrank as its evolution ended (the user 26/12): scaled in its file, 1.2 across and 1.375 up.
+  it('stands as tall, within a fifth of a tile of its footprint and inside its selection ring', () => {
+    const [from, to] = ['alchimisterie', 'grandealchimisterie'].map((t) => bounds(`public/models/${t}-meshy.glb`));
+    expect(to.max.y / from.max.y).toBeGreaterThanOrEqual(1);
+    expect(to.max.y / from.max.y).toBeLessThanOrEqual(1.1);
+    const half = Math.max(-to.min.x, to.max.x, -to.min.z, to.max.z);
+    expect(half).toBeLessThan((DEFS.grandealchimisterie as BuildingDef).size / 2 + 0.2);
+    expect(half).toBeLessThan(ringRadius({ type: 'grandealchimisterie', radius: 1.5 * FP, def: DEFS.grandealchimisterie }));
+  });
+});
+
 describe("the Portail's ring", () => {
   it('goes round its body alone, inside its modules', () => {
     const b = bounds('public/models/portail-meshy.glb');
