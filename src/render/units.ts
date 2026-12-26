@@ -37,7 +37,7 @@ import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
-import { BOW_PACE, bowLine, layBow, levelBow, PLESIO_LAID, plesioBow, type PlesioBow, stepBow } from './plesiobow';
+import { BOW_PACE, BOW_TURN, bowLine, layBow, levelBow, PLESIO_LAID, plesioBow, type PlesioBow, stepBow } from './plesiobow';
 import { diveEnd, diveStart, diveStep } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
@@ -6047,7 +6047,7 @@ export class EntityRenderer {
         const since = bow?.shot ? performance.now() - bow.shot.at : Infinity;
         // its bolt about to leave (loose): on it just in time, and as it goes
         if (bow && since < 60) stepBow(bow, bow.shot!.aim, since < 0 ? Math.min(1, (dt * 1000) / -since) : 1, ...crossbowKick(since));
-        else if (bow) stepBow(bow, on, Math.min(1, dt * BOW_PACE), ...crossbowKick(since));
+        else if (bow) stepBow(bow, on, Math.min(1, dt * BOW_PACE), ...crossbowKick(since), dt * BOW_TURN);
       }
       // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
       if (e.type === 'tourelle') {
@@ -10595,8 +10595,6 @@ function crossbowKick(since: number): [kick: number, loose: number] {
   const go = (up: number, wait: number, home: number) => (since < up ? since / up : 1 - MathUtils.smoothstep(since, up + wait, up + wait + home));
   return [go(BOW_KICK_MS, 0, BOW_HOME_MS), go(BOW_LOOSE_MS, 150, BOW_REARM_MS - 150)];
 }
-/** How fast its crossbow comes round to a foe it was not on yet as it shoots (rad/s). */
-const BOW_TURN = 12;
 const BOW_LOOSE_MS = 50;
 const BOW_REARM_MS = 1000;
 function tilt(o: Object3D | null, angle: number): void {

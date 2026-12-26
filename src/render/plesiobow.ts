@@ -27,8 +27,9 @@ export const BOW_TAIL: [number, number, number] = [0, 0.018, 0.04];
 /** How far it tilts (rad): up to a flyer's middle, over it, still clear of the crown and the belly; straight down and a hair past. */
 const TILT_UP = 0.35;
 const TILT_DOWN = Math.PI / 2 + 0.06;
-/** How fast it comes round to its foe (1/s), and how far it slides back along its own line as it shoots (model units). */
+/** How fast it comes round to its foe (1/s), at most BOW_TURN (rad/s, about its body's own), and how far it slides back along its own line as it shoots (model units). */
 export const BOW_PACE = 8;
+export const BOW_TURN = 8;
 const KICK = 0.04;
 /** Its bow let loose: how far its arms spring forward (rad), its string straight between their tips. */
 const SPRING = 0.27;
@@ -63,22 +64,23 @@ function pose(b: PlesioBow, kick: number, loose: number): void {
   b.root.updateMatrixWorld(true);
 }
 
-/** A frame: it comes round to `aim` (world), or back level to the front with none, `k` of the way (0..1); `kick` and `loose` (0..1), its shot. */
-export function stepBow(b: PlesioBow, aim: Vector3 | undefined, k: number, kick: number, loose: number): void {
+/** A frame: it comes round to `aim` (world), or back level to the front with none, `k` of the way (0..1), no further than `most` (rad); `kick` and `loose` (0..1), its shot. */
+export function stepBow(b: PlesioBow, aim: Vector3 | undefined, k: number, kick: number, loose: number, most = Infinity): void {
   const [yaw, tilt] = aim ? bowTurn(b, aim) : [0, 0];
-  b.yaw += Math.atan2(Math.sin(yaw - b.yaw), Math.cos(yaw - b.yaw)) * k;
-  b.tilt += (tilt - b.tilt) * k;
+  const go = (way: number) => MathUtils.clamp(way * k, -most, most);
+  b.yaw += go(Math.atan2(Math.sin(yaw - b.yaw), Math.cos(yaw - b.yaw)));
+  b.tilt += go(tilt - b.tilt);
   pose(b, kick, loose);
 }
 
-/** On its target at once, as its bolt leaves: how far it turned (rad), and how far off it its line still is, past what it can reach. */
+/** On its target at once, as its bolt leaves: how far it turned about its axes (rad), and how far off it its line still is, past what it can reach. */
 export function layBow(b: PlesioBow, aim: Vector3): { turned: number; off: number } {
-  const was = bowLine(b);
+  const was = [b.yaw, b.tilt];
   [b.yaw, b.tilt] = bowTurn(b, aim);
   pose(b, 0, 0);
   const { tip, tail } = bowLine(b);
   const way = tip.clone().sub(tail);
-  return { turned: way.angleTo(was.tip.sub(was.tail)), off: way.angleTo(aim.clone().sub(tip)) };
+  return { turned: Math.max(Math.abs(Math.atan2(Math.sin(b.yaw - was[0]), Math.cos(b.yaw - was[0]))), Math.abs(b.tilt - was[1])), off: way.angleTo(aim.clone().sub(tip)) };
 }
 
 /** How far a dead Plésiosaure's body lies off the ground (model units), its crossbow under it whichever way it was turned. */
