@@ -32,9 +32,11 @@ def main(path, sx, sy):
             for c in range(x0 // size, (x0 + art.width - 1) // size + 1):
                 name = f"{c}_{r}"
                 f = f"{OUT}/{level}/{name}.webp"
-                tile = Image.open(f).convert("RGB") if os.path.exists(f) else Image.new("RGB", (SIZE, SIZE), (2, 2, 4))
                 box = (max(x0, c * size), max(y0, r * size), min(x0 + art.width, (c + 1) * size), min(y0 + art.height, (r + 1) * size))
                 part = art.crop((box[0] - x0, box[1] - y0, box[2] - x0, box[3] - y0))
+                if not os.path.exists(f) and max(high for _, high in part.getextrema()) < 8:
+                    continue  # nothing painted there: base.webp is as dark
+                tile = Image.open(f).convert("RGB") if os.path.exists(f) else Image.new("RGB", (SIZE, SIZE), (2, 2, 4))
                 if level:
                     part = part.resize((max(1, part.width >> level), max(1, part.height >> level)), Image.LANCZOS)
                 tile.paste(part, ((box[0] - c * size) >> level, (box[1] - r * size) >> level))
