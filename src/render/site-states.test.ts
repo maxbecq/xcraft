@@ -16,7 +16,7 @@ import type { View } from './views';
 const fs = 'node:fs';
 const { existsSync, readFileSync } = (await import(/* @vite-ignore */ fs)) as { existsSync(path: string): boolean; readFileSync(path: string): Uint8Array };
 
-afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear()));
+afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear(), SCAFFOLDED.add('caserne')));
 
 it('the state follows the work, one third each, the building only once finished', () => {
   expect([0, 0.2, 0.3299, 0.33, 0.6599, 0.66, 0.9999, 1].map((p) => siteState('caserne', p))).toEqual([0, 0, 0, 1, 1, 2, 2, 3]);
@@ -145,8 +145,11 @@ it('two sites share the buffers, never what each draws; a site gone leaves its g
   expect(b.root.children.filter((o) => o instanceof Mesh && !o.name)).toHaveLength(0);
 });
 
-/** A Caserne's site drawn in a small world; its models plain boxes, named after them. */
-function site(type = 'caserne', faction: 'humains' | 'z' = 'humains') {
+/** A Caserne's site drawn in a small world; its models plain boxes, named after them, with a scaffolding of its own if `own`. */
+function site(type = 'caserne', own = false) {
+  const faction = 'humains';
+  if (own) templates.set(scaffoldModel('caserne'), scaffolding());
+  else SCAFFOLDED.delete('caserne');
   const ctx = new Proxy({}, { get: (o: Record<string, unknown>, k: string) => (o[k] ??= () => ctx) });
   vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => ctx }) });
   let clock = 1000;
@@ -209,6 +212,16 @@ it('destroyed, the state standing breaks up; cancelled, nothing does', () => {
   }
 });
 
+it('its models not all in yet, a site keeps the common scaffolding to its end', () => {
+  const { draw } = site('caserne', true);
+  const late = templates.get(scaffoldModel('caserne'))!;
+  templates.delete(scaffoldModel('caserne'));
+  expect(draw(0.1).v!.site!.storeys.length).toBeGreaterThan(1);
+  templates.set(scaffoldModel('caserne'), late);
+  expect(draw(0.5).v!.stages).toBeUndefined();
+  expect(draw(1).names).toContain('caserne');
+});
+
 it('a type without states keeps the common scaffolding', () => {
   const { v } = site('grenier').draw(0.3);
   expect(v!.stages).toBeUndefined();
@@ -216,8 +229,7 @@ it('a type without states keeps the common scaffolding', () => {
 });
 
 it('with a scaffolding of its own: round the walls as the work goes, off the finished building at once taken down', () => {
-  const { b, w, r, draw, wait } = site();
-  templates.set(scaffoldModel('caserne'), scaffolding());
+  const { b, w, r, draw, wait } = site('caserne', true);
   const near = draw(0.32);
   expect(near.names).toEqual(expect.arrayContaining(['caserne-etat1', 'echafaudage', 'roue', 'charge', 'corde']));
   const s = near.v!.stages!.scaffold!;

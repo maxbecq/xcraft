@@ -688,6 +688,12 @@ export class LateWarm {
     return true;
   }
 
+  /** These next, once each: their models have just come in (main.ts loadSites). */
+  first(items: [string, number][]): void {
+    const rest = this.queue.filter(([t, , kit]) => kit || !items.some(([type]) => type === t));
+    this.queue.splice(0, this.queue.length, ...items, ...rest);
+  }
+
   static readonly STEP_MS = 4;
 
   /** The next type of the queue built, hidden, in the warm-up's own scene; false when there is none left. */

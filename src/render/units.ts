@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { SCAFFOLDED, scaffoldModel, siteModels, siteState } from './site-states';
+import { SCAFFOLDED, scaffoldModel, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -1276,7 +1276,7 @@ function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<Vie
   };
   const full = reach(body);
   const [file, total] = [scaffoldModel(e.type), (e.def as BuildingDef).buildTime];
-  const all = [...names, ...(SCAFFOLDED.has(e.type) && hasModel(file) ? [file] : [])].map((name) => {
+  const all = [...names, ...(SCAFFOLDED.has(e.type) ? [file] : [])].map((name) => {
     const o = model(name, teamMaterials[e.owner] ?? neutral, e.id);
     o.position.copy(body.position);
     o.quaternion.copy(body.quaternion);
@@ -8457,7 +8457,7 @@ export class EntityRenderer {
     } else if (e.def.kind === 'building' && !(e.def as BuildingDef).warp && e.buildLeft > 0) {
       // Built by workers: a building site (see sync), the type's own modelled states if it has them (site-states.ts).
       const own = siteModels(e.type);
-      if (own.length && own.every(hasModel)) stages = siteStages(own, body, e);
+      if (own.length && siteFiles(e.type).every(hasModel)) stages = siteStages(own, body, e);
       const size = new Box3().setFromObject(body).getSize(new Vector3());
       const made = stages ? undefined : buildingSite((e.def as BuildingDef).size, size);
       site = made;

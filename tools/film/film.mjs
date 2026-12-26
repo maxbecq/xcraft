@@ -363,6 +363,7 @@ async function openScene(g) {
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
+  await page.evaluate(() => window.xcraft.sites); // the building sites' models, loaded once the match has begun
   await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null, research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined, kits: opts.kit && opts.kit !== true ? String(opts.kit).split(',') : [], PLONGEE: +(process.env.FILM_PLONGEE ?? 0) });
   if (opts.sol) await page.evaluate(flatGround, { color: /^[0-9a-f]{6}$/i.test(opts.sol) ? parseInt(opts.sol, 16) : 0xb9a582, at: SPOTS[0] });
   if (opts.cible && opts.cible !== true) await page.evaluate((c) => (window.__film.cible = c), String(opts.cible).split(',').map(Number));

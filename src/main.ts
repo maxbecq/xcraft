@@ -35,6 +35,7 @@ import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
 import { compileScene, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
+import { SITE_STATES, siteFiles } from './render/site-states';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
 import { backSheet, Space } from './render/space';
@@ -1034,6 +1035,17 @@ if (!ATTRACT) {
     waited = true;
     started();
   });
+  const warmLater = (rest: [string, number][], gods: [string, number][] = []) =>
+    new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE, pictures: !TOUCH || QUALITY_LEVEL === 'haute' }, rest, gods);
+  /** The building sites' own models (site-states.ts), loaded once the match has begun, never waited for: a site begun
+   * before they are in keeps the common scaffolding. Then readied as the warm-up's rest is. */
+  const loadSites = async () => {
+    const sites = portraits.filter(([t]) => SITE_STATES[t]);
+    if (!sites.length) return;
+    await loadModels([...new Set(sites.flatMap(([t]) => siteFiles(t)))]);
+    if (lateWarm) lateWarm.first(sites);
+    else lateWarm = warmLater(sites);
+  };
   ready.then(async () => {
     if (RESUME) await catchUp(RESUME);
     deadline = performance.now() + limit;
@@ -1052,7 +1064,7 @@ if (!ATTRACT) {
       const here = new Set([...world.entities.values()].map((e) => `${e.type}:${e.owner}`));
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
-      lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE, pictures: !TOUCH || QUALITY_LEVEL === 'haute' }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
+      lateWarm = warmLater(portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
       await breathe();
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples(), ...(factions.includes('isdaris') ? placeSamples() : [])], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);
@@ -1060,7 +1072,10 @@ if (!ATTRACT) {
       warming(1);
       rec.loaded('warm');
     })());
-  }).then(start);
+  }).then(start).then(() => {
+    const sites = loadSites().catch(() => {});
+    if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { sites });
+  });
   if (!net) ready.then(() => countMatch(REPLAY ? 'replay' : SPECTATE ? 'spectateur' : 'ia', MAP.id, factions[PLAYER]));
 } else {
   countTitle();
