@@ -11,7 +11,7 @@ import { type Pixels, readPixels, sendPixels, stopReading } from './pixels';
 import { keepPrograms, type Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
 import { SITE_STATES } from './site-states';
-import { SiteShift } from './sites';
+import { siteDust } from './sites';
 import { burstSamples, EntityRenderer, toLight } from './units';
 
 /** Keep the warm-up material copies alive so their programs stay. */
@@ -76,9 +76,9 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
 /** The work left (ticks) of a site to ready for each of the type's modelled states (site-states.ts), of one nearly done for the others. */
 const sitesLeft = (type: string): number[] => (SITE_STATES[type] ?? [1]).map((end) => 1 + Math.ceil((1 - end) * ticks((DEFS[type] as BuildingDef).buildTime)));
 
-/** The planks and dust of a site's change of state (sites.ts SiteShift), for their programs. */
-function shiftSamples(at: Vector3): Mesh[] {
-  const { group } = new SiteShift([new Vector3()], 1, new Color());
+/** The dust of a site's change of state (sites.ts siteDust), for its programs. */
+function dustSamples(at: Vector3): Mesh[] {
+  const { group } = siteDust(1, new Color());
   const meshes: Mesh[] = [];
   group.traverse((o) => void (o instanceof Mesh && meshes.push(o)));
   for (const o of meshes) o.position.copy(at);
@@ -120,7 +120,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   const bursts = burstSamples(new Vector3(map.width / 2, 1, map.height / 2));
   scene.add(...bursts);
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
-  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? shiftSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
+  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? dustSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
   for (const o of fx) if (!o.userData.ownScene) scene.add(o); // one in a scene of its own stays there
   stableShadowDepth(scene); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the

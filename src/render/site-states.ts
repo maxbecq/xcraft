@@ -7,11 +7,17 @@
  */
 export const SITE_STATES: Record<string, readonly number[]> = { caserne: [0.45, 1] };
 
+/** Types whose scaffolding is a model of its own, going up piece by piece (scaffold.ts): their states are bare walls. */
+export const SCAFFOLDED = new Set<string>();
+export const scaffoldModel = (type: string): string => `${type}-echafaudage`;
+
 /** The models of a type's states, in order; none for a type without. */
 export const siteModels = (type: string): string[] => (SITE_STATES[type] ?? []).map((_, i) => `${type}-etat${i + 1}`);
 
-/** The type each state's model belongs to. */
-export const SITE_OF: Record<string, string> = Object.fromEntries(Object.keys(SITE_STATES).flatMap((t) => siteModels(t).map((m) => [m, t])));
+/** All a type's site is drawn with. */
+export const siteFiles = (type: string): string[] => [...siteModels(type), ...(SCAFFOLDED.has(type) ? [scaffoldModel(type)] : [])];
+/** The type each of those models belongs to. */
+export const SITE_OF: Record<string, string> = Object.fromEntries(Object.keys(SITE_STATES).flatMap((t) => siteFiles(t).map((m) => [m, t])));
 
 /** Which state shows at `p` of the work (0 to 1): its place in the list, or their number once the building is finished. */
 export function siteState(type: string, p: number): number {

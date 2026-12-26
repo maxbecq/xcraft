@@ -16,7 +16,7 @@ import type { Swelling } from './swell';
 import type { Cocoon } from './cocoon';
 import type { Uplink } from './uplink';
 import type { ZShell } from './zshell';
-import type { SiteShift } from './sites';
+import type { Scaffold } from './scaffold';
 import type { World } from '../sim/world';
 
 /** One of a Kit Réparateur's arms (render/units.ts kitStep): its joints from the base out, all bending to lead its tip
@@ -169,8 +169,10 @@ export interface View {
   /** Human building site: the footing, and the scaffolding storeys from the ground up. */
   site?: { footing: Object3D; storeys: Object3D[] };
   /** Human building site modelled state by state (site-states.ts): its states then the finished model, the one in `model`
-   * now, how much wider than the finished one each stands, when it was last drawn, and the last change's planks and dust. */
-  stages?: { models: Object3D[]; wide: number[]; i: number; at: number; shift?: SiteShift };
+   * now, how much wider than the finished one each stands, when it was last drawn; its scaffolding if it has one of its own,
+   * the work it shows (`p`, following the simulation's from tick to tick), and, the building done, how long it has been
+   * coming down (s). */
+  stages?: { models: Object3D[]; wide: number[]; i: number; at: number; scaffold?: Scaffold; p: number; down: number };
   /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top. */
   morph?: { storeys: Object3D[]; t: number; down: boolean };
   /** Z building being fabricated: a ring of cyan light at the height being laid. */

@@ -25,7 +25,7 @@ import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { BULKHEAD } from './zfold';
 import { cutSolid } from './zshell';
-import { SITE_OF, siteModels } from './site-states';
+import { SITE_OF, siteFiles } from './site-states';
 import type { World } from '../sim/world';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
@@ -2226,7 +2226,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own (static, or a character's).
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || type in CHARACTERS);
-  todo.push(...todo.flatMap(siteModels)); // a building's site, state by state, with it
+  todo.push(...todo.flatMap(siteFiles)); // a building's site, state by state, with it
   for (const [look, unit] of Object.entries(MODEL_UNIT)) if (todo.includes(unit) && !todo.includes(look)) todo.push(look);
   // the planted Branche is the walking one, rooted (ROOTED)
   for (const [planted, walker] of Object.entries(ROOTED)) if (todo.includes(planted) && !todo.includes(walker)) todo.push(walker);

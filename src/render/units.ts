@@ -21,7 +21,8 @@ import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
-import { siteModels, siteState } from './site-states';
+import { Scaffold } from './scaffold';
+import { SCAFFOLDED, scaffoldModel, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -50,7 +51,7 @@ import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUI
 import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
-import { scaffoldMaterial, buildingSite, decks, SiteShift, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
+import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
@@ -1260,10 +1261,10 @@ const HEAD_SHARE = 0.4;
 const NECK_MAX = 0.95, NECK_SHARE = 0.4, FACE_UP = 0.09;
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
-/** A site's state changed more than this since it was last drawn (ms): it came out of sight, no planks nor dust. */
+/** A site's state changed more than this since it was last drawn (ms): it came out of sight, no dust. */
 const STAGE_SEEN_MS = 500;
-/** Where planks lie on each state, once looked for (sites.ts decks). */
-const DECKS = new Map<string, Vector3[]>();
+/** How long a finished building's scaffolding takes to come down (s). */
+const SCAFFOLD_DOWN_S = 0.8;
 /** The states of a building's site (`names`, site-states.ts), set as its finished model `body` is, and that one last. */
 function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<View['stages']> {
   const reach = (o: Object3D) => {
@@ -1271,23 +1272,32 @@ function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<Vie
     return Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z);
   };
   const full = reach(body);
-  const states = names.map((name) => {
+  const [file, total] = [scaffoldModel(e.type), (e.def as BuildingDef).buildTime];
+  const all = [...names, ...(SCAFFOLDED.has(e.type) && hasModel(file) ? [file] : [])].map((name) => {
     const o = model(name, teamMaterials[e.owner] ?? neutral, e.id);
     o.position.copy(body.position);
     o.quaternion.copy(body.quaternion);
     o.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1);
+    return o;
+  });
+  const round = Math.max(...all.slice(names.length).map(reach), 0);
+  const p = 1 - e.buildLeft / ticks(total);
+  const scaffold = all[names.length] && new Scaffold(all[names.length], total, isLite());
+  scaffold?.work(p);
+  for (const o of all) {
     // as create does for what the view holds as it is made
     occluder(o, e.owner);
     stableShadowDepth(o);
-    return o;
-  });
-  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full)), 1], i: names.length, at: -Infinity };
+  }
+  const states = all.slice(0, names.length);
+  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full, round / full)), 1], i: names.length, at: -Infinity, scaffold, p, down: 0 };
 }
 /** State `i` alone in the view's model: what breaks it up, greys, picks or measures it meets that one only. */
 function showStage(v: View, i: number): void {
   const s = v.stages!;
   s.models[s.i].removeFromParent();
   v.model.add(s.models[i]);
+  if (s.scaffold) v.model.add(s.scaffold.root); // after it: the first child is the building
   s.i = i;
 }
 
@@ -2270,6 +2280,7 @@ export class EntityRenderer {
     for (const v of this.views.values()) {
       this.scene.remove(v.root);
       if (!v.ring.parent) v.root.add(v.ring); // its geometries freed with the rest
+      v.stages?.scaffold?.release();
       const own: Object3D[] = [];
       v.root.traverse((o) => void (o.userData.ownMaterials && own.push(o)));
       own.forEach((o) => free(o));
@@ -2829,39 +2840,37 @@ export class EntityRenderer {
     v.weapon = { name, o, fixed, mod: mods[0], twin: mods[1], tip, rings: ownRings(o, name), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
-  /** A site in modelled states (site-states.ts): the one for `p` of the work shown at its own size, planks and dust as one
-   * gives way to the next; none of them for a change that came out of sight, or off the view. */
-  private stageStep(v: View, e: Entity, p: number, now: number): void {
+  /** A site in modelled states (site-states.ts): the walls for `p` of the work at their own size, a little dust as they
+   * change; its scaffolding going up with the work, and quickly taken down from the top round the finished building. Come
+   * back in sight, it stands at once as it is; off the view, only its state is kept. */
+  private stageStep(v: View, e: Entity, p: number, now: number, dt: number): void {
     const s = v.stages!;
     const missed = now - s.at > STAGE_SEEN_MS;
     s.at = now;
+    const inView = this.inView(v.root.position.x, v.root.position.z);
     const i = siteState(e.type, p);
-    if (i === s.i) return;
-    const done = i === s.models.length - 1;
-    const was = s.models[s.i];
-    unflash(v);
-    showStage(v, i);
-    if (!missed && this.inView(v.root.position.x, v.root.position.z)) {
-      const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
-      const half = (e.def as BuildingDef).size / 2;
-      s.shift?.planks.removeFromParent();
-      const [on, name] = done ? [was, siteModels(e.type)[i - 1]] : [s.models[i], siteModels(e.type)[i]];
-      let spots = DECKS.get(name);
-      if (!spots) {
-        const place = on.parent;
-        on.removeFromParent(); // measured in the building's own frame
-        DECKS.set(name, (spots = decks(on, 12)));
-        place?.add(on);
+    if (i !== s.i) {
+      unflash(v);
+      showStage(v, i);
+      v.extParts = undefined; // looked for in the finished model
+      if (!missed && inView) {
+        const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
+        const dust = siteDust((e.def as BuildingDef).size / 2, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3));
+        dust.group.position.copy(v.root.position);
+        this.scene.add(dust.group);
+        this.settling.push(dust);
       }
-      s.shift = new SiteShift(isLite() ? spots.slice(0, 6) : spots, half, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), done);
-      s.shift.group.position.copy(v.root.position);
-      s.shift.group.rotation.y = v.model.rotation.y;
-      this.scene.add(s.shift.group);
-      this.settling.push(s.shift);
     }
-    if (!done) return;
+    if (p < 1) {
+      s.p = missed || !inView ? p : s.p + (p - s.p) * Math.min(1, dt * 12);
+      if (inView) s.scaffold?.work(s.p);
+      return;
+    }
+    s.down += dt;
+    if (s.scaffold && !missed && inView && s.down < SCAFFOLD_DOWN_S) return s.scaffold.down(s.down / SCAFFOLD_DOWN_S);
+    s.scaffold?.release();
+    delete v.model.userData.top; // measured round the scaffolding meanwhile
     v.stages = undefined;
-    v.extParts = undefined; // looked for in the finished model
   }
 
   /**
@@ -3946,6 +3955,7 @@ export class EntityRenderer {
   private release(v: View): void {
     if (!v.ring.parent) v.root.add(v.ring); // freed with it
     this.unwreck(v);
+    v.stages?.scaffold?.release();
     if (v.stages) v.model.add(...v.stages.models); // those not shown freed with it
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);
@@ -3956,8 +3966,8 @@ export class EntityRenderer {
   private ghosts: View[] = [];
   /** Shown views hidden for the draw because off the view (see the end of sync): shown again as the next sync begins. */
   private parked: View[] = [];
-  /** A Z egg's dust and debris outliving its morph's end (the old view gone), a building site's planks and dust as it
-   * passes to its next state: stepped till settled. */
+  /** A Z egg's dust and debris outliving its morph's end (the old view gone), a building site's dust as it passes
+   * to its next state: stepped till settled. */
   private settling: { step(dt: number): void; readonly idle: boolean; dispose(): void }[] = [];
 
   /** All entity roots, for picking; each carries its entity id in userData. */
@@ -5161,7 +5171,6 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
-        v.stages?.shift?.planks.removeFromParent(); // none left falling onto a site gone
         ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
@@ -5253,6 +5262,7 @@ export class EntityRenderer {
           this.showRing(v, false);
           unflash(v);
           unxray(v.model);
+          v.stages?.scaffold?.wreck();
           this.ruinQueue.push({ v, id, wait: 0 });
         } else {
           this.scene.remove(v.root);
@@ -5587,7 +5597,7 @@ export class EntityRenderer {
         }
         // A building (or a mineral, a well) seen before, out of sight now: a frozen grey ghost of what was last seen.
         if (!now) {
-          if (!v.ghost) toGhost(v);
+          if (!v.ghost) v.stages?.scaffold?.rest(), toGhost(v);
           continue;
         }
         if (v.ghost) fromGhost(v);
@@ -6156,7 +6166,7 @@ export class EntityRenderer {
             }
           }
         } else if (v.stages) {
-          this.stageStep(v, e, p, now);
+          this.stageStep(v, e, p, now, dt);
         } else if (v.site) {
           // Footing first, then storeys of scaffolding going up round an empty site; the building appears
           // inside once they are all up, then the scaffolding comes down storey by storey from the top.

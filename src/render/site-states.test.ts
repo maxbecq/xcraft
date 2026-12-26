@@ -1,12 +1,14 @@
-import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, Scene } from 'three';
+import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D, Scene } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameMap } from '../map';
 import type { BuildingDef } from '../data';
 import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
 import { templates } from './models';
-import { SITE_STATES, siteModels, siteState } from './site-states';
-import { decks, SiteShift } from './sites';
+import { Scaffold } from './scaffold';
+import { SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
+import { siteDust } from './sites';
 import { EntityRenderer } from './units';
 import type { View } from './views';
 
@@ -14,7 +16,7 @@ import type { View } from './views';
 const fs = 'node:fs';
 const { existsSync } = (await import(/* @vite-ignore */ fs)) as { existsSync(path: string): boolean };
 
-afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear()));
+afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks(), templates.clear(), SCAFFOLDED.clear()));
 
 it('the state follows the work: the first to 45 %, the second after, the building only once finished', () => {
   expect([0, 0.2, 0.4499, 0.45, 0.8, 0.9999, 1].map((p) => siteState('caserne', p))).toEqual([0, 0, 0, 1, 1, 1, 2]);
@@ -26,23 +28,106 @@ it('each type has one or two states, in order up to the end of the work, and the
     expect([1, 2]).toContain(ends.length);
     expect(ends.at(-1)).toBe(1);
     expect([...ends].sort((a, b) => a - b)).toEqual(ends);
-    for (const m of siteModels(type)) expect(existsSync(`public/models/${m}-meshy.glb`)).toBe(true);
+    for (const m of siteFiles(type)) expect(existsSync(`public/models/${m}-meshy.glb`)).toBe(true);
   }
 });
 
-it('planks and dust are over within a second, on the decks', () => {
-  const deck = new Group().add(new Mesh(new BoxGeometry(2, 1, 2)));
-  deck.position.y = 0.5;
-  const spots = decks(deck, 6);
-  expect(spots).toHaveLength(6);
-  for (const p of spots) expect(p.y).toBeCloseTo(1);
-  for (const done of [false, true]) {
-    const s = new SiteShift(spots, 1.5, new Color(), done);
-    expect(s.idle).toBe(false);
-    for (let t = 0; t < 1; t += 1 / 60) s.step(1 / 60);
-    expect(s.idle).toBe(true);
-    s.dispose();
+it('the dust of a change of state is over within a second', () => {
+  const dust = siteDust(1.5, new Color());
+  expect(dust.idle).toBe(false);
+  for (let t = 0; t < 1; t += 1 / 60) dust.step(1 / 60);
+  expect(dust.idle).toBe(true);
+  dust.dispose();
+});
+
+/** Ten one-box pieces, one above the other, their triangles out of order; and a hoist. */
+function scaffolding(): Group {
+  const boxes = Array.from({ length: 10 }, (_, i) => {
+    const g = new BoxGeometry(3.4, 0.2, 3.4).translate(0, 0.1 + i * 0.3, 0);
+    return g.setAttribute('_piece', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1));
+  });
+  const o = new Group();
+  const add = (name: string, geometry: BufferGeometry, y = 0) => {
+    const m = new Mesh(geometry, new MeshStandardMaterial());
+    m.name = name;
+    m.position.y = y;
+    return o.add(m), m;
+  };
+  add('echafaudage', mergeGeometries(boxes.reverse()));
+  add('roue', new BoxGeometry(), 1);
+  add('charge', new BoxGeometry(0.2, 0.2, 0.2), 0.3);
+  add('corde', new BoxGeometry(0.02, 1, 0.02).translate(0, -0.5, 0), 3);
+  const top = new Group();
+  top.name = 'charge_haut';
+  top.position.y = 2.5;
+  o.add(top);
+  return o;
+}
+const part = (o: Object3D, name: string) => o.getObjectByName(name) as Mesh;
+
+it('the scaffolding goes up piece by piece from the bottom, each rising to its place at its own size', () => {
+  const root = scaffolding();
+  const s = new Scaffold(root, 20);
+  const body = part(root, 'echafaudage');
+  const movers = root.children.filter((o): o is Mesh => o instanceof Mesh && !o.name);
+  let last = 0;
+  const seen = new Map<number, number>();
+  for (let p = 0; p <= 1; p += 1 / 2000) {
+    s.work(p);
+    expect(s.up).toBeGreaterThanOrEqual(last);
+    if (s.up !== last) seen.clear();
+    last = s.up;
+    if (s.up) expect(body.geometry.boundingBox!.max.y).toBeCloseTo(0.2 + (s.up - 1) * 0.3);
+    movers.forEach((m, k) => {
+      if (!m.visible) return;
+      expect(m.scale.y).toBe(1);
+      expect(m.position.y).toBeLessThanOrEqual(1e-9); // from under its place
+      expect(m.position.y).toBeGreaterThanOrEqual((seen.get(k) ?? -Infinity) - 1e-9); // and only up
+      seen.set(k, m.position.y);
+      // the piece drawn is the one next up: its own twelve triangles, at its height
+      const { start, count } = m.geometry.drawRange;
+      expect(count).toBe(36);
+      const y = m.geometry.attributes.position.getY(m.geometry.index!.getX(start));
+      expect(Math.abs(y - 0.1 - (s.up + k) * 0.3)).toBeCloseTo(0.1);
+    });
   }
+  expect(s.up).toBe(10);
+  expect(movers.some((m) => m.visible)).toBe(false);
+  const heights: number[] = [];
+  for (let k = 0; k <= 1; k += 0.1) s.down(k), heights.push(s.up);
+  expect(heights).toEqual([...heights].sort((a, b) => b - a));
+  s.down(1);
+  expect(body.visible).toBe(false);
+});
+
+it('the wheel turns and its load goes up with the work, both still while it is', () => {
+  const root = scaffolding();
+  const s = new Scaffold(root, 20);
+  const at = (p: number) => (s.work(p), { turn: part(root, 'roue').quaternion.x, load: part(root, 'charge').position.y, rope: part(root, 'corde').scale.y });
+  const [a, b] = [at(0.05), at(0.15)];
+  expect(b.turn).not.toBeCloseTo(a.turn);
+  expect(b.load).toBeGreaterThan(a.load);
+  expect(b.load + b.rope).toBeCloseTo(3); // hung from the rope
+  expect(at(0.15)).toEqual(b);
+});
+
+it('two sites share the buffers, never what each draws; a site gone leaves its geometries to the next', () => {
+  const file = scaffolding();
+  const [a, b] = [new Scaffold(file.clone(), 20), new Scaffold(file.clone(), 20)];
+  const g = (s: Scaffold) => part(s.root, 'echafaudage').geometry;
+  a.work(0.9), b.work(0.3);
+  expect(g(a).drawRange.count).toBeGreaterThan(g(b).drawRange.count);
+  expect(g(a).attributes.position).toBe(g(b).attributes.position);
+  const lent = part(a.root, 'echafaudage').geometry;
+  const disposed = vi.spyOn(lent, 'dispose');
+  a.release();
+  expect(disposed).not.toHaveBeenCalled();
+  expect([0, 1, 2, 3].map(() => new Scaffold(file.clone(), 20)).some((s) => g(s) === lent || s.root.children.some((o) => (o as Mesh).geometry === lent))).toBe(true);
+  // destroyed: what stood, alone, in a geometry of its own
+  const n = g(b).drawRange.count;
+  b.wreck();
+  expect(g(b).attributes.position.count).toBe(n);
+  expect(b.root.children.filter((o) => o instanceof Mesh && !o.name)).toHaveLength(0);
 });
 
 /** A Caserne's site drawn in a small world; its models plain boxes, named after them. */
@@ -61,7 +146,7 @@ function site(type = 'caserne', faction: 'humains' | 'z' = 'humains') {
   w.entities.clear();
   const b = w.spawn(type, 0, 20 * FP, 20 * FP);
   const total = ticks((b.def as BuildingDef).buildTime);
-  const r = new EntityRenderer(new Scene(), map) as unknown as { views: Map<number, View>; settling: SiteShift[]; ruinQueue: { v: View }[]; sync: EntityRenderer['sync'] };
+  const r = new EntityRenderer(new Scene(), map) as unknown as { views: Map<number, View>; settling: unknown[]; ruinQueue: { v: View }[]; sync: EntityRenderer['sync'] };
   const draw = (p: number, seen = true) => {
     b.buildLeft = Math.round((1 - p) * total);
     clock += 16;
@@ -69,28 +154,28 @@ function site(type = 'caserne', faction: 'humains' | 'z' = 'humains') {
     const names: string[] = [];
     const v = r.views.get(b.id);
     v?.model.traverse((o) => void (o instanceof Mesh && names.push(o.name)));
-    return { names, v, scale: v?.model.scale.y, shifts: r.settling.length };
+    return { names, v, scale: v?.model.scale.y, dusts: r.settling.length };
   };
   return { w, b, r, draw, wait: (ms: number) => (clock += ms) };
 }
 
-it('one state alone in the view, at its own size, planks and dust as it passes to the next and at the end', () => {
+it('one state alone in the view, at its own size, a little dust as it passes to the next and at the end', () => {
   const { draw } = site();
-  expect(draw(0.1)).toMatchObject({ names: ['caserne-etat1'], scale: 1, shifts: 0 });
-  expect(draw(0.44)).toMatchObject({ names: ['caserne-etat1'], scale: 1, shifts: 0 });
-  expect(draw(0.5)).toMatchObject({ names: ['caserne-etat2'], scale: 1, shifts: 1 });
-  expect(draw(0.9)).toMatchObject({ names: ['caserne-etat2'], scale: 1, shifts: 1 });
+  expect(draw(0.1)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
+  expect(draw(0.44)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
+  expect(draw(0.5)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 1 });
+  expect(draw(0.9)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 1 });
   const end = draw(1);
-  expect(end).toMatchObject({ names: ['caserne'], scale: 1, shifts: 2 });
+  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 2 });
   expect(end.v!.stages).toBeUndefined();
 });
 
-it('out of sight the state last seen stays; seen again, the present one shows without planks or dust', () => {
+it('out of sight the state last seen stays; seen again, the present one shows without dust', () => {
   const { draw, wait } = site();
   draw(0.3);
   expect(draw(0.8, false).names).toEqual(['caserne-etat1']);
   wait(3000);
-  expect(draw(0.8)).toMatchObject({ names: ['caserne-etat2'], shifts: 0 });
+  expect(draw(0.8)).toMatchObject({ names: ['caserne-etat2'], dusts: 0 });
 });
 
 it('destroyed, the state standing breaks up; cancelled, nothing does', () => {
@@ -113,4 +198,27 @@ it('a type without states keeps the common scaffolding', () => {
   const { v } = site('grenier').draw(0.3);
   expect(v!.stages).toBeUndefined();
   expect(v!.site!.storeys.length).toBeGreaterThan(1);
+});
+
+it('with a scaffolding of its own: round the walls as the work goes, off the finished building at once taken down', () => {
+  const { b, w, r, draw, wait } = site();
+  SCAFFOLDED.add('caserne');
+  templates.set(scaffoldModel('caserne'), scaffolding());
+  const near = draw(0.4);
+  expect(near.names).toEqual(expect.arrayContaining(['caserne-etat1', 'echafaudage', 'roue', 'charge', 'corde']));
+  const s = near.v!.stages!.scaffold!;
+  expect(s.up).toBeGreaterThan(2);
+  const had = s.up;
+  // out of sight, nothing goes on; seen again late, it stands at once as the work does
+  draw(0.9, false);
+  expect(s.up).toBe(had);
+  wait(3000);
+  draw(0.9);
+  expect(s.up).toBeGreaterThan(had);
+  // finished: the building there at once, the scaffolding soon gone from it
+  expect(draw(1).names).toEqual(expect.arrayContaining(['caserne', 'echafaudage']));
+  for (let i = 0; i < 80; i++) draw(1);
+  expect(draw(1).names).toEqual(['caserne']);
+  expect(r.views.get(b.id)!.stages).toBeUndefined();
+  expect(w.entities.has(b.id)).toBe(true);
 });
