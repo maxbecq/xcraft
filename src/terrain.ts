@@ -1230,7 +1230,7 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
       .replace('float slab = ', `${B.wall?.follow ? 'n -= smoothstep(0.35, 0.9, vStone) * 0.3;\n        ' : ''}float slab = `)
       .replace('diffuseColor *= texelColor;', `float heap = 0.0;
         for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
-        ${B.wall?.follow ? `if (vStone > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, ${B.high ? 'pow(vStone, mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0))))' : 'vStone'}); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
+        ${B.wall?.follow ? `if (${B.high ? 'max(vStone, gBank)' : 'vStone'} > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, ${B.high ? 'max(pow(max(vStone, 0.0), mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))), gBank * 0.72)' : 'vStone'}); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
         diffuseColor *= texelColor;`);
     // At the edge, lit as the wall's top row is (pictureWalls): the two meshes' slopes and relief drew a line where they meet.
     if (B.wall?.follow) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -2256,7 +2256,7 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
       .replace('#include <common>', '#include <common>\nvarying float vLevel;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLevel = position.y / ${LEVEL_HEIGHT.toFixed(3)};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;\nfloat gHigh = 0.0;${B.high ? '\nuniform sampler2D highMap;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;\nfloat gHigh = 0.0;\nfloat gBank = 0.0;${B.high ? '\nuniform sampler2D highMap;' : ''}`)
       .replace('diffuseColor *= texelColor;', `vec3 columns = texture2D(basaltMap, vGround / 10.0).rgb;
         float heads = smoothstep(0.1, 0.42, dot(columns, vec3(0.3333)));
         float nearWall = texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).r;
@@ -2275,6 +2275,11 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         vec3 high = mix(hi, lo, swap)${isLite() ? ' * vec3(1.3, 0.97, 0.69)' : ''}; // painted cold, against the warm grade the basse level has not
         float ragged = (gFbm(vGround * 0.55 + 17.0) - 0.5) * 0.9 + (dot(high, vec3(0.3333)) - ${B.high.mean.toFixed(3)}) * 1.5;
         gHigh = smoothstep(1.35, 1.65, vLevel + ragged * 0.5 * (1.0 - smoothstep(1.7, 1.95, vLevel)));
+        // The land beyond the map is ash: the rock gives way before the map's edge, ragged, under a bank of its own broken pieces (rubbleEdge).
+        vec2 toEdge = min(vGround, mapSize - vGround);
+        float inland = min(toEdge.x, toEdge.y) - 1.7 + (gFbm(vGround * 0.45 + 61.0) - 0.5) * 3.4 + (gNoise(vGround * 2.1 + 9.0) - 0.5) * 0.5;
+        gBank = gHigh * (1.0 - smoothstep(0.3, 1.9, abs(inland - 0.1))) * smoothstep(0.0, 0.9, min(toEdge.x, toEdge.y));
+        gHigh *= smoothstep(-0.15, 0.35, inland);
         texelColor.rgb = mix(texelColor.rgb, high, gHigh);` : ''}
         diffuseColor *= texelColor;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
