@@ -1232,10 +1232,12 @@ const FIST_M = new Matrix4();
 const PISTOL = { at: new Vector3(0, -0.062, 0.016), up: new Vector3(0, 0.968, 0.252) };
 const FOREGRIP = { at: new Vector3(0, -0.062, 0.335), up: new Vector3(0, 1, 0) };
 const BUTT = new Vector3(0, -0.03, -0.325);
-/** How the gun is held, carried then fired: where its butt sits from the right shoulder (out, up, on), beside it and not in it
- * (nearer, the right hand and forearm went into the belly: the user 26/12); which way each elbow goes (out, up, back); how the
- * barrels lie (radians to the left, slope), those of a gun fired being along its shot. */
-const GUN_CARRY = { butt: [0.32, -0.03, 0.13], r: [1, -1, 1.1], l: [2.4, -1, 0.45], yaw: 0.62, slope: -0.09 };
+/** How the gun is held: where its butt sits from the right shoulder (out, up, on), carried then fired, and which way each
+ * elbow goes (out, up, back). Carried, its barrels stay up, near where they fire (the user 27/12: « il faut qu'il tienne tout
+ * le temps son fusil pointé vers le haut »), the mouths clear of the mask: radians to the left, slope. Fired, along its shot. */
+const GUN_CARRY = { butt: [0.15, -0.37, 0.04], yaw: 0.2, slope: 0.66 };
+const GUN_FIRED = { butt: [0.3, -0.45, 0.14] };
+const ELBOWS = { r: [1, -0.6, 1.2], l: [1.6, -1.4, 0] };
 /** How long (s) the Phalange's chest takes to settle once stopped. */
 const SETTLE_S = 2;
 const [LOOK_Q, LOOK_C] = [new Quaternion(), new Quaternion()];
@@ -1243,15 +1245,12 @@ const [LOOK_Q, LOOK_C] = [new Quaternion(), new Quaternion()];
 const GUN_UP = 0.18;
 /** How long (s) the kick of a shot that waited for its barrel lasts: about the others' (a fifth of its cooldown). */
 const GUN_BACK = 0.3;
-const GUN_FIRED = { butt: [0.3, -0.45, 0.14], r: [1, -0.6, 1.2], l: [1.6, -1.4, 0] };
 /** How it stands to fire (bone, axis, radians, and what the shot's kick adds): braced behind the gun, as a man fires a grenade
  * launcher in a lob, its butt clamped against his side (the user 26/12: « Là il tient son arme à distance en tirant »). The
  * body turned to the right and leaning on, rocked back by the shot, the head staying on the foe (faceAhead); the left leg well
  * ahead with its knee bent, the right one braced behind, both feet flat; and how much lower that puts it. */
 const STANCE: readonly (readonly [string, 'up' | 'side', number, number?])[] = [['Hips', 'up', -0.66], ['neck', 'up', 0.66], ['Spine02', 'side', 0.15, -0.36], ['LeftUpLeg', 'side', -0.5], ['LeftLeg', 'side', 0.55], ['LeftFoot', 'side', -0.05], ['RightUpLeg', 'side', 0.3], ['RightLeg', 'side', 0.03], ['RightFoot', 'side', -0.33]];
 const STANCE_LOW = 0.04;
-/** How far out its butt swings half way up: round the right arm, not through it. */
-const GUN_ROUND = 0.15;
 /** How far back along itself the gun goes at its shot, and out, clear of the belt. */
 const [GUN_KICK, GUN_CLEAR] = [0.08, 0.06];
 
@@ -6802,11 +6801,9 @@ export class EntityRenderer {
     const from = HAND_R.setFromMatrixPosition(r.arm.matrixWorld);
     const [sin, cos] = [Math.sin(v.heading), Math.cos(v.heading)];
     const ahead = GUN_A.set(Math.sin(v.heading + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(v.heading + GUN_CARRY.yaw)).normalize();
-    const held = (k: 'butt' | 'r' | 'l') => GUN_CARRY[k].map((x, i) => x + (GUN_FIRED[k][i] - x) * fire);
-    const [side, up, on] = held('butt');
-    const out = side + GUN_ROUND * 4 * fire * (1 - fire) + GUN_CLEAR * Math.min(1, kick);
-    const [ro, ru, rb] = held('r');
-    const [lo, lu, lb] = held('l');
+    const [side, up, on] = GUN_CARRY.butt.map((x, i) => x + (GUN_FIRED.butt[i] - x) * fire);
+    const out = side + GUN_CLEAR * Math.min(1, kick);
+    const [[ro, ru, rb], [lo, lu, lb]] = [ELBOWS.r, ELBOWS.l];
     // The butt's place: the right is (-cos, sin).
     from.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
     // From the butt's place to the gun's origin, at its pistol grip.
