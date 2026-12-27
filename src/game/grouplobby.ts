@@ -1,5 +1,4 @@
 /** The waiting room of a group game online (2 to 8 seats, humans and AIs): docs/reseau-multi.md. */
-import { type Faction, FACTIONS } from '../data';
 import { DEFAULT_MAP, isImported, MAPS, mapFile, playedMap } from '../maps';
 import { mapCards, wireMaps } from '../mappicker';
 import { Confirm, HOST_LEAVES_MS, newRoom } from '../net';
@@ -7,8 +6,8 @@ import { type GroupGo, type GroupSetup, keepKeys, MAX_SEATS, newKey, openGroupLo
 import { TEAM_COLORS } from '../render/models';
 import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
-import { alone, encodeSeats, halves, teamMap } from './seats';
-import { asFaction, stored } from './settings';
+import { alone, decodeSeats, encodeSeats, halves, teamMap } from './seats';
+import { asFaction, asPick, drawn, PICKS, stored } from './settings';
 
 const CONTROLS: Record<string, string> = { net: 'Joueur en ligne', easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile', none: 'Fermé' };
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,7 +44,6 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   let launching = false;
   /** The invitation: the room's code and, once made, the print of this host's key (netmulti.ts): only this page is the host to who comes by it. */
   let link = `${location.origin}${location.pathname}?groupe=${room}`;
-  const names: Record<string, string> = Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name]));
   const options = (all: Record<string, string>, now: string) => Object.entries(all).map(([v, n]) => `<option value="${v}"${v === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const count = () => setup.seats.filter((s) => s.control !== 'none').length;
   const taken = (r: number) => [...rows.values()].includes(r);
@@ -101,7 +99,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     const control = host && r > 0 ? `<select data-k="control" data-r="${r}">${options(CONTROLS, s.control)}</select>` : `<span class="who">${who}</span>`;
     if (s.control === 'none') return `<div class="lobby-seat">${chip}${control}</div>`;
     const mine = host ? r === 0 || s.control !== 'net' : r === you;
-    const faction = mine ? `<select data-k="faction" data-r="${r}">${options(names, s.faction)}</select>` : `<span class="lobby-other">${esc(names[s.faction] ?? s.faction)}</span>`;
+    const faction = mine ? `<select data-k="faction" data-r="${r}">${options(PICKS, s.faction)}</select>` : `<span class="lobby-other">${esc(PICKS[s.faction] ?? s.faction)}</span>`;
     const teams = Object.fromEntries(Array.from({ length: MAX_SEATS }, (_, i) => [String(i), `Équipe ${i + 1}`]));
     const team = host ? `<select data-k="team" data-r="${r}">${options(teams, String(s.team))}</select>` : `<span class="lobby-other">Équipe ${s.team + 1}</span>`;
     return `<div class="lobby-seat">${chip}${host && r > 0 ? `${control}<span class="who">${who}</span>` : control}${faction}${team}</div>`;
@@ -186,7 +184,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       if (host) {
         const r = rows.get(page) ?? -1;
         if ('camp' in m && r >= 0 && !launching) {
-          setup.seats[r].faction = asFaction(m.camp);
+          setup.seats[r].faction = asPick(m.camp);
           share();
         } else if ('went' in m) went(page, m.went);
         return;
@@ -205,7 +203,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
         lobby.send('host', { went: m.id });
         leaving = launching = true;
         try {
-          if (you >= 0) localStorage.setItem('xcraft.camp', setup.seats[you].faction);
+          localStorage.setItem('xcraft.camp', decodeSeats(m.go.p)[m.go.seat].faction);
         } catch {
           // the address carries it all
         }
@@ -237,7 +235,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   const launch = () => {
     launching = true;
     const kept = setup.seats.flatMap((s, r) => (s.control === 'none' ? [] : [r]));
-    const p = encodeSeats(kept.map((r) => ({ control: r === 0 || setup.seats[r].control === 'net' ? 'net' : setup.seats[r].control, faction: setup.seats[r].faction as Faction, team: setup.seats[r].team })));
+    const p = encodeSeats(kept.map((r) => ({ control: r === 0 || setup.seats[r].control === 'net' ? 'net' : setup.seats[r].control, faction: drawn(setup.seats[r].faction), team: setup.seats[r].team })));
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const id = ++launchId;
     const keys = kept.map(() => '');
@@ -250,7 +248,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       c.start();
     }
     try {
-      localStorage.setItem('xcraft.camp', setup.seats[0].faction);
+      localStorage.setItem('xcraft.camp', decodeSeats(p)[0].faction);
       localStorage.setItem('xcraft.map', setup.map);
     } catch {
       // the address carries it all
@@ -275,7 +273,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     const el = e.target as HTMLSelectElement;
     const r = Number(el.dataset.r);
     if (!(r >= 0 && r < MAX_SEATS)) return;
-    if (el.dataset.k === 'faction') setup.seats[r].faction = asFaction(el.value);
+    if (el.dataset.k === 'faction') setup.seats[r].faction = asPick(el.value);
     if (!host) {
       if (r === you) lobby.send('host', { camp: setup.seats[r].faction });
       return refresh();

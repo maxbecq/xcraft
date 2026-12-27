@@ -1,5 +1,5 @@
 /** What this computer keeps between pages (its browser's storage): control settings, fullscreen, the last choices. */
-import type { Faction } from '../data';
+import { type Faction, FACTIONS } from '../data';
 
 /** Control settings for this computer (Options, also from the pause menu): edge scrolling's speed, band width (1 = as
  * designed), speed-up while held (0 = none) and coasting on letting go (s); the held cursor's speed (one to one with the system cursor at 1)
@@ -72,6 +72,18 @@ export function rememberSandbox(tool: string, on: boolean): void {
 }
 
 export const asFaction = (v: string | null): Faction => (v === 'isdaris' || v === 'z' || v === 'dieux' ? v : 'humains');
+
+/** « Aléatoire » in the menus (Adrien 26/12): one of the camps at even odds, drawn as the match is launched. The match's
+ * address then holds the camp drawn, so its replay and the other players' pages have the same one. */
+export const RANDOM = 'aleatoire';
+export type CampPick = Faction | typeof RANDOM;
+export const asPick = (v: string | null): CampPick => (v === RANDOM ? v : asFaction(v));
+export function drawn(v: string, random = Math.random): Faction {
+  const all = Object.keys(FACTIONS) as Faction[];
+  return v === RANDOM ? all[Math.floor(random() * all.length)] : asFaction(v);
+}
+/** The camps as the menus list them. */
+export const PICKS: Record<string, string> = { ...Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name])), [RANDOM]: 'Aléatoire' };
 
 /** Fullscreen: on unless turned off in the options for this computer (Adrien 23/12), toggled from the pause menu. */
 export const FULLSCREEN_KEY = 'xcraft.fullscreen';

@@ -1,5 +1,5 @@
 /** The title screen's menus: home, options, match setup, joining a friend, the friends' lobby; a match starts by loading its URL. */
-import { type Faction, FACTIONS } from '../data';
+import type { Faction } from '../data';
 import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, playedMap, receiveMap, removeMap } from '../maps';
 import { MAP_MAX_CHARS, mapPrint, parseMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
@@ -19,7 +19,7 @@ import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
 import { alone, encodeSeats, halves, teamMap } from './seats';
-import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
+import { asFaction, asPick, drawn, FULLSCREEN_KEY, type CampPick, PICKS, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
 let myFaction: Faction, foeFaction: Faction, MAP: MapFile, perf: PerfHud, DETECTED: Quality;
@@ -41,7 +41,7 @@ export function initMenus(page: {
 /** A match to set up: each side's faction and who plays it, the planet, and the speed when only AIs play. */
 interface Setup {
   /** SEATS seats; `control` 'none' leaves a seat empty (the third on by default). */
-  sides: { faction: Faction; control: string; team: number }[];
+  sides: { faction: CampPick; control: string; team: number }[];
   /** Map id (src/maps/); it gives the planet. */
   map: string;
   speed: number;
@@ -275,7 +275,6 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
     `<select data-k="${key}">${Object.entries(options)
       .map(([v, label]) => `<option value="${v}"${v === now ? ' selected' : ''}>${label}</option>`)
       .join('')}</select>`;
-  const factions = Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name]));
   const teams = Object.fromEntries(s.sides.map((_, i) => [i, `Équipe ${i + 1}`]));
   // The teams as the match will have them (encodeSeats): two sides are always each other's foes, and more all in one
   // team play each for themselves. Two: the team shown as it will be, not to be picked; more, one team: said.
@@ -296,7 +295,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
     const toggle = i < 2 ? '<span class="seat-fixed"></span>' : `<label class="switch"><input type="checkbox" data-k="on${i}"${open ? ' checked' : ''}><span></span></label>`;
     return `<div class="seat${open ? '' : ' off'}">
       <span class="chip" style="background:${color}"></span><span class="who">Joueur ${i + 1}</span>${toggle}
-      ${open ? `${select(`f${i}`, factions, s.sides[i].faction)}${select(`c${i}`, controls, s.sides[i].control)}${teamOf(i)}` : '<span class="closed">Emplacement fermé</span>'}
+      ${open ? `${select(`f${i}`, PICKS, s.sides[i].faction)}${select(`c${i}`, controls, s.sides[i].control)}${teamOf(i)}` : '<span class="closed">Emplacement fermé</span>'}
     </div>`;
   };
   if (sandbox) s.sides[0].control = 'you';
@@ -304,8 +303,8 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
   const watching = s.sides[0].control !== 'you';
   const title = sandbox ? 'Bac à sable' : 'Nouvelle partie';
   const seats = sandbox
-    ? `<fieldset class="seats"><legend>Votre camp</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[0].toString(16).padStart(6, '0')}"></span><span class="who">Joueur 1</span><span class="seat-fixed"></span>${select('f0', factions, s.sides[0].faction)}</div></fieldset>
-      <fieldset class="seats"><legend>Ennemis inertes à placer</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[1].toString(16).padStart(6, '0')}"></span><span class="who">Camp</span><span class="seat-fixed"></span>${select('f1', factions, s.sides[1].faction)}</div></fieldset>`
+    ? `<fieldset class="seats"><legend>Votre camp</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[0].toString(16).padStart(6, '0')}"></span><span class="who">Joueur 1</span><span class="seat-fixed"></span>${select('f0', PICKS, s.sides[0].faction)}</div></fieldset>
+      <fieldset class="seats"><legend>Ennemis inertes à placer</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[1].toString(16).padStart(6, '0')}"></span><span class="who">Camp</span><span class="seat-fixed"></span>${select('f1', PICKS, s.sides[1].faction)}</div></fieldset>`
     : `<fieldset class="seats"><legend>Joueurs</legend>${s.sides.slice(0, seatsOf(chosen)).map((_, i) => row(i)).join('')}${oneTeam ? '<p class="seat-note">Tous dans la même équipe : chaque joueur jouera pour lui seul.</p>' : ''}</fieldset>`;
   const compact = COMPACT.matches;
   const maps = `<fieldset class="maps"><legend>Carte</legend>${mapCards(chosen.id)}</fieldset>
@@ -351,7 +350,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
       s.sides[Number(k[2])].control = (el as HTMLInputElement).checked ? 'normal' : 'none';
       if (teamMap(mapFile(s.map))) halves(s.sides); // the halves follow the open seats' order
     }
-    else if (k[0] === 'f') s.sides[Number(k[1])].faction = asFaction(v);
+    else if (k[0] === 'f') s.sides[Number(k[1])].faction = asPick(v);
     else if (k[0] === 't') s.sides[Number(k[1])].team = Number(v);
     else s.sides[Number(k[1])].control = v;
     showSetup(menu, s, step, sandbox);
@@ -429,11 +428,10 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
   /** Not getting through: a fresh try is offered (a new room for the host, which may shake off a stale one). */
   let stuck = false;
   const link = `${location.origin}${location.pathname}?ami=${room}`;
-  const names = Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name]));
   const options = (all: Record<string, string>, now: string) => Object.entries(all).map(([v, n]) => `<option value="${v}"${v === now ? ' selected' : ''}>${n}</option>`).join('');
   const seat = (i: number) =>
     `<div class="lobby-seat"><span class="chip" style="background:#${TEAM_COLORS[i].toString(16).padStart(6, '0')}"></span><span class="who">${i === me ? 'Vous' : 'Votre ami'}</span>${
-      i === me ? `<select data-k="camp">${options(names, setup.camps[i])}</select>` : '<span class="lobby-other lobby-camp"></span>'
+      i === me ? `<select data-k="camp">${options(PICKS, setup.camps[i])}</select>` : '<span class="lobby-other lobby-camp"></span>'
     }</div>`;
   // Built once; what changes is then set in place (refresh), so a list open or a choice being made is never swept away.
   menu.className = 'menu setup lobby';
@@ -474,7 +472,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
     const invite = $('.lobby-invite');
     if (invite) invite.hidden = here;
     $('.lobby-status')!.textContent = status;
-    $('.lobby-camp')!.textContent = here ? names[setup.camps[1 - me]] : 'en attente…';
+    $('.lobby-camp')!.textContent = here ? PICKS[setup.camps[1 - me]] : 'en attente…';
     // The cards drawn again only when the map changes.
     if (setup.map !== drawnMaps) {
       drawnMaps = setup.map;
@@ -589,7 +587,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
         if (why) status = why;
         else if (/carte (importée par|de) votre ami/.test(status)) status = 'Vous êtes dans le salon. Votre ami lance la partie.';
       } else if ('camp' in m && host) {
-        setup.camps[1] = asFaction(m.camp);
+        setup.camps[1] = asPick(m.camp);
         if (!launching) sendSetup(); // during a launch, a setup would call off the guest's departure
       } else if ('go' in m && !host) {
         const why = unknown(m.go);
@@ -628,7 +626,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
   menu.onchange = (e) => {
     if (launching || going) return; // the setup sent is the match
     const el = e.target as HTMLSelectElement;
-    if (el.dataset.k === 'camp') setup.camps[me] = asFaction(el.value);
+    if (el.dataset.k === 'camp') setup.camps[me] = asPick(el.value);
     if (host) sendSetup();
     else lobby.send({ camp: setup.camps[me] });
     refresh();
@@ -649,7 +647,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
     } else if (m === 'share') navigator.share({ title: 'Xcraft', text: 'Une partie de Xcraft ?', url: link }).catch(() => {});
     else if (m === 'go' && here && !launching) {
       // The setup as it stands now is the match, on both pages, whatever comes in meanwhile; one launch at a time.
-      const final: LobbySetup = { ...setup, camps: [...setup.camps] };
+      const final: LobbySetup = { ...setup, camps: [drawn(setup.camps[0]), drawn(setup.camps[1])] }; // « Aléatoire » drawn here, for both pages
       const id = ++launches;
       launching = Object.assign(new Confirm(() => lobby.send({ go: final, id })), { setup: final, id });
       launching.start();
@@ -676,7 +674,8 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
 }
 
 function launch(s: Setup, sandbox = false): void {
-  const [a, b] = s.sides;
+  const sides = s.sides.map((x) => ({ ...x, faction: drawn(x.faction) }));
+  const [a, b] = sides;
   try {
     localStorage.setItem('xcraft.setup', JSON.stringify(s));
     localStorage.setItem('xcraft.camp', a.faction);
@@ -687,6 +686,6 @@ function launch(s: Setup, sandbox = false): void {
   }
   const keep = `camp=${a.faction}&adversaire=${b.faction}&map=${s.map}`;
   if (sandbox) return void (location.search = `?sandbox&${keep}${sandboxPicked.size ? `&outils=${[...sandboxPicked].join(',')}` : ''}`);
-  const p = encodeSeats(s.sides.filter((x) => x.control !== 'none'));
+  const p = encodeSeats(sides.filter((x) => x.control !== 'none'));
   location.search = a.control === 'you' ? `?play&p=${p}&${keep}` : `?spectate&speed=${s.speed}&p=${p}&${keep}`;
 }
