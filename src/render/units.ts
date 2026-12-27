@@ -54,6 +54,7 @@ import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { climbCliff, HULLS, newClimb } from './cliffclimb';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
+import { ZFeet } from './zfoot';
 import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, FOOT_REACH, footShadow, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
@@ -1654,6 +1655,7 @@ export class EntityRenderer {
 
   /** Every view's contact discs, one draw. */
   private readonly contacts: ContactShadows;
+  private readonly feet: ZFeet;
   /** The views' identical parts, one draw a kind (render/batch.ts). */
   readonly batch: Batcher;
   /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
@@ -1670,6 +1672,7 @@ export class EntityRenderer {
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
+    this.feet = new ZFeet(scene, map);
     this.batch = new Batcher(scene, () => this.allRoots());
     this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
     this.glow = new GroundGlow(scene, (x, z) => heightAt(map, x, z));
@@ -2352,6 +2355,7 @@ export class EntityRenderer {
     }
     this.views.clear();
     this.contacts.dispose();
+    this.feet.dispose();
     this.batch.dispose();
     this.grass.dispose();
     this.glow.dispose();
@@ -5882,6 +5886,8 @@ export class EntityRenderer {
       const [bx, bz] = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : [0, 0];
       const [cx, cz] = rears ? [v.climb!.dx, v.climb!.dz] : [0, 0];
       v.root.position.set(x + bx + cx, v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + bz + cz);
+      // (not for the prewarm's catalogue, a world never stepped, stood in the middle of this very map)
+      if (world.tick > 0 && e.def.kind === 'building' && e.buildLeft <= 0 && !e.host && (e.def as BuildingDef).faction === 'z') this.feet.stand(e.id, v, e.type, e.owner, x, v.ground, z);
       const hp = e.hp + e.shield;
       // The Laser lourd's sweep flashes a unit or building when the blade reaches it (render/effects.ts).
       const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;
@@ -6408,6 +6414,7 @@ export class EntityRenderer {
       }
     }
     this.glow.end();
+    this.feet.sweep((id, v) => this.views.get(id) === v || this.ghosts.includes(v as View));
     // Off the view and its margin, a model's matrices wait as its skeleton does: three.js worked out every part's and
     // every bone's place again at each frame, for the whole map (with 300 units, a sixth of a frame's work on a phone,
     // whose view is a small part of the map). Back in view they are worked out again; who asks for a part's place

@@ -6,9 +6,12 @@ import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
+import { anchorCreep, readStands } from './creepanchor';
+import { creep as creepNow, creepRim } from './creepzones';
 import { paintBoard } from './pcb';
 import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { inPlinth } from './zfoot';
 import { SkyBeam, skyPool, skyShaft } from './skybeam';
 
 /**
@@ -318,6 +321,7 @@ export class PowerNet {
           float band = smoothstep(0.75, 0.97, w) * (1.0 - smoothstep(0.97, 1.0, w));
           totalEmissiveRadiance += lit * smoothstep(0.2, 0.5, pcb.g) * band * 0.3 * fray;`,
         )}`;
+      anchorCreep(sh);
     };
     this.creepMaterials = TEAM_COLORS.map(creepLook);
     this.creepFoes = TEAM_COLORS.map(creepLook);
@@ -373,6 +377,7 @@ export class PowerNet {
     if (fresh) {
       this.tick = world.tick;
       this.lookedAt = t;
+      readStands(world.entities.values(), sees, this.map);
       // Only the linked network powers anything; a cut-off emitter shows no zone and no beam.
       const all = world.players.flatMap((p) => world.powerNetwork(p.id));
       const nodes = all.filter(sees);
@@ -516,6 +521,8 @@ export class PowerNet {
       disc.receiveShadow = creep(e); // lit and shaded like the ground it lies on
       this.root.add(disc);
     }
+    creepNow.zones = [...nodes, ...hidden].filter(creep).map((e) => ({ owner: e.owner, x: e.x / FP, z: e.y / FP, r: (e.def as BuildingDef).power! }));
+    creepNow.version++;
     this.links(nodes, fed, creep);
     for (const g of kept.values()) g.dispose();
   }
@@ -542,17 +549,8 @@ export class PowerNet {
           const x = pos.getX(i);
           const z = pos.getZ(i);
           uv.setXY(i, x / PCB_TILE, -z / PCB_TILE);
-          const d = Math.hypot(x - cx, z - cz) / r;
-          const ragged = 0.12 * Math.sin(x * 1.7 + z * 0.6) * Math.sin(z * 1.3 - x * 0.4);
-          // Not on cliff walls: there the world-space pattern smears into streaks running up the screen.
-          // Sampled as far as the next vertex, so a face spanning a cliff edge counts as steep at both ends.
-          const slope = Math.max(...[[0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]].map(([dx, dz]) => Math.abs(heightAt(this.map, x + dx, z + dz) - heightAt(this.map, x, z)) / 0.55));
-          const flat = 1 - Math.min(1, Math.max(0, (slope - 0.5) / 0.4));
-          // Not over the void or off the map either (équilibreur 05/12): only where it could lie on ground.
-          const [tx, tz] = [Math.floor(x), Math.floor(z)];
-          const ground = tx >= 0 && tz >= 0 && tx < this.map.width && tz < this.map.height && !this.map.chasm?.[tz * this.map.width + tx] ? 1 : 0;
-          rim[i] = Math.min(1, Math.max(0, (1 - d + ragged) / 0.35)) * flat * ground;
-          dist[i] = d * r;
+          rim[i] = creepRim(this.map, { owner: e.owner, x: cx, z: cz, r }, x, z);
+          dist[i] = Math.hypot(x - cx, z - cz);
         }
         geo.setAttribute('aRim', new BufferAttribute(rim, 1));
         geo.setAttribute('aDist', new BufferAttribute(dist, 1));
@@ -661,7 +659,7 @@ export class PowerNet {
     const tube = new Mesh(geo, foe ? this.wireFoe : this.wireMaterial);
     tube.userData.kept = true;
     this.root.add(tube);
-    for (const [t, dir] of [[0, 1], [1, -1]] as const) {
+    for (const [t, dir, e] of [[0, 1, a], [1, -1, b]] as const) {
       const at = curve.getPointAt(t);
       const tangent = curve.getTangentAt(t).multiplyScalar(dir);
       const model = foe ? this.connectorFoe : this.connector;
@@ -671,6 +669,9 @@ export class PowerNet {
         // left (glTF -X), the boot's end 0.40 out from the plate (glTF +Z).
         const s = radius / 0.052;
         const flat = new Vector3(tangent.x, 0, tangent.z).normalize();
+        const from = new Vector3(at.x - e.x / FP, 0, at.z - e.y / FP).normalize();
+        // sunk in the plinth (zfoot.ts) all of it, straight in: askew, bits of it stuck out of the basalt
+        if (inPlinth(this.map, e.type, e.x / FP, e.y / FP, at.x - from.x * 0.4 * s, at.z - from.z * 0.4 * s)) flat.copy(from);
         const one = model.clone();
         one.scale.setScalar(s);
         one.rotation.y = Math.atan2(flat.x, flat.z);
