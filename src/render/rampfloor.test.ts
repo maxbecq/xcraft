@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { tileAt } from '../map';
 import { buildMap, MAPS } from '../maps';
-import { rampFloorOf, rampSides } from './rampfloor';
+import { rampFloorOf, rampSides, sideShape } from './rampfloor';
 
 it('gives a ramp floor to four planets alone, its picture there when it has one', () => {
   const pictures = Object.keys(import.meta.glob('/public/textures/rampe-*.webp'));
@@ -23,4 +23,17 @@ it('tells the ramps up to the top level, and their sides from their ends', () =>
   }
   expect(Math.min(low, high)).toBeGreaterThan(10);
   expect(open).toBeGreaterThan(inside / 3); // the way itself, clear of its sides
+});
+
+it('moves a ramp\'s side a third of a tile at most, not at the tiles\' corners, and raises no crest where the wall is nothing', () => {
+  let moved = 0;
+  for (let i = 0; i < 40; i++) for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const [jag, crest] = sideShape(i + t, 7, t, 0.6);
+    expect(Math.abs(jag)).toBeLessThanOrEqual(0.3);
+    expect(crest).toBeGreaterThanOrEqual(0);
+    if (t === 0 || t === 1) expect([Math.abs(jag), crest]).toEqual([0, 0]);
+    expect(sideShape(i + t, 7, t, 0)[1]).toBe(0);
+    if (Math.abs(jag) > 0.1) moved++;
+  }
+  expect(moved).toBeGreaterThan(20);
 });
