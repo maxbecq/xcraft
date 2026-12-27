@@ -64,6 +64,10 @@ seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
 magick "$VIO/biome-violet-6-falaise-codex.png" -evaluate multiply 1.37 -resize 1024x1024! -quality 88 "$OUT/violet-falaise.jpg" # already seamless
 # The ramps' paving: codex imagegen after mock-up 1's cobbled ramp (crop 220x170+700+500), seen from above, already seamless.
 magick "$VIO/biome-violet-8-rampe-codex.png" -resize 1024x1024! -quality 88 "$OUT/violet-rampe.jpg"
+# The volcano's and the strange world's (render/rampfloor.ts): codex imagegen after that paving, already seamless.
+RAM="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../revues/cartes/rampes-biomes-0305/textures"
+magick "$RAM/volcan-1.png" -resize 1024x1024! -quality 82 "$OUT/rampe-volcan.webp"
+magick "$RAM/alien-2.png" -resize 1024x1024! -quality 82 "$OUT/rampe-alien.webp"
 # The boulders' stone: codex imagegen after mock-up 1's boulders (crop 360x240+760+280), flat-lit, already seamless.
 magick "$VIO/biome-violet-7-roche-codex.png" -resize 1024x1024! -quality 88 "$OUT/violet-roche.jpg"
 normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)

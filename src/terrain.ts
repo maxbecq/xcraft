@@ -18,6 +18,7 @@ import { asteroidGround } from './render/asteroidground';
 import { tornGround } from './render/volcan-holes';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
 import { highGround } from './render/highground';
+import { rampFloor, rampFloorOf } from './render/rampfloor';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures, wornBy } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -697,12 +698,15 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const rocky = !!deck && !own && (onArch || rockAt(x, y) + rockAt(x + 1, y + 1) + rockAt(x + 1, y) + rockAt(x, y + 1) > 0);
       const gb = {
         quad: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
+          const from = ground.points;
           if (!onArch || own) ground.quad(p, onArch ? worn(p, c) : c, f, false, stony ? stone : undefined);
-          if (B.mixed && t.ramp) ground.ways.push([ground.points - 6, ground.points]);
+          if ((B.mixed || rampFloorOf(B.id)) && t.ramp) ground.ways.push([from, ground.points]);
           if (rocky) deck!.quad(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
         tri: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
+          const from = ground.points;
           if (!onArch || own) ground.tri(p, onArch ? worn(p, c) : c, f, false, stony ? stone : undefined);
+          if (rampFloorOf(B.id) && t.ramp) ground.ways.push([from, ground.points]);
           if (rocky) deck!.tri(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
       };
@@ -729,7 +733,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
           const side = flank[vz * (map.width + 1) + vx] < 0.5 ? 0.25 : 1;
           v[i][1].lerp(groundVertex(vx, h[i], vz, t.level)[1], 1 - Math.min(1, up * up * side * (0.5 + noise(vx, vz, 1.7, 61))));
         });
-      } else if (t.ramp && B.id !== 'desert' && B.ground !== 'etrange') for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track (the strange world's: its dust, a ruled edge at each end otherwise)
+      } else if (t.ramp && B.id !== 'desert' && B.ground !== 'etrange' && !rampFloorOf(B.id)) for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track (the strange world's: its dust, a ruled edge at each end otherwise)
       // Natural ground: a tile along a wall cut finer, its walled edges jagged as the wall's top and foot are.
       const jags = jaggy() && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e) && !(t.level < 0 && map.arch?.[(y + EDGES[e].dy) * map.width + x + EDGES[e].dx])) : [];
       if (jags.some(Boolean)) {
@@ -861,13 +865,15 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
   if (B.ground !== 'etrange') highGround(groundMat, B.id, LEVEL_HEIGHT);
+  if (!B.ground) rampFloor(groundMat, map, B.id);
   if (B.wall?.rubble && B.ground !== 'etrange' && B.ground !== 'volcan') rubbleEdge(groundMat, B.wall.rubble);
   if (B.ground === 'volcan') {
     basalt(groundMat, map);
+    rampFloor(groundMat, map, B.id);
     if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble); // over the columns' heads, which stopped dead at the brink
   }
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
-  if (B.ground === 'etrange') { strangeGround(groundMat, map, true); highGround(groundMat, B.id, LEVEL_HEIGHT); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
+  if (B.ground === 'etrange') { strangeGround(groundMat, map, true); highGround(groundMat, B.id, LEVEL_HEIGHT); rampFloor(groundMat, map, B.id); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
   if (B.mixed) mixedGround(groundMat, map); // sand, paving, gravel and moss in patches (backlog 76)
   if (B.ground === 'etrange' && !isLite()) violetShade(groundMat); // (the basse level has no ink pass)
   const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
@@ -2160,9 +2166,10 @@ function strata(m: MeshStandardMaterial): void {
 
 /**
  * The ramps' triangles given points of their own, their red three times their green (mixedground.ts draws the green alone):
- * after the welding and its normals, so the light runs over the ramp's rim as it did.
+ * after the welding and its normals, so the light runs over the ramp's rim as it did. On the other planets, told by `way` instead
+ * (rampfloor.ts), their colours whole.
  */
-function markWays(g: BufferGeometry, ways: [number, number][]): void {
+function markWays(g: BufferGeometry, ways: [number, number][], red: boolean): void {
   const index = g.getIndex()!;
   const own = new Map<number, number>();
   const from: number[] = [];
@@ -2176,9 +2183,10 @@ function markWays(g: BufferGeometry, ways: [number, number][]): void {
   for (const [name, a] of Object.entries(g.attributes)) {
     const n = a.itemSize, old = a.array as Float32Array, all = new Float32Array(old.length + from.length * n);
     all.set(old);
-    from.forEach((v, i) => { for (let k = 0; k < n; k++) all[(count + i) * n + k] = old[(name === 'color' && k === 0 ? v * n + 1 : v * n + k)] * (name === 'color' && k === 0 ? 3 : 1); });
+    from.forEach((v, i) => { for (let k = 0; k < n; k++) { const mark = red && name === 'color' && k === 0; all[(count + i) * n + k] = old[v * n + (mark ? 1 : k)] * (mark ? 3 : 1); } });
     g.setAttribute(name, new Float32BufferAttribute(all, n));
   }
+  if (!red) g.setAttribute('way', new Float32BufferAttribute(new Float32Array(count + from.length).fill(1, count), 1));
   g.setIndex(new Uint32BufferAttribute(next, 1));
 }
 
@@ -2251,7 +2259,7 @@ class Builder {
     yield;
     g.computeVertexNormals();
     yield;
-    if (this.ways.length) markWays(g, this.ways);
+    if (this.ways.length) markWays(g, this.ways, !!B.mixed);
     return new Mesh(g, material);
   }
 }

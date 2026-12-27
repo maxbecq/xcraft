@@ -43,6 +43,18 @@ const BLEND = `float heightBlend(float m, vec3 under, vec3 over) {
   return smoothstep(0.42, 0.58, m + dh * 10.0 * m * (1.0 - m)); // the relief only counts within the transition
 }`;
 
+/** How much of a ramp's own ground there is past its two ends (rampEnds): 1 against them, 0 beside the ramp and further out. `wave`: how much its line winds, 1 the gardens'. */
+export const RAMP_REACH = `float rampReach(vec2 gp, float wave) {
+  vec2 end = texture2D(rampEnds, gp / rampSize).rg;
+  float past = end.r * 4.0;
+  // How far out, by the place along the end: a line that winds, by sines (the noise's lattice lies along the ramps' own edges
+  // and drew straight pieces and right angles there), short of folding, so nothing is cut off from the ramp.
+  float along = end.g > 0.5 ? gp.y : gp.x;
+  along += 0.06 * sin(past * 5.3 + along * 1.7);
+  float run = 0.59 + wave * (0.51 + 0.29 * sin(along * 1.55 + 0.8 * sin(along * 0.71)) + 0.15 * sin(along * 4.01 + 1.1 * sin(along * 1.3)) + 0.07 * sin(along * 11.72 + 1.2 * sin(along * 2.3)));
+  return (1.0 - smoothstep(run - 0.58, run + 0.9, past)) * (1.0 - smoothstep(2.8, 3.6, past));
+}`;
+
 /**
  * The ground mixed in patches (Biome.mixed, backlog 76; mock-up 5): over the sand, wide patches of the mock-ups' hexagonal
  * paving, of their gravel and of their violet moss, each fading softly into the next. Chained after terrain.ts untile(),
@@ -71,7 +83,7 @@ export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
     shader.uniforms.gardenSize = gardenSize;
     // One sample of the sand, not untile's two crossed ones (which blur its ripples).
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D paveMap;\nuniform sampler2D gravelMap;\nuniform sampler2D rubbleMap;\nuniform sampler2D mossMap;\nuniform sampler2D rampMap;\nuniform sampler2D gardenMap;\nuniform sampler2D rampEnds;\nuniform vec2 rampSize;\nuniform vec2 gardenSize;\n${BLEND}\n// Pictures cut square to the mock-up screens, turned by the camera yaw.\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D paveMap;\nuniform sampler2D gravelMap;\nuniform sampler2D rubbleMap;\nuniform sampler2D mossMap;\nuniform sampler2D rampMap;\nuniform sampler2D gardenMap;\nuniform sampler2D rampEnds;\nuniform vec2 rampSize;\nuniform vec2 gardenSize;\n${BLEND}\n${RAMP_REACH}\n// Pictures cut square to the mock-up screens, turned by the camera yaw.\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);`)
       .replace(/vec4 texelColor = mix\(texture2D\(map, vMapUv\), texture2D\(map, uv2\), [0-9.]+\);/, `vec4 texelColor = texture2D(map, gRot * vGround / ${SAND});`)
       // No bedrock slabs, outlines nor dark grit of untile's: the mock-ups' sand alone.
       .replace('float slab = smoothstep(0.6, 0.62, n);', 'float slab = 0.0;')
@@ -120,14 +132,7 @@ export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
         // déborde de la rampe doit également être enlevée »); past its two ends, tongues and bays of it, far here and short there
         // (« les transitions hautes et basses doivent être moins rectilignes »).
         float way = smoothstep(1.5, 2.5, vColor.r / max(vColor.g, 0.01));
-        vec2 end = texture2D(rampEnds, gp / rampSize).rg;
-        float past = end.r * 4.0;
-        // How far out, by the place along the end: a line that winds, by sines (the noise's lattice lies along the ramps' own edges
-        // and drew straight pieces and right angles there), short of folding, so nothing is cut off from the ramp.
-        float along = end.g > 0.5 ? gp.y : gp.x;
-        along += 0.06 * sin(past * 5.3 + along * 1.7);
-        float run = 1.1 + 0.29 * sin(along * 1.55 + 0.8 * sin(along * 0.71)) + 0.15 * sin(along * 4.01 + 1.1 * sin(along * 1.3)) + 0.07 * sin(along * 11.72 + 1.2 * sin(along * 2.3));
-        float zq = max(way, (1.0 - smoothstep(run - 0.58, run + 0.9, past)) * (1.0 - smoothstep(2.8, 3.6, past)));
+        float zq = max(way, rampReach(gp, 1.0));
         // A soft fade into the sand (the user, 27/12: « Ajoute un bord en fondu »), some half a tile wide, its stones still last to go; whole on
         // the ramp itself, where zq is 1.
         float stand = dot(rampStone - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 5.0 * zq * (1.0 - zq);
@@ -141,8 +146,8 @@ export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
   };
 }
 
-/** How far past a ramp's two ends each point is, two texels a tile: 0 to 1 over four tiles, 1 beside the ramp and elsewhere; and whether that end runs along z (green). */
-export function rampEnds(map: GameMap): DataTexture {
+/** How far past a ramp's two ends each point is, two texels a tile: 0 to 1 over four tiles, 1 beside the ramp and elsewhere; and whether that end runs along z (green). `narrow`: how fast it ends sideways, past the ramp's width. */
+export function rampEnds(map: GameMap, narrow = 3.2): DataTexture {
   const [k, R] = [2, 4];
   const [w, h] = [map.width * k, map.height * k];
   const d = new Uint8Array(w * h * 2).fill(255);
@@ -160,7 +165,7 @@ export function rampEnds(map: GameMap): DataTexture {
         if (!t || (!t.ramp && t.level !== beyond.level)) continue;
         const ahead = px * dx + py * dy;
         const aside = Math.max(0, Math.abs(px * dy + py * dx) - 0.5);
-        const far = ahead >= 0 ? Math.hypot(ahead, aside * 3.2) : aside * 4 + 4 * Math.max(0, -ahead - (aside ? 0 : 0.5));
+        const far = ahead >= 0 ? Math.hypot(ahead, aside * narrow) : aside * 4 + 4 * Math.max(0, -ahead - (aside ? 0 : 0.5));
         const [i, v] = [(y * w + x) * 2, Math.round((far / R) * 255)];
         if (v < d[i]) [d[i], d[i + 1]] = [v, dx ? 255 : 0];
       }
