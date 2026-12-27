@@ -221,7 +221,11 @@ export function parseReplay(text: string): Replay | string {
 //     Scarabée no longer shortens its reach, and none aboard fires at a building under a Bouclier de plasma.
 //     And the ground: no building on the Thermes' parapets (replayMap); the big stones' tiles moved on Origine, Carrefour,
 //     their remastered twins, trois-contre-trois and quatre-contre-quatre.
-export const REPLAY_RULES = 60;
+// 61: Adrien's rules of 26/12: a god takes one supply once Offrandes are offered; the Artefacterie reaches 20 tiles;
+//     Isis's Résurrection aimed, 2 s of rest; the Voile de nuage hides infantry alone; Jörmungand's avatar 30 s; the
+//     Antre at 700 and its Bienfaits de l'expansion; Gaïa's levels at 700 and 900, 50 and 60 s; the Intelligence
+//     centrale at 900. An ally told to hold its position never steps aside; a worker rallied on an energy building goes in.
+export const REPLAY_RULES = 61;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
