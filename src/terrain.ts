@@ -866,7 +866,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   }
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.ground === 'etrange') { strangeGround(groundMat, map, true); highGround(groundMat, B.id, LEVEL_HEIGHT); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
-  if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
+  if (B.mixed) mixedGround(groundMat, map); // sand, paving, gravel and moss in patches (backlog 76)
   if (B.ground === 'etrange' && !isLite()) violetShade(groundMat); // (the basse level has no ink pass)
   const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
@@ -2789,7 +2789,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
   untile(mat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), false, undefined, map);
   if (B.ground === 'etrange') strangeGround(mat, map);
-  if (B.mixed) mixedGround(mat);
+  if (B.mixed) mixedGround(mat, map);
   const g = new Group();
   const land = yield* b.mesh(mat);
   land.userData.noPick = true;

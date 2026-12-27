@@ -1,3 +1,4 @@
+import { type GameMap, tileAt } from '../map';
 import { DataTexture, LinearFilter, type MeshStandardMaterial, RedFormat, type Texture, Vector2 } from 'three';
 import { picture } from './textures';
 
@@ -48,7 +49,9 @@ const BLEND = `float heightBlend(float m, vec3 under, vec3 over) {
  * whose vGround, gNoise and gFbm it reads: a few noise reads and four picture reads per pixel (noise from a texture at
  * the basse level, as untile's).
  */
-export function mixedGround(m: MeshStandardMaterial): void {
+export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
+  const near = rampNear(map);
+  m.addEventListener('dispose', () => near.dispose());
   const { pave, rubble, gravel, moss, ramp } = violetPictures();
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
@@ -62,11 +65,13 @@ export function mixedGround(m: MeshStandardMaterial): void {
     shader.uniforms.rubbleMap = { value: rubble };
     shader.uniforms.mossMap = { value: moss };
     shader.uniforms.rampMap = { value: ramp };
+    shader.uniforms.rampNear = { value: near };
+    shader.uniforms.rampSize = { value: new Vector2(map.width, map.height) };
     shader.uniforms.gardenMap = gardenMap;
     shader.uniforms.gardenSize = gardenSize;
     // One sample of the sand, not untile's two crossed ones (which blur its ripples).
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D paveMap;\nuniform sampler2D gravelMap;\nuniform sampler2D rubbleMap;\nuniform sampler2D mossMap;\nuniform sampler2D rampMap;\nuniform sampler2D gardenMap;\nuniform vec2 gardenSize;\n${BLEND}\n// Pictures cut square to the mock-up screens, turned by the camera yaw.\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D paveMap;\nuniform sampler2D gravelMap;\nuniform sampler2D rubbleMap;\nuniform sampler2D mossMap;\nuniform sampler2D rampMap;\nuniform sampler2D gardenMap;\nuniform sampler2D rampNear;\nuniform vec2 rampSize;\nuniform vec2 gardenSize;\n${BLEND}\n// Pictures cut square to the mock-up screens, turned by the camera yaw.\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);`)
       .replace(/vec4 texelColor = mix\(texture2D\(map, vMapUv\), texture2D\(map, uv2\), [0-9.]+\);/, `vec4 texelColor = texture2D(map, gRot * vGround / ${SAND});`)
       // No bedrock slabs, outlines nor dark grit of untile's: the mock-ups' sand alone.
       .replace('float slab = smoothstep(0.6, 0.62, n);', 'float slab = 0.0;')
@@ -76,8 +81,9 @@ export function mixedGround(m: MeshStandardMaterial): void {
         '#include <color_fragment>',
         `{
         vec2 gp = vGround;
-        // The ramp marker as a share of the grey, so the levels' brightness and the walls' dark foot leave it as it is.
-        float rampMark = (vColor.b - vColor.g) / max(vColor.g, 0.05) * 0.816;
+        // How far out of the ramps, in tiles (under 0 on them), read at a place pushed about by two noises: their squares never show.
+        vec2 astray = (vec2(gNoise(gp * 0.55 + 12.1), gNoise(gp * 0.55 + 71.7)) - 0.5) * 2.2 + (vec2(gNoise(gp * 1.7 + 31.3), gNoise(gp * 1.7 + 3.9)) - 0.5) * 0.8;
+        float off = texture2D(rampNear, (gp + astray) / rampSize).r * 8.0 - 3.0;
         vec2 gr = gRot * gp;
         vec3 sand = diffuseColor.rgb;
         vec3 gravel = texture2D(gravelMap, gr / ${GRAVEL}).rgb;
@@ -93,10 +99,8 @@ export function mixedGround(m: MeshStandardMaterial): void {
         float zr = smoothstep(0.47, 0.58, fp);
         float zg = smoothstep(0.62, 0.76, gFbm(gp * 0.1 + 17.3) + (gNoise(gp * 1.7) - 0.5) * 0.12);
         float zm = smoothstep(0.69, 0.8, gFbm(gp * 0.1 + 41.7) + (gNoise(gp * 2.1) - 0.5) * 0.14);
-        // Ramps keep the sand alone, as StarCraft II's are the ground they join: the patches fade out round them, the
-        // fade broken up by noise and the pictures' relief, never on the ramp's straight edge. A blue marker on the
-        // corners a ramp touches (terrain.ts); the rest of the colour is a plain grey.
-        float bare = 1.0 - clamp(rampMark / 0.2 + (gNoise(gp * 0.9) - 0.5) * 0.8, 0.0, 1.0);
+        // Ramps keep the sand alone, as StarCraft II's are the ground they join: the patches fade out round them.
+        float bare = smoothstep(0.6, 3.2, off + (gNoise(gp * 0.9) - 0.5) * 1.2);
         // Round the gardens' planters and trees, their island of paving, its edge broken up as any patch's.
         float gm = texture2D(gardenMap, gp / gardenSize).r;
         zp = max(zp, smoothstep(0.4, 0.6, gm + ((gNoise(gp * 0.9 + 3.7) - 0.5) * 0.8 + (gNoise(gp * 2.6 + 1.9) - 0.5) * 0.4) * smoothstep(0.0, 0.15, gm)));
@@ -108,11 +112,15 @@ export function mixedGround(m: MeshStandardMaterial): void {
         diffuseColor.rgb = mix(diffuseColor.rgb, rubble, heightBlend(zr, diffuseColor.rgb, rubble));
         diffuseColor.rgb = mix(diffuseColor.rgb, pave, heightBlend(zp, diffuseColor.rgb, pave));
         diffuseColor.rgb = mix(diffuseColor.rgb, moss, heightBlend(zm, diffuseColor.rgb, moss));
-        // The ramps paved, as on mock-up 1, so they read: inside the marker, the edge broken up by noise and the
-        // stones' own relief (the ramp's sides are jagged walls, terrain.ts edgeJag).
+        // The ramps paved, as on mock-up 1, so they read; the sand runs up over them in tongues and lies in drifts on them,
+        // and gravel strews their edge (the user, 26/12: « trop carré », « de manière plus organique »).
         vec3 rampStone = texture2D(rampMap, gr / ${RAMP}).rgb;
-        float zq = smoothstep(0.3, 0.85, rampMark / 0.11 + (gNoise(gp * 1.1 + 5.3) - 0.5) * 0.6); // a wide fade, as an airbrush's (StarCraft II)
-        diffuseColor.rgb = mix(diffuseColor.rgb, rampStone, heightBlend(zq, diffuseColor.rgb, rampStone));
+        float worn = off + (gFbm(gp * 0.4 + 5.3) - 0.5) * 3.0;
+        float zq = (1.0 - smoothstep(-1.1, 1.3, worn)) * (1.0 - 0.9 * smoothstep(0.44, 0.6, gFbm(vec2((gp.x - gp.y) * 0.36, (gp.x + gp.y) * 0.8) + 9.4)));
+        float strewn = smoothstep(2.2, 0.6, worn) * smoothstep(0.42, 0.7, gFbm(gp * 0.7 + 27.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, gravel, 0.7 * heightBlend(strewn * 0.8, diffuseColor.rgb, gravel));
+        float over = dot(rampStone - diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(diffuseColor.rgb, rampStone, smoothstep(0.15, 0.85, zq + over * 5.0 * zq * (1.0 - zq)));
         diffuseColor.rgb *= vColor.ggg;
       }`,
       )
@@ -120,6 +128,31 @@ export function mixedGround(m: MeshStandardMaterial): void {
       // slope or a wall's foot meets the level ground.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.6 * clamp((vColor.b - vColor.g) / max(vColor.g, 0.05) * 8.16, 0.0, 1.0))); // 40 % of the slope light kept: the ramp reads');
   };
+}
+
+/** How far each point is out of the ramps, two texels a tile: 0 to 1 from three tiles inside to five out. */
+function rampNear(map: GameMap): DataTexture {
+  const [k, R] = [2, 5];
+  const [w, h] = [map.width * k, map.height * k];
+  const [out, inn] = [new Float32Array(w * h).fill(R), new Float32Array(w * h).fill(3)];
+  const on = (x: number, y: number) => !!tileAt(map, x, y)?.ramp;
+  for (let ty = 0; ty < map.height; ty++) for (let tx = 0; tx < map.width; tx++) {
+    const ramp = on(tx, ty);
+    // Only a ramp's own rim counts, and the ground against it.
+    if (![-1, 0, 1].some((j) => [-1, 0, 1].some((i) => on(tx + i, ty + j) !== ramp))) continue;
+    const d = ramp ? out : inn;
+    const r = ramp ? R : 3;
+    for (let y = Math.max(0, (ty - r) * k); y < Math.min(h, (ty + 1 + r) * k); y++) for (let x = Math.max(0, (tx - r) * k); x < Math.min(w, (tx + 1 + r) * k); x++) {
+      const [px, py] = [(x + 0.5) / k, (y + 0.5) / k];
+      d[y * w + x] = Math.min(d[y * w + x], Math.hypot(px - Math.min(tx + 1, Math.max(tx, px)), py - Math.min(ty + 1, Math.max(ty, py))));
+    }
+  }
+  const data = Uint8Array.from(out, (d, i) => Math.round(((on(((i % w) / k) | 0, (((i / w) | 0) / k) | 0) ? -inn[i] : d) + 3) / 8 * 255));
+  const t = new DataTexture(data, w, h, RedFormat);
+  t.unpackAlignment = 1; // rows of any width
+  t.magFilter = t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** The islands of paving the gardens' planters and trees stand on (garden.ts), as a map-wide mask the ground reads. */
