@@ -78,6 +78,27 @@ describe('pushes (point 367, Q16)', () => {
     expect(r).toEqual(scene(0, o));
   });
 
+  // Adrien 26/12: « elle finit par s'écarter légèrement si aucun contournement n'existe pour ses alliés sauf si elle a
+  // explicitement été mise en "tenir la position" ».
+  it.each([0, 1, 2, 3])('two allies told to hold a corridor are never moved, by a soldier or a god; idle, they let through (turn %i)', (q) => {
+    for (const [walker, high] of [['legionnaire', corridor], ['thor', wide]] as const) {
+      const o = { walker, stand: 'legionnaire', owner: 0, spots: (high === wide ? [[20, 23.5], [20, 24.5], [20, 25.5]] : [[20, 24.5], [20, 25.5]]) as [number, number][], high, ticks: 700 };
+      const r = scene(q, { ...o, hold: true });
+      expect(r.moved, walker).toBe(0);
+      expect(r.there, walker).toBe(false);
+      expect(r, walker).toEqual(scene(0, { ...o, hold: true }));
+      expect(scene(q, { ...o, ticks: 1500 }).there, walker).toBe(true);
+    }
+  });
+
+  it.each([0, 1, 2, 3])('an ally told to hold is gone round, by another way if its own is barred (turn %i)', (q) => {
+    const open = scene(q, { walker: 'legionnaire', stand: 'legionnaire', owner: 0, spots: [20], hold: true });
+    expect([open.moved, open.there]).toEqual([0, true]);
+    const twoWays = (x: number, y: number) => corridor(x, y) && (y < 34 || y > 35);
+    const r = scene(q, { walker: 'legionnaire', stand: 'legionnaire', owner: 0, spots: [[20, 24.5], [20, 25.5]], hold: true, high: twoWays, ticks: 2000 });
+    expect([r.moved, r.there]).toEqual([0, true]);
+  });
+
   it.each([0, 1, 2, 3])('two foes abreast in a corridor: never passed between, never pushed (turn %i)', (q) => {
     const o = { walker: 'legionnaire', stand: 'serf', owner: 1, spots: [[20, 24.5], [20, 25.5]] as [number, number][], high: corridor, ticks: 400 };
     const r = scene(q, o);

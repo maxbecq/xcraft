@@ -1092,7 +1092,8 @@ export function separate(this: World): void {
       let found = false;
       // An ally standing in its way, no way past it on either side: it bars the walk outright, and is pushed aside a
       // while (point 367). Not searched round: a crowd arriving round its earliest, a search each, was too many.
-      if (!fixedInPlace(b) && !this.hostile(e.owner, b.owner)) e.barredUntil = this.tick + BARRED;
+      // One told to hold its position never moves for it (Adrien 26/12): a way round is sought, as past a foe.
+      if (!fixedInPlace(b) && !holds(b) && !this.hostile(e.owner, b.owner)) e.barredUntil = this.tick + BARRED;
       else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt && dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius && this.planIn(e, () => (found = this.detour(e, b)))) e.detourAt = this.tick + (found ? DETOUR_GAP : 4 * DETOUR_GAP);
     };
     // Its own body, the one it is bound into (Fable review: rounded may hold another, or none).
@@ -1134,15 +1135,17 @@ const walks = (e: Entity) => !!e.goal && e.path.length > 0;
  */
 const aloft = (e: Entity) => soars(e) || (e.type === 'transporteur' && e.boost > 0);
 
+/** Told to hold its position, and there. Not a Drone de protection, set so of itself (posedrone) and without legs. */
+const holds = (e: Entity) => e.stand && !walks(e) && (e.def as UnitDef).speed > 0;
 const roundsAllies = (e: Entity) => walks(e) && !soars(e) && !climbs(e);
 /**
  * `e` not pushed by `m` (point 367, Q16): by a foe walking, while it stands; a god or an uprooted building by any other
  * foe (point 355), but when it walks into one standing. Two foes standing one in the other (set there by an unload or
  * an exit) split as before (Fable review). By an ally walking round it, while it stands, unless it bars that ally's
- * way outright.
+ * way outright. By no ally at all when told to hold its position (Adrien 26/12), but one that cannot move either.
  */
 const stands = (w: World, e: Entity, m: Entity, foes: boolean) =>
-  foes ? (walks(m) && !walks(e)) || (massive(e) && !massive(m) && !(walks(e) && !walks(m))) : !walks(e) && roundsAllies(m) && w.tick >= m.barredUntil;
+  foes ? (walks(m) && !walks(e)) || (massive(e) && !massive(m) && !(walks(e) && !walks(m))) : holds(e) ? !holds(m) && !fixedInPlace(m) : !walks(e) && roundsAllies(m) && w.tick >= m.barredUntil;
 
 /** What a foe pushed `e` from (x, y) this tick, added up. */
 const repel = (e: Entity, x: number, y: number) => {
