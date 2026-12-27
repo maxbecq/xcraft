@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { EVOLVED, EVOLVED_PARTS, HOIST_AT, HOIST_FIRST, HOIST_NODES, OWN_PARTS, PARTS_CLEAR_S, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
+import { EVOLVED, EVOLVED_PARTS, HOIST_AT, HOIST_FIRST, HOIST_NODES, OWN_PARTS, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -2902,10 +2902,14 @@ export class EntityRenderer {
     }
   }
 
-  /** The dust at the foot of an evolution's new parts as they come. */
-  private raiseDust(v: View, e: Entity): void {
-    const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
-    const dust = siteDust((e.def as BuildingDef).size / 2, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3));
+  /** The dust at a Human building's foot as the finished one takes its site's or the former one's place, at that last change
+   * alone (the user 27/12: « Tu peux laisser l'animation de poussière sur la dernière transformation »); and as the Grande
+   * Alchimisterie's vats come. */
+  private raiseDust(v: View): void {
+    const { x, z } = v.root.position;
+    if (!this.inView(x, z)) return;
+    const b = currentBiome(), t = tileAt(this.map, Math.floor(x), Math.floor(z));
+    const dust = siteDust((DEFS[v.type] as BuildingDef).size / 2, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3));
     dust.group.position.copy(v.root.position);
     this.scene.add(dust.group);
     this.settling.push(dust);
@@ -2923,6 +2927,7 @@ export class EntityRenderer {
     if (i !== s.i) {
       unflash(v);
       showStage(v, i);
+      if (p >= 1 && !missed) this.raiseDust(v);
       v.extParts = undefined; // looked for in the finished model
     }
     if (p < 1) {
@@ -2948,7 +2953,7 @@ export class EntityRenderer {
     const morphing = !!to && !!(e.def as BuildingDef).morphs?.includes(to);
     if (morphing && !v.morph && EVOLVED.has(to) && hasModel(scaffoldModel(to))) {
       const o = model(scaffoldModel(to), teamMaterials[e.owner] ?? neutral, e.id);
-      o.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
+      o.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1); // round the standing building
       o.traverse((q) => (q.userData.noPick = true));
       const [hx, hz, up] = HOIST_AT[to] ?? [0, 0, 0];
       for (const name of HOIST_NODES) o.getObjectByName(name)?.position.add(new Vector3(hx, name === 'charge' ? 0 : up, hz));
@@ -2995,16 +3000,15 @@ export class EntityRenderer {
     if (m.scaffold) {
       // the evolved building there at once, its scaffolding quickly down round it; cancelled, gone at once
       m.t += dt;
-      if (m.down && m.t < SCAFFOLD_DOWN_S) return m.scaffold.down(m.t / SCAFFOLD_DOWN_S);
+      if (m.down && m.t < SCAFFOLD_DOWN_S) return m.scaffold.down(m.t / SCAFFOLD_DOWN_S, HOIST_FIRST.has(e.type));
       if (morphing) {
         const p = 1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime);
         if (m.parts && !m.parts.visible && p >= PARTS_FROM) {
           m.parts.visible = true;
           // dust at the foot of the Grande Alchimisterie's vats alone (the user 26/12, backlog 638: no dust as walls come up)
-          if (to === 'grandealchimisterie' && this.inView(v.root.position.x, v.root.position.z)) this.raiseDust(v, e);
+          if (to === 'grandealchimisterie') this.raiseDust(v);
         }
-        // whole as they come, then down again but for its crane, or it would hide them
-        return m.scaffold.work(p, !m.parts ? p : p < PARTS_FROM ? p / PARTS_FROM : Math.max(0, 1 - ((p - PARTS_FROM) * (DEFS[to] as BuildingDef).buildTime) / PARTS_CLEAR_S));
+        return m.scaffold.work(p, m.parts ? Math.min(1, p / PARTS_FROM) : p); // whole as they come
       }
       m.parts?.removeFromParent();
       m.scaffold.release();
@@ -5607,10 +5611,10 @@ export class EntityRenderer {
           for (const s of old.morph.storeys) s.removeFromParent();
           old.morph.scaffold?.root.removeFromParent();
           old.morph.parts?.removeFromParent(); // the finished ones are there
+          this.raiseDust(old);
           // Not to a unit: the Caserne volante taking off before it was down flew off with it, whole, for good (only a
           // building takes its scaffolding down, morphSite; the user, 11/12). Gone at once instead.
-          // (one already down round its vats is gone with its crane)
-          if (e.def.kind === 'building' && !old.morph.parts) carried = old.morph;
+          if (e.def.kind === 'building') carried = old.morph;
           else old.morph.scaffold?.release();
           old.morph = undefined; // no longer the old view's to free
         }
@@ -5668,7 +5672,7 @@ export class EntityRenderer {
       if (carried) {
         v.root.add(...carried.storeys);
         if (carried.scaffold) v.root.add(carried.scaffold.root);
-        v.morph = { ...carried, t: 0, down: true };
+        v.morph = { ...carried, parts: undefined, t: 0, down: true };
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
@@ -6354,6 +6358,7 @@ export class EntityRenderer {
           // Footing first, then storeys of scaffolding going up round an empty site; the building appears
           // inside once they are all up, then the scaffolding comes down storey by storey from the top.
           const n = v.site.storeys.length;
+          if (p >= 1 && v.site.footing.visible) this.raiseDust(v);
           v.site.footing.visible = p < 1;
           v.site.storeys.forEach((s, i) => (s.visible = p >= 0.08 + (0.42 * i) / n && p < 0.62 + (0.36 * (n - i)) / n && p < 1));
           v.model.visible = p >= 0.5;

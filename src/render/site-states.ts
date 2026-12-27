@@ -15,9 +15,11 @@ export const SITE_STATES: Record<string, readonly number[]> = {
 export const SCAFFOLDED = new Set(Object.keys(SITE_STATES));
 /** Those whose hoist is gone as the building is finished: it stands where the roof is, or, the
  * Métallurgie's, would double the finished building's own crane. */
-export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil']);
-/** Evolutions whose building starts and ends on the same walls: the scaffolding of the one it starts from serves again. */
-const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne', grandconseil: 'conseil', silo: 'grenier' };
+export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil', 'grandconseil']);
+/** Evolutions whose building starts and ends on the same walls: the scaffolding of the one it starts from serves again.
+ * (Not the Grand Conseil's: the Conseil's, and two storeys more round the great dome, the user 27/12: « la construction de
+ * son dôme se fait sans échafaudages ».) */
+const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne', silo: 'grenier' };
 /** The type whose scaffolding goes up for `type`. */
 export const scaffoldOf = (type: string): string => SAME_WALLS[type] ?? type;
 export const scaffoldModel = (type: string): string => `${scaffoldOf(type)}-echafaudage`;
@@ -37,13 +39,12 @@ export const EVOLVED_PARTS: Record<string, string> = { grandealchimisterie: 'gra
  * blades yet; the great dome's gold ribs, not its glass yet. */
 export const OWN_PARTS: Record<string, RegExp> = { casernevolante: /^z(mast|duct)_\d+$/, grandconseil: /^(dorure|fx_nervures)$/ };
 /** Its hoist moved [x, z, up] (tiles) from where it stands on that building's own site: the Caserne's wheel cut through the
- * orb on its finished roof, there from the start of an evolution; the Conseil's was buried in its roof (its load still
- * leaves from the ground). */
-export const HOIST_AT: Record<string, [number, number, number]> = { casernevolante: [0.6, 0.08, 0], grandconseil: [-0.5, 0.15, 0.22] };
+ * orb on its finished roof, there from the start of an evolution (its load still leaves from the ground). */
+export const HOIST_AT: Record<string, [number, number, number]> = { casernevolante: [0.6, 0.08, 0] };
 export const HOIST_NODES = ['roue', 'treuil', 'charge', 'corde', 'charge_haut'];
+/** From there on its scaffolding is whole too, and stands till the evolved building is there (the user 27/12: « Je suis gêné
+ * par le fait que les échafaudages disparaissent avant la fin de la construction »). */
 export const PARTS_FROM = 0.5;
-/** How long its scaffolding then takes to come down round them (s of the work), its crane left at work. */
-export const PARTS_CLEAR_S = 2;
 
 /** All a type's site is drawn with. */
 export const siteFiles = (type: string): string[] => [...siteModels(type), ...(SCAFFOLDED.has(type) || EVOLVED.has(type) ? [scaffoldModel(type)] : []), ...(EVOLVED_PARTS[type] ? [EVOLVED_PARTS[type]] : [])];

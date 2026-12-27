@@ -195,14 +195,14 @@ function site(type = 'caserne', own = false) {
   return { w, b, r, draw, wait: (ms: number) => (clock += ms) };
 }
 
-it('one state alone in the view, at its own size, no dust as it passes to the next nor at the end (the user 26/12)', () => {
+it('one state alone in the view, at its own size, no dust as it passes to the next (the user 26/12), some as the finished building comes (27/12)', () => {
   const { draw } = site();
   expect(draw(0.1)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
   expect(draw(0.32)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
   expect(draw(0.5)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 0 });
   expect(draw(0.7)).toMatchObject({ names: ['caserne-etat3'], scale: 1, dusts: 0 });
   const end = draw(1);
-  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 0 });
+  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 1 });
   expect(end.v!.stages).toBeUndefined();
 });
 
@@ -281,18 +281,23 @@ it("an evolution's scaffolding goes up round the building it starts from, never 
   };
   const [a, mid, c] = [at(0.1), at(0.45), at(0.9)];
   for (const k of [a, c]) expect(k).toMatchObject({ names: ['alchimisterie'], under: true });
-  // its vats, half built, from the middle of the work on, the scaffolding down again so as not to hide them
+  // its vats, half built, from the middle of the work on, the scaffolding whole round them to the end (the user 27/12)
   expect(mid.up).toBeGreaterThan(a.up);
-  expect(c.up).toBe(0);
+  expect(c.up).toBe(10);
   expect([a.vats, mid.vats, c.vats]).toEqual([false, false, true]);
   // cancelled: gone at once
   b.queue = [];
   expect(draw(1).v!.morph).toBeUndefined();
   expect(r.views.get(b.id)!.root.getObjectByName('cuves')).toBeUndefined();
   at(0.9);
-  // done: the evolved building alone, its scaffolding already down
+  // done: the evolved building in the vats' place, its scaffolding quickly down round it
   b.queue = [];
   Object.assign(b, { type: 'grandealchimisterie', def: to });
+  const dusts = r.settling.length, first = draw(1);
+  expect(first.dusts).toBe(dusts + 1);
+  expect(first.v!.root.getObjectByName('cuves')).toBeUndefined();
+  expect(first.v!.root.getObjectByName('echafaudage')).toBeDefined();
+  for (let i = 0; i < 80; i++) draw(1);
   const end = draw(1);
   expect(end.names).toEqual(['grandealchimisterie']);
   for (const name of ['cuves', 'echafaudage']) expect(end.v!.root.getObjectByName(name)).toBeUndefined();
@@ -317,7 +322,7 @@ it("the Caserne volante's masts and rings stand on the Caserne from the middle o
   const [a, c] = [at(0.4), at(0.9)];
   expect(a).toMatchObject({ shown: false });
   expect(a.up).toBeGreaterThan(0);
-  expect(c).toEqual({ shown: true, meshes: ['zmast_0_geo', 'zduct_0_geo'], up: 0 });
+  expect(c).toEqual({ shown: true, meshes: ['zmast_0_geo', 'zduct_0_geo'], up: 10 });
   b.queue = [];
   expect(draw(1).v!.morph).toBeUndefined();
   for (const name of ['zmast_0', 'echafaudage']) expect(r.views.get(b.id)!.root.getObjectByName(name)).toBeUndefined();
