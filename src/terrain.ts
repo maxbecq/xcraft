@@ -1,6 +1,7 @@
 import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
   type Object3D, RedFormat, RGFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
+  Uint32BufferAttribute,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { type Steps, whole } from './render/slices';
@@ -697,6 +698,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const gb = {
         quad: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
           if (!onArch || own) ground.quad(p, onArch ? worn(p, c) : c, f, false, stony ? stone : undefined);
+          if (B.mixed && t.ramp) ground.ways.push([ground.points - 6, ground.points]);
           if (rocky) deck!.quad(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
         tri: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
@@ -2156,6 +2158,30 @@ function strata(m: MeshStandardMaterial): void {
   m.customProgramCacheKey = () => `strata${key()}`;
 }
 
+/**
+ * The ramps' triangles given points of their own, their red three times their green (mixedground.ts draws the green alone):
+ * after the welding and its normals, so the light runs over the ramp's rim as it did.
+ */
+function markWays(g: BufferGeometry, ways: [number, number][]): void {
+  const index = g.getIndex()!;
+  const own = new Map<number, number>();
+  const from: number[] = [];
+  const count = g.getAttribute('position').count;
+  const next = Uint32Array.from(index.array);
+  for (const [a, b] of ways) for (let i = a; i < b; i++) {
+    const v = index.getX(i);
+    if (!own.has(v)) { own.set(v, count + from.length); from.push(v); }
+    next[i] = own.get(v)!;
+  }
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const n = a.itemSize, old = a.array as Float32Array, all = new Float32Array(old.length + from.length * n);
+    all.set(old);
+    from.forEach((v, i) => { for (let k = 0; k < n; k++) all[(count + i) * n + k] = old[(name === 'color' && k === 0 ? v * n + 1 : v * n + k)] * (name === 'color' && k === 0 ? 3 : 1); });
+    g.setAttribute(name, new Float32BufferAttribute(all, n));
+  }
+  g.setIndex(new Uint32BufferAttribute(next, 1));
+}
+
 /** Accumulates triangles with colours and world-mapped UVs. */
 class Builder {
   private readonly pos: number[] = [];
@@ -2168,6 +2194,11 @@ class Builder {
   private readonly pics: number[][] = [];
   get empty(): boolean {
     return !this.pos.length;
+  }
+  /** The ramps' triangles, from a point to another: told from the rest in `mesh` by their red (render/mixedground.ts). */
+  readonly ways: [number, number][] = [];
+  get points(): number {
+    return this.pos.length / 3;
   }
   /** A natural bridge's flanks: `fuse` holds how much of Thor's quake (quakeLift) each point takes, 1 at the top. */
   shakes = false;
@@ -2220,6 +2251,7 @@ class Builder {
     yield;
     g.computeVertexNormals();
     yield;
+    if (this.ways.length) markWays(g, this.ways);
     return new Mesh(g, material);
   }
 }
