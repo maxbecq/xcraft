@@ -2294,7 +2294,7 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
       .replace('#include <common>', '#include <common>\nvarying float vLevel;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLevel = position.y / ${LEVEL_HEIGHT.toFixed(3)};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;\nfloat gHigh = 0.0;\nfloat gBank = 0.0;${B.high ? '\nuniform sampler2D highMap;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;\nfloat gHigh = 0.0;\nfloat gBank = 0.0;\nfloat gSeam = 0.0;${B.high ? '\nuniform sampler2D highMap;' : ''}`)
       .replace('diffuseColor *= texelColor;', `vec3 columns = texture2D(basaltMap, vGround / 10.0).rgb;
         float heads = smoothstep(0.1, 0.42, dot(columns, vec3(0.3333)));
         float nearWall = texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).r;
@@ -2303,12 +2303,16 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         float patches = (gFbm(vGround * 0.24 + 31.0) - 0.635) * 3.4;
         float stand = max(band, patches) + (gNoise(vGround * 2.3) - 0.5) * 0.22 - smoothstep(0.12, 0.4, abs(vLevel - 1.0)) * 2.0;
         gBasalt = smoothstep(0.0, 0.3, stand + (heads - 0.6) * 0.34);
+        // Magma in the joints between the columns alone (the user, 26/12: « dans les interstices des plaques de basalte »), fuller here, gone there.
+        gSeam = (1.0 - smoothstep(0.006, 0.03, dot(columns, vec3(0.3333)))) * smoothstep(0.5, 0.75, gNoise(vGround * 1.3 + 21.0));
         texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.18 * smoothstep(-0.25, 0.0, stand)), mix(texelColor.rgb, columns, 0.55 + 0.45 * smoothstep(0.1, 0.5, stand)), gBasalt);
         ${B.high ? `// The heights' own ground (the user, 26/12: « il nous manque un terrain spécifique pour les niveaux supérieurs »): the
         // whole of the upper plateaus (the middle level keeps its columns). Its light is painted,
         // from the screen's upper left: laid along the screen's axes (45° yaw), two samples by patches, never turned.
         vec2 sc = vec2(vGround.x - vGround.y, -vGround.x - vGround.y) * 0.70711 / vec2(${B.high.size.map((n) => n.toFixed(2)).join(', ')});
-        vec3 hi = texture2D(highMap, sc).rgb, lo = texture2D(highMap, sc * 1.18 + vec2(0.37, 0.61)).rgb;
+        // Its alpha: the magma down its own cracks (tools/biomes/seams.py).
+        vec4 hi4 = texture2D(highMap, sc), lo4 = texture2D(highMap, sc * 1.18 + vec2(0.37, 0.61));
+        vec3 hi = hi4.rgb, lo = lo4.rgb;
         float swap = smoothstep(0.42, 0.58, gFbm(vGround * 0.19 + 53.0) + (dot(hi - lo, vec3(0.3333))) * 0.6);
         vec3 high = mix(hi, lo, swap)${isLite() ? ' * vec3(1.3, 0.97, 0.69)' : ''}; // painted cold, against the warm grade the basse level has not
         // Between it and all that ends it (its cliff's top, the ramps, the ash beyond the map; the user, 26/12: « la transition vers sa
@@ -2322,13 +2326,17 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
         gHigh = smoothstep(0.0, 0.3, off - 0.8 + clamp(tone, -1.0, 0.8) * 0.8 + grit * 0.5); // whole slabs of it left alone in the ash
         gBank = 1.0 - smoothstep(0.3, 1.8, abs(off - 0.6));
         high = mix(high * mix(vec3(1.0), vec3(1.6, 1.36, 1.1), gDust), texelColor.rgb * 0.9, 0.9 * smoothstep(0.0, 0.35, gDust * 1.55 - 0.72 - clamp(tone, -1.0, 1.0) * 0.55 + grit) + 0.7 * gDust * (1.0 - gDust));
-        texelColor.rgb = mix(texelColor.rgb, high, gHigh);` : ''}
+        texelColor.rgb = mix(texelColor.rgb, high, gHigh);
+        gSeam = mix(gSeam, smoothstep(0.08, 1.15, (1.0 - mix(hi4.a, lo4.a, swap)) / 0.6), gHigh);` : ''}
         diffuseColor *= texelColor;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(mix(normal, nonPerturbedNormal, max(gBasalt, gHigh) * 0.85));`)
       // Matte: on so dark a rock the ground's sheen weighed as much as its own colour, a brown veil over it.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1.0 - gHigh;\nmaterial.specularColorBlended *= 1.0 - gHigh;')
-      .replace('totalEmissiveRadiance *= glow;', 'glow *= 1.0 - gBasalt;\n        totalEmissiveRadiance *= glow;');
+      .replace('totalEmissiveRadiance *= glow;', `// On the basalt, in the same broad patches, only what runs in its cracks; none over the cliffs' bare rock and its pieces.
+        float lit = smoothstep(0.5, 0.68, texture2D(emissiveMap, patchUv).g + (gNoise(vGround * 0.9 + 33.0) - 0.5) * 0.12 - gHigh * 0.025);
+        glow = mix(glow, gSeam * lit, max(gBasalt, gHigh))${B.wall?.rubble ? ' * (1.0 - max(gBare, smoothstep(0.1, 0.5, max(vStone, gBank))))' : ''};
+        totalEmissiveRadiance *= glow;`);
   };
 }
 
