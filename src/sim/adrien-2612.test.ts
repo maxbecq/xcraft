@@ -80,6 +80,18 @@ describe('Résurrection', () => {
     expect(up()).toEqual(['nain']);
   });
 
+  it('told to hold her position, she keeps holding it for a body in reach, not once she has walked to one', () => {
+    for (const [x, held] of [[34, true], [45, false]] as const) {
+      const { w, isis, body, aim, up } = field();
+      body('nain', x);
+      w.step([{ player: 0, kind: 'hold', ids: [isis.id] }]);
+      aim(x);
+      run(w, 6);
+      expect(up()).toEqual(['nain']);
+      expect(isis.stand, `at ${x}`).toBe(held);
+    }
+  });
+
   it('keeps her energy where none can rise: no body, one fallen 20 s ago, a god, an enemy', () => {
     const { isis, body, aim, up } = field();
     body('nain', 34).tick -= ticks(20);

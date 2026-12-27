@@ -1483,6 +1483,7 @@ export class World {
         // the one castAt takes (nearest the point, its body within the spell's radius).
         const victim = o.ability === 'rayonmort' ? [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0] : undefined;
         if ((on ? this.gap(e, on) : victim ? this.gap(e, victim) : dist(e.x, e.y, x, y)) > toFp((ab.range ?? 0) + bonus)) {
+          e.stand = false; // it leaves the position it was told to hold, as on any order that walks
           if (this.goTo(e, x, y)) this.setOrder(e, null);
           return;
         }
