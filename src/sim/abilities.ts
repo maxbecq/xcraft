@@ -200,7 +200,8 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.evolving = ticks(ab.duration);
     e.held = Math.max(e.held, e.evolving);
   } else if (name === 'voile') {
-    for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
+    // Light and heavy infantry alone (Adrien 26/12): neither the gods, Frigg among them, nor the machines.
+    for (const t of around(ab.radius!, (t) => t.owner === e.owner && veils(t))) t.camo = Math.max(t.camo, ticks(ab.duration));
   } else if (name!.startsWith('forme')) {
     // Mutation: another form, its wounds kept; a flyer only lands on open ground.
     const into = FORMS[name!];
@@ -280,6 +281,9 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
   if (!this.spendMana(e, name!)) e.abilityCd = recharge(name!, ab);
   this.casts.push({ kind: name!, x: e.x, y: e.y });
 }
+
+/** Whom the Voile de nuage hides. */
+export const veils = (t: Entity): boolean => ['BL', 'BA'].includes(clsOf(t));
 
 /** The first of these bodies back on their feet, at full health; false without any. */
 function raise(w: World, e: Entity, fallen: World['corpses']): boolean {

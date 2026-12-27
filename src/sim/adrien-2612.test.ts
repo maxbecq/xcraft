@@ -102,3 +102,16 @@ describe('Résurrection', () => {
     }
   });
 });
+
+describe('Voile de nuage', () => {
+  it('hides the light and heavy infantry round Frigg, neither the gods, herself among them, nor the machines', () => {
+    const w = world();
+    const frigg = Object.assign(w.spawn('frigg', 0, 30 * FP, 30 * FP), { lvl: 3, mana: 1 << 30 });
+    const at = (type: string, x: number, y: number) => w.spawn(type, 0, x * FP, y * FP);
+    const hidden = [at('nain', 32, 30), at('walkyrie', 30, 32)];
+    const seen = [frigg, at('thor', 28, 30), at('golem', 30, 28)];
+    w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'voile' }]);
+    expect(hidden.every((e) => e.camo > 0)).toBe(true);
+    expect(seen.map((e) => e.camo)).toEqual([0, 0, 0]);
+  });
+});

@@ -5,7 +5,7 @@ import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, reaches, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies, soars } from '../sim/world';
 import { against, clsOf } from '../sim/combat';
-import { edible, FOUDRE_HOLDS } from '../sim/abilities';
+import { edible, FOUDRE_HOLDS, veils } from '../sim/abilities';
 
 /** How the AI plays; numbers are counts unless noted. */
 export interface Plan {
@@ -3749,7 +3749,7 @@ export class AI {
           const pick = inReach.filter((f) => !(f.def as UnitDef).worker && !(f.def as UnitDef).unique && f.charm === 0).sort((a, b) => b.maxHp - a.maxHp || a.id - b.id)[0];
           if (pick && pick.maxHp >= 150) cmd = at(u, name, pick);
         } else if (name === 'voile') {
-          if (this.engaged(u) !== undefined && around(army, u.x, u.y, radius).length >= 5) cmd = self(u, name);
+          if (this.engaged(u) !== undefined && around(army, u.x, u.y, radius).filter(veils).length >= 5) cmd = self(u, name);
         } else if (name === 'rayonmort') {
           // Aimed by the player since Adrien 20/12: at the nearest in reach, the chain going on from there.
           const first = inReach.filter((f) => f.def.kind === 'unit').sort((p, q) => dist(p.x, p.y, u.x, u.y) - dist(q.x, q.y, u.x, u.y) || p.id - q.id)[0];

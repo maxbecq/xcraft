@@ -582,8 +582,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   soinsdivins: { name: 'Soins divins', effect: 'Rend 150 / 175 / 200 PV à une autre divinité alliée, à 6 / 7 / 8 cases, selon le niveau d\'Isis.', hotkey: 'O', target: 'point', ...BALANCE.abilities.soinsdivins },
   /** Frigg (notice): takes control of the enemy nearest the point for a while. */
   soumission: { name: 'Soumission divine', effect: 'Prend le contrôle de l\'ennemi visé, un moment (ni un dieu, ni un récolteur).', hotkey: 'O', target: 'point', ...BALANCE.abilities.soumission },
-  /** Frigg (notice): she and the troops round her vanish from sight, long. */
-  voile: { name: 'Voile de nuage', effect: 'Frigg et les troupes autour deviennent invisibles un long moment, même en s\'éloignant d\'elle.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
+  /** Frigg (notice): the troops round her vanish from sight, long; infantry alone, not her (Adrien 26/12). */
+  voile: { name: 'Voile de nuage', effect: 'L\'infanterie légère et lourde autour de Frigg devient invisible un long moment, même en s\'éloignant d\'elle. Sans effet sur les dieux, Frigg comprise.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
   /** Hadès (notice): a ray that splits to strike every enemy unit he sees. */
   rayonmort: { name: 'Rayon de mort', effect: 'Un rayon lancé sur l’ennemi visé, qui rebondit ensuite d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'point', ...BALANCE.abilities.rayonmort },
   /** Hadès (notice): travels under ground to the point. */
