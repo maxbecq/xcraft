@@ -44,16 +44,19 @@ def creux_plat(cle, x0, x1, y0, y1, zf, d, T, vertical=False):
 
 # ---- Socle : dalle à rebord ; terrasse basse qui occupe l'arrière, alignée sur le rebord (un seul mur au dos) ;
 # un escalier large et profond sur chacun des deux côtés avant, qui descend jusqu'au bord du socle.
-SL, PZ, PE, RB = 0.16, 0.76, 1.4, 3.15  # dessus de la dalle, dessus de la terrasse, bord avant de la terrasse, demi-côté du rebord
-OC = (-0.707, 0.707)  # aplomb de l'obélisque : à 1,0 du centre du socle, vers le coin arrière, comme dans la 2D
-base += [box("dalle", 0, 0, 0.0, 6.6, 6.6, SL, M, NB), box("rebord", 0, 0, SL, 2 * RB, 2 * RB, 0.06, M, NB),
+# Le 27/12, socle seul réduit (605, planche revues/emprises-0302/socles-0305/02, option 1) : 3,9 cases au lieu de 4,7, l'aiguille à la même taille.
+HB = 3.9 / 4.7 * 3.3  # demi-côté de la dalle
+SL, PZ, PE, RB = 0.16, 0.76, 1.16, HB - 0.15  # dessus de la dalle, dessus de la terrasse, bord avant de la terrasse, demi-côté du rebord
+OC = (-0.38, 0.38)  # aplomb de l'obélisque : décalé vers le coin arrière, comme dans la 2D, sans toucher le petit obélisque de ce coin
+P0, P1, PT, TB = 1.84, 1.29, 0.85, 1.1  # côté du socle en bas et en haut, dessus du socle, côté de la tablette
+PC_ = HB - 0.05 - P0 / 2  # centre des coins
+base += [box("dalle", 0, 0, 0.0, 2 * HB, 2 * HB, SL, M, NB), box("rebord", 0, 0, SL, 2 * RB, 2 * RB, 0.06, M, NB),
          prism("terrasse", [(-RB, -PE), (PE, -PE), (PE, RB), (-RB, RB)], SL, PZ, M, NB)]
 for a in (0, 90):
-    base.append(place(stairs(f"escalier{a}", -1.15, 1.15, -RB, -PE, SL, PZ, 10, M, NB), rotz(a)))
+    base.append(place(stairs(f"escalier{a}", -(PC_ - P0 / 2), PC_ - P0 / 2, -RB, -PE, SL, PZ, 10, M, NB), rotz(a)))
 
 # ---- Coins : socle tronconique, tablette, petit obélisque. Sur chaque face : une rainure bleue creusée au centre du socle,
 # qui se poursuit sur son dessus, monte sur la tablette et la traverse ; une fente creusée sur le petit obélisque.
-PC_, P0, P1, PT, TB = 2.2, 2.1, 1.45, 0.85, 1.2  # centre, côté du socle en bas et en haut, dessus du socle, côté de la tablette
 MZ, MH, MS0, MS1 = PT + 0.12, 2.2, 0.76, 0.26
 ps = lambda z: -(P0 + (P1 - P0) * (z - SL) / (PT - SL)) / 2
 ms = lambda z: -(MS0 + (MS1 - MS0) * (z - MZ) / MH) / 2

@@ -11,7 +11,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 const MODELS = {
   // The Portail and its three modules come from sources-3d/isdaris-portail-459/portail_hex.py since backlog 459: already in tiles, only compressed.
   trone: { footprint: 3.9, yaw: -45 }, // modelled turned 45° for its board's three-quarter view; size 4
-  obelisque: { footprint: 4.7 }, // its own terrace now, as wide as the plaza it stood on (size 4)
+  obelisque: { footprint: 3.9 }, // its terrace narrowed (605, the user, 27/12), the needle at the size it had at 4.7; size 4
   orbe: { footprint: 1.6 }, // the Orbe plasma, a unit now (orbemob, drawn with orbe's model); 2.0 high, the old one 1.73
   emetteur: { footprint: 2.6 }, // size 2: its octagon about 2.3 wide, the ramps on its diagonals reaching past; 2.9 high (the old one 4.3)
   deflecteur: { footprint: 2.6 }, // the Émetteur's socle and size; its four veils turn round it (life.ts)
