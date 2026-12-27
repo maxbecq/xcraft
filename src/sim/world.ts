@@ -1182,10 +1182,12 @@ export class World {
     return { used, max: Math.min(200, max) };
   }
 
-  /** The supply a unit of this type takes for a player: none for a god once Offrandes are offered (Dieux), nor for what is no unit. */
+  /** The supply a unit of this type takes for a player: one at most for a god once Offrandes are offered (Dieux; Adrien 26/12, none before), none for what is no unit. */
   supplyOf(player: number, type: string): number {
     const d = DEFS[type];
-    return d.kind === 'unit' && !(this.level(player, 'offrandes') > 0 && (d as UnitDef).unique) ? (d as UnitDef).supply : 0;
+    if (d.kind !== 'unit') return 0;
+    const { supply, unique } = d as UnitDef;
+    return unique && this.level(player, 'offrandes') > 0 ? Math.min(BALANCE.rules.upgrades.offrandes, supply) : supply;
   }
 
   /** Whether a player's supply has room for one more of this type (what is made but not yet started counts nothing). */

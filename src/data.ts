@@ -1109,7 +1109,7 @@ const BASE: Record<string, object> = {
   prescience: research("Prescience d'Yggdrasill", 'Y', 'Les Yggdrasill détectent les unités camouflées.', undefined, 'dieux'),
   deracinement: research('Déracinement', 'E', 'Les Yggdrasill peuvent se déraciner et marcher ; ils ne combattent qu’une fois enracinés.', undefined, 'dieux'),
   auraputride: research('Aura putride', 'I', 'Immortels : +100 PV, plus rapides, et une aura qui ronge les ennemis vivants au corps à corps.', { osiris: 1 }, 'dieux'),
-  offrandes: research('Offrandes', 'O', 'Les dieux cessent de compter dans la population.', undefined, 'dieux'),
+  offrandes: research('Offrandes', 'O', `Chaque dieu ne prend plus que ${BALANCE.rules.upgrades.offrandes} de ravitaillement.`, undefined, 'dieux'),
   // Artefacterie (notice, Frigg): a god gets 2 improvements at most, never the same twice (équilibreur 05/12).
   artforce: research('Force', 'G', 'Le dieu frappe plus fort.', { artefacterie: 1 }, 'dieux'),
   artresistance: research('Résistance', 'J', 'Le dieu gagne de l’armure.', { artefacterie: 1 }, 'dieux'),

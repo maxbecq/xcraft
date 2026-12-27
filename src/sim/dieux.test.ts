@@ -418,7 +418,7 @@ describe('Dieux', () => {
     expect(foe.chill).toBe(0);
   });
 
-  it('Offrandes: the gods stop counting in the supply (a queued level never counts)', () => {
+  it('Offrandes: each god counts one in the supply, Gaïa still none (Adrien 26/12; a queued level never counts)', () => {
     const w = createMatch(['dieux', 'humains']);
     const thor = Object.assign(w.spawn('thor', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     w.players[0].minerals = 5000;
@@ -426,7 +426,8 @@ describe('Dieux', () => {
     const before = w.supply(0).used;
     expect(before).toBe(6 + (DEFS.gaia as UnitDef).supply + (DEFS.thor as UnitDef).supply);
     w.players[0].upgrades.offrandes = 1;
-    expect(w.supply(0).used).toBe(6);
+    expect(w.supply(0).used).toBe(6 + 1);
+    expect([w.supplyOf(0, 'thor'), w.supplyOf(1, 'thor'), w.supplyOf(0, 'gaia')]).toEqual([1, 4, 0]);
   });
 
   it('a building Gaïa calls down at level 2 materialises twice as fast', () => {
