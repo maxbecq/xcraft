@@ -1,6 +1,6 @@
 import { type Scene, Vector3 } from 'three';
 import { type BuildingDef, DEFS, type UnitDef } from '../data';
-import { el, noIcon, recentreGlyphs } from './glyphs';
+import { el, img, noIcon, recentreGlyphs } from './glyphs';
 import type { GameMap } from '../map';
 import { OTHER_ZONE } from '../sim/buildings';
 import { FP, TICK_RATE } from '../sim/fixed';
@@ -191,8 +191,10 @@ export class Hud {
     document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab, this.projection);
     // Projection spatiale d'Obélisque (Adrien 20/12): an Obélisque for its price, placed anywhere the player sees.
     this.projection.hidden = spectator || world.players[player]?.faction !== 'isdaris';
-    this.projection.textContent = 'Projection d’Obélisque';
-    this.projection.title = `Projection spatiale d’Obélisque : ${(DEFS.obelisque as BuildingDef).cost.minerals} minerai, partout où l’on voit`;
+    // Its picture, its price and its time on the button itself (Adrien 26/12), not only in the tooltip.
+    const { cost, buildTime } = DEFS.obelisque as BuildingDef;
+    this.projection.innerHTML = `${img('obelisque', '')}<span>Projection d’Obélisque</span><small>◆ ${cost.minerals} · ⏱ ${buildTime} s</small>`;
+    this.projection.title = `Projection spatiale d’Obélisque : ${cost.minerals} minerai, ${buildTime} s, partout où l’on voit`;
     this.projection.addEventListener('click', () => {
       this.audio.play('click');
       this.placing = 'obelisque';
