@@ -975,8 +975,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
       if (calves !== undefined && skirt.length && robe > 0) {
         const free = 0.07 + 0.08 * smooth(0.25, 0.42, p.y);
         const near = smooth(free, free + 0.09, Math.abs(p.x));
-        const share = 0.9 * robe * near * (1 - 0.6 * smooth(0.05, -0.15, p.z)) * (1 - smooth(spec.knee! - 0.1, spec.knee! + 0.6, p.y));
-        const u = 1 - smooth(spec.knee! - 0.25, spec.knee! + 0.25, p.y);
+        const share = 0.9 * robe * near * (1 - 0.6 * smooth(0.3, -0.4, p.z)) * (1 - smooth(spec.knee! - 0.1, spec.knee! + 0.6, p.y));
+        // (more on the thigh than on the shin: bent behind, the shin lifted each fold of the hem by itself, a torn edge)
+        const u = 0.6 * (1 - smooth(spec.knee! - 0.25, spec.knee! + 0.25, p.y));
         for (let k = 0; k < w.length; k++) w[k] *= 1 - share;
         w[index(legs[p.x >= 0 ? 0 : 1])] += share * (1 - u);
         w[index(shins[p.x >= 0 ? 0 : 1])] += share * u;
