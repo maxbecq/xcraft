@@ -381,7 +381,7 @@
     "rayonmort": {"mana": 140, "cooldown": 45, "duration": 0, "range": 7, "radius": 1, "damage": 120, "max": 4, "levels": {"damage": [120, 160, 240], "max": [4, 6, 8], "mana": [140, 139, 138], "range": [7, 8, 9]}},
     "voyage": {"mana": 40, "cooldown": 20, "duration": 0, "range": 30, "levels": {"mana": [40, 39, 38]}},
     "nuee": {"mana": 110, "cooldown": 15, "duration": 10, "radius": 3, "damage": 8, "levels": {"damage": [8, 10, 12], "mana": [110, 109, 108]}},
-    "jormungand": { "cooldown": 1, "duration": 20, "range": 8, "radius": 1 },
+    "jormungand": { "cooldown": 1, "duration": 30, "range": 8, "radius": 1 },
     "tempetezeus": { "cooldown": 1, "duration": 7, "range": 10, "radius": 5, "damage": 50, "building": 50 },
     "amonra": { "cooldown": 1, "duration": 15, "range": 10, "radius": 5, "max": 6 },
     "deraciner": { "cooldown": 3, "duration": 0 },

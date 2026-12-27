@@ -65,7 +65,8 @@ describe('bac à sable: inert enemy units', () => {
     const them = types.map((t) => put(w, t, x, y));
     expect(them.map((e) => e.type)).toEqual(types);
     expect(them.every((e) => w.hostile(0, e.owner))).toBe(true);
-    for (let i = 0; i < ticks(30); i++) w.step([]); // those set on one another part first
+    // Those set on one another part first, the more so as Jörmungand's avatar goes, 30 s in (Adrien 26/12).
+    for (let i = 0; i < ticks(40); i++) w.step([]);
     const mine = ['legionnaire', 'auxiliaire', 'bourdon'].map((t) => {
       const e = w.spawn(t, 0, x, y);
       e.hp = e.maxHp = 1e6;

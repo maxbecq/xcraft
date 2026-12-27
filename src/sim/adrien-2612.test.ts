@@ -22,3 +22,17 @@ describe("Artefacterie's reach", () => {
     expect(ABILITIES.artforce.effect).toContain('à 20 cases');
   });
 });
+
+describe('Avatar de Jörmungand', () => {
+  it('fights 30 s, ten more than before', () => {
+    const w = world();
+    w.players[0].ultimates = { scandinave: ticks(BALANCE.units.primordial.charge) };
+    const odin = Object.assign(w.spawn('odin', 0, 30 * FP, 30 * FP), { lvl: 3, mana: 1 << 30 });
+    expect(w.castAt(odin, 'jormungand', 33 * FP, 30 * FP)).toBe(true);
+    const there = () => [...w.entities.values()].some((e) => e.type === 'jormungandr' && e.hp > 0);
+    run(w, 29);
+    expect(there()).toBe(true);
+    run(w, 2);
+    expect(there()).toBe(false);
+  });
+});

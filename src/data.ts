@@ -612,7 +612,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   fusion: { name: 'Fusion en Golem', effect: 'Deux Élémentaires fusionnent en un Golem. Si l’un vole au-dessus d’un terrain impraticable, le Golem naît sur l’autre ; pas de fusion si les deux y sont.', hotkey: 'U', target: 'self', ...BALANCE.abilities.fusion },
   // Ultimate spells (notice): charged at the Temple primordial while the mythology's three gods stand, cast by any of them.
   /** Scandinave: an avatar of the serpent Jörmungandr fights by the god a while, and feeds on the dead. */
-  jormungand: { name: 'Appel de Jörmungand', effect: 'Un avatar du serpent Jörmungand combat aux côtés du dieu 20 s et se nourrit des morts.', hotkey: 'U', target: 'point', ultimate: 'scandinave', ...BALANCE.abilities.jormungand },
+  jormungand: { name: 'Appel de Jörmungand', effect: 'Un avatar du serpent Jörmungand combat aux côtés du dieu 30 s et se nourrit des morts.', hotkey: 'U', target: 'point', ultimate: 'scandinave', ...BALANCE.abilities.jormungand },
   /** Grec: lightning over a wide zone, allies too; the mightier a unit, the more it suffers. */
   // Équilibreur 05/12: the storm 7 s over the zone, then half the full health of every unit and god under it, three
   // quarters of the buildings', shields first.
@@ -1089,7 +1089,7 @@ const BASE: Record<string, object> = {
   /** Gaïa's Temple primordial (unique): charges the ultimate spells (MYTHS). */
   primordial: { kind: 'building', name: 'Temple primordial', size: 4, warp: true, unique: true, faction: 'dieux', hotkey: 'R' },
   /** Avatar of Jörmungand (ultimate): a giant serpent for a while; eats the dead to heal. */
-  jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 20, faction: 'dieux', hotkey: 'J' },
+  jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 30, faction: 'dieux', hotkey: 'J' },
   /** Frigg's Artefacterie (unique): the gods buy improvements wherever they are (ARTEFACTS). */
   artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
   antre: { kind: 'building', name: 'Antre', size: 4, dropoff: true, warp: true, faction: 'dieux', hotkey: 'N' },

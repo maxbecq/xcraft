@@ -147,7 +147,7 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(unit('immortel').cost).toEqual({ minerals: 620, energy: 210 });
     expect([unit('titan').speed, unit('titan').armor, unit('titan').attack!.range]).toEqual([2, 4, 7]);
     expect(unit('walkyrie').cost).toEqual({ minerals: 325, energy: 225 });
-    expect([unit('jormungandr').attack!.vs, unit('jormungandr').lifetime, ABILITIES.jormungand.duration]).toEqual([[200, 150, 150, 100, 50, 50], 20, 20]);
+    expect([unit('jormungandr').attack!.vs, unit('jormungandr').lifetime, ABILITIES.jormungand.duration]).toEqual([[200, 150, 150, 100, 50, 50], 30, 30]);
     expect((DEFS.coupuissant as UpgradeDef).cost).toEqual({ minerals: 275, energy: 225 });
   });
 
