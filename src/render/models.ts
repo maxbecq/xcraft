@@ -675,8 +675,8 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Parts with a material of their own painted in the team's blue, coloured per team as the `meshy` skin (Isis's cloth
  * cape, the user 18/12: « La cape doit prendre la couleur joueur »; its lining too, a dark blue left as it was on the
- * other teams' capes). */
-const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'] };
+ * other teams' capes), the Nain's shield (Adrien 26/12: « impossible de distinguer les nains de deux camps adverses »). */
+const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'], nain: ['blason'] };
 /** Their team materials, by type and material name (`isis:cape`), one per seat. */
 const partSkins = new Map<string, MeshStandardMaterial[]>();
 /** The Z modules and kits wearing a band of the player's colour. */
@@ -2505,6 +2505,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // The Esprit's inner light burnt white in the bloom through its veils (the user, 05/12): dimmed before the merge bakes it.
           if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().forEach((m) => m.name === 'ether' && ((m as MeshStandardMaterial).emissiveIntensity *= ESPRIT_CORE)));
           mergeBlender(gltf.scene, d.kind, amount, rim);
+          gltf.scene.traverse((o) => {
+            if (!(o instanceof Mesh) || !TEAM_PARTS[type]?.includes((o.material as Material).name)) return;
+            partSkins.set(`${type}:${o.material.name}`, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, 0))));
+          });
           // Its veils write no depth: drawn after every see-through layer on the ground (stains, paving, creep, scorch
           // marks, footprints, all at 1 or below), as the glass shells are, or those were laid over it (bug 245).
           if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().some((m) => m.transparent) && (o.renderOrder = 2));
