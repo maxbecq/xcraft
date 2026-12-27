@@ -12,7 +12,9 @@ describe('Dieux, by XC.doc 2008', () => {
     expect(athena.levels!.hp).toEqual([1500, 1650, 1950]);
     expect(athena.levels!.armor).toEqual([3, 4, 5]);
     expect(athena.levels!.speed).toEqual([2.15, 2.2, 2.3]);
-    expect((DEFS.gaia as UnitDef).levels!.cost!.map((c) => c.minerals)).toEqual([690, 805]);
+    // Adrien 26/12: 700 and 900, 50 and 60 s (690, 805, 50 and 55 before).
+    expect((DEFS.gaia as UnitDef).levels!.cost!.map((c) => [c.minerals, c.energy])).toEqual([[700, 0], [900, 0]]);
+    expect((DEFS.gaia as UnitDef).levels!.time).toEqual([50, 60]);
     // The balance designer's Thor (the « Odin » row of XC.doc, swapped back).
     expect((DEFS.thor as UnitDef).levels!.speed).toEqual([1, 1.1, 1.2]);
     expect((DEFS.thor as UnitDef).levels!.hp).toEqual([1600, 1700, 1800]);
