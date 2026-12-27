@@ -51,6 +51,10 @@ describe("the setup screen", () => {
     showSetup(menu, s as never, "map", true);
     expect(menu.innerHTML).toContain("Options du bac à sable");
     expect(menu.innerHTML).not.toContain("<legend>Partie</legend>");
+    // Adrien 26/12: « Aucun » among the inert enemies' camps, for the Bac à sable alone.
+    expect(menu.innerHTML).toContain('value="aucun"');
+    showSetup(menu, s as never, "players", false);
+    expect(menu.innerHTML).not.toContain('value="aucun"');
     compact = true;
     showSetup(menu, s as never, "players", true);
     expect(menu.innerHTML).toContain("<legend>Partie</legend>");

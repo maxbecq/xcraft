@@ -3,7 +3,7 @@ import { playedMap } from '../maps';
 import { readReplay, replayMap, versionNote } from './replay';
 import { takeKeys } from '../netmulti';
 import { decodeSeats, seatOf, seatsForMap } from './seats';
-import { asFaction, SCROLL, stored } from './settings';
+import { asFaction, NO_FOE, SCROLL, stored } from './settings';
 
 /** What this page plays, read once from its address (and the last menu choices): who, where, and how. */
 export const params = new URLSearchParams(location.search);
@@ -18,7 +18,7 @@ export const MULTI = NET_ROLE === 'multi';
 /** A group game's seat keys (netmulti.ts), taken first thing: an address holding them (`#k=`) is cleaned before anything loads. */
 export const GROUP_KEYS = MULTI ? takeKeys(params.get('room') ?? '') : [];
 /** `?sandbox&camp=…&adversaire=…&map=…&biome=…`: Bac à sable, one player with test switches; the other camp's base is inert
- * till the player passes to it. */
+ * till the player passes to it (`adversaire=aucun`: none). */
 export const SANDBOX = params.has('sandbox') && !params.has('replay') && !NET_ROLE;
 export const ATTRACT = !params.has('spectate') && !params.has('play') && !params.has('replay') && !NET_ROLE && !SANDBOX;
 /** `?replay`: plays back the last saved game (or one opened from a file), watched like a spectator. */
@@ -61,7 +61,7 @@ export const slots: Slot[] = REPLAY
   : SANDBOX
     ? [
         { control: 'you', faction: asFaction(params.get('camp') ?? stored('xcraft.camp')), team: 0 },
-        { control: 'inert', faction: asFaction(params.get('adversaire') ?? stored('xcraft.adversaire')), team: 1 },
+        ...(params.get('adversaire') === NO_FOE ? [] : [{ control: 'inert', faction: asFaction(params.get('adversaire') ?? stored('xcraft.adversaire')), team: 1 }]),
       ]
   : params.has('p')
     ? decodeSeats(params.get('p')!)
@@ -69,7 +69,7 @@ export const slots: Slot[] = REPLAY
         { control: NET_ROLE ? 'net' : SPECTATE ? (params.get('ai0') ?? 'normal') : 'you', faction: asFaction(params.get('camp') ?? stored('xcraft.camp')), team: 0 },
         { control: NET_ROLE ? 'net' : (params.get(SPECTATE ? 'ai1' : 'ai') ?? 'normal'), faction: asFaction(params.get('adversaire') ?? stored('xcraft.adversaire')), team: 1 },
       ];
-// A Bac à sable's replay from before it had two sides has one player.
+// A Bac à sable without enemies (or its replay) has one player.
 if (slots.length < 2 && !SANDBOX && !REPLAY) slots.push({ control: 'normal', faction: 'humains', team: 1 });
 // The seats opened, never more than the map has starts, and never one added: a closed seat is no player (the user,
 // 0.9.239: a map for four with two seats closed played four). Every map plays at every count up to its most (mapplay.ts).
@@ -84,4 +84,4 @@ export let PLAYER = MULTI ? Math.min(slots.length - 1, Math.max(0, Math.trunc(Nu
 /** Bac à sable: the player passes to the other camp (main.ts playAs). */
 export const setPlayer = (side: number): void => void (PLAYER = side);
 export const factions = slots.map((s) => s.faction);
-export const [myFaction, foeFaction = asFaction(params.get('adversaire') ?? stored('xcraft.adversaire'))] = factions; // an old Bac à sable's replay has no opponent
+export const [myFaction, foeFaction = asFaction(params.get('adversaire') ?? stored('xcraft.adversaire'))] = factions; // a Bac à sable may have no opponent

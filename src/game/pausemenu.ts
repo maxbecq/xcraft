@@ -88,10 +88,10 @@ const dummies = (f: Faction, kind: 'unit' | 'building'): string =>
 export function sandboxFields(world: World): string {
   if (!SANDBOX) return '';
   const p = world.players[PLAYER];
-  const foe = factions[1 - PLAYER];
+  const foe = factions[1 - PLAYER]; // none: « Aucun »
   return `<fieldset class="options"><legend>Bac à sable</legend>${Object.entries(SANDBOX_TOOLS)
     .map(([k, label]) => `<label><input type="checkbox" data-sandbox="${k}"${p[k as SandboxTool] ? ' checked' : ''}> ${label}</label>`)
     .join('')}
-    <label>Ennemi inerte (${FACTIONS[foe].name}) <select data-dummy><optgroup label="Unités">${dummies(foe, 'unit')}</optgroup><optgroup label="Bâtiments">${dummies(foe, 'building')}</optgroup></select></label>
-    <button data-p="dummy">Placer sur la carte</button></fieldset>`;
+    ${foe ? `<label>Ennemi inerte (${FACTIONS[foe].name}) <select data-dummy><optgroup label="Unités">${dummies(foe, 'unit')}</optgroup><optgroup label="Bâtiments">${dummies(foe, 'building')}</optgroup></select></label>
+    <button data-p="dummy">Placer sur la carte</button>` : ''}</fieldset>`;
 }

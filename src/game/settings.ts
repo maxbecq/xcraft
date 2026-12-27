@@ -82,6 +82,8 @@ export function drawn(v: string, random = Math.random): Faction {
   const all = Object.keys(FACTIONS) as Faction[];
   return v === RANDOM ? all[Math.floor(random() * all.length)] : asFaction(v);
 }
+/** Bac à sable: « Aucun » for the inert enemies (Adrien 26/12): no base and nothing to place, the player alone on the map. */
+export const NO_FOE = 'aucun';
 /** The camps as the menus list them. */
 export const PICKS: Record<string, string> = { ...Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name])), [RANDOM]: 'Aléatoire' };
 
