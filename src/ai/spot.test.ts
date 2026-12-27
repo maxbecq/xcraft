@@ -47,7 +47,7 @@ describe('AI spots for the hosts of the grid (point 321)', () => {
     it(`a full base on ${map}: the modules never take the spot away`, () => {
       const w = createMatch(['isdaris', 'isdaris'], undefined, map);
       const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.isdaris.hq)!;
-      const ai = new AI(w, 0) as unknown as { spot: (t: string, h: unknown) => [number, number] | null };
+      const ai = new AI(w, 0) as unknown as { spot: (t: string, h: unknown) => [number, number] | null; pockets: (t: string, x: number, y: number, kept: unknown) => boolean };
       // Fill the plateau with the faction's other buildings in turn, as many as the AI's own spots take.
       const kinds = ['emetteur', 'reservepsy', 'recepteur', 'obelisque', 'nanoassembleur', 'emetteur', 'recepteur'];
       for (let n = 0, misses = 0; n < 80 && misses < kinds.length; n++) {
@@ -60,8 +60,14 @@ describe('AI spots for the hosts of the grid (point 321)', () => {
           const bare = MODULES[type];
           delete MODULES[type];
           const alone = ai.spot(type, hq);
+          const shut = !!alone && !ai.pockets(type, alone[0], alone[1], w.reservedTiles());
           MODULES[type] = bare;
-          expect([map, n, type, ai.spot(type, hq) !== null]).toEqual([map, n, type, alone !== null]);
+          // One refusal let through, the pockets' rule (AI.pockets, ai.ts): the spot the building alone would take closes a
+          // pocket of ground once its modules' places count as built, and not without them. Ville de nuit's plateau, 27
+          // buildings on it: the Trône's last spot, its three module places open, is refused for that alone.
+          const pocket = shut && ai.pockets(type, alone![0], alone![1], w.reservedTiles());
+          const found = ai.spot(type, hq) !== null; // with another spot left, it still takes one
+          expect([map, n, type, found]).toEqual([map, n, type, alone !== null && (found || !pocket)]);
         }
       }
     });
