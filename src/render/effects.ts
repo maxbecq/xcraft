@@ -79,6 +79,9 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
  * where its bar turns red (overlay.ts), the last one, over its walls and its roof, below this. */
 const SINGE_HP = 0.3;
 export const BLAZE_HP = 0.15;
+/** The main fire of a damaged Humains building from SINGE_HP down: its flames' places round the foot of its broken corner
+ * (sideways on screen, then towards the camera, in shares of its size) and their heights. */
+const CLUMP = [[0, 0, 1.9], [-0.09, 0.02, 1.35], [0.08, 0.03, 1.5], [0.15, -0.02, 1], [-0.16, -0.01, 0.95]];
 /** Made-up ids, far below any entity's, for the napalm's fires on the ground (FireAuras keys its fires by id). */
 const NAPALM_FIRE_ID = -1_000_000;
 const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
@@ -2812,18 +2815,21 @@ export class Effects {
         // flamme très réussie en remplacement des effets de flamme apparaissant sur les bâtiments endommagés »); seeds of
         // its own, far from its ruin's and from the napalm's fire ids
         // spread over it (the user 20/12: « le feu sur bâtiment endommagé peut être réparti, avoir également une flamme
-        // sur le toit dans le stade avancé de destruction »): the main one at the foot of its broken corner (where it
-        // broke is inside it, its building not cut, PLAIN_WRECKS), with two of its glows; then the drawn flames of those
-        // glows alone (FireAuras, three draws each: the ruin's tongues alone look like cones this small) at two spots of
-        // its front walls; nearly gone (BLAZE_HP), those higher, more of them up its walls and on its roof
+        // sur le toit dans le stade avancé de destruction »): drawn flames (FireAuras, three draws each; the ruin's own
+        // tongues, this small, look like stiff white cones), the main fire a clump of them at the foot of its broken corner
+        // (where it broke is inside it, its building not cut, PLAIN_WRECKS), then two spots of its front walls; nearly gone
+        // (BLAZE_HP), those higher, more of them up its walls and on its roof
         const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
         const last = w.hp < BLAZE_HP;
-        if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * (last ? 0.6 : 0.45), 1, 0, dt, true, 2);
-        const flame = (i: number, p: Vector3, k: number) => this.fireAuras.step(-3_000_000 - 8 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density);
+        if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * (last ? 0.6 : 0.45), 1, 0, dt, true, 0, 0); // its smoke
+        const flame = (i: number, p: Vector3, k: number) => this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density);
         if (w.k < 1) {
           // its first fire: drawn flames alone at the corner too, as high as its tongues would be: cones this small
           flame(3, w.foot, 1.35);
           flame(2, w.foot.clone().add(new Vector3(0.16 * w.size, 0, -0.06 * w.size)), 0.9);
+        } else {
+          // along the screen (the camera looks from +x +z), uneven, the highest in the middle
+          CLUMP.forEach(([side, near, k], i) => flame(7 + i, w.foot.clone().add(new Vector3((side + near) * w.size, 0, (near - side) * w.size)), k * (last ? 1.33 : 1)));
         }
         flame(0, new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z), last ? 2 : 1);
         flame(1, new Vector3(b.max.x, y, MathUtils.lerp(b.min.z, b.max.z, 0.55)), last ? 1.8 : 0.85);

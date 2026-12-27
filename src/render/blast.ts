@@ -310,8 +310,8 @@ export class Blasts {
     this.grounds.push({ mesh, t: 0 });
   }
 
-  /** A destroyed building's heap burning this frame: its foot, size, heat (0-1) and camp. */
-  ruin(seed: number, at: Vector3, size: number, heat: number, camp: Camp, dt: number, early = false, glows = 3): void {
+  /** A destroyed building's heap burning this frame: its foot, size, heat (0-1) and camp; no `tongues` nor `glows`: its smoke alone. */
+  ruin(seed: number, at: Vector3, size: number, heat: number, camp: Camp, dt: number, early = false, glows = 3, tongues = 8): void {
     let g = this.heaps.get(seed);
     if (!g) this.heaps.set(seed, (g = { age: 0, due: 0, seen: true }));
     g.seen = true;
@@ -322,7 +322,7 @@ export class Blasts {
     };
     // the tongues catch once the fireball has cooled; or from the blast on, for some (units.ts RUIN_TUNE early)
     const k = heat * Math.min(1, early ? age * 4 : Math.max(0, age - 0.6) * 1.5);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < tongues; i++) {
       if (k <= 0.01) break;
       const h = size * (i ? 0.7 + 0.4 * hash(seed + i * 3) : 1.35) * (0.4 + 0.6 * k) * (0.92 + 0.08 * Math.sin(this.time.value * 3 + seed * 20 + i));
       this.quad(spot(i, i ? 0.42 : 0.05), h * 0.62, h, seed + i * 0.137, 1 - k, 0, camp, k);
