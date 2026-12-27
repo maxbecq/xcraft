@@ -277,13 +277,13 @@ export function pool(radius: number, color: number): Mesh {
 export const FOOT_SHADOW = (typeof localStorage === 'undefined' ? null : localStorage.getItem('xcraft.essai.ombre-obelisque')) === '1';
 /** How far the foot's shadow spreads past the base, and how wide its rim is, in tiles. */
 export const FOOT_REACH = 0.8;
-const FOOT_RIM = 0.045;
-/** How dark the ground is at (x, z) tiles past the near corner (south-east) of a square base `width` wide: along its two
+const FOOT_RIM = 0.06;
+/** How dark the ground is (its light taken away: 0.42 shows as about 22 % on screen) at (x, z) tiles past the near corner (south-east) of a square base `width` wide: along its two
  * faces the player sees, gone at their far ends (the formula of the Z's rim on the creep, backlog 643). */
 export function footShade(x: number, z: number, width: number): number {
   const d = Math.hypot(Math.max(x, 0), Math.max(z, 0));
   const ends = MathUtils.smoothstep(Math.min(x, z) + width, 0, 1);
-  return Math.max(0.24 * (1 - MathUtils.smoothstep(d, 0, FOOT_REACH)), 0.6 * (1 - MathUtils.smoothstep(d, FOOT_RIM * 0.6, FOOT_RIM * 1.4))) * ends;
+  return Math.max(0.42 * (1 - MathUtils.smoothstep(d, 0, FOOT_REACH)), 0.8 * (1 - MathUtils.smoothstep(d, FOOT_RIM * 0.6, FOOT_RIM * 1.4))) * ends;
 }
 let footTexture: KeptTexture | undefined;
 /** The shadow at the foot of a square base `width` tiles wide (one width only: the Obélisque's). */
