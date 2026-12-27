@@ -3,14 +3,14 @@ import { type BuildingDef, DEFS, type UnitDef } from '../data';
 import { el, noIcon, recentreGlyphs } from './glyphs';
 import type { GameMap } from '../map';
 import { OTHER_ZONE } from '../sim/buildings';
-import { FP } from '../sim/fixed';
+import { FP, TICK_RATE } from '../sim/fixed';
 import { PlaceGrid } from '../render/placegrid';
 import { PlaceGhost } from '../render/place-ghost';
 import { type Command, type Entity, type GameEvent, REPAIR, type World } from '../sim/world';
 import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
-import { materialisationReady, showEnd, showEvents, showOut } from './hud-toasts';
+import { materialisationReady, showEnd, showEvents, showOut, wellsRunDry } from './hud-toasts';
 import { fitSheet, updatePanel, zConsole } from './hud-panel';
 import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
@@ -614,11 +614,22 @@ export class Hud {
 
   notify(events: GameEvent[]): void {
     // Once a tick: notify is called again off the tick (a replay not kept), which must not say it twice.
-    const ready = this.world.tick !== this.readyTick ? materialisationReady(this.world, this.player) : [];
+    let own: GameEvent[] = [];
+    if (this.world.tick !== this.readyTick) {
+      own = materialisationReady(this.world, this.player);
+      // Once a second is enough: every entity is gone through.
+      if (this.world.tick % TICK_RATE === 0) {
+        const dry = wellsRunDry(this.world, this.player, this.dryWells);
+        this.dryWells = dry.known;
+        own.push(...dry.events);
+      }
+    }
     this.readyTick = this.world.tick;
-    showEvents(this, ready.length ? [...events, ...ready] : events);
+    showEvents(this, own.length ? [...events, ...own] : events);
   }
 
+  /** Our extractors' wells known to be empty (null: not looked at yet). */
+  private dryWells: Set<number> | null = null;
   /** The tick notify last looked for an Obélisque come off its rest. */
   private readyTick = -1;
 

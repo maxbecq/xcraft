@@ -20,6 +20,25 @@ export function materialisationReady(w: World, player: number): GameEvent[] {
   return ready ? [{ player, kind: 'done', text: 'Matérialisation prête.' }] : [];
 }
 
+/** What an extractor (Mine, Récepteur…) draws from: the well it stands on. */
+export const wellUnder = (w: World, b: Entity): Entity | undefined => [...w.entities.values()].find((e) => e.type === 'puits' && e.tx === b.tx && e.ty === b.ty);
+export const EMPTY_WELL = 'Puits énergétique vide';
+
+/** « Puits énergétique vide » as a well under one of the player's extractors runs out, once each: `known` holds those
+ * already empty (null: the first look, a match taken up again says nothing of what was). The simulation says nothing then. */
+export function wellsRunDry(w: World, player: number, known: Set<number> | null): { events: GameEvent[]; known: Set<number> } {
+  const events: GameEvent[] = [];
+  const dry = new Set(known);
+  for (const e of w.entities.values()) {
+    if (e.owner !== player || e.def.kind !== 'building' || !(e.def as BuildingDef).energyRate) continue;
+    const well = wellUnder(w, e);
+    if (!well || well.amount > 0 || dry.has(well.id)) continue;
+    dry.add(well.id);
+    if (known) events.push({ player, kind: 'alert', text: EMPTY_WELL, at: { x: e.x, y: e.y } });
+  }
+  return { events, known: dry };
+}
+
 export function showEvents(h: Hud, events: GameEvent[]): void {
   // The world's alert says only "attacked": the place is the last of ours that lost health this tick.
   let hit: Entity | undefined;

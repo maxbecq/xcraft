@@ -9,6 +9,7 @@ import { hasResearched } from '../render/models';
 import { img, queuePicture, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { subTabs } from './hud-ergo';
+import { EMPTY_WELL, wellUnder } from './hud-toasts';
 
 /** `sheet`: a group's tiles as hit points and « hurt » marks ([hp share, hurt] each), in the tiles' order. */
 export const tilesOf = (html: string): [string, boolean][] => [...html.matchAll(/class="tile([^"]*)"[^>]*style="--hp:([\d.e+-]+)"/g)].map((m) => [m[2], m[1].includes(' hurt')]);
@@ -109,7 +110,7 @@ export function updatePanel(h: Hud): void {
   if (z) html += `<div class="sub">${typeOf(e)}${e.def.kind === 'unit' && e.evolving ? ' · évolution en cours' : ''}${e.def.kind === 'unit' && e.seizedLeft ? ' · capturé' : ''}</div>`;
   else if (h.mobile && e.def.kind !== 'resource') html += `<div class="sub">${typeOf(e)}</div>`; // phones: under the name for every camp (621)
   if (e.def.kind === 'resource') {
-    html += `<div class="info">${Number.isFinite(e.amount) ? `${e.amount} restants` : 'Inépuisable'}</div>`;
+    html += `<div class="info">${e.type === 'puits' && e.amount <= 0 ? EMPTY_WELL : Number.isFinite(e.amount) ? `${e.amount} restants` : 'Inépuisable'}</div>`;
   } else {
     if (e.maxShield) html += `<div class="hp shield"><div style="width:${(100 * e.shield) / e.maxShield}%"></div></div>`;
     html += `<div class="hp"><div style="width:${(100 * e.hp) / e.maxHp}%"></div></div>`;
@@ -121,6 +122,11 @@ export function updatePanel(h: Hud): void {
     if (e.maxShield) figures.push(['bouclier ', e.shield, e.maxShield]);
     if (mana) figures.push(['énergie ', Math.floor(e.mana / FP), mana[0]]);
     html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${v} / ${max} ${k.trim() || 'PV'}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? '' : ' · ')}</div>`;
+  }
+  // What is left in the well under an extractor, for its side and spectators (Adrien 26/12).
+  if ((e.def as BuildingDef).energyRate && e.buildLeft === 0 && (h.spectator || !h.world.hostile(e.owner, h.player))) {
+    const well = wellUnder(h.world, e);
+    if (well) html += `<div class="info well">${well.amount > 0 ? `Énergie restante : ${well.amount}` : EMPTY_WELL}</div>`;
   }
   // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): the zone's slots at rest
   // on one line, how many are ready and the time left of the soonest back, for its side and spectators; all ready, it
