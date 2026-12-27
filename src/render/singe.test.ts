@@ -4,11 +4,11 @@ import { FP } from '../sim/fixed';
 import { ambientEffects } from './ambient';
 import { singe } from './effects';
 
-it("a damaged Humains building's fires stand 50 to 70 % as high as those below a quarter of its hp", () => {
+it("a damaged Humains building's fires stand 50 to 70 % as high as its middle one's, which burns from where its bar turns red", () => {
   expect(singe(0.51)).toBe(0);
   expect(singe(0.5)).toBeCloseTo(0.65);
-  expect(singe(0.25)).toBeCloseTo(0.7);
-  expect(singe(0.2)).toBe(1);
+  expect(singe(0.3)).toBeCloseTo(0.7);
+  expect(singe(0.29)).toBe(1);
 });
 
 it('the old fire never burns on a Humains building, still on the others between a quarter and half their hp', () => {
