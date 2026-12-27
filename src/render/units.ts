@@ -49,7 +49,7 @@ import { ZShell } from './zshell';
 import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
+import { ARRIVAL, ARRIVING, singe, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { climbCliff, HULLS, newClimb } from './cliffclimb';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
@@ -1467,6 +1467,33 @@ const PART = new Box3();
 /** Vertices read at most per part for a model's precise top (solidBounds). */
 const PRECISE_VERTS = 600;
 const VERT = new Vector3();
+/** The corner a building breaks at once badly damaged, fixed per building, and where it burns there. */
+function wreckCorner(v: View, e: Entity) {
+  v.root.updateMatrixWorld(true);
+  const round = RUIN_TUNE[v.type]?.round;
+  const box = solidBounds(v.model, !!round, new Box3()); // point by point: a turned model's own box, turned, is too wide
+  if (box.isEmpty()) box.setFromObject(v.model);
+  if (round) {
+    const c = box.getCenter(new Vector3()), s = box.getSize(new Vector3());
+    box.setFromCenterAndSize(c, s.set(s.x * round, s.y, s.z * round));
+  }
+  const ground = v.root.position.y;
+  const h = Math.max(0.4, box.max.y - ground);
+  // which corner breaks, and how: fixed per building
+  const rnd = (i: number) => ((Math.sin(e.id * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1;
+  // a front corner, towards the camera (the game's view looks north): the break seen, not hidden behind the building
+  const ix = rnd(1) < 0.5 ? 1 : -1, iz = 1;
+  const cx = MathUtils.lerp(box.min.x, box.max.x, 0.5 + ix * (0.02 + 0.12 * rnd(3)));
+  const cz = MathUtils.lerp(box.min.z, box.max.z, 0.5 + iz * (0.02 + 0.12 * rnd(4)));
+  const cornerX = ix > 0 ? box.max.x : box.min.x, cornerZ = iz > 0 ? box.max.z : box.min.z;
+  const cell = new Vector3((cx + cornerX) / 2, ground, (cz + cornerZ) / 2);
+  // broken at a slant, lower at the corner
+  const yAt = ground + h * (0.3 + 0.15 * rnd(5));
+  const n = new Vector3(ix * (0.5 + 0.4 * rnd(6)), -1, iz * (0.5 + 0.4 * rnd(7))).normalize();
+  const out = new Vector3(ix, 0, iz).normalize();
+  const R = Math.max(0.3, Math.min(Math.abs(cornerX - cx), Math.abs(cornerZ - cz)));
+  return { box, ground, h, rnd, ix, iz, cx, cz, cornerX, cornerZ, cell, yAt, n, out, R, fire: cell.clone().setY(yAt - h * 0.05), foot: new Vector3(cell.x + out.x * R * 0.5, ground, cell.z + out.z * R * 0.5) };
+}
 /**
  * The bounds of a model's solid parts: its meshes only. Its glows and particles (sprites, points) and outlines (lines)
  * are left out: a god's halo sprite, two tiles over its head, lifted its bars that far (2026-12-04). `precise`: vertex by
@@ -4382,7 +4409,8 @@ export class EntityRenderer {
    * enflammée »): below WRECK_HP of its hp, one corner of it breaks off at a slant (its materials' copies cut there by
    * three clipping planes, clipIntersection: only what is past all three goes), the broken piece toppling off it and
    * crashing in dust, stones heaped at its foot, the building sooted; it burns where it broke with drawn flames (WRECKS,
-   * effects.ts). Repaired above WRECK_MEND, it is whole again.
+   * effects.ts). Repaired above WRECK_MEND, it is whole again. A Humains one burns there from half its hp down, lower
+   * (effects.ts singe), neither sooted nor broken yet.
    */
   private wreckStep(v: View, e: Entity, dt: number): void {
     const hp = e.hp / e.maxHp;
@@ -4391,7 +4419,13 @@ export class EntityRenderer {
     if (busy) return;
     if (!v.wreck && hp < WRECK_HP && hp > 0) v.wreck = this.wreckStart(v, e);
     const w = v.wreck;
-    if (!w) return;
+    const { size = 2, faction } = DEFS[v.type] as { size?: number; faction?: string };
+    if (!w) {
+      if (faction !== 'humains' || hp > 0.5 || hp <= 0) return void (v.singed = undefined);
+      if (v.singed?.model !== v.model) v.singed = { model: v.model, ...wreckCorner(v, e) };
+      const s = v.singed!;
+      return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true });
+    }
     w.age += dt;
     const c = w.chunk;
     if (c) {
@@ -4424,31 +4458,11 @@ export class EntityRenderer {
       // the stones at its foot come down with it
       w.heap.visible = !w.chunk || c.landed >= 0;
     }
-    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, box: w.box, hp, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris', humains: (DEFS[v.type] as { faction?: string }).faction === 'humains' });
+    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size, seed: e.id, box: w.box, hp, k: 1, isdaris: faction === 'isdaris', humains: faction === 'humains' });
   }
 
   private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {
-    v.root.updateMatrixWorld(true);
-    const round = RUIN_TUNE[v.type]?.round;
-    const box = solidBounds(v.model, !!round, new Box3()); // point by point: a turned model's own box, turned, is too wide
-    if (box.isEmpty()) box.setFromObject(v.model);
-    if (round) {
-      const c = box.getCenter(new Vector3()), s = box.getSize(new Vector3());
-      box.setFromCenterAndSize(c, s.set(s.x * round, s.y, s.z * round));
-    }
-    const ground = v.root.position.y;
-    const h = Math.max(0.4, box.max.y - ground);
-    // which corner breaks, and how: fixed per building
-    const rnd = (i: number) => ((Math.sin(e.id * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1;
-    // a front corner, towards the camera (the game's view looks north): the break seen, not hidden behind the building
-    const ix = rnd(1) < 0.5 ? 1 : -1, iz = 1;
-    const cx = MathUtils.lerp(box.min.x, box.max.x, 0.5 + ix * (0.02 + 0.12 * rnd(3)));
-    const cz = MathUtils.lerp(box.min.z, box.max.z, 0.5 + iz * (0.02 + 0.12 * rnd(4)));
-    const cornerX = ix > 0 ? box.max.x : box.min.x, cornerZ = iz > 0 ? box.max.z : box.min.z;
-    const cell = new Vector3((cx + cornerX) / 2, ground, (cz + cornerZ) / 2);
-    // broken at a slant, lower at the corner
-    const yAt = ground + h * (0.3 + 0.15 * rnd(5));
-    const n = new Vector3(ix * (0.5 + 0.4 * rnd(6)), -1, iz * (0.5 + 0.4 * rnd(7))).normalize();
+    const { box, ground, h, rnd, ix, iz, cx, cz, cornerX, cornerZ, cell, yAt, n, out, R, fire, foot } = wreckCorner(v, e);
     const keep = (k: Vector3, at: Vector3) => new Plane(k.clone().normalize(), -k.clone().normalize().dot(at));
     // the corner's three faces: what is past all three is gone
     const planes = [keep(new Vector3(-ix, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, -iz), new Vector3(0, 0, cz)), keep(n, cell.clone().setY(yAt))];
@@ -4472,7 +4486,6 @@ export class EntityRenderer {
       saved.push([mesh, mesh.material]);
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => soot(m, planes, false, mats)) : soot(mesh.material, planes, false, mats);
     });
-    const out = new Vector3(ix, 0, iz).normalize();
     // the piece broken off: a copy kept only past all three planes (the planes turned round, any one cuts), toppling outwards
     const chunk = PLAIN_WRECKS ? undefined : (() => {
     const lost = planes.map((q) => q.clone().negate());
@@ -4503,7 +4516,6 @@ export class EntityRenderer {
     return { pivot, inner, local, planes: lost, mats: chunkMats, from: centre.clone(), vel: out.clone().multiplyScalar(0.6 + 0.6 * rnd(8)).setY(0.4), spin: new Vector3(iz, 0, -ix).multiplyScalar(-(1.5 + 1.5 * rnd(9))), landed: -1, rest: ground + (box.max.y - yAt) * 0.15 };
     })();
     // stones heaped at the broken corner's foot, a little past it
-    const R = Math.max(0.3, Math.min(Math.abs(cornerX - cx), Math.abs(cornerZ - cz)));
     const size = (DEFS[v.type] as { size?: number }).size ?? 2;
     const count = Math.round(16 * size);
     const heap = new InstancedMesh(WRECK_STONE, WRECK_STONE_MAT, count);
@@ -4522,7 +4534,7 @@ export class EntityRenderer {
     }
     heap.visible = false;
     v.root.add(heap);
-    return { model: v.model, age: 0, saved, mats, chunk, heap, box: box.clone(), fire: cell.clone().setY(yAt - h * 0.05), foot: new Vector3(cell.x + out.x * R * 0.5, ground, cell.z + out.z * R * 0.5) };
+    return { model: v.model, age: 0, saved, mats, chunk, heap, box, fire, foot };
   }
 
   /** Whole again (repaired, changed, destroyed or gone): its own materials back, its broken piece and stones taken off. */

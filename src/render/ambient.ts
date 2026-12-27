@@ -127,7 +127,8 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
       effects.ambient(new Vector3(vx, heightAt(map, e.x / FP, e.y / FP) + vent[1], vz), dt, vent[3]);
     }
     // below a quarter, broken and burning with drawn flames instead (render/units.ts wreckStep)
-    if (e.hp > e.maxHp / 2 || e.hp < e.maxHp * 0.25) continue;
+    // a Humains one burns with them from half its hp down, lower (units.ts wreckStep; the user 26/12)
+    if (e.hp > e.maxHp / 2 || e.hp < e.maxHp * 0.25 || (e.def as BuildingDef).faction === 'humains') continue;
     const size = e.def.size;
     const x = e.x / FP;
     const z = e.y / FP;
