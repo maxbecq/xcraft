@@ -295,7 +295,8 @@ function raise(w: World, e: Entity, fallen: World['corpses']): boolean {
 }
 
 /** Isis's Résurrection (équilibreur 05/12): her side's fallen infantry, light or heavy, of the last `duration` seconds
- * within her reach, or within `radius` of the point aimed at (Adrien 26/12), nearest first; never a god. */
+ * within her reach, or within `radius` of the point aimed at (Adrien 26/12), nearest first; never a god. The point alone
+ * is held to her reach, as for Réanimation: a body may lie up to `radius` past it (provisional, his to settle: Q100). */
 export function raisable(this: World, e: Entity, x = e.x, y = e.y, reach = spell('resurrection', e.lvl).range!): World['corpses'] {
   const ab = spell('resurrection', e.lvl);
   return this.corpses
