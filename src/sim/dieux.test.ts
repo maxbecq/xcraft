@@ -294,7 +294,7 @@ describe('Dieux', () => {
     expect(of(w, 0, 'jormungandr')).toHaveLength(1);
   });
 
-  it('the Artefacterie gives up to 2 improvements to a god within 12 of it (Adrien 20/12), never the same twice (équilibreur 05/12)', () => {
+  it('the Artefacterie gives up to 2 improvements to a god within its reach (Adrien 20/12), never the same twice (équilibreur 05/12)', () => {
     const w = createMatch(['dieux', 'humains']);
     const p = w.players[0];
     p.minerals = p.energy = 5000;

@@ -1175,8 +1175,8 @@ export function endure(g: Entity): void {
 }
 
 /**
- * The Artefacterie (balance designer 2026-11-22): gives the improvement to the own god nearest the point, within 12
- * tiles of it (Adrien 20/12), 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
+ * The Artefacterie (balance designer 2026-11-22): gives the improvement to the own god nearest the point, within 20
+ * tiles of it (Adrien 26/12, 12 before), 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
  */
 export function artefact(this: World, b: Entity, kind: string, x: number, y: number): void {
   const ab = ABILITIES[kind];
