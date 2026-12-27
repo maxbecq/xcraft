@@ -18,7 +18,7 @@ import { asteroidGround } from './render/asteroidground';
 import { tornGround } from './render/volcan-holes';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
 import { highGround } from './render/highground';
-import { rampFloor, rampFloorOf } from './render/rampfloor';
+import { rampFloor, rampFloorOf, rampSides } from './render/rampfloor';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures, wornBy } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -1035,10 +1035,13 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
   const tone = wall.follow || B.ground === 'etrange' ? toneTexture(map) : null;
   const snow = !!wall.ledges && B.id === 'glace', slate = !!wall.ledges && !snow; // what lies on the ledges: the ice planet's snow, or the ground's dust
+  // The strange world: a ramp's low sides lay under the ground's own dust, no wall to be seen (the user, 27/12: « il manque des parois latérales bien visibles »).
+  const flanks = B.ground === 'etrange' && map.ramp.some(Boolean) ? rampSides(map) : null;
+  if (flanks) m.addEventListener('dispose', () => flanks.dispose());
   if (tone) wornBy(m, tone);
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${key()}`;
+  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${flanks ? 'flancs' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.groundMap = { value: ground };
@@ -1046,6 +1049,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
     if (wall.rubble) shader.uniforms.rubbleMap = { value: wallPicture(wall.rubble) };
     if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) } });
     if (tone) shader.uniforms.toneMap = { value: tone };
+    if (flanks) shader.uniforms.rampSides = { value: flanks };
     if (B.ground === 'etrange') shader.uniforms.bareMap = { value: bareRock() };
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
@@ -1057,7 +1061,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0)${wall.follow && !B.space ? ' * (fuse > 0.0 ? min(1.0, (1.0 - fuse) * 3.0) : 1.0)' : ''} * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
+      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${flanks ? 'uniform sampler2D rampSides;\n' : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>${wall.follow ? lipGlsl('map') : ''}`)
       .replace(
         '#include <map_fragment>',
@@ -1097,9 +1101,12 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
+          ${flanks ? `vec3 by = texture2D(rampSides, vWall.xz / mapSize).rgb;
+          float flank = smoothstep(0.15, 0.45, by.r) * smoothstep(0.005, 0.03, abs(by.g - 0.5)); // all rock, down to its foot
+          k *= 1.0 - flank;` : ''}
           float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets && !B.space ? '0.5' : '0.2'};
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
-          ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
+          ${wall.facets ? '' : `// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y)${flanks ? ' * (1.0 - flank)' : ''});`}
           vec3 stone = rock * vColor.rgb;
           ${snow ? `// Its lines of snow, the picture's own too, blown off by stretches, each bed apart: unbroken they ruled the high walls.
           float kept = 1.0 - smoothstep(0.4, 0.56, 0.5 + 0.5 * sin(vWall.x * 0.8 - vWall.z * 0.6 + face.y * 2.7) * sin(vWall.x * 0.5 + vWall.z * 0.9 - face.y * 1.9 + 1.0));
@@ -1108,7 +1115,8 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vec3 bed = texture2D(map, under.zy / size).rgb * wq.x + texture2D(map, under.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
           bed *= min(1.0, 0.17 / max(dot(bed, vec3(0.3, 0.59, 0.11)), 0.01));
           stone = mix(stone, bed * vColor.rgb, (1.0 - kept) * smoothstep(0.13, 0.24, dot(rock, vec3(0.3, 0.59, 0.11))));` : ''}
-          ${snow ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * kept);' : slate ? 'stone = mix(stone, dust * (0.35 + 0.65 * vColor.g), smoothstep(0.5, 0.75, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * 0.8);' : ''}
+          ${snow ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * kept);' : slate ? `stone = mix(stone, dust * (0.35 + 0.65 * vColor.g), smoothstep(0.5, 0.75, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * 0.8${flanks ? ' * (1.0 - flank)' : ''});` : ''}
+          ${flanks ? '// As dark as the cliffs\' beds, its flat tops too.\n          vec2 low = vec2(1.0, 2.2) / size; // so low a wall: its beds drawn closer\n          float bed = dot(texture2D(map, face.zy * low).rgb * wq.x + texture2D(map, face.xy * low + vec2(0.37, 0.0)).rgb * wq.y, vec3(0.3, 0.59, 0.11));\n          stone = mix(stone, mix(stone * 0.62, vec3(0.05, 0.042, 0.066) * clamp(bed / 0.14, 0.3, 2.0), smoothstep(0.5, 0.9, wn.y)), flank);' : ''}
           diffuseColor.rgb *= mix(stone, soil, gFuseK);
         }`,
       )
@@ -1243,12 +1251,12 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vStone;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = fuse;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vStone;\nuniform vec3 heapSpots[4];\n${rubbleGlsl()}${B.wall?.follow ? `uniform sampler2D wallMap;${lipGlsl('wallMap')}` : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying float vStone;\nfloat gLip = 0.0, gScree = 0.0; // by a ramp's sides (render/rampfloor.ts)\nuniform vec3 heapSpots[4];\n${rubbleGlsl()}${B.wall?.follow ? `uniform sampler2D wallMap;${lipGlsl('wallMap')}` : ''}`)
       // No slab of bedrock on the very edge: the wall's top wears none, it was cut there in a straight line.
       .replace('float slab = ', `${B.wall?.follow ? 'n -= smoothstep(0.35, 0.9, vStone) * 0.3;\n        ' : ''}float slab = `)
       .replace('diffuseColor *= texelColor;', `float heap = 0.0;
         for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
-        ${B.wall?.follow ? `if (${B.high ? 'max(vStone, gBank)' : 'vStone'} > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, ${B.high ? 'max(pow(max(vStone, 0.0), mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))), gBank * 0.72)' : 'vStone'}); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
+        ${B.wall?.follow ? `if (max(gLip, ${B.high ? 'max(vStone, gBank)' : 'vStone'}) > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, max(gLip, ${B.high ? 'max(pow(max(vStone, 0.0), mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))), gBank * 0.72)' : 'vStone'})); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(max(abs(vStone), ${B.wall?.follow ? 'gScree' : 'max(gScree, gLip)'}), heap * 0.62)) * (1.0 - 0.5 * heap);
         diffuseColor *= texelColor;`);
     // At the edge, lit as the wall's top row is (pictureWalls): the two meshes' slopes and relief drew a line where they meet.
     if (B.wall?.follow) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -1901,6 +1909,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const s1 = rimShift(p1.x, p1.y);
   // A worn lip (see rimDrop) only where this wall starts from the highest ground at that corner, as the ground does.
   const drop = (c: Vector2, t: number) => (Number.isInteger(c.x) && Number.isInteger(c.y) && t >= topLevel(c.x, c.y) * LEVEL_HEIGHT - 0.01 ? rimDrop(c.x, c.y) : 0);
+  const bySlope = !!rampFloorOf(B.id)?.sides && Math.abs(t0 - t1) > 0.1; // a ramp's side, before the lip's own drop
   t0 -= drop(p0, t0);
   t1 -= drop(p1, t1);
   const grid: Vector3[][] = [];
@@ -2046,7 +2055,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       const f = k - Math.floor(k);
       if (d) back += (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.22 * d + (noise(px * 0.45 + y * 0.08, pz * 0.45 - y * 0.08, 1, 93) - 0.5) * 0.5 * d;
       // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
-      const tuck = B.mixed && j === 0 ? 0.04 : 0;
+      const tuck = j !== 0 ? 0 : B.mixed ? 0.04 : bySlope ? 0.04 * Math.min(1, 4 * Math.min(t, 1 - t)) : 0; // (a ramp's sides: a dotted black line there)
       // Sunk under a deck: its top alone, eased back over 0.6, so lower down its rows still meet the rim's.
       // Under the cliffs' picture, an even face: its relief is drawn, a second one only blotted it.
       const even = pictured ? pictured.share * smooth01((top - y - 0.1) / 0.8) : 0;
