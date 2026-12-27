@@ -3766,7 +3766,7 @@ export class AI {
           const best = allies.filter((a) => a !== u && isGod(a.def) && a.maxHp - a.hp >= ab.damage!).sort((a, b) => b.maxHp - b.hp - (a.maxHp - a.hp) || a.id - b.id)[0];
           if (best) cmd = at(u, name, best);
         } else if (name === 'resurrection') {
-          const fallen = w.corpses.filter((c) => c.owner === this.player && w.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, u.x, u.y) <= radius).length;
+          const fallen = w.corpses.filter((c) => c.owner === this.player && w.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, u.x, u.y) <= toFp(ab.range!)).length;
           if (fallen >= Math.min(2, ab.max ?? 1)) cmd = self(u, name);
         } else if (name === 'courroux') {
           const d = this.engaged(u);

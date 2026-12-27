@@ -125,7 +125,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.autoRaise = !e.autoRaise;
     return;
   }
-  if (!ab || this.stranded.has(e.id) || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
+  if (!ab || this.stranded.has(e.id) || (ab.target === 'point' && name !== 'resurrection') || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
   const around = (r: number, test: (t: Entity) => boolean) => [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(r) && test(t));
   if (name === 'cone') {
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
@@ -260,13 +260,8 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
   } else if (name === 'nuee') {
     e.swarm = ticks(ab.duration);
   } else if (name === 'resurrection') {
-    // The side's own fallen soldier of the last `duration` seconds round her, nearest first, back at full health.
-    const fallen = this.raisable(e).slice(0, ab.max);
-    if (!fallen.length) return;
-    for (const c of fallen) {
-      this.corpses.splice(this.corpses.indexOf(c), 1);
-      this.spawn(c.type, e.owner, c.x, c.y);
-    }
+    // On its own (or asked without a point): the fallen soldier nearest her.
+    if (!raise(this, e, this.raisable(e))) return;
   } else if (name === 'boosttransport') {
     // Adrien 20/12: the Transporteur at 3.8 for 15 s, over the units in its way (movement.ts aloft).
     e.boost = ticks(ab.duration);
@@ -286,16 +281,25 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
   this.casts.push({ kind: name!, x: e.x, y: e.y });
 }
 
+/** The first of these bodies back on their feet, at full health; false without any. */
+function raise(w: World, e: Entity, fallen: World['corpses']): boolean {
+  const [c] = fallen;
+  if (!c) return false;
+  w.corpses.splice(w.corpses.indexOf(c), 1);
+  w.spawn(c.type, e.owner, c.x, c.y);
+  return true;
+}
+
 /** Isis's Résurrection (équilibreur 05/12): her side's fallen infantry, light or heavy, of the last `duration` seconds
- * within her radius, nearest first; never a god. */
-export function raisable(this: World, e: Entity): World['corpses'] {
+ * within her reach, or within `radius` of the point aimed at (Adrien 26/12), nearest first; never a god. */
+export function raisable(this: World, e: Entity, x = e.x, y = e.y, reach = spell('resurrection', e.lvl).range!): World['corpses'] {
   const ab = spell('resurrection', e.lvl);
   return this.corpses
     .filter((c) => {
       const d = DEFS[c.type] as UnitDef;
-      return c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !this.hushed(e, ab, 'resurrection', c.x, c.y) && !d.unique && (d.cls === 'BL' || d.cls === 'BA') && !banned(this, e.owner, c.type);
+      return c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, x, y) <= toFp(reach) && !this.hushed(e, ab, 'resurrection', c.x, c.y) && !d.unique && (d.cls === 'BL' || d.cls === 'BA') && !banned(this, e.owner, c.type);
     })
-    .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.tick - b.tick);
+    .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.tick - b.tick);
 }
 
 /** A Sphinx back to flesh, by hand or at its time's end: its cooldown starts then (équilibreur 05/12). */
@@ -364,7 +368,7 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
 const RESOLVED_AIMS = new Set([
   'gel', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion', 'soinsdivins',
   'foudre', 'jetdesable', 'teleportgaia', 'teleportgroupe', 'renvoi', 'acidedissolvant',
-  'regenerant', 'peauderoc', 'reanimation',
+  'regenerant', 'peauderoc', 'reanimation', 'resurrection',
 ]);
 
 /** Entity-targeted spells check the recipient when resolved. Point spells check the aim itself. */
@@ -760,6 +764,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     e.abilityCd = ticks(ab.duration) + ticks(hp / 2);
     this.casts.push({ kind: name, x: t.x, y: t.y });
     return true;
+  } else if (name === 'resurrection') {
+    if (!raise(this, e, this.raisable(e, x, y, ab.radius))) return false;
   } else if (name === 'reanimation') {
     if (banned(this, e.owner, 'cadavre')) return this.say(e.owner, 'Interdit sur cette carte.');
     const i = this.corpses.findIndex((c) => dist(c.x, c.y, x, y) <= toFp(ab.radius!));

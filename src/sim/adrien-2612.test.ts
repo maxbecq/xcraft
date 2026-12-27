@@ -40,3 +40,65 @@ describe('Avatar de Jörmungand', () => {
 describe('Intelligence centrale', () => {
   it('costs 900 minerals', () => expect((DEFS.intelligence as UnitDef).cost).toEqual({ minerals: 900, energy: 0 }));
 });
+
+describe('Résurrection', () => {
+  const field = (lvl = 1) => {
+    const w = world();
+    const isis = Object.assign(w.spawn('isis', 0, 30 * FP, 30 * FP), { lvl, mana: 1 << 30 });
+    const body = (type: string, x: number, owner = 0) => {
+      const c = { owner, type, x: x * FP, y: 30 * FP, tick: w.tick };
+      w.corpses.push(c);
+      return c;
+    };
+    const aim = (x: number) => w.step([{ player: 0, kind: 'ability', ids: [isis.id], name: 'resurrection', x: x * FP, y: 30 * FP }]);
+    const up = () => [...w.entities.values()].filter((e) => e !== isis).map((e) => e.type);
+    return { w, isis, body, aim, up };
+  };
+
+  it('raises the one aimed at, not the nearest to her, then rests 2 s', () => {
+    const { w, isis, body, aim, up } = field();
+    const near = body('nain', 31);
+    const picked = body('walkyrie', 38);
+    aim(38);
+    expect(up()).toEqual(['walkyrie']);
+    expect(w.corpses).toContain(near);
+    expect(w.corpses).not.toContain(picked);
+    expect(w.ready(isis, 'resurrection')).toBe(false);
+    run(w, 1.8);
+    expect(w.ready(isis, 'resurrection')).toBe(false);
+    run(w, 0.3);
+    expect(w.ready(isis, 'resurrection')).toBe(true);
+  });
+
+  it('walks up to a point out of reach', () => {
+    const { w, body, aim, up } = field();
+    body('nain', 45);
+    aim(45);
+    expect(up()).toEqual([]);
+    run(w, 6);
+    expect(up()).toEqual(['nain']);
+  });
+
+  it('keeps her energy where none can rise: no body, one fallen 20 s ago, a god, an enemy', () => {
+    const { isis, body, aim, up } = field();
+    body('nain', 34).tick -= ticks(20);
+    body('thor', 34);
+    body('nain', 34, 1);
+    body('nain', 39);
+    const mana = isis.mana;
+    aim(34);
+    expect(up()).toEqual([]);
+    expect(isis.mana).toBe(mana);
+  });
+
+  it('on its own, or asked without a point, raises the nearest to her', () => {
+    for (const command of ['resurrection', 'autoresurrection']) {
+      const { w, isis, body, up } = field();
+      body('walkyrie', 38);
+      body('nain', 32);
+      w.step([{ player: 0, kind: 'ability', ids: [isis.id], name: command }]);
+      run(w, 0.5);
+      expect(up(), command).toEqual(['nain']);
+    }
+  });
+});

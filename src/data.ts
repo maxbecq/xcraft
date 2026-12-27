@@ -575,7 +575,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   cridegueurre: { name: 'Cri de guerre', effect: 'Odin et les troupes autour frappent plus fort un moment : +10 / +20 / +30 % à 3 / 3,5 / 4 cases, 20 / 25 / 30 s, selon son niveau.', hotkey: 'G', target: 'self', ...BALANCE.abilities.cridegueurre },
   /** Isis (notice): raises allies fallen lately round her (`max` of them). */
   // Équilibreur 05/12: one fallen soldier (light or heavy infantry, never a god), by hand or on its own (right click).
-  resurrection: { name: 'Résurrection', effect: 'Relève un fantassin allié tombé depuis peu autour d\'Isis (infanterie légère ou lourde, jamais un dieu). Clic droit ou Alt + touche : automatique.', hotkey: 'R', target: 'self', ...BALANCE.abilities.resurrection },
+  // Adrien 26/12: aimed at the one to raise, 2 s of rest; `range` is Isis's reach, `radius` how near the click its body
+  // may lie (provisional, as Réanimation's). On its own, or asked without a point, the nearest to her.
+  resurrection: { name: 'Résurrection', effect: `Relève le fantassin allié tombé depuis moins de ${BALANCE.abilities.resurrection.duration} s le plus près du point visé (infanterie légère ou lourde, jamais un dieu), à ${BALANCE.abilities.resurrection.levels.range.join(' / ')} cases selon le niveau d'Isis. Clic droit ou Alt + touche : automatique, sur le plus proche d'elle.`, hotkey: 'R', target: 'point', ...BALANCE.abilities.resurrection },
   /** Isis (Adrien 20/12, 22/12): `damage` hp back to one other god of the side (or an ally's), never on its own. */
   soinsdivins: { name: 'Soins divins', effect: 'Rend 150 / 175 / 200 PV à une autre divinité alliée, à 6 / 7 / 8 cases, selon le niveau d\'Isis.', hotkey: 'O', target: 'point', ...BALANCE.abilities.soinsdivins },
   /** Frigg (notice): takes control of the enemy nearest the point for a while. */

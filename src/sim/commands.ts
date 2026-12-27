@@ -515,7 +515,8 @@ export function apply(this: World, c: Command): void {
         const hush = (e: Entity) => this.hushed(e, spell(c.name!, e.lvl), c.name);
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");
-        if (ab.target !== 'point') {
+        // Résurrection asked without a point (the AI, a replay): on the nearest, as on its own.
+        if (ab.target !== 'point' || (c.name === 'resurrection' && c.x === undefined)) {
           const permitted = casters.filter((e) => !hush(e));
           if (!permitted.length && casters.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
           return void permitted.forEach((e) => this.cast(e, c.name));
