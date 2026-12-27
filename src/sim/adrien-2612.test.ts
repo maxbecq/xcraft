@@ -210,6 +210,21 @@ describe('Hors creep', () => {
   });
 });
 
+// Adrien 27/12 (Q101): « sont arme tire également hors creep ».
+describe('An Assimilateur off the creep', () => {
+  it('fires its weapon, as on it; an armed Tourelle off it does not', () => {
+    for (const [type, fires] of [['assimilateur', true], ['tourelle', false]] as const) {
+      const w = world();
+      const b = Object.assign(w.spawn(type, 0, 30 * FP, 30 * FP), { kit: 'laser' });
+      const foe = Object.assign(w.spawn('golem', 1, 33 * FP, 30 * FP), { held: 1e6 });
+      run(w, 3);
+      expect(w.onCreep(b)).toBe(false);
+      expect(!!w.firing(b), type).toBe(fires);
+      expect(foe.hp < foe.maxHp, type).toBe(fires);
+    }
+  });
+});
+
 describe('A rally point on an energy building', () => {
   it.each([['conseil', 'serf', 'mine'], ['obelisque', 'moissonneur', 'recepteur'], ['obelisque', 'moissonneur', 'recepteurarme'], ['intelligence', 'drone', 'assimilateur'], ['gaia', 'esprit', 'puitsdivin']])(
     "from %s, a new %s goes straight into the %s; full, beside it",

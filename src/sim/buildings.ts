@@ -506,6 +506,15 @@ export function moduleGroup(this: World, e: Entity): Entity[] {
   return [host, ...[...this.entities.values()].filter((m) => m.host === host.id && (m.def as BuildingDef).moduleOf && m.buildLeft === 0)];
 }
 
+/** What the rules stop of a Z building off its creep; none on it. An Assimilateur's weapon fires there all the same
+ * (Adrien 27/12, Q101). */
+function offCreep(w: World, b: Entity): { shoots: boolean; produces: boolean; energy: boolean } | undefined {
+  const def = b.def as BuildingDef;
+  if (def.faction !== 'z' || (!def.needsPower && !def.addon) || w.onCreep(b)) return undefined;
+  const rule = BALANCE.rules.z.offCreep;
+  return def.energyRate ? { ...rule, shoots: true } : rule;
+}
+
 export function operate(this: World, b: Entity): void {
   if (this.inert(b)) return; // Bac à sable: neither shoots, mends nor makes anything
   if (b.buildLeft > 0) {
@@ -538,7 +547,7 @@ export function operate(this: World, b: Entity): void {
   // off its creep neither (équilibreur 22/11).
   if (b.frozen > 0 || b.phased > 0) return;
   // Proposition 6 (provisional): what a Z building off its creep stops doing (all of it), its hp kept.
-  const off = def.faction === 'z' && (def.needsPower || def.addon) && !this.onCreep(b) ? BALANCE.rules.z.offCreep : undefined;
+  const off = offCreep(this, b);
   // Defences (Orbe plasma) shoot the closest enemy unit in range.
   // An Orbe plasma being redeployed does not shoot (équilibreur 24/11).
   const attack = (off && !off.shoots) || b.muted > 0 ? undefined : this.weapon(b);
@@ -584,8 +593,7 @@ export function operate(this: World, b: Entity): void {
  */
 export function firing(this: World, b: Entity): ReturnType<World['weapon']> {
   if (b.buildLeft > 0 || b.frozen > 0 || b.phased > 0 || b.muted > 0) return undefined;
-  const def = b.def as BuildingDef;
-  const off = def.faction === 'z' && (def.needsPower || def.addon) && !this.onCreep(b) ? BALANCE.rules.z.offCreep : undefined;
+  const off = offCreep(this, b);
   return off && !off.shoots ? undefined : this.weapon(b);
 }
 

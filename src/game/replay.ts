@@ -228,6 +228,7 @@ export function parseReplay(text: string): Replay | string {
 //     Isis's Résurrection aimed, 2 s of rest; the Voile de nuage hides infantry alone; Jörmungand's avatar 30 s; the
 //     Antre at 700 and its Bienfaits de l'expansion; Gaïa's levels at 700 and 900, 50 and 60 s; the Intelligence
 //     centrale at 900. An ally told to hold its position never steps aside; a worker rallied on an energy building goes in.
+//     His answer of 27/12: an Assimilateur's weapon fires off the creep too.
 export const REPLAY_RULES = 61;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
