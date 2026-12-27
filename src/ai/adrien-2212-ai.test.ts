@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
-import type { Faction } from '../data';
+import { DEFS, type Faction, type UnitDef } from '../data';
 import { AI } from './ai';
 
 /** The AI with Adrien's answers of 21/12 (Q30-Q62). */
@@ -39,6 +39,20 @@ function orders(w: World, ai: AI, seconds: number, each = (_: Command[]) => {}):
 }
 
 describe('AI, Adrien 21/12', () => {
+  it('summons a god with one place left in the supply once Offrandes are offered, not before (Adrien 26/12)', () => {
+    for (const offered of [false, true]) {
+      const { w, ai, at } = arena(['dieux', 'humains']);
+      w.tick = thinkTick(20);
+      if (offered) w.players[0].upgrades.offrandes = 1;
+      const { max } = w.supply(0);
+      for (let i = 0; w.supply(0).used < max - 1; i++) at('nain', 0, (i % 6) - 3, Math.floor(i / 6) - 3);
+      expect(max - w.supply(0).used).toBe(1);
+      [w.players[0].minerals, w.players[0].energy] = [5000, 5000];
+      const gods = orders(w, ai, 2).filter((c) => c.kind === 'train' && !!(DEFS[c.type] as UnitDef).unique);
+      expect(gods.length > 0, `offered ${offered}`).toBe(offered);
+    }
+  });
+
   it('Odin raises his Cri de guerre over a fight (Q30/Q54)', () => {
     const { w, ai, at } = arena(['dieux', 'humains']);
     w.tick = thinkTick(20);

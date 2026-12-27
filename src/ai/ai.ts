@@ -604,7 +604,7 @@ export class AI {
     const nextGod = this.nextGod(ctx);
     // Never below nothing: a cost of nothing (a Puits divin, a Nain, Thor's levels) is still paid. Only for a god with
     // room in supply: one that cannot be summoned kept its energy from research for nothing.
-    if (nextGod && ctx.gods.length && ctx.free >= (DEFS[nextGod] as UnitDef).supply) ctx.godEnergy = Math.min((DEFS[nextGod] as UnitDef).cost.energy, Math.max(0, ctx.energy));
+    if (nextGod && ctx.gods.length && ctx.free >= w.supplyOf(this.player, nextGod)) ctx.godEnergy = Math.min((DEFS[nextGod] as UnitDef).cost.energy, Math.max(0, ctx.energy));
     ctx.energy -= ctx.godEnergy;
     this.place(ctx);
     this.research(ctx);
@@ -2301,7 +2301,7 @@ export class AI {
       const def = next && (DEFS[next] as UnitDef);
       ctx.energy += ctx.godEnergy;
       if (next && def) {
-        if (ctx.minerals >= def.cost.minerals && ctx.energy >= def.cost.energy && this.room(ctx) >= def.supply) {
+        if (ctx.minerals >= def.cost.minerals && ctx.energy >= def.cost.energy && this.room(ctx) >= w.supplyOf(this.player, next)) {
           ctx.out.push({ player: this.player, kind: 'train', ids: [home.id], type: next });
           ctx.minerals -= def.cost.minerals;
           ctx.energy -= def.cost.energy;
@@ -2310,7 +2310,7 @@ export class AI {
         // Sphinx took the Puits' whole output: Apollon, due at minute 5, never came, nor Odin, and with two gods
         // summoning one unit at a time 1000 to 5000 minerals lay unspent from minute 6 to 12).
         // Only for a god with room in supply, after what this turn already ordered: one that cannot come keeps nothing.
-        else if (gods.length && this.room(ctx) >= def.supply) {
+        else if (gods.length && this.room(ctx) >= w.supplyOf(this.player, next)) {
           // Doctrine: its minerals kept only once most of its energy is there; short of energy, the minerals held for it
           // starved the troops (Dieux at 500 to 900 minerals, their gods idle, waiting for Seth's 200 energy).
           if (this.doctrine === LEGACY || ctx.energy * 2 >= def.cost.energy) ctx.minerals -= def.cost.minerals;
@@ -4019,7 +4019,7 @@ export class AI {
     const trainable = (t: string) => ready.some((e) => (e.type === f.workerFrom && t === f.worker) || (e.def.kind === 'unit' && !!(e.def as UnitDef).trains?.includes(t))) || ready.some((b) => b.def.kind === 'building' && ((b.def as BuildingDef).trains?.includes(t) || (b.def as BuildingDef).addons?.some((a) => pays((DEFS[a] as BuildingDef).cost) && (DEFS[a] as BuildingDef).trains?.includes(t) && w.addonsOf(b) < BALANCE.rules.z.podAddons && !!w.addonSpot(b, a))));
     // With room for it in supply (a Plate-forme alone gives none).
     const sup = queuedSupply(w, this.player);
-    const cannotPay = [f.worker, ...f.army.map(([t]) => t), ...(f.gods ?? [])].every((t) => !(pays((DEFS[t] as UnitDef).cost) && trainable(t) && sup.max - sup.used >= (DEFS[t] as UnitDef).supply));
+    const cannotPay = [f.worker, ...f.army.map(([t]) => t), ...(f.gods ?? [])].every((t) => !(pays((DEFS[t] as UnitDef).cost) && trainable(t) && sup.max - sup.used >= w.supplyOf(this.player, t)));
     const beaten =
       cannotPay &&
       // A headquarters' site rising (by itself or with a worker left to raise it) is hope too: the economy restarts once
@@ -4036,7 +4036,7 @@ export class AI {
   /** Supply left this turn: free supply less what the units ordered this turn take (not research, morphs, add-ons). */
   private room(ctx: Turn): number {
     let used = 0;
-    for (const o of ctx.out) if (o.kind === 'train' && DEFS[o.type]?.kind === 'unit') used += (DEFS[o.type] as UnitDef).supply;
+    for (const o of ctx.out) if (o.kind === 'train' && DEFS[o.type]) used += this.world.supplyOf(this.player, o.type);
     return ctx.free - used;
   }
 
