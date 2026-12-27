@@ -3007,8 +3007,8 @@ export class EntityRenderer {
         const p = 1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime);
         if (m.parts && !m.parts.visible && p >= PARTS_FROM) {
           m.parts.visible = true;
-          // dust at its foot for what stands there, none for what comes on its roof (OWN_PARTS)
-          if (!OWN_PARTS[to] && this.inView(v.root.position.x, v.root.position.z)) this.raiseDust(v, e);
+          // dust at the foot of the Grande Alchimisterie's vats alone (the user 26/12, backlog 638: no dust as walls come up)
+          if (to === 'grandealchimisterie' && this.inView(v.root.position.x, v.root.position.z)) this.raiseDust(v, e);
         }
         // whole as they come, then down again but for its crane, or it would hide them
         return m.scaffold.work(p, !m.parts ? p : p < PARTS_FROM ? p / PARTS_FROM : Math.max(0, 1 - ((p - PARTS_FROM) * (DEFS[to] as BuildingDef).buildTime) / PARTS_CLEAR_S));

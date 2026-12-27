@@ -378,7 +378,7 @@ it("a type's site pictures are let go once none has stood for a while, never the
   expect(new Set(freed)).toEqual(new Set(siteFiles('caserne')));
 });
 
-it("the Conseil's evolution has the great dome's gold ribs, without its glass, at the Conseil's own size", () => {
+it("the Conseil's evolution has the great dome's gold ribs, without its glass, at the Conseil's own size; the Silo's has its open tower over the Grenier's ridge", () => {
   const names = gltf('grandconseil').nodes.map((n: { name: string }) => n.name).filter((n: string) => OWN_PARTS.grandconseil.test(n));
   expect(names.sort()).toEqual(['dorure', 'fx_nervures']);
   const part = (name: string) => Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name });
@@ -395,4 +395,9 @@ it("the Conseil's evolution has the great dome's gold ribs, without its glass, a
   expect(parts!.scale.x).toBe(1);
   expect(r.views.get(b.id)!.morph!.parts!.visible).toBe(true);
   expect(COMING.get(r.views.get(b.id)!.model)?.getObjectByName('base')).toBeDefined(); // its programs asked for ahead
+  const top = (file: { nodes: any[]; meshes: any[]; accessors: any[] }) => {
+    const [n] = file.nodes, a = file.accessors[file.meshes[n.mesh].primitives[0].attributes.POSITION];
+    return (n.translation?.[1] ?? 0) + (a.normalized ? a.max[1] / ({ 5122: 32767, 5120: 127 } as Record<number, number>)[a.componentType] : a.max[1]) * (n.scale?.[1] ?? 1);
+  };
+  expect(top(gltf('silo-tour'))).toBeGreaterThan(top(gltf('grenier')));
 });
