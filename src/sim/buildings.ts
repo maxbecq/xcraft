@@ -459,7 +459,8 @@ export function levelOffer(this: World, g: Entity): { cost: Cost; seconds: numbe
 
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
 export function trainTime(this: World, b: Entity, type: string): number {
-  if (type === 'niveau' && (b.def as UnitDef).levels) return ticks(this.levelOffer(b).seconds);
+  // One ordered keeps its time, as its price: an Antre raised or lost meanwhile changes neither, nor its bar.
+  if (type === 'niveau' && (b.def as UnitDef).levels) return ticks(((b.queue.includes('niveau') && b.levelPaid) || this.levelOffer(b)).seconds);
   // A god summons in its base time divided by its level (XC.doc 2008); a building raised by Gaïa keeps her level only
   // to materialise faster.
   const t = idiv(ticks((DEFS[type] as UnitDef | UpgradeDef).buildTime), b.def.kind === 'unit' ? b.lvl : 1);

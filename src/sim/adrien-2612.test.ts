@@ -173,6 +173,34 @@ describe("Bienfaits de l'expansion", () => {
   });
 });
 
+describe("Gaïa's level ordered", () => {
+  it('keeps its time as its price, whatever becomes of the Antres, first in her queue or not', () => {
+    for (const waiting of [false, true]) {
+      const w = world();
+      const gaia = w.spawn('gaia', 0, 30 * FP, 30 * FP);
+      const lair = (n: number) => w.spawn('antre', 0, (20 + 8 * n) * FP, 50 * FP);
+      const first = lair(0);
+      w.players[0].minerals = w.players[0].energy = 5000;
+      if (waiting) w.step([{ player: 0, kind: 'train', ids: [gaia.id], type: 'esprit' }]);
+      w.step([{ player: 0, kind: 'train', ids: [gaia.id], type: 'niveau' }]);
+      expect(gaia.queue).toEqual(waiting ? ['esprit', 'niveau'] : ['niveau']);
+      const total = ticks(45);
+      expect(w.trainTime(gaia, 'niveau')).toBe(total);
+      for (const n of [1, 2, 3]) lair(n);
+      expect(w.trainTime(gaia, 'niveau')).toBe(total);
+      for (const b of w.entities.values()) if (b.type === 'antre') b.hp = 0;
+      expect(first.hp).toBe(0);
+      while (gaia.queue[0] !== 'niveau') w.step([]);
+      expect(gaia.trainLeft).toBeLessThanOrEqual(total);
+      expect(gaia.trainLeft).toBeGreaterThan(total - 3);
+      expect(w.trainTime(gaia, 'niveau')).toBe(total);
+      run(w, 46);
+      expect(gaia.lvl).toBe(2);
+      expect(w.trainTime(gaia, 'niveau')).toBe(ticks(w.levelOffer(gaia).seconds)); // the next one, not ordered yet
+    }
+  });
+});
+
 describe('Hors creep', () => {
   it('is said of a Z building stopped off the creep, not of an Assimilateur, which works there', () => {
     const w = world();

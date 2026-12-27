@@ -257,9 +257,9 @@ export function apply(this: World, c: Command): void {
         const g = gods.find((u) => u.lvl < (u.def as UnitDef).levels!.hp.length);
         if (!g) return void (gods.length && this.say(c.player, `${gods[0].def.name} est déjà au niveau maximal.`));
         if (g.queue.length >= 5) return void this.say(c.player, "File d'attente pleine.");
-        const { cost } = this.levelOffer(g);
-        if (!this.pay(c.player, { cost })) return;
-        g.levelPaid = cost;
+        const offer = this.levelOffer(g);
+        if (!this.pay(c.player, offer)) return;
+        g.levelPaid = offer;
         this.enqueue(g, 'niveau');
         return;
       }
@@ -405,7 +405,7 @@ export function apply(this: World, c: Command): void {
           if (this.fallen.has(this.moduleOf(b, b.queue[i])?.id ?? 0)) continue;
           const [t] = b.queue.splice(i, 1);
           const [kit] = b.kits.splice(i, 1);
-          this.refund(c.player, t === 'niveau' ? { cost: b.levelPaid ?? this.levelOffer(b).cost } : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });
+          this.refund(c.player, t === 'niveau' ? b.levelPaid ?? this.levelOffer(b) : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });
           // An extension taken out: its module's site with it.
           const rising = this.moduleOf(b, t);
           if (rising) {
