@@ -620,6 +620,67 @@ export interface Rig {
 /** A vertex where its rest pose puts it (procRig's bounds). */
 const REST = new Vector3();
 
+/** A calf's rings (addCalves): height from the ankle (0) up to under the robe (1), radius (model units). */
+const CALF = [[-0.35, 0.055], [0, 0.06], [0.35, 0.07], [0.7, 0.08], [1, 0.08]];
+const CALF_SIDES = 8;
+
+/**
+ * Feet marked by the model (`_foot`) and welded to the robe's hem (Isis, Frigg): the faces between a foot and
+ * the robe, or the other foot, drew out into long blades at each step, with no leg above the foot (Adrien, 26/12,
+ * « pieds qui s’allongent et apparaissent sans jambes »). Those faces taken out, and a plain calf added in the instep's
+ * colour, from inside each foot up under the robe (to `top`). Gives the first added vertex, its ring its place after it / CALF_SIDES;
+ * undefined for a mesh without both feet marked.
+ */
+export function addCalves(g: BufferGeometry, ankle: [number, number], top: number): number | undefined {
+  const mark = g.getAttribute('_foot');
+  if (!mark || !g.index) return;
+  const pos = g.getAttribute('position');
+  const n = pos.count;
+  const feet = [1, -1].map((s) => Array.from({ length: n }, (_, i) => i).filter((i) => Math.sign(mark.getX(i)) === s));
+  if (feet.some((f) => !f.length)) return;
+  const ix: number[] = [];
+  for (let t = 0; t < g.index.count; t += 3) {
+    const [a, b, c] = [g.index.getX(t), g.index.getX(t + 1), g.index.getX(t + 2)];
+    const s = Math.sign(mark.getX(a));
+    if (s === Math.sign(mark.getX(b)) && s === Math.sign(mark.getX(c))) ix.push(a, b, c);
+  }
+  const rings = CALF.length;
+  const added = 2 * rings * CALF_SIDES;
+  const at = feet.map((f) => {
+    // the ankle's middle, and the instep vertex whose colour the calf takes
+    const near = f.filter((i) => Math.abs(pos.getZ(i) - ankle[1]) < 0.12);
+    const xs = (near.length ? near : f).map((i) => pos.getX(i));
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const far = (i: number) => Math.hypot(pos.getX(i) - x, pos.getY(i) - ankle[0] - 0.05, pos.getZ(i) - ankle[1] - 0.08);
+    return { x, skin: f.reduce((b, i) => (far(i) < far(b) ? i : b)) };
+  });
+  for (const [name, old] of Object.entries(g.attributes)) {
+    const size = old.itemSize;
+    const array = new (old.array.constructor as Float32ArrayConstructor)((n + added) * size);
+    const a = new BufferAttribute(array, size, old.normalized);
+    for (let i = 0; i < n + added; i++) {
+      const from = i < n ? i : at[i - n < added / 2 ? 0 : 1].skin;
+      for (let k = 0; k < size; k++) a.setComponent(i, k, i >= n && name === '_foot' ? 0 : old.getComponent(from, k));
+    }
+    g.setAttribute(name, a);
+  }
+  const p = g.getAttribute('position');
+  const normal = g.getAttribute('normal');
+  let v = n;
+  for (const { x } of at)
+    for (const [r, [h, rad]] of CALF.entries())
+      for (let k = 0; k < CALF_SIDES; k++, v++) {
+        const a = (k / CALF_SIDES) * Math.PI * 2;
+        p.setXYZ(v, x + Math.cos(a) * rad, ankle[0] + (h < 0 ? h * ankle[0] : h * (top - ankle[0])), ankle[1] + Math.sin(a) * rad);
+        normal?.setXYZ(v, Math.cos(a), 0, Math.sin(a));
+        if (r === rings - 1) continue;
+        const next = v - k + ((k + 1) % CALF_SIDES);
+        ix.push(v, v + CALF_SIDES, next, next, v + CALF_SIDES, next + CALF_SIDES);
+      }
+  g.setIndex(ix);
+  return n;
+}
+
 /**
  * Turns a Dieux model into skinned meshes bound to a skeleton made from `spec` (one mesh per material still: no
  * draw call added). The bones stand apart from the scene, in the model's own frame, bound detached: every mesh of
@@ -765,6 +826,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       g.setAttribute('position', new BufferAttribute(f, 3));
     }
     if (!mesh.matrixWorld.equals(new Matrix4())) g.applyMatrix4(mesh.matrixWorld);
+    const calves = spec.foot && spec.knee ? addCalves(g, spec.foot.ankle, spec.knee * (spec.skirt ? 0.5 : 0.65)) : undefined;
     const pos = g.getAttribute('position');
     // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
     const cape = g.getAttribute('_cape');
@@ -865,7 +927,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // x = 0 split between both, left behind or sheared as the foot went and rolled.
       const side = footSides ? footSides.getX(i) : 0;
       if (side && feet.length === 2) {
-        const f = 1 - smooth(spec.foot!.ankle[0] + 0.05, spec.foot!.ankle[0] + 0.15, p.y);
+        // (all of it once cut from the robe, addCalves)
+        const f = calves !== undefined ? 1 : 1 - smooth(spec.foot!.ankle[0] + 0.05, spec.foot!.ankle[0] + 0.15, p.y);
         for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
         w[index(feet[side > 0 ? 0 : 1])] += f;
       }
@@ -986,6 +1049,16 @@ export function procRig(scene: Group, spec: RigSpec): void {
         for (let k = 0; k < w.length; k++) w[k] *= 1 - mark;
         w[index(forearm)] += cuff;
         w[index(arms[held])] += mark - cuff;
+      }
+      // A calf (addCalves): its two lowest rings on its foot, the rest off its shin onto the hips as it rises: the robe
+      // follows the stride less than the shin does, and the calf's top stood out in front of it (all the more a robe
+      // on its own panels, RigSpec.skirt).
+      if (calves !== undefined && i >= calves) {
+        const ring = Math.floor((i - calves) / CALF_SIDES);
+        w.fill(0);
+        const [leg, up] = [ring < CALF.length ? 0 : 1, CALF[ring % CALF.length][0]];
+        w[index((up <= 0 ? feet : shins)[leg])] = up <= 0 ? 1 : 1 - up * (skirt.length ? 1 : 0.6);
+        if (up > 0) w[index(hips)] = up * (skirt.length ? 1 : 0.6);
       }
       // The four strongest, normalised.
       // (Picked in place, as a stable sort would order them: no arrays made a vertex, a good part of the rigging's time.)

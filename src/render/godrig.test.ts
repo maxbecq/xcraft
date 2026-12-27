@@ -1,6 +1,6 @@
-import { BoxGeometry, BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D, SkinnedMesh, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { crumble, findRig, procRig, RIGS, type Rig, stepRig } from './godrig';
+import { addCalves, crumble, findRig, procRig, RIGS, type Rig, stepRig } from './godrig';
 
 /** A bare Nain skeleton (hips, torso, two legs, two arms), as procRig builds it, walked straight ahead along +z. */
 function walk(speed: number, seconds: number) {
@@ -437,5 +437,36 @@ describe('the Golem of stones (RigSpec.stones)', () => {
     }
     expect(thigh.held).toBe(false);
     expect(thigh.bone.position.distanceTo(thigh.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
+  });
+});
+
+describe('addCalves', () => {
+  it('cuts each marked foot from the robe and the other foot, and adds a calf over each (Adrien 26/12)', () => {
+    const g = new BufferGeometry();
+    // left foot 0-2, right foot 3-5, robe 6-8
+    const xyz = [0.1, 0, 0, 0.3, 0, 0, 0.2, 0.1, 0.1, -0.1, 0, 0, -0.3, 0, 0, -0.2, 0.1, 0.1, 0, 0.3, 0, 0.2, 0.3, 0, -0.2, 0.3, 0];
+    g.setAttribute('position', new BufferAttribute(new Float32Array(xyz), 3));
+    g.setAttribute('_foot', new BufferAttribute(new Int8Array([127, 127, 127, -127, -127, -127, 0, 0, 0]), 1, true));
+    g.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 7, 6, 0, 3, 6]);
+    expect(addCalves(g, [0.12, 0], 0.5)).toBe(9);
+    const ix = Array.from(g.index!.array);
+    expect(ix.slice(0, 9)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(ix.slice(9).every((i) => i >= 9)).toBe(true);
+    const pos = g.getAttribute('position');
+    const half = (pos.count - 9) / 2;
+    for (const [from, x] of [[9, 0.2], [9 + half, -0.2]]) {
+      const ys = Array.from({ length: half }, (_, i) => pos.getY(from + i));
+      expect(Math.min(...ys)).toBeLessThan(0.12);
+      expect(Math.max(...ys)).toBeCloseTo(0.5);
+      for (let i = 0; i < half; i++) expect(Math.abs(pos.getX(from + i) - x)).toBeLessThan(0.1);
+    }
+    expect(g.getAttribute('_foot').getX(9)).toBe(0);
+  });
+  it('leaves a mesh without both feet marked as it is', () => {
+    const g = new BoxGeometry();
+    g.setAttribute('_foot', new BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
+    const n = g.getAttribute('position').count;
+    expect(addCalves(g, [0.12, 0], 0.5)).toBeUndefined();
+    expect(g.getAttribute('position').count).toBe(n);
   });
 });
