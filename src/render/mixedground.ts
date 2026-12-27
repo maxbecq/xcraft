@@ -127,8 +127,11 @@ export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
         float along = end.g > 0.5 ? gp.y : gp.x;
         along += 0.06 * sin(past * 5.3 + along * 1.7);
         float run = 1.1 + 0.29 * sin(along * 1.55 + 0.8 * sin(along * 0.71)) + 0.15 * sin(along * 4.01 + 1.1 * sin(along * 1.3)) + 0.07 * sin(along * 11.72 + 1.2 * sin(along * 2.3));
-        float zq = max(way, (1.0 - smoothstep(run - 0.6, run + 0.3, past)) * (1.0 - smoothstep(2.8, 3.6, past)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, rampStone, heightBlend(zq, diffuseColor.rgb, rampStone));
+        float zq = max(way, (1.0 - smoothstep(run - 0.58, run + 0.9, past)) * (1.0 - smoothstep(2.8, 3.6, past)));
+        // A soft fade into the sand (the user, 27/12: « Ajoute un bord en fondu »), some half a tile wide, its stones still last to go; whole on
+        // the ramp itself, where zq is 1.
+        float stand = dot(rampStone - diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 5.0 * zq * (1.0 - zq);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rampStone, smoothstep(0.1, 0.9, zq + stand));
         diffuseColor.rgb *= vColor.ggg;
       }`,
       )
@@ -157,7 +160,7 @@ export function rampEnds(map: GameMap): DataTexture {
         if (!t || (!t.ramp && t.level !== beyond.level)) continue;
         const ahead = px * dx + py * dy;
         const aside = Math.max(0, Math.abs(px * dy + py * dx) - 0.5);
-        const far = ahead >= 0 ? Math.hypot(ahead, aside * 2.2) : aside * 3 + 4 * Math.max(0, -ahead - (aside ? 0 : 0.5));
+        const far = ahead >= 0 ? Math.hypot(ahead, aside * 3.2) : aside * 4 + 4 * Math.max(0, -ahead - (aside ? 0 : 0.5));
         const [i, v] = [(y * w + x) * 2, Math.round((far / R) * 255)];
         if (v < d[i]) [d[i], d[i + 1]] = [v, dx ? 255 : 0];
       }
