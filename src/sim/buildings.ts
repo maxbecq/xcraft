@@ -838,7 +838,7 @@ export function retype(this: World, e: Entity, type: string): void {
 
 /**
  * Sends a unit just out of `b` to its rally point. None: workers go mining, the others stay. On open ground: there.
- * On a thing: a field is mined by a worker, others go beside it; a friendly unit is followed; a friendly building,
+ * On a thing: a field is mined by a worker, others go beside it; an energy building of its side, entered by a worker; a friendly unit is followed; a friendly building,
  * gone beside; a visible enemy, attacked (by those that can hit it). A thing gone or an enemy out of sight: its last known place.
  */
 export function rallyOn(this: World, u: Entity, b: Entity): void {
@@ -864,6 +864,8 @@ export function rallyOn(this: World, u: Entity, b: Entity): void {
   if (t.def.kind === 'unit') return this.setOrder(u, { kind: 'follow', target: t.id, lx: t.x, ly: t.y });
   // A Fortin (the balancer, 2026-11-22): the unit goes in, if it may and there is room.
   if (t.type === 'fortin' && t.owner === u.owner && t.buildLeft === 0 && this.boards(u, t) && this.load(t, u) <= this.room(t)) return this.setOrder(u, { kind: 'enter', target: t.id });
+  // An energy building of any side (Adrien 26/12): the worker goes in to work it, as told to by hand; full, beside it.
+  if (worker && (t.def as BuildingDef).energyRate && t.owner === u.owner && t.buildLeft === 0 && this.boards(u, t) && this.load(t, u) <= this.room(t)) return this.setOrder(u, { kind: 'enter', target: t.id });
   this.setOrder(u, this.beside(t, b));
 }
 

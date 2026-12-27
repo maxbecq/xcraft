@@ -169,3 +169,28 @@ describe('Hors creep', () => {
     expect([stoppedOffCreep(w, k), stoppedOffCreep(w, energy)]).toEqual([true, false]);
   });
 });
+
+describe('A rally point on an energy building', () => {
+  it.each([['conseil', 'serf', 'mine'], ['obelisque', 'moissonneur', 'recepteur'], ['obelisque', 'moissonneur', 'recepteurarme'], ['intelligence', 'drone', 'assimilateur'], ['gaia', 'esprit', 'puitsdivin']])(
+    "from %s, a new %s goes straight into the %s; full, beside it",
+    (from, worker, energy) => {
+      const w = world();
+      const host = w.spawn(from, 0, 30 * FP, 30 * FP);
+      const well = w.spawn(energy, 0, 40 * FP, 30 * FP);
+      w.step([{ player: 0, kind: 'smart', ids: [host.id], x: well.x, y: well.y, target: well.id }]);
+      if (from !== 'gaia') expect(host.rallyTarget).toBe(well.id);
+      else w.setRally(host, well, well);
+      const out = () => {
+        const u = w.spawn(worker, 0, 34 * FP, 30 * FP);
+        w.rallyOn(u, host);
+        return u;
+      };
+      const first = out();
+      expect(first.order).toMatchObject({ kind: 'enter', target: well.id });
+      run(w, 8);
+      expect(first.inside).toBe(well.id);
+      while (w.load(well) < w.room(well)) w.spawn(worker, 0, 34 * FP, 30 * FP).inside = well.id;
+      expect(out().order?.kind).toBe('move');
+    },
+  );
+});
