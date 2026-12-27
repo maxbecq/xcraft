@@ -14,16 +14,23 @@ base, flo = [], []
 # Toutes les lignes bleues et cyan vont dans des objets séparés fx_cyan_*, pour que le jeu y fasse pulser la lueur.
 CY = {k: [] for k in ("fut", "angles", "socles")}
 CUT = []  # (pièce de marbre, gabarits à creuser dedans)
-quad = lambda name, pts, mat: mesh(name, pts, [list(range(len(pts)))], mat, 0)
 
 
-def rainure(cible, cle, yf, x0, w0, z0, x1, w1, z1, d, T, lueur=None):
+def quad(name, pts, mat):
+    """Face seule, tournée dans l'ordre de ses points : mesh() recalcule les normales, au hasard pour une face isolée,
+    et le jeu ne dessine pas l'envers (Blender, si)."""
+    o = mesh(name, pts, [list(range(len(pts)))], mat, 0); a, b, c = (Vector(q) for q in pts[:3])
+    if o.data.polygons[0].normal.dot((b - a).cross(c - a)) < 0: o.data.flip_normals()
+    return o
+
+
+def rainure(cible, cle, yf, x0, w0, z0, x1, w1, z1, d, T, lueur=None, bleu=True):
     """Rainure creusée de d dans une face de normale -y, d'équation y = yf(z) : centre et largeur en bas puis en haut.
-    Renvoie le gabarit à soustraire de la pièce ; pose le fond bleu, et une bande cyan (largeur relative, z bas, z haut) si lueur."""
+    Renvoie le gabarit à soustraire de la pièce ; pose le fond bleu (si bleu), et une bande cyan (largeur relative, z bas, z haut) si lueur."""
     p = [(x0 - w0 / 2, z0), (x0 + w0 / 2, z0), (x1 + w1 / 2, z1), (x1 - w1 / 2, z1)]
     v = [(x, yf(z) - 0.06, z) for x, z in p] + [(x, yf(z) + d, z) for x, z in p]
     g = place(mesh("gabarit", v, [[0, 1, 2, 3], [7, 6, 5, 4]] + [[i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i] for i in range(4)], M, 0), T)
-    CY[cle].append(place(quad("rainure", [(x, yf(z) + d - 0.003, z) for x, z in p], BL), T))
+    if bleu: CY[cle].append(place(quad("rainure", [(x, yf(z) + d - 0.003, z) for x, z in p], BL), T))
     if lueur:
         k, za, zb = lueur; xa = lambda z: x0 + (x1 - x0) * (z - z0) / (z1 - z0); wa = lambda z: k * (w0 + (w1 - w0) * (z - z0) / (z1 - z0))
         CY[cle].append(place(quad("lueur", [(xa(za) - wa(za) / 2, yf(za) + d - 0.008, za), (xa(za) + wa(za) / 2, yf(za) + d - 0.008, za),
@@ -31,15 +38,16 @@ def rainure(cible, cle, yf, x0, w0, z0, x1, w1, z1, d, T, lueur=None):
     return g
 
 
-def creux_plat(cle, x0, x1, y0, y1, zf, d, T, vertical=False):
+def creux_plat(cle, x0, x1, y0, y1, zf, d, T, vertical=False, bleu=True):
     """Suite d'une rainure sur un dessus (fond à zf - d) ou sur une paroi verticale de normale -y (y0 : paroi, fond à y0 + d)."""
     if vertical:
         g = box("gabarit", (x0 + x1) / 2, y0 + d / 2 - 0.03, zf, x1 - x0, d + 0.06, y1 - zf, M, 0)  # ici zf et y1 sont le bas et le haut
         s = quad("rainure", [(x0, y0 + d - 0.003, zf), (x1, y0 + d - 0.003, zf), (x1, y0 + d - 0.003, y1), (x0, y0 + d - 0.003, y1)], BL)
     else:
         g = box("gabarit", (x0 + x1) / 2, (y0 + y1) / 2, zf - d, x1 - x0, y1 - y0, d + 0.06, M, 0)
-        s = quad("rainure", [(x0, y0, zf - d + 0.003), (x1, y0, zf - d + 0.003), (x1, y1, zf - d + 0.003), (x0, y1, zf - d + 0.003)], BL)
-    CY[cle].append(place(s, T)); return place(g, T)
+        s = bleu and quad("rainure", [(x0, y0, zf - d + 0.003), (x1, y0, zf - d + 0.003), (x1, y1, zf - d + 0.003), (x0, y1, zf - d + 0.003)], BL)
+    if s: CY[cle].append(place(s, T))
+    return place(g, T)
 
 
 # ---- Socle : dalle à rebord ; terrasse basse qui occupe l'arrière, alignée sur le rebord (un seul mur au dos) ;
@@ -57,6 +65,7 @@ for a in (0, 90):
 
 # ---- Coins : socle tronconique, tablette, petit obélisque. Sur chaque face : une rainure bleue creusée au centre du socle,
 # qui se poursuit sur son dessus, monte sur la tablette et la traverse ; une fente creusée sur le petit obélisque.
+# Sans fond bleu (bleu=False) : ceux que le jeu n'a jamais montrés, à l'envers jusqu'au 27/12, absents aussi de la planche.
 MZ, MH, MS0, MS1 = PT + 0.12, 2.2, 0.76, 0.26
 ps = lambda z: -(P0 + (P1 - P0) * (z - SL) / (PT - SL)) / 2
 ms = lambda z: -(MS0 + (MS1 - MS0) * (z - MZ) / MH) / 2
@@ -70,10 +79,10 @@ for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
     for j in range(4):
         R = T @ rotz(90 * j); w = 0.2
         gs.append(rainure(socle, "socles", ps, 0, w, SL + 0.1, 0, w, PT + 0.02, 0.045, R))
-        gs.append(creux_plat("socles", -w / 2, w / 2, -P1 / 2 - 0.02, -TB / 2 + 0.02, PT, 0.045, R))
+        gs.append(creux_plat("socles", -w / 2, w / 2, -P1 / 2 - 0.02, -TB / 2 + 0.02, PT, 0.045, R, bleu=False))
         gt.append(creux_plat("socles", -w / 2, w / 2, -TB / 2, PT + 0.14, PT - 0.02, 0.045, R, vertical=True))
         gt.append(creux_plat("socles", -w / 2, w / 2, -TB / 2 - 0.02, -MS0 / 2 + 0.02, PT + 0.12, 0.045, R))
-        gm.append(rainure(mini, "angles", ms, 0, 0.19, MZ + 0.3, 0, 0.08, MZ + MH - 0.45, 0.04, R, (0.5, MZ + 0.38, MZ + 1.1)))
+        gm.append(rainure(mini, "angles", ms, 0, 0.19, MZ + 0.3, 0, 0.08, MZ + MH - 0.45, 0.04, R, (0.5, MZ + 0.38, MZ + 1.1), bleu=False))
     CUT += [(socle, gs), (tab, gt), (mini, gm)]
 
 # ---- Obélisque en lévitation : fût large au pied et fin au sommet, pointe, une rainure creusée au centre de chaque face
@@ -95,7 +104,7 @@ for sg in (-1, 1):
     for j in ((0, 3) if sg < 0 else (1, 2)):  # les deux parois extérieures du bloc : normales -y et -x à gauche, +x et +y à droite
         k = (1 if j in (0, 1) else -1) * sg  # signe de l'abscisse du centre du bloc dans le repère de la paroi
         za, zb = ZB + 0.25, ZS - 0.45
-        gd.append(rainure(dec, "fut", lambda z: -side(z) / 2 - OUT, k * ctr(za, wz(za)), 0.17, za, k * ctr(zb, wz(zb)), 0.14, zb, 0.045, rotz(90 * j), (0.35, za + 0.1, zb - 0.25)))
+        gd.append(rainure(dec, "fut", lambda z: -side(z) / 2 - OUT, k * ctr(za, wz(za)), 0.17, za, k * ctr(zb, wz(zb)), 0.14, zb, 0.045, rotz(90 * j), (0.35, za + 0.1, zb - 0.25), bleu=False))
     CUT.append((dec, gd))
 TO = Matrix.Translation((*OC, 0))
 for q in flo + CY["fut"] + [g for c, gl in CUT if c in flo for g in gl]: place(q, TO)
