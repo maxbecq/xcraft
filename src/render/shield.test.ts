@@ -29,4 +29,16 @@ test('a braced shield stands along the torso, on the elbow, whatever the clip do
   const spine = at(neck).sub(at(hips)).normalize();
   expect(new Vector3(0, 0, 1).applyQuaternion(board.getWorldQuaternion(new Quaternion())).angleTo(spine)).toBeLessThan(0.01);
   expect(Math.abs(at(body.getObjectByName('shield') as Group).sub(at(fore)).dot(spine))).toBeLessThan(0.01);
+  for (const b of [hips, chest]) b.quaternion.identity(); // the idle clip's own stance
+  body.updateMatrixWorld(true);
+  // at rest (that clip) nearer to him and a little leant; halfway there, halfway between, no jump
+  const shield = () => at(body.getObjectByName('shield') as Group);
+  const lean = () => new Vector3(0, 0, 1).applyQuaternion(board.getWorldQuaternion(new Quaternion())).angleTo(at(neck).sub(at(hips)).normalize());
+  const hold = (rest: number) => (holdShield(body, rest), body.updateMatrixWorld(true), shield());
+  const [guard, half, rest] = [hold(0), hold(0.5), hold(1)];
+  expect(lean()).toBeGreaterThan(0.1);
+  expect(lean()).toBeLessThan(0.2);
+  const off = (p: Vector3) => p.clone().sub(at(hips)).setY(0).length();
+  expect(off(rest)).toBeLessThan(off(guard));
+  expect(Math.max(half.distanceTo(guard), half.distanceTo(rest))).toBeLessThan(guard.distanceTo(rest));
 });

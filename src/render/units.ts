@@ -6963,7 +6963,7 @@ export class EntityRenderer {
       return;
     }
     v.mixer!.update(dt + (v.idle ?? 0));
-    holdShield(v.model);
+    holdShield(v.model, v.clips?.get(CLIP.idle)?.getEffectiveWeight());
     v.idle = 0;
   }
 

@@ -206,7 +206,7 @@ export class Portrait {
       this.camera.updateProjectionMatrix();
     }
     this.mixer?.update(this.fitting ? 0 : dt);
-    if (this.mixer) holdShield(this.holder.children[0]);
+    if (this.mixer) holdShield(this.holder.children[0], 1); // its idle clip
     if (this.fitting) {
       this.fitting = false;
       // Framed once per subject and size: each framing reads the picture back from the graphics chip (a wait for it).
