@@ -866,7 +866,9 @@ export function rallyOn(this: World, u: Entity, b: Entity): void {
   // A Fortin (the balancer, 2026-11-22): the unit goes in, if it may and there is room.
   if (t.type === 'fortin' && t.owner === u.owner && t.buildLeft === 0 && this.boards(u, t) && this.load(t, u) <= this.room(t)) return this.setOrder(u, { kind: 'enter', target: t.id });
   // An energy building of any side (Adrien 26/12): the worker goes in to work it, as told to by hand; full, beside it.
-  if (worker && (t.def as BuildingDef).energyRate && t.owner === u.owner && t.buildLeft === 0 && this.boards(u, t) && this.load(t, u) <= this.room(t)) return this.setOrder(u, { kind: 'enter', target: t.id });
+  // Those on their way hold their seat, as for the Refuge.
+  const coming = () => [...this.entities.values()].filter((v) => v !== u && v.hp > 0 && !v.inside && v.order?.kind === 'enter' && v.order.target === t.id).length;
+  if (worker && (t.def as BuildingDef).energyRate && t.owner === u.owner && t.buildLeft === 0 && this.boards(u, t) && this.load(t, u) + coming() <= this.room(t)) return this.setOrder(u, { kind: 'enter', target: t.id });
   this.setOrder(u, this.beside(t, b));
 }
 

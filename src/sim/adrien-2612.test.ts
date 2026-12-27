@@ -227,6 +227,10 @@ describe('A rally point on an energy building', () => {
       };
       const first = out();
       expect(first.order).toMatchObject({ kind: 'enter', target: well.id });
+      // One after another, before the first is in: no more sent in than there are seats.
+      const next = Array.from({ length: w.room(well) + 1 }, out);
+      expect(next.map((u) => u.order?.kind)).toEqual([...Array(w.room(well) - 1).fill('enter'), 'move', 'move']);
+      for (const u of next) w.entities.delete(u.id);
       run(w, 8);
       expect(first.inside).toBe(well.id);
       while (w.load(well) < w.room(well)) w.spawn(worker, 0, 34 * FP, 30 * FP).inside = well.id;
