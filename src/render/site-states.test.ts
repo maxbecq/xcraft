@@ -53,7 +53,7 @@ it("a scaffolding's model, as served, holds its pieces' ranks and its hoist's pa
   }
 });
 
-it('the dust of a change of state is over within a second', () => {
+it('the dust of an evolution\'s new parts is over within a second', () => {
   const dust = siteDust(1.5, new Color());
   expect(dust.idle).toBe(false);
   for (let t = 0; t < 1; t += 1 / 60) dust.step(1 / 60);
@@ -144,14 +144,6 @@ it('the wheel turns and its load goes up with the work, both still while it is',
   expect(Math.max(...Array.from({ length: 200 }, (_, k) => at(k / 200).load))).toBeCloseTo(2.5);
 });
 
-it('the dust of the next state raised just before it shows, once', () => {
-  const { draw } = site();
-  const ahead = 0.1 / (DEFS.caserne as BuildingDef).buildTime;
-  draw(0.32);
-  expect(draw(0.33 - ahead)).toMatchObject({ names: ['caserne-etat1'], dusts: 1 });
-  expect(draw(0.335)).toMatchObject({ names: ['caserne-etat2'], dusts: 1 });
-});
-
 it('two sites share the buffers, never what each draws; a site gone leaves its geometries to the next', () => {
   const file = scaffolding();
   const [a, b] = [new Scaffold(file.clone(), 20), new Scaffold(file.clone(), 20)];
@@ -203,14 +195,14 @@ function site(type = 'caserne', own = false) {
   return { w, b, r, draw, wait: (ms: number) => (clock += ms) };
 }
 
-it('one state alone in the view, at its own size, a little dust as it passes to the next and at the end', () => {
+it('one state alone in the view, at its own size, no dust as it passes to the next nor at the end (the user 26/12)', () => {
   const { draw } = site();
   expect(draw(0.1)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
   expect(draw(0.32)).toMatchObject({ names: ['caserne-etat1'], scale: 1, dusts: 0 });
-  expect(draw(0.5)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 1 });
-  expect(draw(0.7)).toMatchObject({ names: ['caserne-etat3'], scale: 1, dusts: 2 });
+  expect(draw(0.5)).toMatchObject({ names: ['caserne-etat2'], scale: 1, dusts: 0 });
+  expect(draw(0.7)).toMatchObject({ names: ['caserne-etat3'], scale: 1, dusts: 0 });
   const end = draw(1);
-  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 3 });
+  expect(end).toMatchObject({ names: ['caserne'], scale: 1, dusts: 0 });
   expect(end.v!.stages).toBeUndefined();
 });
 

@@ -164,7 +164,7 @@ function makeSite(footprint: number, size: Vector3): { footing: Mesh; storeys: O
   }
   return { footing: slab, storeys };
 }
-/** A modelled site passing from one state to the next, or finished (site-states.ts): a little dust and chips of the ground,
+/** An evolution's new parts coming round the standing building (site-states.ts EVOLVED_PARTS): a little dust and chips of the ground,
  * lit, round its foot, over within a second. On its own in the scene (`group`), stepped till idle. `half`: half its width. */
 export function siteDust(half: number, earth: Color): ZDust {
   const dust = new ZDust(new Group(), earth, true);

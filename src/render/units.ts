@@ -1296,10 +1296,8 @@ const HEAD_SHARE = 0.4;
 const NECK_MAX = 0.95, NECK_SHARE = 0.4, FACE_UP = 0.09;
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
-/** A site's state changed more than this since it was last drawn (ms): it came out of sight, no dust. */
+/** A site not drawn for more than this (ms) came out of sight: it stands at once as it is. */
 const STAGE_SEEN_MS = 500;
-/** The dust of a site's next state raised this long before it shows (s of the work): grown as the walls change. */
-const DUST_AHEAD_S = 0.15;
 /** How long a type's site pictures are kept after its last site: past a destroyed one's fall (RUIN_S). */
 const SITE_KEPT_MS = 15000;
 /** How long a finished building's scaffolding takes to come down (s). */
@@ -1329,7 +1327,7 @@ function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<Vie
     stableShadowDepth(o);
   }
   const states = all.slice(0, names.length);
-  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full, round / full)), 1], i: names.length, dusted: siteState(e.type, p), at: -Infinity, scaffold, p, down: 0 };
+  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full, round / full)), 1], i: names.length, at: -Infinity, scaffold, p, down: 0 };
 }
 /** State `i` alone in the view's model: what breaks it up, greys, picks or measures it meets that one only. */
 function showStage(v: View, i: number): void {
@@ -2904,7 +2902,7 @@ export class EntityRenderer {
     }
   }
 
-  /** The dust of a site as its walls change, round its foot. */
+  /** The dust at the foot of an evolution's new parts as they come. */
   private raiseDust(v: View, e: Entity): void {
     const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
     const dust = siteDust((e.def as BuildingDef).size / 2, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3));
@@ -2913,8 +2911,8 @@ export class EntityRenderer {
     this.settling.push(dust);
   }
 
-  /** A site in modelled states (site-states.ts): the walls for `p` of the work at their own size, a little dust as they
-   * change; its scaffolding going up with the work, and quickly taken down from the top round the finished building. Come
+  /** A site in modelled states (site-states.ts): the walls for `p` of the work at their own size, no dust as they
+   * change (the user 26/12: « Enlever les effets de poussière lors des poussées des murs »); its scaffolding going up with the work, and quickly taken down from the top round the finished building. Come
    * back in sight, it stands at once as it is; off the view, only its state is kept. */
   private stageStep(v: View, e: Entity, p: number, now: number, dt: number): void {
     const s = v.stages!;
@@ -2922,11 +2920,6 @@ export class EntityRenderer {
     s.at = now;
     const inView = this.inView(v.root.position.x, v.root.position.z);
     const i = siteState(e.type, p);
-    const next = siteState(e.type, Math.min(1, p + DUST_AHEAD_S / (e.def as BuildingDef).buildTime));
-    if (next !== s.dusted) {
-      s.dusted = next;
-      if (!missed && inView) this.raiseDust(v, e);
-    }
     if (i !== s.i) {
       unflash(v);
       showStage(v, i);
@@ -4102,8 +4095,8 @@ export class EntityRenderer {
   private ghosts: View[] = [];
   /** Shown views hidden for the draw because off the view (see the end of sync): shown again as the next sync begins. */
   private parked: View[] = [];
-  /** A Z egg's dust and debris outliving its morph's end (the old view gone), a building site's dust as it passes
-   * to its next state: stepped till settled. */
+  /** A Z egg's dust and debris outliving its morph's end (the old view gone), an evolution's as its new
+   * parts come: stepped till settled. */
   private settling: { step(dt: number): void; readonly idle: boolean; dispose(): void }[] = [];
 
   /** All entity roots, for picking; each carries its entity id in userData. */
