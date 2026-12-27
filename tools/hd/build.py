@@ -62,7 +62,9 @@ SOURCES = {
 # Z buildings repainted from their painted picture (the picture cast back onto the model from the game's camera, at
 # 2048 px; the shipped texture is that image at 1024): the image itself.
 Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
-SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'intelligence-s9.png', 'plateforme': Z + 'plateforme-v6.png'})
+# its dome repainted at 2048 px, one ring in the player's colour and two cyan (sources-3d/z-supreme-dome-605)
+SOURCES['supreme'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-supreme-dome-605/supreme-couleur.png'
+SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'plateforme': Z + 'plateforme-v6.png'})
 # the Assimilateur built in Blender (08/12, tools/blender/z_assimilateur.py game=): its 2048 px bake, before compression
 SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
 # the Centre de recherche built in Blender (09/12, tools/blender/z_centrerecherche.py game=): the same
