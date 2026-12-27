@@ -259,6 +259,11 @@ export function onCreep(this: World, b: Entity): boolean {
   return this.powered(b.owner, b.x, b.y);
 }
 
+/** A Z building stopped off its creep (équilibreur 22/11), said above it and on its panel. Not an Assimilateur, which
+ * works there all the same (Adrien 26/12). */
+export const stoppedOffCreep = (w: World, b: Entity): boolean =>
+  b.def.kind === 'building' && b.buildLeft === 0 && b.def.faction === 'z' && !b.def.energyRate && !w.onCreep(b) && !w.inert(b);
+
 /**
  * The order of a Pod's add-on places, the lowest first, seen from every corner alike (a fixed east-first order put a
  * bottom-right base's add-on at its back): by distance to the middle, a tie to the one left of the line from the Pod.

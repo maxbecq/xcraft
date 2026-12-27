@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, type UnitDef } from '../data';
 import { createMap } from '../map';
+import { stoppedOffCreep } from './buildings';
 import { FP, ticks } from './fixed';
 import { World } from './world';
 
@@ -157,5 +158,14 @@ describe("Bienfaits de l'expansion", () => {
     expect(gaia.lvl).toBe(1);
     run(w, 1.5);
     expect(gaia.lvl).toBe(2);
+  });
+});
+
+describe('Hors creep', () => {
+  it('is said of a Z building stopped off the creep, not of an Assimilateur, which works there', () => {
+    const w = world();
+    const [k, energy] = [w.spawn('centrek', 0, 30 * FP, 30 * FP), w.spawn('assimilateur', 0, 45 * FP, 30 * FP)];
+    expect([w.onCreep(k), w.onCreep(energy)]).toEqual([false, false]);
+    expect([stoppedOffCreep(w, k), stoppedOffCreep(w, energy)]).toEqual([true, false]);
   });
 });

@@ -3,6 +3,7 @@ import { type BuildingDef, type UnitDef } from '../data';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type Order, type World, soars } from '../sim/world';
+import { stoppedOffCreep } from '../sim/buildings';
 import { FX_STYLE } from './effects';
 import { marksOf } from './marks';
 import { ringRadius } from './units';
@@ -197,7 +198,7 @@ export class Overlay {
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || !e.maxHp || e.inside) continue;
       // A Z building stopped off its creep (équilibreur 22/11) says so above its bar, always.
-      const off = e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !world.onCreep(e) && !world.inert(e);
+      const off = stoppedOffCreep(world, e);
       if (!off && !this.showAll && !selected.has(e.id) && e.hp >= e.maxHp && e.shield >= e.maxShield) continue;
       if (!sees(e)) continue;
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
