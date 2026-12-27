@@ -2829,9 +2829,12 @@ export class Effects {
           flame(2, w.foot.clone().add(new Vector3(0.16 * w.size, 0, -0.06 * w.size)), 0.9);
         } else {
           // along the screen (the camera looks from +x +z), uneven, the highest in the middle
-          CLUMP.forEach(([side, near, k], i) => flame(7 + i, w.foot.clone().add(new Vector3((side + near) * w.size, 0, (near - side) * w.size)), k * (last ? 1.33 : 1)));
+          // (wider apart in its last fire: these add up, and burnt out to a white mass there)
+          const wide = w.size * (last ? 1.6 : 1);
+          CLUMP.forEach(([side, near, k], i) => flame(7 + i, w.foot.clone().add(new Vector3((side + near) * wide, 0, (near - side) * wide)), k * (last ? 1.33 : 1)));
         }
-        flame(0, new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z), last ? 2 : 1);
+        const wall = new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z);
+        if (!last || wall.distanceTo(w.foot) > w.size * 0.35) flame(0, wall, last ? 2 : 1); // not over its main fire
         flame(1, new Vector3(b.max.x, y, MathUtils.lerp(b.min.z, b.max.z, 0.55)), last ? 1.8 : 0.85);
         if (last) {
           const at = (x: number, h: number, z: number) => new Vector3(MathUtils.lerp(b.min.x, b.max.x, x), y + hgt * h, MathUtils.lerp(b.min.z, b.max.z, z));
