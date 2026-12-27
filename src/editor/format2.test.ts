@@ -17,8 +17,8 @@ const exported = (f: MapFile2) => {
 };
 import { previewWorld } from './world';
 
-/** The maps the editor opens: not yet the mirrored ones (fromGameFile refuses them). */
-const opened = Object.values(MAPS).filter((m) => m.symmetry !== 'mirror');
+/** The maps the editor opens: not yet the mirrored ones, nor Ville de nuit, with its slanted ramps (fromGameFile refuses them). */
+const opened = Object.values(MAPS).filter((m) => m.symmetry !== 'mirror' && m.id !== 'ville-nuit');
 
 describe('format 2', () => {
   // Every map file read through format 2 gives the game's own map, tile for tile.
@@ -357,7 +357,8 @@ describe('export pour le jeu (format 3)', () => {
       expect(unplayable(out as MapFile)).toBe(unplayable(def));
     }, 120_000);
   }
-  it('les dix-huit cartes du jeu passent toutes, sauf Thermes, en miroir', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([18, 17]));
+  it('les dix-huit cartes du jeu passent toutes, sauf Thermes, en miroir, et Ville de nuit, à rampes en biais', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([18, 16]));
+  it('Ville de nuit : refusée avec son message, pas ouverte à moitié', () => expect(() => fromGameFile(MAPS['ville-nuit'])).toThrow(/rampes en biais/));
   it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
     const f = fromGameFile(MAPS['quatre-contre-quatre']);
     expect(f.players.map((p, i) => !!p.workers === (i % 2 === 0))).toEqual(Array(8).fill(true));

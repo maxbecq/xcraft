@@ -9,8 +9,8 @@ const { existsSync } = (await import(/* @vite-ignore */ fs)) as { existsSync(pat
 
 describe('éditeur : numéros des départs', () => {
   it('numérote les départs de haut en bas puis de gauche à droite, un numéro chacun', () => {
-    // Not the mirrored ones: the editor does not open them yet.
-    for (const def of Object.values(MAPS).filter((m) => m.symmetry !== 'mirror')) {
+    // Not the mirrored ones, nor Ville de nuit and its slanted ramps: the editor does not open them yet.
+    for (const def of Object.values(MAPS).filter((m) => m.symmetry !== 'mirror' && m.id !== 'ville-nuit')) {
       const f = fromGameFile(def, def.biome, Math.max(...def.players));
       const num = startNumbers(f);
       expect([...num].sort((a, b) => a - b)).toEqual(f.players.map((_, i) => i + 1));
