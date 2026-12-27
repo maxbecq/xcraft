@@ -1,8 +1,9 @@
-import { BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, type Scene, SRGBColorSpace, Vector3 } from 'three';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, type Scene, SRGBColorSpace, Vector3 } from 'three';
 import { TEAM_COLORS } from '../access';
 import { type GameMap, heightAt } from '../map';
 import { canvas2d } from './canvas';
 import { creep, creepLight, type Zone } from './creepzones';
+import { KeptTexture } from './kept';
 import { BOARD, layBoard, type Track } from './pcb';
 
 /**
@@ -150,7 +151,7 @@ function basaltMaterial(): MeshStandardMaterial {
   g.fillRect(0, 17, W, 4);
   g.fillStyle = grey(20);
   for (let x = 0; x < W; x += 256) g.fillRect(x, 0, 4, 40);
-  const map = new CanvasTexture(c);
+  const map = new KeptTexture(c);
   map.colorSpace = SRGBColorSpace;
   map.wrapS = RepeatWrapping;
   map.anisotropy = 8;
