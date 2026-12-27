@@ -111,6 +111,26 @@ describe('pushes (point 367, Q16)', () => {
     }
   });
 
+  // Each looks for a way round its earliest: bounded for all of them together (Fable review of 26/12).
+  it('thirty walkers barred for good by two allies told to hold a corridor: few searches, the holders unmoved', () => {
+    // Measured: 51 searches in 30 s, two in a tick at most.
+    const w = new World(ground(0, corridor), 2);
+    const two = [24.5, 25.5].map((y) => w.spawn('legionnaire', 0, 20 * FP, y * FP));
+    const at = two.map((e) => [e.x, e.y]);
+    const us = Array.from({ length: 30 }, (_, i) => w.spawn('legionnaire', 0, (10 - Math.floor(i / 5)) * FP, (22.5 + (i % 5)) * FP));
+    w.step([{ player: 0, kind: 'hold', ids: two.map((e) => e.id) }, { player: 0, kind: 'move', ids: us.map((u) => u.id), x: 40 * FP, y: 24.5 * FP }]);
+    const s = w.grid.searches;
+    let peak = 0;
+    for (let t = 0; t < 600; t++) {
+      const b = w.grid.searches;
+      w.step([]);
+      peak = Math.max(peak, w.grid.searches - b);
+    }
+    expect(two.map((e) => [e.x, e.y])).toEqual(at);
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(w.grid.searches - s).toBeLessThanOrEqual(90);
+  });
+
   it.each([0, 1, 2, 3])('two foes abreast in a corridor: never passed between, never pushed (turn %i)', (q) => {
     const o = { walker: 'legionnaire', stand: 'serf', owner: 1, spots: [[20, 24.5], [20, 25.5]] as [number, number][], high: corridor, ticks: 400 };
     const r = scene(q, o);
