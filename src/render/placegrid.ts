@@ -13,6 +13,8 @@ const NO = new Color(0xff3b30);
  * The placement grid while a building is being placed: the tiles round the cursor, each edged green where the building
  * could stand and red where not, fading out towards the screen's edges; and the building's footprint under the
  * cursor, bright with a halo (green: it can go there, red: not), with its add-on's room beside it for a Z Pod.
+ * For an Isdaris building the refused tiles are also hatched and the refused footprint crossed: its zone is its player's
+ * colour, red included, so the refusal cannot rest on red alone (the user 26/12, « comment signaler les zones inconstructibles? »).
  */
 export class PlaceGrid {
   private readonly group = new Group();
@@ -81,9 +83,10 @@ export class PlaceGrid {
 
   /**
    * Redraws the tiles within `reach` of (cx, cy), each lit by `fits`. Meant to be called only when the cursor moves to
-   * another tile (or the ground changes): the footprint alone moves every frame.
+   * another tile (or the ground changes): the footprint alone moves every frame. `hatched`: the refused ones hatched too.
    */
-  cellsAt(cx: number, cy: number, reach: number, fits: (x: number, y: number) => boolean): void {
+  cellsAt(cx: number, cy: number, reach: number, fits: (x: number, y: number) => boolean, hatched = false): void {
+    this.cells.material.uniforms.hatched.value = +hatched;
     const r = Math.min(GRID_REACH, Math.max(4, Math.ceil(reach)));
     // Each corner's height once (four tiles share it).
     const side = 2 * r + 2;
@@ -135,9 +138,10 @@ export class PlaceGrid {
     });
   }
 
-  /** The footprint (tx, ty, size) under the cursor, and, for a Pod, its add-on's room (null: not shown). */
-  footprint(tx: number, ty: number, size: number, ok: boolean, addon: { tx: number; ty: number; size: number; ok: boolean } | null): void {
+  /** The footprint (tx, ty, size) under the cursor, and, for a Pod, its add-on's room (null: not shown). `crossed`: a cross on it if refused. */
+  footprint(tx: number, ty: number, size: number, ok: boolean, addon: { tx: number; ty: number; size: number; ok: boolean } | null, crossed = false): void {
     place(this.foot, this.map, tx, ty, size, ok, 1);
+    this.foot.material.uniforms.crossed.value = +(crossed && !ok);
     this.foot.visible = true;
     this.addon.visible = !!addon;
     if (addon) place(this.addon, this.map, addon.tx, addon.ty, addon.size, addon.ok, 0.7);
@@ -206,7 +210,7 @@ function halo(glowing: number): Mesh<PlaneGeometry, ShaderMaterial> {
   const m = new Mesh(
     new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new ShaderMaterial({
-      uniforms: { color: { value: new Color() }, size: { value: 1 }, strength: { value: 1 }, glowing: { value: glowing } },
+      uniforms: { color: { value: new Color() }, size: { value: 1 }, strength: { value: 1 }, glowing: { value: glowing }, crossed: { value: 0 } },
       vertexShader: `
         uniform float size;
         varying vec2 vP;
@@ -220,6 +224,7 @@ function halo(glowing: number): Mesh<PlaneGeometry, ShaderMaterial> {
         uniform float size;
         uniform float strength;
         uniform float glowing;
+        uniform float crossed;
         varying vec2 vP;
         void main() {
           vec2 q = abs(vP - 0.5 * size) - 0.5 * size;
@@ -228,7 +233,11 @@ function halo(glowing: number): Mesh<PlaneGeometry, ShaderMaterial> {
           float edge = out_ > 0.0 ? 0.0 : 1.0 - smoothstep(0.0, 0.12, in_);
           float fill = out_ > 0.0 ? 0.0 : 0.28;
           float glow = out_ > 0.0 ? glowing * 0.75 * exp(-3.2 * out_) : 0.0;
-          gl_FragColor = vec4(color, strength * max(max(edge, fill), glow));
+          // The refusal's cross, nearly white: it holds on a red zone. Along the tiles' axes: an X on screen, where corner to corner read as a gunsight's +.
+          vec2 c = vP - 0.5 * size;
+          float arm = min(abs(c.x), abs(c.y));
+          float x = out_ > 0.0 ? 0.0 : crossed * (1.0 - smoothstep(0.07, 0.07 + max(fwidth(arm), 0.02), arm));
+          gl_FragColor = vec4(mix(color, vec3(1.0), 0.7 * x), strength * max(max(max(edge, fill), glow), x));
         }`,
       transparent: true,
       depthWrite: false,
@@ -253,6 +262,7 @@ function place(m: Mesh<PlaneGeometry, ShaderMaterial>, map: GameMap, tx: number,
 
 function cellMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    uniforms: { hatched: { value: 0 } },
     vertexShader: `
       attribute vec3 color;
       attribute float fade;
@@ -266,6 +276,7 @@ function cellMaterial(): ShaderMaterial {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
+      uniform float hatched;
       varying vec3 vColor;
       varying float vFade;
       varying vec2 vUv;
@@ -273,7 +284,14 @@ function cellMaterial(): ShaderMaterial {
         // A line about 1.5 px wide whatever the zoom, along each tile's edges, over a faint wash of its colour.
         vec2 d = min(vUv, 1.0 - vUv) / max(fwidth(vUv), vec2(1e-4));
         float line = 1.0 - smoothstep(0.75, 1.75, min(d.x, d.y));
-        gl_FragColor = vec4(vColor, vFade * max(0.85 * line, 0.07));
+        // Refused (red) tiles hatched: two strokes a tile, joined from tile to tile, each with its dark twin so it shows on a red zone.
+        float s = (vUv.x + vUv.y) * 2.0;
+        float w = max(fwidth(s), 1e-4);
+        float at = abs(fract(s) - 0.5);
+        float no = hatched * step(vColor.g, vColor.r) * (1.0 - line);
+        float stroke = no * (1.0 - smoothstep(0.75, 1.75, at / w));
+        float twin = no * (1.0 - smoothstep(2.0, 3.0, at / w));
+        gl_FragColor = vec4(vColor * (1.0 - twin * (1.0 - stroke)), vFade * max(max(0.85 * line, 0.07), max(0.6 * stroke, 0.35 * twin)));
       }`,
     transparent: true,
     depthWrite: false,

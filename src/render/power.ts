@@ -205,9 +205,10 @@ const PCB_TILE = 12;
  */
 export class PowerNet {
   private readonly root = new Group();
-  /** Blue and laid over the ground, not added to its light: golden light added to the pale floors of Thermes or to snow
-   * was lost there (Adrien 23/12: « la mettre en bleu comme les protoss de starcraft »). */
-  private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, color: 0x0092f0, side: DoubleSide });
+  /** By seat, each in its player's colour as the Z's creep (Adrien 25/12: « Mettre la zone de construction de la couleur
+   * du joueur comme pour le creep Z »). Laid over the ground, not added to its light: golden light added to the pale
+   * floors of Thermes or to snow was lost there. */
+  private readonly fieldMaterials = ((map) => TEAM_COLORS.map((color) => new MeshBasicMaterial({ map, transparent: true, depthWrite: false, color, side: DoubleSide })))(fieldMap());
   /** Z: the same field, drawn as creep on the ground, by seat: each in its player's colour (Adrien 23/12, backlog 560). */
   private creepMaterials: MeshLambertMaterial[] = [];
   /** An enemy's creep, wires and plugs: cut away wherever the player has no vision now (fog of war). */
@@ -219,7 +220,7 @@ export class PowerNet {
   private readonly plugSteel = new MeshStandardMaterial({ color: 0x7d786e, metalness: 0.6, roughness: 0.5 });
   private readonly plugCopper = new MeshStandardMaterial({ color: 0xb06a34, metalness: 0.8, roughness: 0.35 });
   private readonly wireFoe = this.wireMaterial.clone();
-  private readonly fieldFoe = this.fieldMaterial.clone();
+  private readonly fieldFoes = this.fieldMaterials.map((m) => m.clone());
   private readonly plugSteelFoe = this.plugSteel.clone();
   private readonly plugCopperFoe = this.plugCopper.clone();
   /** The plug at each end of a wire, once loaded: the Z connector (tools/blender/z_connecteur.py, validated 20/12),
@@ -259,7 +260,9 @@ export class PowerNet {
   constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, creep = true) {
     scene.add(this.root);
     if (creep) this.readyCreep();
-    for (const [m, key] of [[this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
+    for (const [m, key] of [[this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
+    for (const m of this.fieldFoes) this.foePatch(m, 'field'); // one program for all the seats
+    onPalette(() => [this.fieldMaterials, this.fieldFoes].forEach((l) => l.forEach((m, i) => m.color.setHex(TEAM_COLORS[i]))));
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/connecteur-meshy.glb`).then((gltf) => {
       const model = gltf.scene;
       const foe = model.clone();
@@ -381,7 +384,7 @@ export class PowerNet {
       if (key !== this.key) this.rebuild(nodes, hidden, world, fed, key);
     }
     // Selected, a little fainter than while placing (0.95): the ring was too strong on its own (the user's remark, 0.9.177).
-    this.fieldMaterial.opacity = this.fieldFoe.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.45;
+    for (const m of [...this.fieldMaterials, ...this.fieldFoes]) m.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.45;
     for (const m of [...this.creepMaterials, ...this.creepFoes]) m.opacity = highlight ? 1 : 0.75;
     // The links between power buildings: as bright as before while placing or selecting one, faint the rest of the time,
     // their glow under the bloom crossing the whole base otherwise (the user's remark, 0.9.182).
@@ -506,7 +509,8 @@ export class PowerNet {
       const segments = Math.ceil(r * 4);
       const geo = shape(`${e.id},${e.x},${e.y},${r}`, () => this.zone(e, r, segments, creep(e)));
       if (creep(e) && !this.creepMaterials.length) this.readyCreep();
-      const disc = new Mesh(geo, creep(e) ? (this.foe(e.owner) ? this.creepFoes : this.creepMaterials)[e.owner] : this.foe(e.owner) ? this.fieldFoe : this.fieldMaterial);
+      const [own, foes] = creep(e) ? [this.creepMaterials, this.creepFoes] : [this.fieldMaterials, this.fieldFoes];
+      const disc = new Mesh(geo, (this.foe(e.owner) ? foes : own)[e.owner]);
       disc.userData.kept = true;
       disc.renderOrder = 1;
       disc.receiveShadow = creep(e); // lit and shaded like the ground it lies on

@@ -368,7 +368,7 @@ export function updateGhost(h: Hud): void {
     const [tx, ty] = room ?? [spot[0] + size, spot[1] + Math.floor((size - big) / 2)];
     addon = { tx, ty, size: big, ok: room !== null };
   }
-  h.grid.footprint(spot[0], spot[1], size, ok, addon);
+  h.grid.footprint(spot[0], spot[1], size, ok, addon, def.faction === 'isdaris');
   const reason = ok ? '' : well && !freeAsSeen(h, well) ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player, open, landing) || (inZone ? 'Emplacement occupé' : 'Hors de la zone de cet Obélisque');
   placeHint(h, placing, spot, reason);
   const cx = spot[0] + size / 2;
@@ -422,5 +422,5 @@ export function updateGrid(h: Hud, type: string, at: Vector3): void {
     fits = (x, y) => free.has(y * h.map.width + x);
   }
   h.grid.wells(wells, def.size);
-  h.grid.cellsAt(cx, cy, reach, fits);
+  h.grid.cellsAt(cx, cy, reach, fits, def.faction === 'isdaris');
 }
