@@ -272,9 +272,6 @@ export function pool(radius: number, color: number): Mesh {
   m.renderOrder = 1;
   return m;
 }
-/** A trial until the user has seen it (`xcraft.essai.ombre-obelisque` at 1; his words, 27/12: « Une ombre légère et avec des
- * petits liserés peut être placée à la base du bâtiment sur les côtés visibles par le joueur »). */
-export const FOOT_SHADOW = (typeof localStorage === 'undefined' ? null : localStorage.getItem('xcraft.essai.ombre-obelisque')) === '1';
 /** How far the foot's shadow spreads past the base, and how wide its rim is, in tiles. */
 export const FOOT_REACH = 0.8;
 const FOOT_RIM = 0.06;
@@ -286,7 +283,8 @@ export function footShade(x: number, z: number, width: number): number {
   return Math.max(0.57 * (1 - MathUtils.smoothstep(d, 0, FOOT_REACH)), 0.88 * (1 - MathUtils.smoothstep(d, FOOT_RIM * 0.6, FOOT_RIM * 1.4))) * ends;
 }
 let footTexture: KeptTexture | undefined;
-/** The shadow at the foot of a square base `width` tiles wide (one width only: the Obélisque's). */
+/** The shadow at the foot of a square base `width` tiles wide (one width only: the Obélisque's; the user, 27/12: « Une ombre
+ * légère et avec des petits liserés peut être placée à la base du bâtiment sur les côtés visibles par le joueur »). */
 export function footShadow(width: number): Mesh {
   const size = width + 2 * FOOT_REACH;
   if (!footTexture) {
