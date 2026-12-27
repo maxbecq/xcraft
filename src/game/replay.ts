@@ -25,6 +25,8 @@ export interface Replay {
   factions: Faction[];
   /** Each player's team; missing in replays from before teams (everyone alone). */
   teams?: number[];
+  /** A Bac à sable with an enemy base (setup.ts sandboxSides); a Bac à sable without has one side. */
+  sandbox?: true;
   biome: string;
   handicap: number[];
   ticks: [number, Command[]][];
@@ -69,6 +71,7 @@ export function parseReplay(text: string): Replay | string {
   if (r.teams !== undefined && !counted(r.teams, (t) => Number.isInteger(t) && (t as number) >= 0)) return `${bad} (équipes).`;
   // A harvest handicap is a whole percent (AI levels: 60 to 130).
   if (!counted(r.handicap, (h) => Number.isInteger(h) && (h as number) >= 0 && (h as number) <= 1000)) return `${bad} (handicaps).`;
+  if (r.sandbox !== undefined && (r.sandbox !== true || n !== 2)) return `${bad} (bac à sable).`;
   if (!Array.isArray(r.ticks)) return `${bad} (commandes).`;
   let last = -1;
   for (const entry of r.ticks) {
@@ -78,8 +81,8 @@ export function parseReplay(text: string): Replay | string {
     last = tick;
     for (const c of cmds) {
       if (!c || typeof c !== 'object' || !Number.isInteger(c.player) || c.player < 0 || c.player >= n) return `${bad} (joueur inconnu).`;
-      // The same check as an order from the network; a Bac à sable (one player) has its switches too, an AI its resignation (never alone: the simulation ignores it there).
-      if (!commandOk(c, n === 1, n > 1)) return `${bad} (commande invalide).`;
+      // The same check as an order from the network; a Bac à sable has its switches too, an AI its resignation (never alone: the simulation ignores it there).
+      if (!commandOk(c, n === 1 || r.sandbox, n > 1)) return `${bad} (commande invalide).`;
     }
   }
   // An end before the last order (or no number) is not one: played as an older replay.
@@ -100,8 +103,8 @@ export function parseReplay(text: string): Replay | string {
   // Every side needs a start on the map it plays on (the original one for a map this version lacks); a map from
   // outside, at a players count it offers (the counts it was checked at).
   if (n > Math.max(...(r.carte ?? MAPS[r.map ?? FIRST_MAP]).players)) return `${bad} (plus de camps que la carte n’a de places).`;
-  // A Bac à sable game is one side alone, on any map (Codex, 2026-11-26: refused for an imported one).
-  if (r.carte && n > 1 && !r.carte.players.includes(n)) return `${bad} (la carte jointe ne se joue pas à ${n}).`;
+  // A Bac à sable game is one side alone, or two, on any map (Codex, 2026-11-26: refused for an imported one).
+  if (r.carte && n > 1 && !r.sandbox && !r.carte.players.includes(n)) return `${bad} (la carte jointe ne se joue pas à ${n}).`;
   if (r.version !== undefined && (typeof r.version !== 'string' || !/^[\w.-]{1,24}$/.test(r.version))) delete r.version;
   if (r.rules !== undefined && !Number.isSafeInteger(r.rules)) delete r.rules;
   if (typeof r.biome !== 'string' || !/^[a-z-]{1,24}$/.test(r.biome)) r.biome = 'desert';

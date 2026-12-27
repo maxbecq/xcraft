@@ -126,6 +126,14 @@ export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?
   return world;
 }
 
+/** A Bac à sable with an enemy base: the second side inert till the player passes to it (Player.inert), each its own team
+ * whatever the map says. */
+export function sandboxSides(w: World): void {
+  if (w.players.length < 2) return;
+  w.players[1].inert = true;
+  if (w.players[0].team === w.players[1].team) w.setTeams([0, 1]);
+}
+
 /** The factions as the map has them: a seat's imposed race over the one picked. */
 export function seatFactions(def: MapFile, factions: Faction[]): Faction[] {
   return factions.map((f, i) => def.seats?.[i]?.race ?? f);

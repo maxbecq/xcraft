@@ -132,7 +132,7 @@ export class Recorder {
   /** What went into and out of each bank this step. */
   private bankMoves(): void {
     for (const p of this.world.players) {
-      if (p.inert) continue;
+      if (!this.totals[p.id]) continue; // the inert units' side made on the way
       const b = this.bank[p.id];
       const t = this.totals[p.id];
       const dm = p.minerals - b.m;
@@ -209,7 +209,7 @@ export class Recorder {
     const span = (w.tick - (last?.tick ?? 0)) / TICK_RATE || EVERY;
     this.timeline.push({
       tick: w.tick,
-      players: w.players.filter((p) => !p.inert).map((p) => {
+      players: w.players.slice(0, this.totals.length).map((p) => {
         let army = 0;
         let workers = 0;
         for (const e of w.entities.values()) {

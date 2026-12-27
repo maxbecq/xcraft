@@ -402,6 +402,13 @@ export class PowerNet {
     this.skyAt = t;
   }
 
+  /** The viewer changed sides (Bac à sable): drawn again, the friends' and the foes' colours swapped. */
+  reset(): void {
+    this.met.clear();
+    this.key = '';
+    this.lookedAt = -Infinity;
+  }
+
   private updateWarps(world: World, sees: (e: Entity) => boolean): void {
     const at = (e: Entity, up: number) => new Vector3(e.x / FP, heightAt(this.map, e.x / FP, e.y / FP) + up, e.y / FP);
     const live = new Set<number>();

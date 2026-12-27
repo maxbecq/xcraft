@@ -31,7 +31,7 @@ import { setLite } from './render/textures';
 import { setSmallTexture } from './render/gltf';
 import { type BuildingDef, DEFS, depthOf, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
-import { createMatch } from './sim/setup';
+import { createMatch, sandboxSides } from './sim/setup';
 import { PerfHud } from './perf';
 import { compileScene, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
@@ -79,10 +79,10 @@ import { Marking } from './game/radial';
 import { NetGame } from './game/netui';
 import { GroupGame } from './game/netgroupui';
 import { ChatBox, cssColor } from './game/chatbox';
-import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
+import { CAMP_TOOL_HTML, controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { GUARDED, guardTaps } from './game/tapguard';
-import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
+import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, setPlayer, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, fetchHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
@@ -132,6 +132,7 @@ renderer.shadowMap.type = PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const world = createMatch(factions, slots.map((s) => s.team), MAP, biome.id); // the map itself: a replay's own copy
+if (SANDBOX || REPLAY?.sandbox) sandboxSides(world);
 /** The end-of-game analysis being gathered (none on the title screen). */
 const recap = ATTRACT ? null : new Recorder(world);
 /** `?perf=rec` or the debug mode (the Options box): frame-by-frame telemetry of this game, to save at the end. */
@@ -146,10 +147,10 @@ const rec = new PerfRecorder(renderer, {
 registerWorker();
 // Title screen: a still scene, not a running match (no simulation, no AI, so no fights and no sound).
 if (ATTRACT && !VIDEO) stageAttract(world);
-document.body.classList.toggle('isdaris', factions[PLAYER] === 'isdaris'); // spectating shows the first side's interface
-document.body.classList.toggle('z', factions[PLAYER] === 'z');
-document.body.classList.toggle('dieux', factions[PLAYER] === 'dieux');
-document.body.classList.toggle('humains', factions[PLAYER] === 'humains');
+const dressPage = () => {
+  for (const f of ['isdaris', 'z', 'dieux', 'humains']) document.body.classList.toggle(f, factions[PLAYER] === f); // spectating shows the first side's interface
+};
+dressPage();
 document.body.classList.toggle('spectate', SPECTATE);
 document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
 // Touch screens: the touch interface (tools/maquettes-mobile/DECISIONS.md, game/hud-mobile.css), which took the place
@@ -175,11 +176,12 @@ const RESUME = RESUMABLE ? readResume(location.search, GAME_VERSION, REPLAY_RULE
 if (ATTRACT) dropResume(); // back on the title screen: the match left is not taken up again
 const AI_SEED = REPLAY?.seed ?? RESUME?.seed ?? (MULTI ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
 // A group game online: its AI seats are computed on every page, after the network's orders (its humans' seats are 'net').
-const ais = REPLAY || (NET_ROLE && !MULTI) || ATTRACT ? [] : slots.flatMap((s, i) => ((s.control === 'you' || s.control === 'net') && !SPECTATE ? [] : [new AI(world, i, undefined, s.control, { seed: AI_SEED })]));
+const ais = REPLAY || (NET_ROLE && !MULTI) || ATTRACT ? [] : slots.flatMap((s, i) => ((s.control === 'you' || s.control === 'net' || s.control === 'inert') && !SPECTATE ? [] : [new AI(world, i, undefined, s.control, { seed: AI_SEED })]));
 if (!REPLAY && (!NET_ROLE || MULTI)) slots.forEach((s, i) => (world.players[i].handicap = DIFFICULTY[s.control] ?? 100));
 if (REPLAY) REPLAY.handicap.forEach((h, i) => (world.players[i].handicap = h));
 /** Every command the simulation took, by tick: the whole game, since it is deterministic. */
 const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
+if (SANDBOX && slots.length > 1) record.sandbox = true;
 if (isImported(MAP)) record.carte = { ...MAP, thumb: '' }; // the replay carries the imported map (not its picture): it plays on another browser too
 const replayed = new Map(REPLAY?.ticks ?? []);
 /** Our own orders by tick, kept for the match to be taken up again (RESUME). */
@@ -208,6 +210,7 @@ async function catchUp(r: Resume): Promise<void> {
       yieldAt = performance.now() + 30;
     }
   }
+  if (world.players[PLAYER].inert) playAs(1 - PLAYER); // left while the other camp was played
   const same = sameAsKept(r, world.tick, () => fingerprint(world));
   if (!same) console.warn(`Reprise : la partie rejouée s'écarte de celle gardée (tick ${world.tick}/${r.tick}).`);
   rig.lookAt(r.cam[0], r.cam[1]);
@@ -646,6 +649,30 @@ function updateFog(): void {
   rec.add('fog', performance.now() - t0);
 }
 
+/** Bac à sable: where each camp's view was left. */
+const lookedAt: Record<number, [number, number]> = {};
+/** Bac à sable: the page turned to the other camp, once the simulation has passed the player to it (a `camp` order):
+ * its interface, its fog, its colours of friend and foe; the view goes to its headquarters, then where it was left. */
+function playAs(side: number): void {
+  lookedAt[PLAYER] = [rig.target.x, rig.target.z];
+  setPlayer(side);
+  dressPage();
+  hud.playAs(side);
+  minimap.player = bigMap.player = effects.player = overlay.player = PLAYER;
+  orderMarks.runes = factions[PLAYER] === 'dieux';
+  units.reset();
+  power.reset();
+  updateFog();
+  const hq = baseOf();
+  const at = lookedAt[side] ?? (hq && [hq.x / FP + 2, hq.y / FP + 2]);
+  if (at) rig.lookAt(...(at as [number, number]));
+}
+/** The main base: our headquarters, else our oldest building still standing. */
+function baseOf(): Entity | undefined {
+  const own = [...world.entities.values()].filter((e) => e.owner === PLAYER && e.def.kind === 'building');
+  return own.find((e) => e.type === FACTIONS[factions[PLAYER]].hq) ?? own[0];
+}
+
 const camera = cameraControls(renderer.domElement, rig, hud, input, () => paused);
 const keys = camera.keys;
 
@@ -694,6 +721,7 @@ let paused = false;
 const tools = document.createElement('div');
 tools.className = 'tools';
 tools.innerHTML = TOOLS_HTML;
+if (SANDBOX && slots.length > 1) tools.insertAdjacentHTML('beforeend', CAMP_TOOL_HTML);
 const pause = document.createElement('div');
 pause.className = 'pause';
 pause.hidden = true;
@@ -768,11 +796,10 @@ pauseOptions.addEventListener('change', (e) => (e.target as HTMLInputElement).ty
 tools.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t;
   if (t === 'menu') setPaused(!paused);
+  if (t === 'camp') issue({ player: PLAYER, kind: 'camp', ids: [] });
   if (t === 'army') input.selectArmy();
   if (t === 'home') {
-    // The main base: our headquarters, else our oldest building still standing.
-    const own = [...world.entities.values()].filter((e) => e.owner === PLAYER && e.def.kind === 'building');
-    const base = own.find((e) => e.type === FACTIONS[factions[PLAYER]].hq) ?? own[0];
+    const base = baseOf();
     if (base) rig.lookAt(base.x / FP, base.y / FP);
   }
 });
@@ -848,7 +875,7 @@ document.addEventListener('click', (e) => {
     const others = fromBanner ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
     const more = analysisMore(fromBanner, others, pause.querySelector<HTMLElement>('[data-p="perfrec"]'), rec.on);
     void askPersist(); // a calm moment, on a click: keep the game's files on this device
-    showRecap(recap, world, world.players.filter((q) => !q.inert).map((q) => FACTIONS[q.faction].name), () => button.click(), more);
+    showRecap(recap, world, world.players.slice(0, recap.totals.length).map((q) => FACTIONS[q.faction].name), () => button.click(), more);
   }
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
@@ -1288,6 +1315,7 @@ function start(): void {
         if (RESUMABLE) dropResume();
       }
       pending = [];
+      if (SANDBOX && world.players[PLAYER].inert) playAs(1 - PLAYER);
       hud.notify(world.events);
       if (drawn) units.aimShots(world);
       if (drawn) effects.collect(world, seenAt, (id) => { const u = world.entities.get(id); return !u || sees(u); });

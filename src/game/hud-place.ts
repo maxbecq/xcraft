@@ -185,16 +185,24 @@ function inertGhost(h: Hud): boolean {
   return true;
 }
 
+/** What one HUD keeps for the side it plays: each camp of a Bac à sable has seen its own things. */
+function ofSide<T>(all: WeakMap<Hud, Map<number, T>>, h: Hud, fresh: () => T): T {
+  let sides = all.get(h);
+  if (!sides) all.set(h, (sides = new Map()));
+  let m = sides.get(h.player);
+  if (!m) sides.set(h.player, (m = fresh()));
+  return m;
+}
+
 /** Per HUD, the wells it last saw taken by an extractor (a well never seen taken counts as free). */
-const seenTaken = new WeakMap<Hud, { tick: number; taken: Map<number, boolean> }>();
+const seenTaken = new WeakMap<Hud, Map<number, { tick: number; taken: Map<number, boolean> }>>();
 
 /**
  * Which wells the player knows to be taken, as last seen: under the fog a well keeps the state it was seen in, so the
  * placement grid never shows an enemy extractor the player cannot see. Brought up to date once a tick.
  */
 export function takenAsSeen(h: Hud): Map<number, boolean> {
-  let m = seenTaken.get(h);
-  if (!m) seenTaken.set(h, (m = { tick: -1, taken: new Map() }));
+  const m = ofSide<{ tick: number; taken: Map<number, boolean> }>(seenTaken, h, () => ({ tick: -1, taken: new Map() }));
   if (m.tick === h.world.tick) return m.taken;
   m.tick = h.world.tick;
   const w = h.world;
@@ -212,7 +220,8 @@ export function takenAsSeen(h: Hud): Map<number, boolean> {
 
 /** Per HUD: the ground each of the other players' buildings takes (`ground`, the same array while it stays put), and the
  * ground of those it has seen once, as last seen (one seen, then lost in the fog, counts as seen while it stays there). */
-const seenBuildings = new WeakMap<Hud, { tick: number; all: boolean; ground: Map<number, { tx: number; ty: number; size: number; depth: number; tiles: number[] }>; seen: Map<number, { tiles: number[]; now: boolean }>; hidden: Set<number>; kept: Set<number>; gone: Set<number> }>();
+type SeenGround = { tick: number; all: boolean; ground: Map<number, { tx: number; ty: number; size: number; depth: number; tiles: number[] }>; seen: Map<number, { tiles: number[]; now: boolean }>; hidden: Set<number>; kept: Set<number>; gone: Set<number> };
+const seenBuildings = new WeakMap<Hud, Map<number, SeenGround>>();
 
 /**
  * The tiles of the buildings standing where the player has never seen them (an enemy's under the fog), and of the mineral
@@ -246,8 +255,7 @@ const seenThere = (m: { ground: Map<number, { tiles: number[] }>; seen: Map<numb
 function knownGround(h: Hud): { hidden: Set<number>; kept: Set<number>; gone: Set<number> } {
   const w = h.world;
   const all = h.spectator || !!w.players[h.player]?.reveal;
-  let m = seenBuildings.get(h);
-  if (!m) seenBuildings.set(h, (m = { tick: -1, all, ground: new Map(), seen: new Map(), hidden: new Set(), kept: new Set(), gone: new Set() }));
+  const m = ofSide<SeenGround>(seenBuildings, h, () => ({ tick: -1, all, ground: new Map(), seen: new Map(), hidden: new Set(), kept: new Set(), gone: new Set() }));
   if (m.tick === w.tick && m.all === all) return m;
   [m.tick, m.all] = [w.tick, all];
   m.hidden.clear();

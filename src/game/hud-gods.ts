@@ -85,11 +85,13 @@ let lastShape = '';
 let press = { id: 0, at: 0 };
 /** The match the gods were seen in: another one starts the list again. */
 let match: World | null = null;
+let side = -1;
 
 export function updateGods(h: Hud): void {
   if (h.spectator) return;
-  if (match !== h.world) {
+  if (match !== h.world || side !== h.player) {
     match = h.world;
+    side = h.player;
     seen.clear();
     lastKey = '';
     lastShape = '';

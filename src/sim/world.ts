@@ -344,8 +344,9 @@ export interface Player {
   reveal?: boolean;
   /** Gave up (an AI that had lost): out of the match, its buildings standing or not. */
   resigned?: boolean;
-  /** Bac à sable: the side of the enemy units and buildings placed to be shot at (`dummy` orders). They never move, fight, answer a
-   * blow nor cast; they take damage and effects, and die, as any. */
+  /** Bac à sable: the side not played, its base and the units and buildings placed to be shot at (`dummy` orders). They never
+   * move, fight, answer a blow nor cast; they take damage and effects, and die, as any. Played in its turn (a `camp`
+   * order), its units take their orders up again where they were stopped, and the other side is the inert one. */
   inert?: boolean;
   /** What the map forbids this player (MapFile.seats): units, buildings, research. Set only when some. */
   forbid?: readonly string[];
@@ -390,6 +391,8 @@ export type Command =
   | { player: number; kind: 'sandbox'; ids: number[]; tool: SandboxTool; on: boolean }
   /** Bac à sable only: an inert enemy unit of that type, placed at (x, y), or a building, its first tile there (Player.inert). */
   | { player: number; kind: 'dummy'; ids: number[]; type: string; x: number; y: number }
+  /** Bac à sable only: its player passes to the other side, made inert till then (Player.inert). */
+  | { player: number; kind: 'camp'; ids: number[] }
   /** An ability used on its own or not (Soin, Réanimation), for the units named that have it. */
   /** The player gives up. Only the AI sends it; a network game refuses it (net.ts has no fields for it). */
   | { player: number; kind: 'resign'; ids: number[] }
@@ -573,7 +576,7 @@ export class World {
 
   /** A match with one player (Bac à sable), the side of its inert units not counted. */
   get solo(): boolean {
-    return this.players.length < 2 || !!this.players[1].inert;
+    return this.players.length < 2 || this.players.some((p) => p.inert);
   }
 
   /** Of the Bac à sable's inert side (Player.inert); a unit taken over acts for its taker. */
@@ -581,8 +584,10 @@ export class World {
     return !!this.players[e.owner]?.inert;
   }
 
-  /** Bac à sable: the inert units' side, made as the first of them is placed. */
+  /** Bac à sable: the inert units' side; without an enemy base, made as the first of them is placed. */
   inertSide(): number {
+    const side = this.players.findIndex((p) => p.inert);
+    if (side >= 0) return side;
     if (!this.players[1]) {
       const team = this.players[0].team + 1;
       this.players.push({ id: 1, faction: 'humains', minerals: 0, energy: 0, handicap: 100, upgrades: { melee: 0, ranged: 0, armor: 0 }, team, inert: true });

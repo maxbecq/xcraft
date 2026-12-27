@@ -7,7 +7,7 @@ import { arms, type Attack, CLASSES, DEFS, FACTIONS, type UnitDef, withKit } fro
 import { type Replay, replayMap } from '../game/replay';
 import { clsOf, hits } from '../sim/combat';
 import { FP, TICK_RATE } from '../sim/fixed';
-import { createMatch } from '../sim/setup';
+import { createMatch, sandboxSides } from '../sim/setup';
 import { PlanWatch, type PlanReport } from './plan';
 import type { Command, Entity, World } from '../sim/world';
 
@@ -591,6 +591,7 @@ export const REPLAY_TAIL = 10 * 60;
 export function analyzeReplay(r: Replay, maxTicks = Infinity): Analysis {
   // A replay's own map first: the page's registry may not have it, or have another under its id (Codex, 2026-11-26).
   const w = createMatch([...r.factions], r.teams, replayMap(r), r.biome);
+  if (r.sandbox) sandboxSides(w);
   r.handicap.forEach((h, i) => (w.players[i].handicap = h));
   const a = new Analyzer(w, r.strategies);
   const orders = new Map<number, Command[]>(r.ticks);

@@ -19,7 +19,7 @@ import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
 import { alone, encodeSeats, halves, teamMap } from './seats';
-import { asFaction, asPick, drawn, FULLSCREEN_KEY, type CampPick, PICKS, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
+import { asFaction, asPick, type CampPick, drawn, FULLSCREEN_KEY, PICKS, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
 let myFaction: Faction, foeFaction: Faction, MAP: MapFile, perf: PerfHud, DETECTED: Quality;
@@ -304,7 +304,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
   const title = sandbox ? 'Bac à sable' : 'Nouvelle partie';
   const seats = sandbox
     ? `<fieldset class="seats"><legend>Votre camp</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[0].toString(16).padStart(6, '0')}"></span><span class="who">Joueur 1</span><span class="seat-fixed"></span>${select('f0', PICKS, s.sides[0].faction)}</div></fieldset>
-      <fieldset class="seats"><legend>Ennemis inertes à placer</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[1].toString(16).padStart(6, '0')}"></span><span class="who">Camp</span><span class="seat-fixed"></span>${select('f1', PICKS, s.sides[1].faction)}</div></fieldset>`
+      <fieldset class="seats"><legend>Ennemis inertes</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[1].toString(16).padStart(6, '0')}"></span><span class="who">Camp</span><span class="seat-fixed"></span>${select('f1', PICKS, s.sides[1].faction)}</div></fieldset>`
     : `<fieldset class="seats"><legend>Joueurs</legend>${s.sides.slice(0, seatsOf(chosen)).map((_, i) => row(i)).join('')}${oneTeam ? '<p class="seat-note">Tous dans la même équipe : chaque joueur jouera pour lui seul.</p>' : ''}</fieldset>`;
   const compact = COMPACT.matches;
   const maps = `<fieldset class="maps"><legend>Carte</legend>${mapCards(chosen.id)}</fieldset>

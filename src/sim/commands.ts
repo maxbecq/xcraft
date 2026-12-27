@@ -104,6 +104,7 @@ export function busyWith(this: World, e: Entity): string {
 export function apply(this: World, c: Command): void {
   // The same check as for the other side's orders and a replay's (sim/validate.ts): none accepts what another drops.
   if (!commandOk(c, true, true)) return;
+  if (this.players[c.player]?.inert) return; // the Bac à sable's side not played gives no order
   const mine = this.owned(c);
   // Held by an Impulsion magnétique alone, it takes an order to go or fight for later (équilibreur 05/12); nothing that
   // acts at once (unload, evolve, cast).
@@ -128,8 +129,17 @@ export function apply(this: World, c: Command): void {
       p[c.tool] = !!c.on;
       return;
     }
+    case 'camp': {
+      const [from, to] = [this.players[c.player], this.players.find((p) => p.inert)];
+      if (!from || !to) return;
+      to.inert = undefined;
+      from.inert = true;
+      // The options picked stay with whoever plays.
+      for (const t of ['unlimited', 'instant', 'reveal'] as const) [to[t], from[t]] = [from[t], undefined];
+      return;
+    }
     case 'dummy': {
-      if (!this.solo || c.player !== 0 || !placedInert(c.type)) return;
+      if (!this.solo || !placedInert(c.type)) return;
       if (DEFS[c.type].kind === 'building') {
         // Its first tile, as spawn takes it; bound to no power, creep nor requirement (canPlace without a player).
         if (!this.canPlace(c.type, tileOf(c.x), tileOf(c.y))) return void this.say(c.player, 'Emplacement impossible.');

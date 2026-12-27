@@ -31,8 +31,8 @@ const FIELDS: Record<string, Record<string, string>> = {
   attack: { x: 'n', y: 'n', target: 'n?', queue: 'b?' },
   resume: {},
 };
-/** The Bac à sable's own orders, its switches and its inert enemy units: one-player matches (and their replays) only, never online. */
-const SANDBOX_FIELDS: Record<string, Record<string, string>> = { sandbox: { tool: 's', on: 'b' }, dummy: { type: 's', x: 'n', y: 'n' } };
+/** The Bac à sable's own orders, its switches, its inert enemy units and its change of side: one-player matches (and their replays) only, never online. */
+const SANDBOX_FIELDS: Record<string, Record<string, string>> = { sandbox: { tool: 's', on: 'b' }, dummy: { type: 's', x: 'n', y: 'n' }, camp: {} };
 const SANDBOX_TOOLS = ['unlimited', 'instant', 'reveal'];
 
 /**

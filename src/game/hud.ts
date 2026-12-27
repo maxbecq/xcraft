@@ -161,7 +161,7 @@ export class Hud {
   constructor(
     readonly world: World,
     readonly map: GameMap,
-    readonly player: number,
+    public player: number,
     readonly input: Input,
     scene: Scene,
     readonly issue: (c: Command) => void,
@@ -612,6 +612,24 @@ export class Hud {
     document.body.classList.toggle('scanning', on && scan);
     // Setting a rally point: a flag for a cursor (style.css), the line following it (main.ts, overlay).
     document.body.classList.toggle('rallying', on && ability === 'rally');
+  }
+
+  /** Bac à sable: the other camp is played from now on (main.ts playAs): its panels, nothing left of the first one's. */
+  playAs(player: number): void {
+    this.player = player;
+    this.input.playAs(player);
+    this.placing = this.weaponMenu = this.subMenu = this.pin = null;
+    this.buildMenu = false;
+    this.setTargeting(false);
+    this.tip.hidden = true;
+    this.tipPinned = this.tipHover = null;
+    this.lastHp.clear();
+    this.hitAt.clear();
+    this.sites.clear();
+    this.dryWells = null;
+    this.cardKey = this.panelKey = this.prodKey = this.groupsKey = '';
+    this.shownTick = -1;
+    this.projection.hidden = this.world.players[player].faction !== 'isdaris';
   }
 
   notify(events: GameEvent[]): void {

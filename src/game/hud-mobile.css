@@ -889,7 +889,8 @@ body.mobile { --carte: 132px; }
 /* On its side, the quick actions' column whole: seven keys at most, as tall as the room left under the bar allows (the last was
    cut on a low screen). */
 @media (orientation: landscape) {
-  :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { --cle: min(var(--large, 38px), calc((100dvh / var(--ui-scale, 1) - var(--haut, 38px) - var(--st) - var(--sb) - 26px) / 7)); }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { --cle: min(var(--large, 38px), calc((100dvh / var(--ui-scale, 1) - var(--haut, 38px) - var(--st) - var(--sb) - 26px) / var(--cles, 7))); }
+  :root body.mobile .tools:has(> .tool[data-t="camp"]) { --cles: 8.3; } /* Bac à sable: an eighth key, and its gap */
   :root body.isdaris.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { --haut: 36px; --large: 33px; }
   :root body.isdaris.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 33px !important; min-width: 33px !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { height: var(--cle) !important; min-height: 0 !important; }

@@ -243,7 +243,7 @@ export class Input {
     if (key !== this.aimed.key) this.aimed = { key, at: this.groundAt(at.x, at.y) ?? (this.touchAt ? this.groundAt(center.x, center.y) : null) };
     return this.aimed.at;
   }
-  private readonly groups = new Map<string, number[]>();
+  private groups = new Map<string, number[]>();
   private readonly box = document.createElement('div');
   private dragStart: { x: number; y: number } | null = null;
   private lastGroupTap = { key: '', time: 0 };
@@ -252,7 +252,7 @@ export class Input {
   constructor(
     private readonly world: World,
     private readonly map: GameMap,
-    private readonly player: number,
+    private player: number,
     private readonly hooks: InputHooks,
     private readonly canvas: HTMLCanvasElement,
     /** Watching (spectator, replay): any side's things are picked to look at, nothing takes an order. */
@@ -796,6 +796,15 @@ export class Input {
 
   /** Last group assigned (Ctrl or Shift + digit), so its icon can flash. */
   groupSet = { key: '', time: -Infinity };
+
+  /** The control groups of the side not played, kept for its turn. */
+  private otherGroups = new Map<string, number[]>();
+  /** Bac à sable: the other camp is played from now on; each keeps its control groups. */
+  playAs(player: number): void {
+    this.player = player;
+    [this.groups, this.otherGroups] = [this.otherGroups, this.groups];
+    this.selected.clear();
+  }
 
   /** Control groups with someone left in them, by key (`Digit1`…`Digit0`), in keyboard order. */
   groupList(): [string, Entity[]][] {

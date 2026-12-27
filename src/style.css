@@ -1052,6 +1052,7 @@ body:has(.prod-panel:not([hidden])) .perf { display: none; }
 .tool .burger { width: 0.85em; height: 0.7em; vertical-align: -0.05em; }
 .tool .swords { width: 0.85em; height: 0.85em; vertical-align: -0.1em; }
 .tool .keep { width: 0.85em; height: 0.85em; vertical-align: -0.1em; }
+.tool .swap { width: 0.85em; height: 0.85em; vertical-align: -0.1em; }
 /* Fighting stats of the selection: a wrapped row of small labels, research bonuses in gold. */
 .hud-panel .stats { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12px; line-height: 1.3; opacity: 0.85; }
 .hud-panel .stats em { font-style: normal; color: #ffd36a; }
@@ -1089,6 +1090,10 @@ body.humains { --trim-top: -34px; }
   /* Idle workers and idle buildings under the menu, on computers, every side (point 528, équilibreur 22/12). */
   :root body:not(.mobile, .alt) .tools > .chip:is(.idle-workers, .idle-prod):is(.idle-workers, .idle-prod):is(.idle-workers, .idle-prod) { position: fixed; top: 52px; left: 12px; margin: 0; }
   :root body:not(.mobile, .alt) .tools > .chip.idle-workers:not([hidden]) ~ .chip.idle-prod.idle-prod.idle-prod { left: 58px; }
+  /* Bac à sable: the change of camp under the menu, on a plate of its own (the Dieux hide their empty row of tools). */
+  :root body:not(.mobile, .alt) .tools > .tool[data-t="camp"][data-t="camp"] {
+    position: fixed; top: 52px; left: 12px; visibility: visible; padding: 5px 10px; font-size: 15px; background: rgba(8, 12, 18, 0.65);
+  }
   body:not(.mobile, .alt) .prod-panel { top: 102px; max-height: calc(100 * var(--vh) - 440px); } /* clear of the map's wing */
   /* The debug readout beside the menu, not over it. */
   body:not(.mobile, .alt) .perf { left: 196px; }

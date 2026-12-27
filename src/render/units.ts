@@ -4082,6 +4082,21 @@ export class EntityRenderer {
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
   }
 
+  /** The viewer changed sides (Bac à sable): every body made afresh, its ring in its new colour, what the other side had
+   * seen forgotten. */
+  reset(): void {
+    for (const v of [...this.views.values(), ...this.ghosts]) {
+      this.scene.remove(v.root);
+      this.release(v);
+    }
+    this.views.clear();
+    this.ghosts = [];
+    this.holos.clear();
+    ENGULF.clear();
+    ANKY_COLD.clear();
+    this.live = false; // nothing comes in from another world: all was there
+  }
+
   /** Ghosts of enemy buildings destroyed or changed out of sight: they stay, as last seen, until the place is seen. */
   private ghosts: View[] = [];
   /** Shown views hidden for the draw because off the view (see the end of sync): shown again as the next sync begins. */
