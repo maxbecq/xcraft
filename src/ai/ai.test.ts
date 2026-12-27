@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
-import { DEFS, FACTIONS } from '../data';
+import { type BuildingDef, DEFS, FACTIONS } from '../data';
 import { AI, DIFFICULTY, teamFocus } from './ai';
 import { STRATEGIES } from './strategy';
 
@@ -460,7 +460,7 @@ describe('AI Z blind spots', () => {
     // Late (a worker's price kept from minute 10), every drone carrying minerals it has nowhere to bring.
     for (const d of [...w.entities.values()]) if (d.owner === 0 && d.type === 'drone') d.carry = 5;
     w.tick = thinkTick(11);
-    w.players[0].minerals = 800;
+    w.players[0].minerals = (DEFS.intelligence as BuildingDef).cost.minerals; // its price, to the point
     w.players[0].energy = 200;
     const cmds = new AI(w, 0).think();
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'build', type: 'intelligence' }));
