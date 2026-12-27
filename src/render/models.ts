@@ -3224,7 +3224,7 @@ const SOBER: Record<string, Sober> = {
   // the Centre K: matte, its colour kept; its steel caught a pale sheen on the arm and claw (the user 20/12: « il y a
   // toujours un reflet et un liseré blanc »; the liseré was the rim, NO_RIM)
   centrek: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [1, 0.9] } },
-  asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65] } },
+  asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65], socle: [0.72, 0.95] } },
   // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
   temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
