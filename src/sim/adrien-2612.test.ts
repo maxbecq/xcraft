@@ -36,3 +36,7 @@ describe('Avatar de Jörmungand', () => {
     expect(there()).toBe(false);
   });
 });
+
+describe('Intelligence centrale', () => {
+  it('costs 900 minerals', () => expect((DEFS.intelligence as UnitDef).cost).toEqual({ minerals: 900, energy: 0 }));
+});
