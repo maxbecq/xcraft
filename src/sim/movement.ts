@@ -1365,8 +1365,9 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
     const o = m.order;
     if (o?.kind === 'move' || (o?.kind === 'attackMove' && !o.target)) m.path = [];
     // Bound there for a fight (a foe's side, a patient): an ally standing on the spot bars it outright, pushed aside a
-    // while (point 367: a Légionnaire behind two striking a headquarters never struck it).
-    else if (!fixedInPlace(body) && !this.hostile(m.owner, body.owner)) m.barredUntil = this.tick + BARRED;
+    // while (point 367: a Légionnaire behind two striking a headquarters never struck it). Not one told to hold, which
+    // never moves: the walker would push the other idle allies aside for nothing.
+    else if (!fixedInPlace(body) && !holds(body) && !this.hostile(m.owner, body.owner)) m.barredUntil = this.tick + BARRED;
     return [0, 0];
   }
   const hd = isqrt(hx * hx + hy * hy) || 1;

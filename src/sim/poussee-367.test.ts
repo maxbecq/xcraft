@@ -99,6 +99,18 @@ describe('pushes (point 367, Q16)', () => {
     expect([r.moved, r.there]).toEqual([0, true]);
   });
 
+  it('bound for a fight on the spot an ally stands on, a walker pushes its allies aside a while; not for one told to hold', () => {
+    for (const hold of [false, true]) {
+      const w = new World(ground(0), 2);
+      const [m, ally, foe] = [w.spawn('legionnaire', 0, 20 * FP, 24 * FP), w.spawn('legionnaire', 0, 21 * FP, 24 * FP), w.spawn('serf', 1, 23 * FP, 24 * FP)];
+      if (hold) w.step([{ player: 0, kind: 'hold', ids: [ally.id] }]);
+      Object.assign(m, { order: { kind: 'attack', target: foe.id, auto: false, lx: foe.x, ly: foe.y }, goal: { x: ally.x, y: ally.y }, path: [] });
+      const d = ally.x - m.x;
+      w.roundBody(m, ally, -d, 0, d, 10);
+      expect(m.barredUntil > w.tick, `hold ${hold}`).toBe(!hold);
+    }
+  });
+
   it.each([0, 1, 2, 3])('two foes abreast in a corridor: never passed between, never pushed (turn %i)', (q) => {
     const o = { walker: 'legionnaire', stand: 'serf', owner: 1, spots: [[20, 24.5], [20, 25.5]] as [number, number][], high: corridor, ticks: 400 };
     const r = scene(q, o);
