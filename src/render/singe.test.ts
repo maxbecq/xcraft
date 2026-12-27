@@ -6,7 +6,7 @@ import { singe } from './effects';
 
 it("a damaged Humains building's fires stand 50 to 70 % as high as those below a quarter of its hp", () => {
   expect(singe(0.51)).toBe(0);
-  expect(singe(0.5)).toBeCloseTo(0.5);
+  expect(singe(0.5)).toBeCloseTo(0.65);
   expect(singe(0.25)).toBeCloseTo(0.7);
   expect(singe(0.2)).toBe(1);
 });

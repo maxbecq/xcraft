@@ -142,9 +142,9 @@ export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: 
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours; `k`: how high it burns, 1 below a quarter of its hp (singe, for a Humains one above). */
 export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; humains: boolean }[] = [];
-/** How high a Humains building's fires burn at `hp` of its life (0 to 1) against those below a quarter: half as high at
+/** How high a Humains building's fires burn at `hp` of its life (0 to 1) against those below a quarter: 65 % as high at
  * half its life, 70 % just above a quarter (the user 26/12: the old fires between the two « à remplacer avec les nouvelles »). */
-export const singe = (hp: number): number => (hp > 0.5 ? 0 : hp < 0.25 ? 1 : 0.7 - 0.8 * (hp - 0.25));
+export const singe = (hp: number): number => (hp > 0.5 ? 0 : hp < 0.25 ? 1 : 0.7 - 0.2 * (hp - 0.25));
 /** Élémentaires catching fire (render/units.ts engulfStep), by id: their feet, the height and width the flames cover,
  * and how strong they burn (0-1). */
 export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
@@ -2814,8 +2814,13 @@ export class Effects {
         // glows alone (FireAuras, three draws each: the ruin's tongues alone look like cones this small) at two spots of
         // its front walls, and on its roof once nearly gone
         const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
-        this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * 0.45 * w.k, 1, 0, dt, true, 2);
+        if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * 0.45, 1, 0, dt, true, 2);
         const flame = (i: number, p: Vector3, k: number) => this.fireAuras.step(-3_000_000 - 4 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density);
+        if (w.k < 1) {
+          // above a quarter of its hp, drawn flames alone at the corner too, as high as its tongues would be: cones this small
+          flame(3, w.foot, 1.35);
+          flame(2, w.foot.clone().add(new Vector3(0.16 * w.size, 0, -0.06 * w.size)), 0.9);
+        }
         flame(0, new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z), 1);
         flame(1, new Vector3(b.max.x, y, MathUtils.lerp(b.min.z, b.max.z, 0.55)), 0.85);
         if (w.hp < WRECK_ROOF) flame(2, new Vector3((b.min.x + b.max.x) / 2, y + hgt * 0.72, (b.min.z + b.max.z) / 2), 1.2);
@@ -2824,7 +2829,7 @@ export class Effects {
         this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);
         this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt);
       }
-      if (Math.random() < dt * 6 * w.k) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
+      if (Math.random() < dt * 6) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
       if (Math.random() < dt * 6 * w.k) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, w.foot.y - 0.15);
     }
     this.blasts.end(dt, this.eye);
