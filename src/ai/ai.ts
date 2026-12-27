@@ -2371,7 +2371,7 @@ export class AI {
       // gods back, and Thor's levels were the one place 1000 to 5000 idle minerals could go.
       for (const g of gods.filter((e) => !this.fighting.has(e.id) && (e.def as UnitDef).levels && e.queue.length <= 2 && !e.queue.includes('niveau'))) {
         const lv = (g.def as UnitDef).levels!;
-        const cost = g.lvl < lv.hp.length ? lv.cost[g.lvl - 1] : undefined;
+        const cost = g.lvl < lv.hp.length ? w.levelOffer(g).cost : undefined;
         // Doctrine: a god's second level at once, without the margin: it summons twice as fast (base time over its
         // level), the one way the Dieux' production keeps up with their income.
         const second = this.doctrine !== LEGACY && g.lvl < this.doctrine.godLevel;
@@ -4239,7 +4239,7 @@ export class AI {
       return;
     }
     if (gaia.queue.includes('niveau') || ctx.buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length < 2) return;
-    const cost = (gaia.def as UnitDef).levels!.cost[0];
+    const { cost } = w.levelOffer(gaia);
     // Her energy checked only if she costs any: repairs under way may leave the turn's energy below nothing.
     if (ctx.minerals >= cost.minerals && (cost.energy === 0 || ctx.energy >= cost.energy)) {
       ctx.out.push({ player: this.player, kind: 'train', ids: [gaia.id], type: 'niveau' });

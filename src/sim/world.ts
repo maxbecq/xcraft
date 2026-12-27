@@ -159,6 +159,8 @@ export interface Entity {
   /** Z Plate-forme: the weapon chosen for each socle of the queue (key of WEAPONS, '' for the machine gun). */
   kits: string[];
   trainLeft: number;
+  /** A god: what its level under way was paid, given back if called off (its price may change meanwhile: levelOffer). */
+  levelPaid?: Cost;
   /** A caster's own energy (fiches 2010), in FP; and, for a spell with a cooldown of its own, the tick it is ready again. */
   mana: number;
   spellCd: Record<string, number>;

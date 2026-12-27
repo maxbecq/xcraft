@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
-import { ABILITIES, DEFS, type UnitDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, type UnitDef } from '../data';
 import { createMap } from '../map';
 import { FP, ticks } from './fixed';
 import { World } from './world';
@@ -113,5 +113,49 @@ describe('Voile de nuage', () => {
     w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'voile' }]);
     expect(hidden.every((e) => e.camo > 0)).toBe(true);
     expect(seen.map((e) => e.camo)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("Bienfaits de l'expansion", () => {
+  const antre = (w: World, n: number, owner = 0) => w.spawn('antre', owner, (20 + 8 * n) * FP, 50 * FP);
+  const levels = (DEFS.gaia as UnitDef).levels!;
+
+  it("takes a tenth off the price and the time of Gaïa's next level for each Antre standing, her side's alone", () => {
+    const w = world();
+    const gaia = w.spawn('gaia', 0, 30 * FP, 30 * FP);
+    const thor = w.spawn('thor', 0, 40 * FP, 30 * FP);
+    const plain = w.levelOffer(thor);
+    expect((DEFS.antre as BuildingDef).cost).toEqual({ minerals: 700, energy: 0 });
+    expect(w.levelOffer(gaia)).toEqual({ cost: { minerals: 700, energy: 0 }, seconds: 50 });
+    antre(w, 0);
+    antre(w, 1, 1);
+    antre(w, 2).buildLeft = 5;
+    expect(w.levelOffer(gaia)).toEqual({ cost: { minerals: 630, energy: 0 }, seconds: 45 });
+    antre(w, 3);
+    gaia.lvl = 2;
+    expect(w.levelOffer(gaia)).toEqual({ cost: { minerals: 720, energy: 0 }, seconds: 48 });
+    expect(w.levelOffer(thor)).toEqual(plain);
+    for (let i = 0; i < 12; i++) antre(w, 0);
+    expect(w.levelOffer(gaia).cost.minerals).toBe(levels.cost[1].minerals / 10); // provisional: never free
+  });
+
+  it('is paid, timed, and given back as paid when called off', () => {
+    const w = world();
+    const gaia = w.spawn('gaia', 0, 30 * FP, 30 * FP);
+    const lair = antre(w, 0);
+    w.players[0].minerals = 1000;
+    const order = () => w.step([{ player: 0, kind: 'train', ids: [gaia.id], type: 'niveau' }]);
+    order();
+    expect(w.players[0].minerals).toBe(370);
+    lair.hp = 0;
+    run(w, 1);
+    w.step([{ player: 0, kind: 'cancel', ids: [gaia.id] }]);
+    expect(w.players[0].minerals).toBe(1000);
+    antre(w, 1);
+    order();
+    run(w, 44);
+    expect(gaia.lvl).toBe(1);
+    run(w, 1.5);
+    expect(gaia.lvl).toBe(2);
   });
 });

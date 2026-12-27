@@ -560,6 +560,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Every god but Gaïa (équilibreur 05/12): held 2 s, then by the Porte d'Asgaard, its energy spent whatever it had. */
   transfusion: { name: 'Transfusion', effect: 'Gaïa verse toute son énergie à une autre divinité, qui reprend autant de PV.', hotkey: 'V', target: 'point', ...BALANCE.abilities.transfusion },
   communion: { name: 'Communion avec les Esprits', effect: 'Effet permanent : vos Esprits autour de Gaïa reprennent +0,5 / +1 / +1,5 PV/s à 8 / 10 / 12 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  /** The Antre's (Adrien 26/12): Gaïa's next level cheaper and sooner; how several add up is provisional (levelOffer). */
+  bienfaitsexpansion: { name: 'Bienfaits de l\'expansion', effect: `Effet permanent : chaque Antre que vous possédez réduit de ${BALANCE.rules.upgrades.bienfaits.percent} % le coût et le temps d'amélioration de Gaïa au niveau supérieur.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   retourasgaard: { name: 'Retour à Asgaard', effect: 'Le dieu se fige 2 s, puis apparaît près de votre Porte d\'Asgaard, son énergie à 0.', hotkey: 'Z', target: 'self', ...BALANCE.abilities.retourasgaard },
   /** Jeune Drake (équilibreur 05/12): 40 s in a cocoon, then a Drake géant; paid from the side's stock. */
   mutationdrake: { name: 'Muter en Drake géant', effect: 'Le Jeune Drake s\'enferme dans un cocon 40 s et en ressort en Drake géant. Son ravitaillement passe de 2 à 3 dès le début.', hotkey: 'G', target: 'self', ...BALANCE.abilities.mutationdrake },
@@ -1094,7 +1096,7 @@ const BASE: Record<string, object> = {
   jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 30, faction: 'dieux', hotkey: 'J' },
   /** Frigg's Artefacterie (unique): the gods buy improvements wherever they are (ARTEFACTS). */
   artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
-  antre: { kind: 'building', name: 'Antre', size: 4, dropoff: true, warp: true, faction: 'dieux', hotkey: 'N' },
+  antre: { kind: 'building', name: 'Antre', size: 4, dropoff: true, warp: true, passives: ['bienfaitsexpansion'], faction: 'dieux', hotkey: 'N' },
   // Balance designer 2026-11-22: 4 Esprits inside to run, a quarter of the yield each.
   puitsdivin: { kind: 'building', name: 'Puits', size: 3, warp: true, bunker: 4, faction: 'dieux', hotkey: 'P' },
   temple: {

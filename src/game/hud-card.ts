@@ -257,7 +257,7 @@ export function buttonsFor(h: Hud): Button[] {
     // Dieux: the next level of a selected god, bought at the god (the lowest-levelled first).
     const gods = units.filter((u) => (u.def as UnitDef).levels && !u.queue.includes('niveau')).sort((x, y) => x.lvl - y.lvl);
     const g = gods.find((u) => u.lvl < (u.def as UnitDef).levels!.hp.length);
-    if (g) list.push({ label: `Niveau ${g.lvl + 1}`, cmd: 'niveau', type: 'niveau', key: (DEFS.niveau as UpgradeDef).hotkey, cost: (g.def as UnitDef).levels!.cost[g.lvl - 1], seconds: (g.def as UnitDef).levels!.time[g.lvl - 1], action: () => cmd({ kind: 'train', ids: [g.id], type: 'niveau' }) });
+    if (g) list.push({ label: `Niveau ${g.lvl + 1}`, cmd: 'niveau', type: 'niveau', key: (DEFS.niveau as UpgradeDef).hotkey, ...h.world.levelOffer(g), action: () => cmd({ kind: 'train', ids: [g.id], type: 'niveau' }) });
     // A god that summons troops has a rally point too; its right click moves it, so only this button sets one.
     if (units.some((u) => (u.def as UnitDef).trains?.length)) list.push({ label: 'Point de ralliement', cmd: 'rally', key: 'Y', action: () => h.setTargeting(true, true, 'rally') });
     const summoning = units.find((u) => u.queue.length);

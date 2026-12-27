@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { clsOf, hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
@@ -439,10 +439,22 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   return (this.fightsWith(e)?.range ?? 0) > 1;
 }
 
+/** A god's next level, its price and seconds. Gaïa's: a tenth off for each Antre her side has standing (Bienfaits de
+ * l'expansion, Adrien 26/12); provisional, his to settle: the tenths add up, never past nine. */
+export function levelOffer(this: World, g: Entity): { cost: Cost; seconds: number } {
+  const lv = (g.def as UnitDef).levels!;
+  const [cost, seconds] = [lv.cost[g.lvl - 1], lv.time[g.lvl - 1]];
+  if (g.type !== 'gaia') return { cost, seconds };
+  const { percent, max } = BALANCE.rules.upgrades.bienfaits;
+  let antres = 0;
+  for (const b of this.entities.values()) if (b.type === 'antre' && b.owner === g.owner && b.hp > 0 && b.buildLeft === 0) antres++;
+  const left = 100 - Math.min(max, percent * antres);
+  return { cost: { minerals: idiv(cost.minerals * left, 100), energy: idiv(cost.energy * left, 100) }, seconds: (seconds * left) / 100 };
+}
+
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
 export function trainTime(this: World, b: Entity, type: string): number {
-  const levels = (b.def as UnitDef).levels;
-  if (type === 'niveau' && levels) return ticks(levels.time[b.lvl - 1]);
+  if (type === 'niveau' && (b.def as UnitDef).levels) return ticks(this.levelOffer(b).seconds);
   // A god summons in its base time divided by its level (XC.doc 2008); a building raised by Gaïa keeps her level only
   // to materialise faster.
   const t = idiv(ticks((DEFS[type] as UnitDef | UpgradeDef).buildTime), b.def.kind === 'unit' ? b.lvl : 1);

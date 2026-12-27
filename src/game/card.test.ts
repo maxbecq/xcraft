@@ -145,6 +145,7 @@ describe("a god's spell button", () => {
     expect(passives('conseil')).toEqual(['Présence des Échevins (passif)']);
     expect(passives('grandconseil')).toEqual(['Présence des Échevins (passif)', 'Planification industrielle (passif)']);
     expect(passives('tour')).toEqual(['Détecteur (passif)']);
+    expect(passives('antre')).toEqual(["Bienfaits de l'expansion (passif)"]); // Adrien 26/12
   });
 });
 
