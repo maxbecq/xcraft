@@ -17,7 +17,7 @@ export const SCAFFOLDED = new Set(Object.keys(SITE_STATES));
  * Métallurgie's, would double the finished building's own crane. */
 export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil']);
 /** Evolutions whose building starts and ends on the same walls: the scaffolding of the one it starts from serves again. */
-const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne' };
+const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne', grandconseil: 'conseil' };
 /** The type whose scaffolding goes up for `type`. */
 export const scaffoldOf = (type: string): string => SAME_WALLS[type] ?? type;
 export const scaffoldModel = (type: string): string => `${scaffoldOf(type)}-echafaudage`;
@@ -28,16 +28,18 @@ export const siteModels = (type: string): string[] => (SITE_STATES[type] ?? []).
 /** Evolutions with a scaffolding model of their own, going up round the building they start from, which stands until the
  * evolved one takes its place (the user 26/12: « Pour une évolution de bâtiment, il ne faut pas que le bâtiment soit
  * repris de zéro. On peut garder la logique des échafaudages. »): no walls of theirs. */
-export const EVOLVED = new Set(['grandealchimisterie', 'casernevolante']);
+export const EVOLVED = new Set(['grandealchimisterie', 'casernevolante', 'grandconseil']);
 /** What such an evolution adds round the standing building from the middle of the work on: the evolved one's own parts,
  * half built (the user 26/12: « On peut ajouter une image intermédiaire entre les deux états du bâtiment avec les cuves
  * en construction par exemple »). */
 export const EVOLVED_PARTS: Record<string, string> = { grandealchimisterie: 'grandealchimisterie-cuves' };
-/** The same out of the evolved building's own model, these of its nodes alone: the propellers' masts and rings, not their blades yet. */
-export const OWN_PARTS: Record<string, RegExp> = { casernevolante: /^z(mast|duct)_\d+$/ };
-/** Its hoist moved [x, z] (tiles) from where it stands on that building's own site: the Caserne's wheel cut through the orb on
- * its finished roof, there from the start of an evolution. */
-export const HOIST_AT: Record<string, [number, number]> = { casernevolante: [0.6, 0.08] };
+/** The same out of the evolved building's own model, these of its nodes alone: the propellers' masts and rings, not their
+ * blades yet; the great dome's gold ribs, not its glass yet. */
+export const OWN_PARTS: Record<string, RegExp> = { casernevolante: /^z(mast|duct)_\d+$/, grandconseil: /^(dorure|fx_nervures)$/ };
+/** Its hoist moved [x, z, up] (tiles) from where it stands on that building's own site: the Caserne's wheel cut through the
+ * orb on its finished roof, there from the start of an evolution; the Conseil's was buried in its roof (its load still
+ * leaves from the ground). */
+export const HOIST_AT: Record<string, [number, number, number]> = { casernevolante: [0.6, 0.08, 0], grandconseil: [-0.5, 0.15, 0.22] };
 export const HOIST_NODES = ['roue', 'treuil', 'charge', 'corde', 'charge_haut'];
 export const PARTS_FROM = 0.5;
 /** How long its scaffolding then takes to come down round them (s of the work), its crane left at work. */

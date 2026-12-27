@@ -2957,8 +2957,8 @@ export class EntityRenderer {
       const o = model(scaffoldModel(to), teamMaterials[e.owner] ?? neutral, e.id);
       o.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
       o.traverse((q) => (q.userData.noPick = true));
-      const [hx, hz] = HOIST_AT[to] ?? [0, 0];
-      for (const name of HOIST_NODES) o.getObjectByName(name)?.position.add(new Vector3(hx, 0, hz));
+      const [hx, hz, up] = HOIST_AT[to] ?? [0, 0, 0];
+      for (const name of HOIST_NODES) o.getObjectByName(name)?.position.add(new Vector3(hx, name === 'charge' ? 0 : up, hz));
       const scaffold = new Scaffold(o, (DEFS[to] as BuildingDef).buildTime, isLite(), scaffoldOf(to));
       occluder(o, e.owner);
       stableShadowDepth(o);
@@ -2971,7 +2971,8 @@ export class EntityRenderer {
           const kept = parts.children.filter((q) => own.test(q.name));
           parts.clear().add(...kept);
         }
-        parts.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
+        // its own parts at the scale of the building they stand on: the Grand Conseil's gold tips on the Conseil's pinnacles
+        parts.scale.multiplyScalar(LOOK_SCALE[own ? e.type : to] ?? 1);
         parts.traverse((q) => (q.userData.noPick = true));
         occluder(parts, e.owner);
         stableShadowDepth(parts);
@@ -2979,6 +2980,7 @@ export class EntityRenderer {
         v.root.add(parts);
       }
       v.morph = { storeys: [], t: 0, down: false, scaffold, parts };
+      if (hasModel(to)) COMING.set(v.model, model(to, teamMaterials[e.owner] ?? neutral, e.id)); // drawn whole from its first frame
     }
     if (morphing && !v.morph) {
       const a = siteSize(e.type), b = siteSize(to);

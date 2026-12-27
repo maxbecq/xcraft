@@ -7,7 +7,8 @@ import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
 import { sameBody, templates } from './models';
 import { Scaffold } from './scaffold';
-import { EVOLVED, HOIST_AT, SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
+import { COMING } from './firstdraw';
+import { EVOLVED, HOIST_AT, OWN_PARTS, SCAFFOLDED, scaffoldModel, SITE_STATES, siteFiles, siteState } from './site-states';
 import { siteDust } from './sites';
 import { EntityRenderer } from './units';
 import type { View } from './views';
@@ -375,4 +376,23 @@ it("a type's site pictures are let go once none has stood for a while, never the
   expect(freed).toEqual([]);
   look(80_000);
   expect(new Set(freed)).toEqual(new Set(siteFiles('caserne')));
+});
+
+it("the Conseil's evolution has the great dome's gold ribs, without its glass, at the Conseil's own size", () => {
+  const names = gltf('grandconseil').nodes.map((n: { name: string }) => n.name).filter((n: string) => OWN_PARTS.grandconseil.test(n));
+  expect(names.sort()).toEqual(['dorure', 'fx_nervures']);
+  const part = (name: string) => Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name });
+  const { b, r, draw } = site('conseil', true);
+  Object.assign(b, { buildLeft: 0 });
+  for (let i = 0; i < 80; i++) draw(1);
+  templates.set('conseil', new Group().add(part('conseil')));
+  templates.set(scaffoldModel('grandconseil'), scaffolding());
+  templates.set('grandconseil', new Group().add(...['base', 'dorure', 'fx_nervures', 'fx_verre'].map(part)));
+  b.queue = ['grandconseil'];
+  b.trainLeft = 2;
+  const { parts } = draw(1).v!.morph!;
+  expect(parts!.children.map((o) => o.name)).toEqual(['dorure', 'fx_nervures']);
+  expect(parts!.scale.x).toBe(1);
+  expect(r.views.get(b.id)!.morph!.parts!.visible).toBe(true);
+  expect(COMING.get(r.views.get(b.id)!.model)?.getObjectByName('base')).toBeDefined(); // its programs asked for ahead
 });
