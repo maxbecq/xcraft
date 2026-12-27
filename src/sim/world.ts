@@ -346,7 +346,9 @@ export interface Player {
   resigned?: boolean;
   /** Bac à sable: the side not played, its base and the units and buildings placed to be shot at (`dummy` orders). They never
    * move, fight, answer a blow nor cast; they take damage and effects, and die, as any. Played in its turn (a `camp`
-   * order), its units take their orders up again where they were stopped, and the other side is the inert one. */
+   * order), its units take their orders up again where they were stopped, and the other side is the inert one. It pays
+   * for nothing, charges no ultimate and gets no god back meanwhile; what runs by itself on each body goes on (its life
+   * and mana coming back, an effect or a lifetime running out, a change of form begun), as on an enemy placed alone. */
   inert?: boolean;
   /** What the map forbids this player (MapFile.seats): units, buildings, research. Set only when some. */
   forbid?: readonly string[];
@@ -574,6 +576,9 @@ export class World {
     this.detected = this.players.map(() => new Set());
   }
 
+  /** A Bac à sable with two bases, its player free to pass from one to the other (setup.ts sandboxSides, a `camp` order). */
+  camps = false;
+
   /** A match with one player (Bac à sable), the side of its inert units not counted. */
   get solo(): boolean {
     return this.players.length < 2 || this.players.some((p) => p.inert);
@@ -786,7 +791,7 @@ export class World {
       // Once a second, staggered: Osiris's putrid aura and swarm, the Fontaine du Nil.
       if ((this.tick + e.id) % ticks(1) === 0 && !this.inert(e)) this.pulse(e);
       // Minage (mod): every 12 s the crew makes a mine, for 35 minerals and 20 energy, while the stock is not full and the side can pay.
-      if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && !e.illusion && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
+      if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && !e.illusion && !this.inert(e) && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
         const [p, price] = [this.players[e.owner], BALANCE.rules.upgrades.minePrice];
         if (p && p.minerals >= price.minerals && p.energy >= price.energy) {
           p.minerals -= price.minerals;
@@ -1031,7 +1036,7 @@ export class World {
   private chargeUltimates(): void {
     const full = ticks(BALANCE.units.primordial.charge);
     for (const p of this.players) {
-      if (p.faction !== 'dieux') continue;
+      if (p.faction !== 'dieux' || p.inert) continue;
       let temple = false;
       const standing = new Set<string>();
       for (const e of this.entities.values()) {
@@ -1081,7 +1086,7 @@ export class World {
    * fell (équilibreur 05/12). */
   private revive(): void {
     for (const r of this.respawns) {
-      if (this.tick < r.at || !this.players[r.owner]) continue;
+      if (this.tick < r.at || !this.players[r.owner] || this.players[r.owner].inert) continue; // a camp not played: on its return
       if (r.back) {
         this.rise(r.back);
         r.at = -1;

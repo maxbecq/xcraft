@@ -131,7 +131,7 @@ export function apply(this: World, c: Command): void {
     }
     case 'camp': {
       const [from, to] = [this.players[c.player], this.players.find((p) => p.inert)];
-      if (!from || !to) return;
+      if (!this.camps || !from || !to) return; // never with enemies placed alone: no base to play
       to.inert = undefined;
       from.inert = true;
       // The options picked stay with whoever plays.

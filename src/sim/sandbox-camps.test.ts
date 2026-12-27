@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeReplay } from '../analysis/analyze';
-import { FACTIONS } from '../data';
+import { FACTIONS, MYTHS } from '../data';
 import { Recorder } from '../game/recap-data';
 import { parseReplay, type Replay } from '../game/replay';
 import { fingerprint } from './fingerprint';
 import { FP, ticks } from './fixed';
+import { Scenario } from './scenario';
 import { createMatch, sandboxSides } from './setup';
+import type { Action, Trigger, When } from './triggers';
 import { commandOk } from './validate';
 import type { Command, World } from './world';
 
@@ -63,6 +65,45 @@ describe('bac à sable: an enemy base, and passing from one camp to the other', 
     w.step([{ player: 1, kind: 'dummy', ids: [], type: 'legionnaire', x: hq.x, y: hq.y + 8 * FP }]);
     expect(of(w, 0, 'legionnaire')).toHaveLength(1);
     expect(w.players).toHaveLength(2);
+  });
+
+  it('the camp not played charges no ultimate and gets its god back on its return only', () => {
+    const w = createMatch(['dieux', 'humains']);
+    sandboxSides(w);
+    w.step([camp(0)]);
+    w.spawn('primordial', 0, 30, 30);
+    for (const god of Object.values(MYTHS)[0].gods) w.spawn(god, 0, 30 * FP, 26 * FP);
+    w.respawns.push({ owner: 0, type: 'gaia', at: w.tick + 5 });
+    const had = of(w, 0, 'gaia').length;
+    for (let i = 0; i < 20; i++) w.step([]);
+    expect(of(w, 0, 'gaia')).toHaveLength(had);
+    expect(w.players[0].ultimates).toBeUndefined();
+    w.step([camp(1)]);
+    w.step([]);
+    expect(of(w, 0, 'gaia')).toHaveLength(had + 1);
+    expect(w.players[0].ultimates).toBeDefined();
+  });
+
+  it('no change of camp with enemies placed alone (« Aucun »): the player is never frozen', () => {
+    const w = createMatch(['humains']);
+    sandboxSides(w);
+    w.step([{ player: 0, kind: 'dummy', ids: [], type: 'legionnaire', x: 20 * FP, y: 20 * FP }]);
+    w.step([camp(0)]);
+    expect([!!w.players[0].inert, !!w.players[1].inert]).toEqual([false, true]);
+  });
+
+  it("a map's triggers see both camps, whichever is played, and never end the match", () => {
+    const w = start();
+    const trigger = (id: string, when: When, then: Action): Trigger => ({ id, folder: '', enabled: true, once: true, when, do: [then] });
+    const lost = { message: 'perdu', to: 'all' as const };
+    w.scenario = new Scenario({ regions: [], vars: [], triggers: [trigger('a', { check: 'alive(1) == 0 or alive(2) == 0' }, lost), trigger('b', { time: 1 }, { victory: 1 }), trigger('c', { time: 1 }, { defeat: 0 }), trigger('d', { check: 'units(1) > 0 and units(2) > 0' }, { message: 'deux camps', to: 'all' })] });
+    w.step([camp(0)]);
+    const said = w.events.map((e) => e.text);
+    for (let i = 0; i < ticks(3); i++) w.step([]), said.push(...w.events.map((e) => e.text));
+    expect(said).not.toContain('perdu');
+    expect(said).toContain('deux camps');
+    expect(w.winner).toBeNull();
+    expect(w.players.some((p) => p.resigned)).toBe(false);
   });
 
   it('never in a real match nor online', () => {

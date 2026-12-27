@@ -130,7 +130,7 @@ export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?
  * whatever the map says. */
 export function sandboxSides(w: World): void {
   if (w.players.length < 2) return;
-  w.players[1].inert = true;
+  w.players[1].inert = w.camps = true;
   if (w.players[0].team === w.players[1].team) w.setTeams([0, 1]);
 }
 
