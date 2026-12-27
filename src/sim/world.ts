@@ -1008,7 +1008,7 @@ export class World {
     for (const e of this.entities.values()) {
       if (e.hp > 0 || e.def.kind === 'resource') continue;
       // Retour à la vie (Osiris, Adrien 20/12): he dies as any god, and is back 6 s later (22/12: rise).
-      const back = e.type === 'osiris' && !e.illusion && !!this.players[e.owner] && !this.inert(e) && (e.spellCd.retourvie ?? 0) <= this.tick;
+      const back = e.type === 'osiris' && !e.illusion && !!this.players[e.owner] && (this.camps || !this.inert(e)) && (e.spellCd.retourvie ?? 0) <= this.tick;
       // A unit taken for a while (Soumission, Canon IEM) dies its own player's.
       const owner = e.charm ? e.charmOwner : e.seizedLeft ? e.seizedFrom : e.owner;
       this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), hitBy: e.lastHitBy, ...(e.illusion ? { illusion: true } : {}) });
@@ -1023,7 +1023,8 @@ export class World {
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
       // Not a Double énergétique's: no god comes back for a decoy (Fable 12/12).
-      if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner] && !this.inert(e)) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
+      // A camp's not played (Bac à sable) waits for its return (revive); an enemy's placed alone has none to come.
+      if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner] && (this.camps || !this.inert(e))) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
       if (back) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(BALANCE.rules.upgrades.retourvie.delay), back: e });
       this.remove(e);
     }
