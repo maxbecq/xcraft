@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BufferAttribute, MathUtils, CircleGeometry, ConeGeometry, DoubleSide, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, TextureLoader, InstancedMesh, LatheGeometry, Matrix4, Vector2, type Scene, BufferGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -270,6 +270,36 @@ export function pool(radius: number, color: number): Mesh {
     owned(new MeshBasicMaterial({ map: poolTexture, color, transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false })),
   );
   m.renderOrder = 1;
+  return m;
+}
+/** A trial until the user has seen it (`xcraft.essai.ombre-obelisque` at 1; his words, 27/12: « Une ombre légère et avec des
+ * petits liserés peut être placée à la base du bâtiment sur les côtés visibles par le joueur »). */
+export const FOOT_SHADOW = (typeof localStorage === 'undefined' ? null : localStorage.getItem('xcraft.essai.ombre-obelisque')) === '1';
+/** How far the foot's shadow spreads past the base, and how wide its rim is, in tiles. */
+export const FOOT_REACH = 0.8;
+const FOOT_RIM = 0.045;
+/** How dark the ground is at (x, z) tiles past the near corner (south-east) of a square base `width` wide: along its two
+ * faces the player sees, gone at their far ends (the formula of the Z's rim on the creep, backlog 643). */
+export function footShade(x: number, z: number, width: number): number {
+  const d = Math.hypot(Math.max(x, 0), Math.max(z, 0));
+  const ends = MathUtils.smoothstep(Math.min(x, z) + width, 0, 1);
+  return Math.max(0.24 * (1 - MathUtils.smoothstep(d, 0, FOOT_REACH)), 0.6 * (1 - MathUtils.smoothstep(d, FOOT_RIM * 0.6, FOOT_RIM * 1.4))) * ends;
+}
+let footTexture: KeptTexture | undefined;
+/** The shadow at the foot of a square base `width` tiles wide (one width only: the Obélisque's). */
+export function footShadow(width: number): Mesh {
+  const size = width + 2 * FOOT_REACH;
+  if (!footTexture) {
+    const [c, g] = canvas2d(512);
+    const px = g.createImageData(512, 512);
+    const at = (i: number) => ((i + 0.5) / 512) * size - FOOT_REACH - width;
+    for (let i = 0; i < 512 * 512; i++) px.data[i * 4 + 3] = Math.round(255 * footShade(at(i % 512), at(Math.floor(i / 512)), width));
+    g.putImageData(px, 0, 0);
+    footTexture = new KeptTexture(c);
+  }
+  const m = new Mesh(new PlaneGeometry(size, size).rotateX(-Math.PI / 2), owned(new MeshBasicMaterial({ map: footTexture, transparent: true, depthWrite: false })));
+  m.position.y = 0.03;
+  m.userData.noPick = true;
   return m;
 }
 let contactMaterial: MeshBasicMaterial | undefined;

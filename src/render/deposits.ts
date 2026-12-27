@@ -66,12 +66,12 @@ function onGround(mesh: Mesh, map: GameMap, size: number): void {
 const steep = (): boolean => currentBiome().id === 'glace' || currentBiome().id === 'violet';
 
 /** A mineral's pool of light (sites.ts POOLS), flat: laid on the ground, which cut it along a dark line where it rose (Ice, violet gardens). */
-export function layPool(pool: Mesh, map: GameMap, x: number, z: number, radius: number): void {
-  const g = steep() && groundPatch(map, x, heightAt(map, x, z) + pool.position.y, z, radius * 2, 0, pool.position.y);
+export function layPool(pool: Mesh, map: GameMap, x: number, z: number, radius: number, always = false): void {
+  const g = (always || steep()) && groundPatch(map, x, heightAt(map, x, z) + pool.position.y, z, radius * 2, 0, pool.position.y);
   if (!g) return;
   pool.geometry.dispose();
   pool.geometry = g;
-  (pool.material as MeshStandardMaterial).vertexColors = true;
+  (pool.material as MeshStandardMaterial).vertexColors = g.hasAttribute('color');
 }
 
 /**

@@ -54,7 +54,7 @@ import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { climbCliff, HULLS, newClimb } from './cliffclimb';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
-import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
+import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, FOOT_REACH, FOOT_SHADOW, footShadow, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
@@ -8745,6 +8745,11 @@ export class EntityRenderer {
         return p;
       });
       // A lone pool (a mineral field's, a well's) without a group round it: one node less on each.
+      if (FOOT_SHADOW && e.type === 'obelisque') {
+        const foot = footShadow(3.9); // its base's width (tools/meshy/fable.mjs)
+        layPool(foot, this.map, e.x / FP, e.y / FP, 3.9 / 2 + FOOT_REACH, true);
+        list.unshift(foot);
+      }
       pools = list.length === 1 ? list[0] : new Group().add(...list);
       root.add(pools);
     }
