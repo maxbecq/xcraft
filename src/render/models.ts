@@ -3297,27 +3297,49 @@ function litProp(m: MeshStandardMaterial): void {
   m.needsUpdate = true;
 }
 
+/** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
+export function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
+  const turn = TURN_Q.setFromUnitVectors(from.normalize(), to.normalize()); // the turn, in the world
+  const world = bone.getWorldQuaternion(TURN_R).premultiply(turn); // the bone's new world rotation
+  bone.quaternion.copy(bone.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(world));
+}
+const [TURN_Q, TURN_R] = [new Quaternion(), new Quaternion()];
+
+/** How far the shield's back stands off the wrist (model units, before the character's scale): the fist closes on its grip. */
+const SHIELD_CLEAR = 0.1;
+/** How far its face turns from the front to the left (rad). */
+const SHIELD_TURN = 0.45;
+/** The arm that carries it, in the torso's own axes (left, up, front): the upper arm down along the ribs, the forearm
+ * level and forward, the elbow bent square, as a legionary holds a scutum by its middle grip. */
+const SHIELD_ARM = [new Vector3(0.42, -0.88, 0.25), new Vector3(0.3, 0.05, 1)];
+const BRACED = ['LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand'];
+
 /**
- * A shield on the left arm: laid along the forearm as the idle clip holds it (at `still`, STILL), its face out to the
- * left and a little forward, then parented to that forearm so it follows every swing and falls with the body.
- * The board comes from prop.py (longest side along +Z, its thinnest across the face).
+ * A shield on the left arm, upright along the torso (the user 27/12: « Le bouclier doit être droit par rapport au
+ * corps »), its middle at the bent elbow's height, before the fist. The arm keeps one pose over every clip (holdShield):
+ * swung by the walk, it went through the board or leaned it. The board comes from prop.py (longest side along +Z, its
+ * thinnest across the face).
  */
-/** How far the shield's back stands off the fist's middle (model units, before the character's scale). */
-const SHIELD_CLEAR = 0.022;
-/** How far its face turns forward from the left (rad). */
-const SHIELD_TURN = 0.6;
-/** How far its top leans in to the elbow, off the forearm's line: the arm twists in it as he walks without leaving it. */
-const SHIELD_LEAN = 0.3;
-/** And how far below the fist its middle sits, in its own heights: its top clear of the cape. */
-const SHIELD_DROP = 0.2;
-function brace(character: Group, clips: AnimationClip[], board: Group, still = 0): void {
+export function brace(character: Group, clips: AnimationClip[], board: Group, still = 0): void {
   const stance = clips.find((c) => c.name === 'idle');
-  const hand = character.getObjectByName('LeftHand');
-  if (!stance || !hand) return;
+  const [hips, neck, right, ...arm] = ['Hips', 'neck', 'RightArm', ...BRACED].map((n) => character.getObjectByName(n));
+  if (!stance || !hips || !neck || !right || arm.length < 4 || arm.some((b) => !b)) return;
   const mixer = new AnimationMixer(character);
   mixer.clipAction(stance).play();
-  mixer.update(still); // the moment he holds (standStill): laid on the clip's start, a kneeling one, it lay askew and off his arm
+  mixer.update(still); // the moment he holds (standStill)
   character.updateMatrixWorld(true);
+  const [, upper, fore, hand] = arm as Object3D[];
+  const at = (o: Object3D) => o.getWorldPosition(new Vector3());
+  // The torso's axes: up its spine, across its shoulders, out of its chest.
+  const up = at(neck).sub(at(hips)).normalize();
+  const left = at(upper).sub(at(right));
+  left.addScaledVector(up, -left.dot(up)).normalize();
+  const front = new Vector3().crossVectors(left, up);
+  const torso = new Matrix4().makeBasis(left, up, front);
+  [upper, fore].forEach((bone, i) => {
+    turnBone(bone, at([fore, hand][i]).sub(at(bone)), SHIELD_ARM[i].clone().transformDirection(torso));
+    bone.updateMatrixWorld(true);
+  });
   board.scale.setScalar(character.scale.x);
   board.updateMatrixWorld(true);
   const box = new Box3().setFromObject(board, true);
@@ -3326,32 +3348,41 @@ function brace(character: Group, clips: AnimationClip[], board: Group, still = 0
   // Its axes: tall along Z (prop.py), thin across X or Y; the face looks along the thin one.
   const thin = size.x < size.y ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
   const wide = size.x < size.y ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
-  // Along the forearm, which it lies against at every pose, its face out to the left (+X) and a little forward (+Z).
-  const forearm = character.getObjectByName('LeftForeArm') ?? hand;
-  const palm = hand.getWorldPosition(new Vector3());
-  const up = forearm.getWorldPosition(new Vector3()).sub(palm).normalize();
-  const face = new Vector3(Math.cos(SHIELD_TURN), 0, Math.sin(SHIELD_TURN));
-  face.addScaledVector(up, -face.dot(up)).normalize();
-  face.addScaledVector(up, SHIELD_LEAN).normalize();
-  up.addScaledVector(face, -up.dot(face)).normalize();
+  const face = front.clone().multiplyScalar(Math.cos(SHIELD_TURN)).addScaledVector(left, Math.sin(SHIELD_TURN));
   const across = new Vector3().crossVectors(up, face);
   // The Rodin board's painted face looks down its thin axis's negative side (its handle is on the positive one).
   const from = new Matrix4().makeBasis(wide.clone().negate(), thin.clone().negate(), new Vector3(0, 0, 1));
   const to = new Matrix4().makeBasis(across, face, up);
-  const turn = to.multiply(from.invert());
   const holder = new Group();
   holder.name = 'shield';
   board.position.sub(centre); // its middle on the holder's origin
-  board.applyMatrix4(turn);
+  board.applyMatrix4(to.multiply(from.invert()));
   holder.add(board);
-  // Gripped: its back against the fist, on the forearm, so it goes with the arm and never floats before him (Adrien
-  // 23/12: « le bouclier flotte devant lui »); just clear of the fist (the user 22/12: « le bras passe à travers le bouclier »).
-  holder.position.copy(palm).addScaledVector(face, Math.min(size.x, size.y) / 2 + SHIELD_CLEAR * character.scale.x).addScaledVector(up, -SHIELD_DROP * size.z);
+  const palm = at(hand);
+  holder.position.copy(palm).addScaledVector(up, at(fore).sub(palm).dot(up)).addScaledVector(face, Math.min(size.x, size.y) / 2 + SHIELD_CLEAR * character.scale.x);
   holder.updateMatrixWorld(true);
-  forearm.attach(holder);
+  fore.attach(holder);
+  holder.userData.arm = arm.map((b) => b!.quaternion.toArray());
   // Only once Scie d'assaut is researched (Adrien 23/12: « pas de bouclier sur l'unité standard »; showResearched).
   holder.visible = false;
   mixer.stopAllAction();
+}
+
+/**
+ * The arm that carries a shown shield put back in its one pose (brace), over what the clip just did to it, then turned
+ * from the shoulder, board and all, so the board stands along the torso, hips to neck, however the clip bends his back.
+ */
+export function holdShield(object: Object3D): void {
+  const shield = (object.userData.props as Record<string, Object3D | undefined> | undefined)?.shield;
+  if (!shield?.visible) return;
+  const bones = (object.userData.braced ??= [...BRACED, 'Hips', 'neck'].map((n) => object.getObjectByName(n))) as Object3D[];
+  BRACED.forEach((_, i) => bones[i].quaternion.fromArray(shield.userData.arm[i]));
+  const [, upper, , , hips, neck] = bones;
+  neck.updateWorldMatrix(true, false);
+  const board = shield.children[0];
+  board.updateWorldMatrix(true, false);
+  const up = new Vector3().setFromMatrixColumn(board.matrixWorld, 2).normalize(); // the board's long side
+  turnBone(upper, up, neck.getWorldPosition(new Vector3()).sub(hips.getWorldPosition(new Vector3())));
 }
 
 /**

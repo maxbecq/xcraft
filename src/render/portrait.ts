@@ -1,6 +1,6 @@
 import { AdditiveBlending, AmbientLight, AnimationMixer, Box3, DirectionalLight, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import { programsSince, sliced, useOnce } from './firstuse';
-import { freePreview, preview } from './models';
+import { freePreview, holdShield, preview } from './models';
 
 /**
  * The selected entity, alive in the selection panel: its own model turning slowly (units play their idle
@@ -206,6 +206,7 @@ export class Portrait {
       this.camera.updateProjectionMatrix();
     }
     this.mixer?.update(this.fitting ? 0 : dt);
+    if (this.mixer) holdShield(this.holder.children[0]);
     if (this.fitting) {
       this.fitting = false;
       // Framed once per subject and size: each framing reads the picture back from the graphics chip (a wait for it).

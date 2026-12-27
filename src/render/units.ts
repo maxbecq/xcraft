@@ -35,7 +35,7 @@ import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars, type Shot } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, holdShield, showResearched, turnBone, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { BOW_PACE, BOW_TURN, bowLine, layBow, levelBow, PLESIO_LAID, plesioBow, type PlesioBow, stepBow } from './plesiobow';
 import { diveEnd, diveStart, diveStep } from './rootdive';
@@ -1253,15 +1253,6 @@ const STANCE: readonly (readonly [string, 'up' | 'side', number, number?])[] = [
 const STANCE_LOW = 0.04;
 /** How far back along itself the gun goes at its shot, and out, clear of the belt. */
 const [GUN_KICK, GUN_CLEAR] = [0.08, 0.06];
-
-/** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
-function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
-  IK_Q.setFromUnitVectors(from.normalize(), to.normalize()); // the turn, in the world
-  bone.getWorldQuaternion(IK_R);
-  IK_R.premultiply(IK_Q); // the bone's new world rotation
-  const parent = bone.parent!.getWorldQuaternion(new Quaternion()).invert();
-  bone.quaternion.copy(parent.multiply(IK_R));
-}
 
 /** Scratch vectors for a drilling Serf's hands and tool (holdBit). */
 const [HAND_R, HAND_L, HAND_S, HAND_P] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
@@ -6972,6 +6963,7 @@ export class EntityRenderer {
       return;
     }
     v.mixer!.update(dt + (v.idle ?? 0));
+    holdShield(v.model);
     v.idle = 0;
   }
 
