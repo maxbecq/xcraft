@@ -120,9 +120,10 @@ export interface RigSpec {
    * With `knee` and `grounded`, a foot on a bone of its own below the shin, at the ankle (model y, z), that rolls through
    * the step: the heel down first, toes up, as it lands; flat under the hips; the heel up as it pushes off from its toes.
    * heel and toe: the sole's back and front (model z), on the ground. Hadès, the user 16/12: « il dépose le pied à plat
-   * sur le sol, ce qui n'est pas très réaliste pour une marche ».
+   * sur le sol, ce qui n'est pas très réaliste pour une marche ». flex: how far (rad) the toes come up towards the shin
+   * at most; past it, off the ground, the foot hangs with the shin.
    */
-  foot?: { ankle: [number, number]; heel: number; toe: number; strike?: number; push?: number };
+  foot?: { ankle: [number, number]; heel: number; toe: number; strike?: number; push?: number; flex?: number };
   /**
    * With `foot`, `knee` and `grounded`: each ankle, where the model has it (a hoof well behind its knee), set on its
    * way by thigh and knee: on the ground while planted, neither under it nor following the hips' shift (sway), and this
@@ -391,8 +392,9 @@ export const RIGS: Record<string, RigSpec> = {
   // it twisted), and the cape one panel from its top joint (capePan).
   isis: { kind: 'walk', hip: 1.4, top: 3.55, blend: 0.45, swing: 0.3, arms: [0.36, 2.62], armSwing: 0.12, freeSwing: 0.25, props: { ankh: 1, aile_d: 1, aile_g: 0 }, worn: ['aile_d', 'aile_g'],
     upright: true, swingBack: 0.4, elbowSwing: 0.2, armsDown: 0.05, fore: { arm: 0, elbow: [0.46, 1.95, -0.11], hand: [0.53, 1.45, -0.03] }, armR: 0.08, fightRaise: 0, steady: true, capeOff: 0.15,
-    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, capePan: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, settle: 10, flow: 0.4, flowCut: 0.7,
-    foot: { ankle: [0.12, 0], heel: -0.19, toe: 0.32 } },
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.36, knee: 0.8, heavy: true, flutter: true, capePan: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, settle: 10, flow: 0.4, flowCut: 0.7,
+    // (27/12: a shorter step, reach 0.36 for Athéna's 0.55: any longer, the back shin came out behind the robe)
+    foot: { ankle: [0.12, 0], heel: -0.19, toe: 0.32, flex: 0.3 } },
   // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
   // hood: shoulders at 2.2, arms beyond |x| 0.42 (marked `_arm`, forearms and fists `_fore`); his bident a part of its
   // own, whole on arm 1 (his right hand, -x), through the gods' common fist at (-0.593, 1.811, 0.51), the forearm
@@ -828,7 +830,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       g.setAttribute('position', new BufferAttribute(f, 3));
     }
     if (!mesh.matrixWorld.equals(new Matrix4())) g.applyMatrix4(mesh.matrixWorld);
-    const calves = spec.foot && spec.knee ? addCalves(g, spec.foot.ankle, spec.knee * (spec.skirt ? 0.35 : 0.65)) : undefined;
+    const calves = spec.foot && spec.knee ? addCalves(g, spec.foot.ankle, spec.knee * (spec.skirt ? 0.25 : 0.65)) : undefined;
     const pos = g.getAttribute('position');
     // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
     const cape = g.getAttribute('_cape');
@@ -1066,14 +1068,16 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(arms[held])] += mark - cuff;
       }
       // A calf (addCalves): its two lowest rings on its foot, the rest off its shin onto the hips as it rises: the robe
-      // follows the stride less than the shin does, and the calf's top stood out in front of it (less under a robe on its
-      // own panels, RigSpec.skirt, which the leg pushes, above).
+      // follows the stride less than the shin does, and the calf's top stood out in front of it. Whole on its shin under
+      // a robe on its own panels (RigSpec.skirt), which the leg pushes, above: held by the hips it lay down to 80 degrees
+      // (Isis, the user 27/12: « La cheville parait très tordue en arrière, avec un angle bizarre »).
       if (calves !== undefined && i >= calves) {
         const ring = Math.floor((i - calves) / CALF_SIDES);
         w.fill(0);
         const [leg, up] = [ring < CALF.length ? 0 : 1, CALF[ring % CALF.length][0]];
-        w[index((up <= 0 ? feet : shins)[leg])] = up <= 0 ? 1 : 1 - up * (skirt.length ? 0.35 : 0.6);
-        if (up > 0) w[index(hips)] = up * (skirt.length ? 0.35 : 0.6);
+        const held = up > 0 && !skirt.length ? up * 0.6 : 0;
+        w[index((up <= 0 ? feet : shins)[leg])] = 1 - held;
+        w[index(hips)] = held;
       }
       // The four strongest, normalised.
       // (Picked in place, as a stable sort would order them: no arrays made a vertex, a good part of the rigging's time.)
@@ -1608,7 +1612,8 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
   pitch?.forEach((p, i) => {
     FOOT_Q.copy(hips.quaternion).multiply(r.legs[i].quaternion).multiply(r.shins[i].quaternion);
     FOOT_V.set(0, 0, 1).applyQuaternion(FOOT_Q);
-    r.feet![i].rotation.x = p - Math.atan2(-FOOT_V.y, FOOT_V.z);
+    const shin = Math.atan2(-FOOT_V.y, FOOT_V.z);
+    r.feet![i].rotation.x = Math.max(p - shin, -(spec.foot!.flex ?? Infinity));
   });
 }
 
