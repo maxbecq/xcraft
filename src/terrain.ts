@@ -14,6 +14,7 @@ import { hasLavaRiver, lavaBed, lavaMesh, lavaSlide, RIVER_FADE, RIVER_LAND } fr
 import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
+import { tornGround } from './render/volcan-holes';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
 import { highGround } from './render/highground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures, wornBy } from './render/textures';
@@ -660,6 +661,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   const bridgeWalls = deck ? new Builder(!!B.cliff) : null; // its flanks, lit further down than the chasm's walls
   if (bridgeWalls) bridgeWalls.shakes = true;
   const rockAt = deck ? rootsAt : () => 0;
+  const torn = B.ground === 'volcan' ? tornGround(map) : null;
   for (let y = y0; y < y1; y++) {
     yield;
     for (let x = x0; x < x1; x++) {
@@ -686,6 +688,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
         const v = CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, lowY, y + cy, -1));
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
       }
+      if (torn?.has(x, y)) continue; // drawn broken, below
       // A natural bridge's top is bare rock (bridgeDeck); its roots spread over the rims round it, fading into the ground.
       const onArch = !!deck && !!map.arch?.[y * map.width + x];
       // On the strange world it is the banks' own ground, broken plates (strangeZones): bare rock stood out in plain grey, ruled off from the bank.
@@ -783,6 +786,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       cliffWall(cliffs, pb, pa, t.level * LEVEL_HEIGHT, t.level * LEVEL_HEIGHT, foot, foot, out, false);
     }
   }
+
+  const wound = torn?.draw([x0, y0, x1, y1], ground, (x, y) => { const { level } = tileAt(map, x, y)!; return CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, level * LEVEL_HEIGHT, y + cy, level)); }, wallPicture(B.wall!.rubble!), isLite());
 
   // Straight cliff walls along tile edges, from each tile down to any lower neighbour (or off the map).
   const skirt = B.space ? B.chasm.depth * LEVEL_HEIGHT : 2.5;
@@ -883,6 +888,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
+  if (wound) g.add(wound);
   if (deck && !deck.empty) g.add(yield* bridgeDeck(deck, !!bridges.wings.length));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {

@@ -67,6 +67,7 @@ import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
+import { tornGround } from './render/volcan-holes';
 import { every, Lockstep, readRoom } from './net';
 import { readPrint } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
@@ -345,7 +346,7 @@ const city = biome.style === 'city' && !painted ? [cityAbyss(map.width, map.heig
 if (city.length) scene.add(...city);
 const spots = baseMarks(map, biome.id, fog);
 if (spots) scene.add(Object.assign(spots, { name: 'base_marks' }));
-addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : undefined);
+addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : biome.ground === 'volcan' ? (x, z) => tornGround(map).holed(x, z) : undefined);
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
 if (aurora) scene.add(aurora.root);
