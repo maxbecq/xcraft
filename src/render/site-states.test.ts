@@ -398,3 +398,32 @@ it("the Conseil's evolution has the great dome's gold ribs, without its glass, a
   };
   expect(top(gltf('silo-tour'))).toBeGreaterThan(top(gltf('grenier')));
 });
+
+it('on every site and every evolution the scaffolding stands from the start to the last change, the dust comes with that change alone (the user 27/12)', () => {
+  const part = (name: string) => new Group().add(Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name }));
+  for (const type of [...SCAFFOLDED, ...EVOLVED]) {
+    const from = Object.keys(DEFS).find((t) => (DEFS[t] as BuildingDef).morphs?.includes(type)), to = DEFS[type] as BuildingDef;
+    const { b, r, draw } = site(from && EVOLVED.has(type) ? from : type, true);
+    for (const m of [type, from ?? type, ...siteFiles(type), ...siteFiles(from ?? type)]) templates.set(m, m.endsWith('-echafaudage') ? scaffolding() : part(m));
+    const vats = type === 'grandealchimisterie' ? 1 : 0; // the dust at their foot, not the user's to change yet
+    for (let k = 1; k < 100; k++) {
+      if (EVOLVED.has(type)) Object.assign(b, { queue: [type], trainLeft: Math.max(1, Math.round((1 - k / 100) * ticks(to.buildTime))) });
+      const { v, dusts } = draw(EVOLVED.has(type) ? 1 : k / 100), s = (v!.morph ?? v!.stages)!.scaffold!;
+      expect(s.root.children.some((o) => o.visible && ['echafaudage', ''].includes(o.name)), `${type} ${k}`).toBe(true); // '': a piece on its way up
+      expect(dusts, `${type} ${k}`).toBe(k >= 50 ? vats : 0);
+    }
+    if (EVOLVED.has(type)) Object.assign(b, { queue: [], type, def: to });
+    expect(draw(1).dusts, type).toBe(vats + 1);
+    r.views.clear();
+    vi.restoreAllMocks();
+    templates.clear();
+  }
+});
+
+it('what stood on the former roof is gone at once, the rest taken down from its top', () => {
+  const s = new Scaffold(scaffolding(), 20);
+  s.down(0, true, 4);
+  expect(s.up).toBe(4);
+  s.down(0.5, true, 4);
+  expect(s.up).toBe(2);
+});

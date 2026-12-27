@@ -23,7 +23,7 @@ import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin'
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { COMING } from './firstdraw';
 import { Scaffold } from './scaffold';
-import { EVOLVED, EVOLVED_PARTS, HOIST_AT, HOIST_FIRST, HOIST_NODES, OWN_PARTS, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
+import { EVOLVED, EVOLVED_PARTS, GROUNDED, HOIST_AT, HOIST_FIRST, HOIST_NODES, OWN_PARTS, PARTS_FROM, SCAFFOLDED, scaffoldModel, scaffoldOf, siteFiles, siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -3000,7 +3000,7 @@ export class EntityRenderer {
     if (m.scaffold) {
       // the evolved building there at once, its scaffolding quickly down round it; cancelled, gone at once
       m.t += dt;
-      if (m.down && m.t < SCAFFOLD_DOWN_S) return m.scaffold.down(m.t / SCAFFOLD_DOWN_S, HOIST_FIRST.has(e.type));
+      if (m.down && m.t < SCAFFOLD_DOWN_S) return m.scaffold.down(m.t / SCAFFOLD_DOWN_S, HOIST_FIRST.has(e.type), GROUNDED[e.type]);
       if (morphing) {
         const p = 1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime);
         if (m.parts && !m.parts.visible && p >= PARTS_FROM) {
@@ -5671,7 +5671,11 @@ export class EntityRenderer {
       if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && e.inside !== e.id && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
-        if (carried.scaffold) v.root.add(carried.scaffold.root);
+        if (carried.scaffold) {
+          v.root.add(carried.scaffold.root);
+          // round the new building, the larger: the Grand Conseil's walls swallowed the Conseil's
+          carried.scaffold.root.scale.multiplyScalar((LOOK_SCALE[e.type] ?? 1) / (LOOK_SCALE[old!.type] ?? 1));
+        }
         v.morph = { ...carried, parts: undefined, t: 0, down: true };
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);

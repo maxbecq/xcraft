@@ -15,11 +15,13 @@ export const SITE_STATES: Record<string, readonly number[]> = {
 export const SCAFFOLDED = new Set(Object.keys(SITE_STATES));
 /** Those whose hoist is gone as the building is finished: it stands where the roof is, or, the
  * Métallurgie's, would double the finished building's own crane. */
-export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil', 'grandconseil']);
+export const HOIST_FIRST = new Set(['forge', 'metallurgie', 'fortin', 'tour', 'alchimisterie', 'conseil', 'grandconseil', 'silo', 'grandealchimisterie']);
+/** How many pieces of its scaffolding stand on the ground: the rest, on the former building's roof, is gone with that roof. */
+export const GROUNDED: Record<string, number> = { silo: 68 };
 /** Evolutions whose building starts and ends on the same walls: the scaffolding of the one it starts from serves again.
- * (Not the Grand Conseil's: the Conseil's, and two storeys more round the great dome, the user 27/12: « la construction de
+ * (Not the Grand Conseil's nor the Silo's: the first building's, and more storeys round the great dome or the tower, the user 27/12: « la construction de
  * son dôme se fait sans échafaudages ».) */
-const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne', silo: 'grenier' };
+const SAME_WALLS: Record<string, string> = { casernevolante: 'caserne' };
 /** The type whose scaffolding goes up for `type`. */
 export const scaffoldOf = (type: string): string => SAME_WALLS[type] ?? type;
 export const scaffoldModel = (type: string): string => `${scaffoldOf(type)}-echafaudage`;
