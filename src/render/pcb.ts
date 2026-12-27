@@ -4,9 +4,9 @@ import { KeptTexture } from './kept';
 
 /**
  * The Z creep's printed circuit board (the user 23/12, on the coloured creep: « peux tu améliorer le réalisme des circuits
- * électroniques et les rendre plus nets? »): buses of parallel tracks turning together at 45°, out of the pins of chips laid
- * flat, ending on drilled vias; resistors and capacitors on their solder pads, rows of drilled pads, a copper pour under the
- * varnish with its clearance round every track, silk-screen outlines.
+ * électroniques et les rendre plus nets? »): buses of parallel tracks turning together at 45°, out of rows of drilled pads,
+ * ending on drilled vias; resistors and capacitors on their solder pads, a copper pour under the varnish with its clearance
+ * round every track. No chip: too human (Adrien 26/12, « Enlever les puces informatiques du creep »; the user 27/12).
  *
  * One opaque texture, three values: red what it takes of the light, green the light it gives, blue what it is (0 the thin
  * film the ground shows through, a half solid in its owner's colour, 1 solid and grey). Read by power.ts.
@@ -17,12 +17,11 @@ export const BOARD = 96;
 
 type P = [number, number];
 export interface Track { pts: P[]; w: number; glow: number; vias: [boolean, boolean] }
-export interface Chip { x: number; y: number; w: number; h: number; quad: boolean }
 export interface Part { x: number; y: number; along: boolean; kind: 'resistor' | 'capacitor' }
-export interface Board { tracks: Track[]; chips: Chip[]; parts: Part[]; holes: P[]; stitches: P[] }
+export interface Board { tracks: Track[]; parts: Part[]; holes: P[]; stitches: P[] }
 
-/** How far a chip's pins reach out of its body, and half a part's length and width. */
-const PIN = 1.1, HALF: P = [1.35, 0.55];
+/** Half a part's length and width, and the pitch of the drilled pads. */
+const HALF: P = [1.35, 0.55], PAD = 1.5;
 
 /** A right-angled route with its corners cut at 45° over `c`. */
 export function chamfer(pts: P[], c: number): P[] {
@@ -78,94 +77,67 @@ export function layBoard(seed = 23): Board {
     for (let j = 0; j <= h * 2; j++) if (!line([[x, y + j / 2], [x + w, y + j / 2]], 0.3, set)) return false;
     return true;
   };
-  const board: Board = { tracks: [], chips: [], parts: [], holes: [], stitches: [] };
+  const board: Board = { tracks: [], parts: [], holes: [], stitches: [] };
 
-  // Chips: three big square ones, pins all round, then smaller ones with two rows of pins.
-  for (let i = 0; i < 400 && board.chips.length < 15; i++) {
-    const quad = board.chips.length < 3, w = quad ? int(9, 11) : int(4, 9), h = quad ? w : int(3, 4);
-    const turned = !quad && rnd() < 0.5;
-    const ch = { x: int(0, BOARD - 1), y: int(0, BOARD - 1), w: turned ? h : w, h: turned ? w : h, quad };
-    if (!box(ch.x - 5, ch.y - 5, ch.w + 10, ch.h + 10, false)) continue;
-    box(ch.x - PIN, ch.y - PIN, ch.w + 2 * PIN, ch.h + 2 * PIN, true);
-    board.chips.push(ch);
-  }
   // Rows of drilled pads, two by two, a pitch and a half apart.
-  for (let i = 0, done = 0; i < 200 && done < 4; i++) {
+  const rows: { x: number; y: number; n: number; along: boolean }[] = [];
+  for (let i = 0; i < 400 && rows.length < 12; i++) {
     const n = int(4, 8), along = rnd() < 0.5, x = int(0, BOARD - 1), y = int(0, BOARD - 1);
-    const [w, h] = along ? [n * 1.5, 3] : [3, n * 1.5];
-    if (!box(x - 1.5, y - 1.5, w + 1.5, h + 1.5, false)) continue;
+    const [w, h] = along ? [n * PAD, 2 * PAD] : [2 * PAD, n * PAD];
+    if (!box(x - 4, y - 4, w + 8 - PAD, h + 8 - PAD, false)) continue; // room for its buses to leave
     box(x - 0.6, y - 0.6, w - 0.3, h - 0.3, true);
-    for (let k = 0; k < n; k++) for (const s of [0, 1.5]) board.holes.push(along ? [x + k * 1.5, y + s] : [x + s, y + k * 1.5]);
-    done++;
+    for (let k = 0; k < n; k++) for (const s of [0, PAD]) board.holes.push(along ? [x + k * PAD, y + s] : [x + s, y + k * PAD]);
+    rows.push({ x, y, n, along });
   }
 
-  /** `k` tracks side by side along a route, if there is room; `from`: joined to a pin at its start, at its end. */
-  const lay = (base: P[], k: number, w: number, from: [boolean, boolean]): boolean => {
+  /** `k` tracks side by side along a route, `pitch` apart, if there is room; `joined`: to a pad at its start. */
+  const lay = (base: P[], k: number, w: number, joined: boolean, pitch = 1): boolean => {
     const glow = rnd();
     const lines = Array.from({ length: k }, (_, i) => {
-      const l = offset(base, i - (k - 1) / 2);
+      const l = offset(base, (i - (k - 1) / 2) * pitch);
       // their vias one step in, one step out, as they would not fit side by side
       for (const [e, n] of [[0, 1], [l.length - 1, l.length - 2]] as const)
-        if (!from[e ? 1 : 0] && i % 2) {
+        if (!(joined && !e) && i % 2) {
           const [a, b] = [l[e], l[n]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
           l[e] = [a[0] + (b[0] - a[0]) / d, a[1] + (b[1] - a[1]) / d];
         }
       return l;
     });
-    const each = (set: boolean) => lines.every((l) => line(l, w / 2 + 0.22, set) && (from[0] || disc(...l[0], 0.55, set)) && (from[1] || disc(...l[l.length - 1], 0.55, set)));
+    const each = (set: boolean) => lines.every((l) => line(l, w / 2 + 0.22, set) && (joined || disc(...l[0], 0.55, set)) && disc(...l[l.length - 1], 0.55, set));
     if (!each(false)) return false;
     each(true);
-    for (const pts of lines) board.tracks.push({ pts, w, glow, vias: [!from[0], !from[1]] });
+    for (const pts of lines) board.tracks.push({ pts, w, glow, vias: [!joined, true] });
     return true;
   };
   /** A route from `p` heading `d`: straight runs, turns, and short steps aside, every corner at 45°. */
   const route = (p: P, d: P, legs: number, k: number): P[] => {
     const c = Math.max(1, 0.7 * k), pts: P[] = [p];
-    let [x, y] = p;
+    let [x, y] = p, turned = 0; // never a third turn the same way: it would cross itself
     const go = (len: number) => ((x += d[0] * len), (y += d[1] * len), pts.push([x, y]));
     for (let i = 0; i < legs; i++) {
       go(2 * c + int(1, 9));
-      if (i < legs - 1) d = rnd() < 0.5 ? [-d[1], d[0]] : [d[1], -d[0]];
+      if (i >= legs - 1) break;
+      const left = turned > 1 ? false : turned < -1 ? true : rnd() < 0.5;
+      turned += left ? 1 : -1;
+      d = left ? [-d[1], d[0]] : [d[1], -d[0]];
     }
     return chamfer(pts, c);
   };
 
-  // From chip to chip, out of one's pins and into the other's facing it; then out of every side, by groups of pins.
-  const side = (ch: Chip, axis: 0 | 1, s: number): { p: (at: number) => P; pins: number } | undefined => {
-    if (!ch.quad && (axis === 1) !== ch.w > ch.h) return undefined; // pins along its long sides only
-    const [n, o] = axis ? [ch.w, ch.y + (s < 0 ? -PIN : ch.h + PIN)] : [ch.h, ch.x + (s < 0 ? -PIN : ch.w + PIN)];
-    return { pins: n, p: (at) => (axis ? [ch.x + at, o] : [o, ch.y + at]) };
-  };
-  for (const a of board.chips)
-    for (const b0 of board.chips) {
-      if (a === b0) continue;
-      const wrap = (v: number) => ((v + BOARD * 1.5) % BOARD) - BOARD / 2;
-      const b = { ...b0, x: a.x + wrap(b0.x - a.x), y: a.y + wrap(b0.y - a.y) };
-      if (Math.hypot(b.x - a.x, b.y - a.y) > 36) continue;
-      for (const axis of [0, 1] as const) {
-        const s = (axis ? b.y - a.y : b.x - a.x) < 0 ? -1 : 1, A = side(a, axis, s), B = side(b, axis, -s);
-        if (!A || !B) continue;
-        for (let t = 0; t < 8; t++) {
-          const k = Math.min(int(2, 5), A.pins, B.pins), c = Math.max(1, 0.7 * k);
-          const p = A.p(int(0, A.pins - k) + k / 2), q = B.p(int(0, B.pins - k) + k / 2);
-          const gap = (q[axis] - p[axis]) * s, shift = Math.abs(q[1 - axis] - p[1 - axis]);
-          if (gap < 4 * c + 2) break;
-          const m = p[axis] + s * (2 * c + rnd() * (gap - 4 * c));
-          const at = (u: number, v: number): P => (axis ? [v, u] : [u, v]);
-          if (shift > 0.1 && shift < 2 * c + 0.5) continue;
-          const base: P[] = shift > 0.1 ? chamfer([p, at(m, p[1 - axis]), at(m, q[1 - axis]), q], c) : [p, q];
-          if (lay(base, k, 0.42, [true, true])) break;
+  // Out of both sides of every row, by groups of pads.
+  for (const { x, y, n, along } of rows)
+    for (const s of [-1, 1])
+      for (let i = 0; i < n; ) {
+        let k = Math.min(int(2, 4), n - i);
+        const d: P = along ? [0, s] : [s, 0], off = (s > 0 ? PAD : 0) + s * 1.35;
+        for (let t = 0; k && t < 24; t++) {
+          if (t % 6 === 5) k--;
+          const at = (i + (k - 1) / 2) * PAD;
+          if (!k || !lay(route(along ? [x + at, y + off] : [x + off, y + at], d, int(1, 4), k * PAD), k, 0.42, true, PAD)) continue;
+          for (const tr of board.tracks.slice(-k)) tr.pts[0] = [tr.pts[0][0] - d[0] * 1.35, tr.pts[0][1] - d[1] * 1.35]; // up to its pad
+          break;
         }
-      }
-    }
-  for (const ch of board.chips)
-    for (const axis of [0, 1] as const)
-      for (const s of [-1, 1]) {
-        const A = side(ch, axis, s);
-        for (let t = 0, done = 0; A && t < 24 && done < 4; t++) {
-          const k = Math.min(int(1, 5), A.pins);
-          if (lay(route(A.p(int(0, A.pins - k) + k / 2), axis ? [0, s] : [s, 0], int(1, 4), k), k, 0.42, [true, false])) done++;
-        }
+        i += Math.max(1, k);
       }
   // Resistors and capacitors by twos and threes, side by side, a track out of each end.
   for (let i = 0, done = 0; i < 1500 && done < 34; i++) {
@@ -179,7 +151,7 @@ export function layBoard(seed = 23): Board {
       for (const s of [-1, 1])
         for (let t = 0; t < 5; t++) {
           const d: P = along ? [s, 0] : [0, s];
-          if (lay(route([px + d[0] * (HALF[0] + 0.7), py + d[1] * (HALF[0] + 0.7)], d, int(1, 2), 1), 1, 0.42, [true, false])) {
+          if (lay(route([px + d[0] * (HALF[0] + 0.7), py + d[1] * (HALF[0] + 0.7)], d, int(1, 2), 1), 1, 0.42, true)) {
             const tr = board.tracks[board.tracks.length - 1]; // up to its pad
             tr.pts[0] = [px + d[0] * HALF[0], py + d[1] * HALF[0]];
             break;
@@ -189,9 +161,9 @@ export function layBoard(seed = 23): Board {
     done++;
   }
   // The rest of the board: buses and lone tracks from via to via, as they come up from another layer; a few wide ones.
-  for (let i = 0; i < 24000; i++) {
+  for (let i = 0; i < 15000; i++) {
     const k = i < 3000 ? int(3, 6) : i < 9000 ? int(2, 3) : 1, wide = k === 1 && rnd() < 0.08, half = k % 2 ? 0 : 0.5; // its tracks on the pitch
-    lay(route([int(0, BOARD - 1) + half, int(0, BOARD - 1) + half], ([[1, 0], [-1, 0], [0, 1], [0, -1]] as P[])[int(0, 3)], int(i < 3000 ? 2 : 1, 4), k), k, wide ? 0.85 : 0.42, [false, false]);
+    lay(route([int(0, BOARD - 1) + half, int(0, BOARD - 1) + half], ([[1, 0], [-1, 0], [0, 1], [0, -1]] as P[])[int(0, 3)], int(i < 3000 ? 2 : 1, 4), k), k, wide ? 0.85 : 0.42, false);
   }
   // The pour's own vias, wherever there is room left.
   for (let i = 0; i < 1500 && board.stitches.length < 150; i++) {
@@ -203,7 +175,7 @@ export function layBoard(seed = 23): Board {
 
 /** Paints it, `size` pixels wide. */
 export function paintBoard(size: number): CanvasTexture {
-  const { tracks, chips, parts, holes, stitches } = layBoard();
+  const { tracks, parts, holes, stitches } = layBoard();
   const [c, g] = canvas2d(size);
   const u = size / BOARD;
   g.lineJoin = 'round';
@@ -252,7 +224,6 @@ export function paintBoard(size: number): CanvasTexture {
       g.stroke();
       for (const [x, y] of ends(t)) dot(x, y, 0.72, gap);
     });
-  for (const ch of chips) wrapped(ch.x + ch.w / 2, ch.y + ch.h / 2, ch.w + ch.h, () => rect(ch.x - PIN - 0.3, ch.y - PIN - 0.3, ch.w + 2 * PIN + 0.6, ch.h + 2 * PIN + 0.6, gap));
   // The tracks: copper under the varnish, lit along one edge, its light down the middle.
   for (const t of tracks) {
     const glow = 0.42 + 0.26 * t.glow;
@@ -284,29 +255,6 @@ export function paintBoard(size: number): CanvasTexture {
       rect(-w + 0.5, -h + 0.08, 2 * w - 1, 0.12, p.kind === 'resistor' ? ink(0.24, 0, GREY) : ink(0.55, 0, GREY));
       if (p.kind === 'resistor') for (const x of [-0.42, -0.08, 0.26]) rect(x, -0.18, 0.16, 0.42, silk);
     });
-  chips.forEach((ch, n) =>
-    wrapped(ch.x + ch.w / 2, ch.y + ch.h / 2, ch.w + ch.h, () => {
-      const { x, y, w, h } = ch;
-      if (ch.quad || w > h) for (let i = 0.5; i < w; i++) for (const py of [y - PIN, y + h - 0.1]) rect(x + i - 0.21, py, 0.42, PIN + 0.1, tin);
-      if (ch.quad || h > w) for (let i = 0.5; i < h; i++) for (const px of [x - PIN, x + w - 0.1]) rect(px, y + i - 0.21, PIN + 0.1, 0.42, tin);
-      // its body, its edges bevelled, the first pin's dot, its marking, a light at one corner
-      rect(x, y, w, h, ink(0.05, 0, GREY));
-      rect(x, y, w, 0.22, ink(0.4, 0, GREY));
-      rect(x, y, 0.22, h, ink(0.26, 0, GREY));
-      rect(x + 0.22, y + 0.22, w - 0.44, h - 0.44, ink(0.21, 0, GREY));
-      dot(x + 0.85, y + 0.85, 0.24, ink(0.03, 0, GREY));
-      g.translate(x + w / 2, y + h / 2);
-      if (h > w) g.rotate(Math.PI / 2);
-      g.fillStyle = ink(0.42, 0, GREY);
-      g.textAlign = 'center';
-      g.font = `600 ${ch.quad ? 1.3 : 0.95}px monospace`;
-      const mark = [`Z8${n}F${(n * 37) % 90}`, `${(n * 53) % 80}-XR`];
-      g.fillText(mark[0], 0, ch.quad ? -0.2 : 0);
-      if (ch.quad) g.fillText(mark[1], 0, 1.3);
-      const [a, b] = [Math.max(w, h) / 2, Math.min(w, h) / 2];
-      rect(a - 1.05, b - 1.05, 0.5, 0.5, ink(1, 1, TINTED));
-    }),
-  );
   g.setTransform(1, 0, 0, 1, 0, 0);
   const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;

@@ -23,7 +23,7 @@ it("no track of the creep's board touches another, across its wrapping edges too
       for (let j = -1; j <= 1; j++)
         for (const q of cells.get(((Math.floor(mod(p.x)) + i + BOARD) % BOARD) * BOARD + ((Math.floor(mod(p.y)) + j + BOARD) % BOARD)) ?? [])
           if (q.id > p.id && Math.hypot(apart(p.x, q.x), apart(p.y, q.y)) < p.r + q.r + 0.1) touching++;
-  expect(board.tracks.length).toBeGreaterThan(400);
+  expect(board.tracks.length).toBeGreaterThan(300);
   expect(touching).toBe(0);
 });
 
@@ -36,4 +36,11 @@ it('its tracks run along its two axes and turn at 45°, their diagonals short (l
         expect(Math.hypot(dx, dy)).toBeLessThan(9);
       }
     }
+});
+
+it('its rows of drilled pads feed its buses, no chip on it (Adrien 26/12: « Enlever les puces informatiques du creep »)', () => {
+  expect(board).not.toHaveProperty('chips');
+  const fed = board.tracks.filter((t) => board.holes.some(([x, y]) => Math.hypot(((x - t.pts[0][0] + BOARD * 1.5) % BOARD) - BOARD / 2, ((y - t.pts[0][1] + BOARD * 1.5) % BOARD) - BOARD / 2) < 0.01));
+  expect(fed.length).toBeGreaterThan(60);
+  for (const t of fed) expect(t.vias).toEqual([false, true]);
 });

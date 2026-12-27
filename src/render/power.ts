@@ -288,13 +288,13 @@ export class PowerNet {
         .replace(
           '#include <map_fragment>',
           `vec3 pcb = texture2D(map, vMapUv).rgb; // light taken, light given, what it is (pcb.ts)
-          // No chip nor part near the rim, only the tracks (what gives light): cut by the fray, a chip was left a ragged black blot.
+          // No part near the rim, only the tracks (what gives light): cut by the fray, a part was left a ragged black blot.
           float part = smoothstep(0.0, 0.1, pcb.b) * (1.0 - smoothstep(0.15, 0.4, pcb.g / max(pcb.b, 0.01)));
           float kept = 1.0 - part * (1.0 - smoothstep(0.8, 1.0, vRim));
           float trace = min(1.0, pcb.b * 2.0) * kept;
           float body = max(0.0, pcb.b * 2.0 - 1.0) * kept;
           diffuseColor.rgb *= pow(mix(0.24, pcb.r, kept), 2.2) * mix(tint, vec3(1.0), max(0.06, body));
-          diffuseColor.a *= mix(0.55, 1.0, trace) + 0.12 * body; // the chips lie on it, solid
+          diffuseColor.a *= mix(0.55, 1.0, trace) + 0.12 * body; // the parts lie on it, solid
           vec2 nz = vec2(texture2D(noise, vMapUv * 2.85).r, texture2D(noise, vMapUv * 0.825 + 0.37).g);
           // The rim frays into the ground through noise instead of fading evenly.
           float fray = smoothstep(nz.x - 0.14, nz.x + 0.14, vRim);
@@ -307,7 +307,7 @@ export class PowerNet {
           `#include <emissivemap_fragment>
           // A dark colour (blue, red) driven harder than a light one, or it lost the neon the cyan had.
           float neon = 2.2 / sqrt(dot(tint, vec3(0.2126, 0.7152, 0.0722)));
-          vec3 lit = mix(tint * neon, vec3(1.0), 0.02 + 0.3 * smoothstep(0.85, 1.0, pcb.g)); // a light point whiter
+          vec3 lit = mix(tint * neon, vec3(1.0), 0.02);
           totalEmissiveRadiance *= pow(pcb.g, 2.2) * lit;
           // Worn traces glow less; waves of current roll out from each building, sharp front outside.
           totalEmissiveRadiance *= fray * mix(0.55, 1.0, smoothstep(0.3, 0.7, nz.y));
