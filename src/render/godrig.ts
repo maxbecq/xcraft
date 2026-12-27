@@ -620,18 +620,22 @@ export interface Rig {
 /** A vertex where its rest pose puts it (procRig's bounds). */
 const REST = new Vector3();
 
-/** A calf's rings (addCalves): height from the ankle (0) up to under the robe (1), radius (model units). */
-const CALF = [[-0.35, 0.055], [0, 0.06], [0.35, 0.07], [0.7, 0.08], [1, 0.08]];
+/** A calf's rings (addCalves): height from the ankle (0) up to under the robe (1), radius, how much longer than wide
+ * (the lowest close the shoe where the robe was cut from it). The two at one height part the skin from the cloth. */
+const CALF = [[-0.3, 0.085, 1.5], [0, 0.07, 1.25], [0.25, 0.066, 1], [0.25, 0.066, 1], [0.7, 0.08, 1], [1, 0.08, 1]];
+/** From this ring up, a calf under a robe on its own panels wears the robe's cloth. */
+const CALF_CLOTH = 3;
 const CALF_SIDES = 8;
 
 /**
  * Feet marked by the model (`_foot`) and welded to the robe's hem (Isis, Frigg): the faces between a foot and
  * the robe, or the other foot, drew out into long blades at each step, with no leg above the foot (Adrien, 26/12,
  * « pieds qui s’allongent et apparaissent sans jambes »). Those faces taken out, and a plain calf added in the instep's
- * colour, from inside each foot up under the robe (to `top`). Gives the first added vertex, its ring its place after it / CALF_SIDES;
+ * colour, from inside each foot up under the robe (to `top`), its upper part in the robe's cloth with `cloth`: where
+ * the leg pushes through a robe that does not follow it, a fold shows, not bare skin. Gives the first added vertex, its ring its place after it / CALF_SIDES;
  * undefined for a mesh without both feet marked.
  */
-export function addCalves(g: BufferGeometry, ankle: [number, number], top: number): number | undefined {
+export function addCalves(g: BufferGeometry, ankle: [number, number], top: number, cloth = false): number | undefined {
   const mark = g.getAttribute('_foot');
   if (!mark || !g.index) return;
   const pos = g.getAttribute('position');
@@ -652,14 +656,20 @@ export function addCalves(g: BufferGeometry, ankle: [number, number], top: numbe
     const xs = (near.length ? near : f).map((i) => pos.getX(i));
     const x = (Math.min(...xs) + Math.max(...xs)) / 2;
     const far = (i: number) => Math.hypot(pos.getX(i) - x, pos.getY(i) - ankle[0] - 0.05, pos.getZ(i) - ankle[1] - 0.08);
-    return { x, skin: f.reduce((b, i) => (far(i) < far(b) ? i : b)) };
+    const skin = f.reduce((b, i) => (far(i) < far(b) ? i : b));
+    const robe = cloth ? g.getAttribute('_robe') : undefined;
+    const hem = (i: number) => (robe!.getX(i) > 0.5 ? Math.hypot(pos.getX(i) - x, pos.getY(i) - top, pos.getZ(i) - 0.3) : Infinity);
+    let fold = skin;
+    if (robe) for (let i = 0; i < n; i++) if (fold === skin || hem(i) < hem(fold)) fold = i;
+    return { x, skin, fold };
   });
   for (const [name, old] of Object.entries(g.attributes)) {
     const size = old.itemSize;
     const array = new (old.array.constructor as Float32ArrayConstructor)((n + added) * size);
     const a = new BufferAttribute(array, size, old.normalized);
     for (let i = 0; i < n + added; i++) {
-      const from = i < n ? i : at[i - n < added / 2 ? 0 : 1].skin;
+      const foot = at[i - n < added / 2 ? 0 : 1];
+      const from = i < n ? i : Math.floor((i - n) / CALF_SIDES) % rings < CALF_CLOTH ? foot.skin : foot.fold;
       for (let k = 0; k < size; k++) a.setComponent(i, k, i >= n && name === '_foot' ? 0 : old.getComponent(from, k));
     }
     g.setAttribute(name, a);
@@ -668,12 +678,12 @@ export function addCalves(g: BufferGeometry, ankle: [number, number], top: numbe
   const normal = g.getAttribute('normal');
   let v = n;
   for (const { x } of at)
-    for (const [r, [h, rad]] of CALF.entries())
+    for (const [r, [h, rad, long]] of CALF.entries())
       for (let k = 0; k < CALF_SIDES; k++, v++) {
         const a = (k / CALF_SIDES) * Math.PI * 2;
-        p.setXYZ(v, x + Math.cos(a) * rad, ankle[0] + (h < 0 ? h * ankle[0] : h * (top - ankle[0])), ankle[1] + Math.sin(a) * rad);
+        p.setXYZ(v, x + Math.cos(a) * rad, ankle[0] + (h < 0 ? h * ankle[0] : h * (top - ankle[0])), ankle[1] + Math.sin(a) * rad * long);
         normal?.setXYZ(v, Math.cos(a), 0, Math.sin(a));
-        if (r === rings - 1) continue;
+        if (r === rings - 1 || r === CALF_CLOTH - 1) continue;
         const next = v - k + ((k + 1) % CALF_SIDES);
         ix.push(v, v + CALF_SIDES, next, next, v + CALF_SIDES, next + CALF_SIDES);
       }
@@ -826,7 +836,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       g.setAttribute('position', new BufferAttribute(f, 3));
     }
     if (!mesh.matrixWorld.equals(new Matrix4())) g.applyMatrix4(mesh.matrixWorld);
-    const calves = spec.foot && spec.knee ? addCalves(g, spec.foot.ankle, spec.knee * (spec.skirt ? 0.5 : 0.65)) : undefined;
+    const calves = spec.foot && spec.knee ? addCalves(g, spec.foot.ankle, spec.knee * (spec.skirt ? 0.5 : 0.65), !!spec.skirt) : undefined;
     const pos = g.getAttribute('position');
     // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
     const cape = g.getAttribute('_cape');
