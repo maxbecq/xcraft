@@ -164,12 +164,16 @@ export class Post {
       const full = bloom.setSize.bind(bloom);
       bloom.setSize = (w, h) => full(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
       // Its first pass then keeps one point for 4 x 4 of the picture's: a thin cyan line was caught or missed as the view
-      // slid, and its halo flickered (point 624). The four quarters are read instead, each through the same threshold.
+      // slid, and its halo flickered (point 624). All sixteen are read, each through the threshold on its own: averaged by
+      // fours before it, a line one point wide came out right at the threshold, and the Drone de combat's cyan halo went
+      // on and off as it or the view moved (Adrien 25/12: « Certaines unités scintillent parfois »).
       const pass = bloom.materialHighPassFilter;
-      pass.fragmentShader = pass.fragmentShader.replace('void main() {', 'vec4 bright(vec2 vUv) {').replace('gl_FragColor =', 'return') + `
+      pass.fragmentShader = pass.fragmentShader.replace('void main() {', 'vec4 bright(vec4 texel) {').replace('vec4 texel = texture2D( tDiffuse, vUv );', '').replace('gl_FragColor =', 'return') + `
         void main() {
-          vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
-          gl_FragColor = 0.25 * (bright(vUv + px) + bright(vUv - px) + bright(vUv + vec2(px.x, -px.y)) + bright(vUv + vec2(-px.x, px.y)));
+          ivec2 size = textureSize(tDiffuse, 0), at = ivec2(vUv * vec2(size)) - 2;
+          vec4 sum = vec4(0.0);
+          for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) sum += bright(texelFetch(tDiffuse, clamp(at + ivec2(x, y), ivec2(0), size - 1), 0));
+          gl_FragColor = sum / 16.0;
         }`;
     }
     composer.addPass(bloom);
