@@ -10256,6 +10256,7 @@ function chargeOrb(v: View, k: number, color: number): void {
     glowMap ??= radialGlow();
     o = v.model.userData.orb = new Sprite(new SpriteMaterial({ map: glowMap, color, transparent: true, blending: AdditiveBlending, depthWrite: false }));
     SHARED.add(o.geometry);
+    o.userData.noPick = true;
     v.root.add(o); // in the root's frame, like the trail: the tip is a world point
     TOP.setFromObject(v.model, true);
     o.userData.size = (TOP.max.y - TOP.min.y) * 0.4;
@@ -10287,6 +10288,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
     }
     h = v.model.userData.halo = new Sprite(haloMaterial);
     SHARED.add(h.geometry); // three's one sprite quad: freeing a view must not dispose it
+    h.userData.noPick = true; // a click meets a sprite's whole square, 4.4 tiles of empty air round the body here
     v.model.add(h);
     TOP.setFromObject(v.model, true);
     const tall = TOP.max.y - TOP.min.y;
