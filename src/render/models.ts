@@ -719,7 +719,9 @@ function teamBand(m: MeshStandardMaterial, v: number): void {
   };
 }
 /** The Artefacterie's banners, their cloth painted warm at the foot by its fire and dark at the back: both failed
- * teamSkin's blue test and stayed violet on a red side. Told by its hue instead, no stone of the atlas being that blue. */
+ * teamSkin's blue test and stayed violet on a red side. Told by its hue instead, no stone of the atlas being that blue.
+ * The Immortel's cloth too: its blue ran violet at the edges of its cream pattern. */
+const TEAM_BY_HUE = new Set(['artefacterie', 'immortel']);
 function teamBanner(m: MeshStandardMaterial): void {
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}teambanner`;
@@ -2312,7 +2314,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
-            if (type === 'artefacterie' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(teamBanner);
+            if (TEAM_BY_HUE.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(teamBanner);
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
