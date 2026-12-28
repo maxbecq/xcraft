@@ -3521,7 +3521,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if ((DEFS[type] as BuildingDef | undefined)?.moduleOf) gridSeat(g, type);
-  if (RESERVE_SHIFT && type === 'reservepsy') for (const c of g.children) (c.position.x += RESERVE_SHIFT), (c.position.z += RESERVE_SHIFT);
+  if (type === 'reservepsy') for (const c of g.children) (c.position.x += RESERVE_SHIFT), (c.position.z += RESERVE_SHIFT);
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
   return g;

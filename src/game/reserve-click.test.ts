@@ -1,15 +1,12 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Vector2 } from 'three';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
   (globalThis as { document?: unknown }).document ??= { documentElement: { style: { setProperty() {} } } };
 });
 
-// Backlog 692: with its trial key, a click on the Réserve psy's vat goes through to what is behind; on its base, still it.
-afterEach(() => vi.unstubAllGlobals());
-const clicked = async (key: string | null, at: number) => {
-  vi.resetModules();
-  vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'xcraft.essai.reserve-clic' ? key : null) });
+// Backlog 692: a click on the Réserve psy's vat goes through to what is behind; on its base, still it.
+const clicked = async (at: number) => {
   const { Input } = await import('./input');
   const reserve = { id: 5, type: 'reservepsy', def: { kind: 'building' } };
   const root = new Group();
@@ -31,8 +28,7 @@ const clicked = async (key: string | null, at: number) => {
   return input.rayHits(0, 0).length > 0;
 };
 
-it("the Réserve psy's vat is see-through for clicks with the trial key alone, its base never", async () => {
-  expect(await clicked(null, 1.5)).toBe(true);
-  expect(await clicked('1', 1.5)).toBe(false);
-  expect(await clicked('1', 0.4)).toBe(true);
+it("the Réserve psy's vat is see-through for clicks, its base never", async () => {
+  expect(await clicked(1.5)).toBe(false);
+  expect(await clicked(0.4)).toBe(true);
 });

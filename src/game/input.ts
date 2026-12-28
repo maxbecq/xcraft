@@ -1006,7 +1006,7 @@ export class Input {
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
-      if (e.type === 'reservepsy' && hit.point.y - o.position.y > RESERVE_CLICK) continue; // its vat: see-through for clicks (trial, 692)
+      if (e.type === 'reservepsy' && hit.point.y - o.position.y > RESERVE_CLICK) continue; // its vat: see-through for clicks (692)
       const proxy = !!hit.object.userData.proxy;
       const figure = hit.object.userData.figure as Object3D[] | undefined;
       hits.push({
