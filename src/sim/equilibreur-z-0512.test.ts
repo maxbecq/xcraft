@@ -42,8 +42,8 @@ describe('équilibreur 05/12, Z', () => {
     expect((DEFS.rbarge2 as UpgradeDef).line).toBe('rbarge');
   });
 
-  it('Accumulateur energy 75 to 275; Balise de vacarme 120 energy, of class M', () => {
-    expect(WEAPONS.accumulateur.mana!.max).toEqual([75, 125, 175, 225, 275]);
+  it('Accumulateur energy 50 to 250 (Adrien 27/12); Balise de vacarme 120 energy, of class M', () => {
+    expect(WEAPONS.accumulateur.mana!.max).toEqual([50, 100, 150, 200, 250]);
     expect(ABILITIES.vacarme.mana).toBe(120);
     expect((DEFS.vacarme as UnitDef).cls).toBe('M');
   });

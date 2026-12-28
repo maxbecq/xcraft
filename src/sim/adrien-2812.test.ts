@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, DEFS, reaches, type UnitDef, weaponAt } from '../data';
+import { ABILITIES, DEFS, reaches, type UnitDef, WEAPONS, weaponAt } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
@@ -133,4 +133,14 @@ it('the Centre K fits every support kit but the Patte ultramécanique on the fly
   });
   for (const type of ['coleoptere', 'mastodonte', 'barge']) expect(fitted(type), type).toEqual([true, true, true, false]);
   for (const type of ['quadripode', 'hexapode', 'octopode']) expect(fitted(type), type).toEqual([true, true, true, true]);
+});
+
+it('the Accumulateur holds 50, 100, 150, 200, 250 of energy, its spells at the same price: none of them at level 1', () => {
+  expect(WEAPONS.accumulateur.mana!.max).toEqual([50, 100, 150, 200, 250]);
+  expect(['gel', 'vacarme', 'cone', 'gravite'].map((s) => ABILITIES[s].mana)).toEqual([55, 120, 170, 205]);
+  const w = field();
+  const spells = (type: string, tier: number) => w.abilitiesFor(at(w, type, 0, 60, 60, { kit: 'accumulateur', tier })).filter((s) => s !== 'decharge');
+  expect([spells('quadripode', 1), spells('hexapode', 1), spells('hexapode', 2), spells('octopode', 1), spells('octopode', 2)]).toEqual([
+    [], ['gel'], ['gel', 'vacarme'], ['gel', 'vacarme', 'cone'], ['gel', 'vacarme', 'cone', 'gravite'],
+  ]);
 });

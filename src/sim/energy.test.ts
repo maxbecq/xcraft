@@ -50,14 +50,14 @@ describe('energy of the casters', () => {
     expect(w.ready(v, 'renvoi')).toBe(true);
   });
 
-  it("a Z socle's Accumulateur holds 75 to 275 by the socle's level (équilibreur 05/12); the Réparateur needs no energy (équilibreur 22/11)", () => {
+  it("a Z socle's Accumulateur holds 50 to 250 by the socle's level (Adrien 27/12); the Réparateur needs no energy (équilibreur 22/11)", () => {
     const w = new World(createMap());
     const quad = w.spawn('quadripode', 0, ...at(40, 60));
     quad.kit = 'accumulateur';
     const hexa = w.spawn('hexapode', 0, ...at(44, 60));
     hexa.kit = 'accumulateur';
-    expect(w.manaOf(quad)![0]).toBe(75);
-    expect(w.manaOf(hexa)![0]).toBe(125);
+    expect(w.manaOf(quad)![0]).toBe(50);
+    expect(w.manaOf(hexa)![0]).toBe(100);
     const medic = w.spawn('quadripode', 0, ...at(50, 60));
     medic.kit = 'reparateur';
     expect(w.manaOf(medic)).toBeUndefined();

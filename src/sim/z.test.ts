@@ -314,9 +314,10 @@ describe('Z', () => {
     expect(hurt.hp).toBeGreaterThanOrEqual(103);
     // Accumulateur: Nuage de nanites (équilibreur 22/11): allied machines within 6 of the caster take half the damage,
     // living allies none of it off; two clouds over the same spot do not add up.
-    // Équilibreur 01/12: only the spells its energy can pay, so an Octopode (level 4) for all four.
-    expect(w.abilitiesFor(at('quadripode', 0, 60, 70, 'accumulateur'))).toEqual(['gel']);
+    // Équilibreur 01/12: only the spells its energy can pay, so an Octopode T2 (level 5) for all four, none on a level 1 (Adrien 27/12).
+    expect(w.abilitiesFor(at('quadripode', 0, 60, 70, 'accumulateur'))).toEqual([]);
     const acc = at('octopode', 0, 70, 70, 'accumulateur');
+    acc.tier = 2;
     expect(w.abilitiesFor(acc)).toEqual(['gel', 'vacarme', 'cone', 'gravite']);
     const guarded = at('hexapode', 0, 75, 70);
     const bare = at('hexapode', 0, 90, 90);

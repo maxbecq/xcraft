@@ -112,13 +112,17 @@ describe('the balancer 01/12, Z', () => {
     const q = w.spawn('quadripode', 0, 30 * FP, 30 * FP);
     q.kit = 'accumulateur';
     const spells = () => w.abilitiesFor(q).filter((a) => ['gel', 'vacarme', 'cone', 'gravite'].includes(a));
-    expect(spells()).toEqual(['gel']);
+    // 50 to 250 of energy, the spells' prices kept (Adrien 27/12): none at level 1.
+    expect(spells()).toEqual([]);
     q.tier = 2;
-    expect(spells()).toEqual(['gel', 'vacarme']);
+    expect(spells()).toEqual(['gel']);
     q.tier = 3;
-    expect(spells()).toEqual(['gel', 'vacarme', 'cone']);
+    expect(spells()).toEqual(['gel', 'vacarme']);
     const o = w.spawn('octopode', 0, 34 * FP, 30 * FP);
     o.kit = 'accumulateur';
+    expect(w.abilitiesFor(o)).toContain('cone');
+    expect(w.abilitiesFor(o)).not.toContain('gravite');
+    o.tier = 2;
     expect(w.abilitiesFor(o)).toContain('gravite');
   });
 
