@@ -98,6 +98,10 @@ SOURCES['plesiosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-ple
 SOURCES['coleoptere'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/coleoptere-s2-2312/coleoptere-couleur.png'
 SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-hd-0303/drone-couleur.png'
 SOURCES['zespion'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/zespion-hd-0303/zespion-couleur.png'  # tools/blender/z_espion.sh
+# the player's colour painted into their 2048 px source (backlog 687, sources-3d/couleur-joueur-687/peindre.py): the Mine
+# alchimique's ring and lid, the flat border round the Plate-forme's grid
+for name in ('minealchimique', 'plateforme'):
+    SOURCES[name] = f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/couleur-joueur-687/{name}-couleur.png'
 
 
 def base_colour(path):
