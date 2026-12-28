@@ -750,6 +750,13 @@ export function slide(this: World, e: Entity, nx: number, ny: number): boolean {
   return moved;
 }
 
+/** How long `path` is, walked from where `e` stands. */
+const wayLeft = (e: Entity, path: number[]) => {
+  let left = 0;
+  for (let i = 0, x = e.x, y = e.y; i < path.length; x = path[i], y = path[i + 1], i += 2) left += dist(x, y, path[i], path[i + 1]);
+  return left;
+};
+
 /**
  * Step length this tick. Units with inertia (UnitDef.accel) speed up from a standstill and brake so as to
  * stop on the last waypoint; the others walk at full speed at once.
@@ -759,8 +766,7 @@ export function pace(this: World, e: Entity): number {
   if (!accel) return e.speed;
   const a = Math.max(1, Math.round((accel * GAME_SPEED * GAME_SPEED * FP) / (TICK_RATE * TICK_RATE)));
   if (e.movedTick !== this.tick - 1) e.vel = 0;
-  let left = 0;
-  for (let i = 0, x = e.x, y = e.y; i < e.path.length; x = e.path[i], y = e.path[i + 1], i += 2) left += dist(x, y, e.path[i], e.path[i + 1]);
+  const left = wayLeft(e, e.path);
   e.vel = Math.min(e.speed, e.vel + a, Math.max(a, isqrt(2 * a * left)));
   e.movedTick = this.tick;
   return e.vel;
@@ -920,6 +926,8 @@ const STALL = 8;
 const GRACE = 60;
 /** Ticks after a detour before the next one (separate); four times as many after one that found no way round. */
 const DETOUR_GAP = 60;
+/** How much longer a melee fighter's way round its allies in the fight may be: never off to another ramp. */
+const FLANK = 8 * FP;
 /** Ticks an order with no way left past allies told to hold is kept before it is dropped (Adrien 28/12, Q118 a) B). */
 const PATIENCE = ticks(2);
 /** Tiles looked at round a detour's goal for its being shut in by the bodies (Grid.enclosed). */
@@ -1103,8 +1111,11 @@ export function separate(this: World): void {
       // while (point 367). Not searched round: a crowd arriving round its earliest, a search each, was too many.
       // One told to hold its position never moves for it (Adrien 26/12): a way round is sought, as past a foe.
       // Nor is one fighting pushed at once by a melee fighter: a free spot beyond it is sought first (Adrien 28/12, Q107 B).
-      const flanks = this.tick >= e.detourAt && fights(e) && fights(b) && !!e.goal && dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius && armedClose(this, e);
-      if (!flanks && !fixedInPlace(b) && !holds(b) && !atOdds(this, e, b)) e.barredUntil = this.tick + BARRED;
+      const yields = !fixedInPlace(b) && !holds(b) && !atOdds(this, e, b);
+      if (yields && fights(e) && fights(b) && armedClose(this, e) && this.tick >= e.detourAt && e.goal && dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius && this.planIn(e, () => (found = this.detour(e, b, FLANK)))) e.detourAt = this.tick + (found ? DETOUR_GAP : 4 * DETOUR_GAP);
+      // None: pushed at once (a melee queue on a ramp a tile wide lost its assault, waiting to).
+      if (found) return;
+      if (yields) e.barredUntil = this.tick + BARRED;
       else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt) {
         // None past one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
         const drops = holds(b) && !atOdds(this, e, b) && told(e);
@@ -1340,9 +1351,9 @@ export function flank(this: World, m: Entity, body: Entity, s: number, hx: numbe
  * Plans `e`'s way again with the tiles `body` (not pushed) leaves no room on counted shut: the way, found tile by tile,
  * knows no bodies, and one through a gap a god summoning plugs (Thor between the Branche and the Asgaard, replay of
  * 11/12) held an Esprit sent into a Puits divin going round him for 1 000 ticks. Its lines, ways lent and regions kept apart
- * from the grid's own; no way round, the one it had (false).
+ * from the grid's own; no way round, or one longer than its own by more than `extra`, the one it had (false).
  */
-export function detour(this: World, e: Entity, body: Entity): boolean {
+export function detour(this: World, e: Entity, body: Entity, extra = Infinity): boolean {
   const g = this.grid;
   const w = g.width;
   const own = startTiles(g, e);
@@ -1379,7 +1390,7 @@ export function detour(this: World, e: Entity, body: Entity): boolean {
   }
   const n = e.path.length;
   // No way round: as it was. A way round: its progress counted afresh (follow).
-  if (n < 2 || e.path[n - 2] !== goal.x || e.path[n - 1] !== goal.y) {
+  if (n < 2 || e.path[n - 2] !== goal.x || e.path[n - 1] !== goal.y || wayLeft(e, e.path) > wayLeft(e, path) + extra) {
     [e.path, e.wn, e.wayAt, e.blockedTicks] = [path, wn, wayAt, blocked];
     return false;
   }
