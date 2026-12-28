@@ -230,7 +230,7 @@ export function parseReplay(text: string): Replay | string {
 //     centrale at 900. An ally told to hold its position never steps aside; a worker rallied on an energy building goes in.
 //     His answer of 27/12: an Assimilateur's weapon fires off the creep too.
 // 62: Adrien's rules of 27/12: a worker right-clicked on a hurt energy building or transport goes in, and mends it only
-//     when it is full.
+//     when it is full. An order with no way left past allies told to hold is dropped (Q104 B).
 export const REPLAY_RULES = 62;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

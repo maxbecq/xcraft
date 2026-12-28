@@ -112,6 +112,42 @@ describe('pushes (point 367, Q16)', () => {
   });
 
   // Each looks for a way round its earliest: bounded for all of them together (Fable review of 26/12).
+  it.each([0, 1, 2, 3])('no way left past allies told to hold: the order is dropped, the next one begun (Q104 B, turn %i)', (q) => {
+    // Dropped 73 ticks after the order, once it met them; pressed there for good before.
+    const spots: [number, number][] = [[20, 24.5], [20, 25.5]];
+    const twoWays = (x: number, y: number) => corridor(x, y) && (y < 34 || y > 35);
+    for (const [high, held] of [[corridor, spots], [twoWays, [...spots, [20, 34.5], [20, 35.5]] as [number, number][]]] as const) {
+      const r = scene(q, { walker: 'legionnaire', stand: 'legionnaire', owner: 0, spots: held, hold: true, high });
+      expect([r.moved, r.there]).toEqual([0, false]);
+      expect(r.t).toBeLessThan(120);
+    }
+    // One of the two only idle: still pushed aside, no order dropped.
+    const w = new World(ground(q, corridor), 2);
+    const [a, , m] = [...spots, [8, 24.5]].map(([x, y]) => w.spawn('legionnaire', 0, ...turn(x * FP, y * FP, q)));
+    const [gx, gy] = turn(40 * FP, 24.5 * FP, q);
+    w.step([{ player: 0, kind: 'hold', ids: [a.id] }, { player: 0, kind: 'move', ids: [m.id], x: gx, y: gy }]);
+    for (let t = 0; t < 400; t++) w.step([]);
+    expect(Math.hypot(m.x - gx, m.y - gy)).toBeLessThan(FP);
+  });
+
+  it('its spot at a building held, a worker takes another; every one held, its order is dropped', () => {
+    for (const all of [false, true]) {
+      const w = new World(ground(0), 2);
+      for (const p of w.players) p.minerals = p.energy = 5000;
+      const b = w.spawn('grenier', 0, 20 * FP, 25 * FP);
+      b.hp -= 200;
+      const hurt = b.hp;
+      const [x0, y0, n] = [b.tx - 0.5, b.ty - 0.5, (b.def as { size?: number }).size! + 1];
+      const ring = Array.from({ length: n }, (_, i) => [[x0 + i, y0], [x0 + n, y0 + i], [x0 + n - i, y0 + n], [x0, y0 + n - i]]).flat();
+      const held = (all ? ring : ring.filter(([x]) => x === x0)).map(([x, y]) => w.spawn('legionnaire', 0, x * FP, y * FP));
+      const serf = w.spawn('serf', 0, 14 * FP, 25 * FP);
+      w.step([{ player: 0, kind: 'hold', ids: held.map((e) => e.id) }, { player: 0, kind: 'repair', ids: [serf.id], target: b.id }]);
+      for (let t = 0; t < 400; t++) w.step([]);
+      if (all) expect([serf.order, b.hp]).toEqual([null, hurt]);
+      else expect(b.hp).toBeGreaterThan(hurt);
+    }
+  });
+
   it('thirty walkers barred for good by two allies told to hold a corridor: few searches, the holders unmoved', () => {
     // Measured: 51 searches in 30 s, two in a tick at most.
     const w = new World(ground(0, corridor), 2);
