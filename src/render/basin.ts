@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, DodecahedronGeometry, DoubleSide, Grou
 import type { GameMap } from '../map';
 import { picture } from './textures';
 
-/** Backlog 591, trial `xcraft.essai.crateres`: on the Astéroïdes map, the pocket of void closed in by each starting island,
+/** Backlog 591: on the Astéroïdes map, the pocket of void closed in by each starting island,
  * its neighbours and their bridges holds a sunken floor of rock with a crater, the islands' own walls coming down to it.
  * The floor and its cliff close the whole round, under the bridges too: no void shows inside. Scenery only: no tile of
  * the map is read for walking or changed. */

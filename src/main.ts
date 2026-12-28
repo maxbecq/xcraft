@@ -333,10 +333,8 @@ if (pools?.mapped) {
 // The asteroids float over space, seen through the chasms and past the edges.
 const space = biome.space ? new Space(map, fog) : null;
 if (space) scene.add(space.root);
-// Trial (backlog 591): the Astéroïdes' closed pockets of void hold a sunken floor of rock, breached at the bridges.
-let basinTrial = false;
-try { basinTrial = !!localStorage.getItem('xcraft.essai.crateres'); } catch { /* no storage */ }
-const basin = basinTrial && map.id === 'asteroides' ? basins(map, (m) => fogMaterial(m, fog, map)) : null;
+// Backlog 591: the Astéroïdes' closed pockets of void by each starting island hold a sunken floor of rock, closed all round.
+const basin = map.id === 'asteroides' ? basins(map, (m) => fogMaterial(m, fog, map)) : null;
 if (basin) scene.add(basin);
 // Over the volcano's lava, embers and smoke (fewer at the basse level).
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;
