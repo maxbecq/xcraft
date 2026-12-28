@@ -1090,18 +1090,16 @@ export function separate(this: World): void {
     // summoning in a gap with no way round). None to a goal within the body's reach: no way round reaches it.
     const detour = (b: Entity, held = false) => {
       let found = false;
-      const past = () => this.tick >= e.detourAt && holds(b) && !this.hostile(e.owner, b.owner) && told(e) && this.planIn(e, () => (found = this.pastHolders(e, b)));
       // An ally standing in its way, no way past it on either side: it bars the walk outright, and is pushed aside a
       // while (point 367). Not searched round: a crowd arriving round its earliest, a search each, was too many.
       // One told to hold its position never moves for it (Adrien 26/12): a way round is sought, as past a foe.
       if (!fixedInPlace(b) && !holds(b) && !this.hostile(e.owner, b.owner)) e.barredUntil = this.tick + BARRED;
-      // Held by one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
-      else if (held && past()) {
-        if (!found) this.setOrder(e, null);
-        else e.detourAt = this.tick + DETOUR_GAP;
-      } else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt && dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius && this.planIn(e, () => (found = this.detour(e, b)))) {
-        // None, a waypoint of its way within one told to hold: as above.
-        if (!found && past() && !found) this.setOrder(e, null);
+      else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt) {
+        // None past one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
+        const drops = holds(b) && !this.hostile(e.owner, b.owner) && told(e);
+        const beyond = dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius;
+        if (!(beyond || (held && drops)) || !this.planIn(e, () => (found = drops ? this.pastHolders(e, b) : this.detour(e, b)))) return;
+        if (!found && drops) this.setOrder(e, null);
         else e.detourAt = this.tick + (found ? DETOUR_GAP : 4 * DETOUR_GAP);
       }
     };
@@ -1367,11 +1365,12 @@ export function pastHolders(this: World, e: Entity, body: Entity): boolean {
     e.path = [];
     return true;
   }
-  // Planned from a tile back from the body: from its own, half under it, the way found led on through the body.
+  // To a building, planned from a tile back from the body: from its own, half under it, the way found led on through the
+  // body. Not to a point: smoothed from further back, the way led some to press for good between two of them.
   const [x0, y0] = [e.x, e.y];
   const d = dist(x0, y0, body.x, body.y);
   const [bx, by] = d ? [x0 + idiv((x0 - body.x) * FP, d), y0 + idiv((y0 - body.y) * FP, d)] : [x0, y0];
-  if (g.inside(tileOf(bx), tileOf(by)) && g.lineWalkable(x0, y0, bx, by)) [e.x, e.y] = [bx, by];
+  if (rect && g.inside(tileOf(bx), tileOf(by)) && g.lineWalkable(x0, y0, bx, by)) [e.x, e.y] = [bx, by];
   const own = startTiles(g, e);
   const shut = new Set<number>();
   for (const b of this.entities.values()) {

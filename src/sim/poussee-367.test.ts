@@ -130,6 +130,19 @@ describe('pushes (point 367, Q16)', () => {
     expect(Math.hypot(m.x - gx, m.y - gy)).toBeLessThan(FP);
   });
 
+  it.each([0, 1, 2, 3])('a gap left between or beside two allies told to hold is gone through, the order kept (turn %i)', (q) => {
+    // 1.6 apart, no tile's middle free; then 1.4, the way on beside them by the wall (it pressed between them for good).
+    for (const [ys, y] of [[[23.6, 25.2], 24.5], [[24.2, 25.6], 25.5]] as const) {
+      const w = new World(ground(q, wide), 2);
+      const held = ys.map((v) => w.spawn('legionnaire', 0, ...turn(20 * FP, Math.round(v * FP), q)));
+      const m = w.spawn('legionnaire', 0, ...turn(8 * FP, y * FP, q));
+      const [gx, gy] = turn(40 * FP, y * FP, q);
+      w.step([{ player: 0, kind: 'hold', ids: held.map((e) => e.id) }, { player: 0, kind: 'move', ids: [m.id], x: gx, y: gy }]);
+      for (let t = 0; t < 300; t++) w.step([]);
+      expect(Math.hypot(m.x - gx, m.y - gy), `${ys}`).toBeLessThan(FP);
+    }
+  });
+
   it('its spot at a building held, a worker takes another; every one held, its order is dropped', () => {
     for (const all of [false, true]) {
       const w = new World(ground(0), 2);
