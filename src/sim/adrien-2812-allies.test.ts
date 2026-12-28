@@ -201,7 +201,7 @@ describe('a crowd before allies told to hold a corridor (Q121 A)', () => {
     expect(c.past()).toBe(30);
   });
 
-  it('goes on as before beside them where there is room, past two only idle, one alone, or two foes', () => {
+  it('goes on as before beside them where there is room, past two only idle, one alone, or one foe alone', () => {
     const run = (...a: Parameters<typeof crowd>) => {
       const c = crowd(...a);
       for (let i = 0; i < 600; i++) c.w.step([]);
@@ -213,6 +213,27 @@ describe('a crowd before allies told to hold a corridor (Q121 A)', () => {
     expect(run(2, abreast, 'idle')).toBe(30);
     // The counts of the 0.9.306.
     expect(run(2, [[20, 25]])).toBe(25);
-    expect(run(2, abreast, 'foes')).toBe(24);
+    expect(run(2, [[20, 25]], 'foes')).toBe(1);
+  });
+
+  // 24 of the thirty Légionnaires went through between them before.
+  it.each(['legionnaire', 'belluaire', 'serf'])('nobody goes through between two foes standing there: the move is dropped after its 2 s, each then picks the fight, a Serf none (%s, the four turns, Q127 a) B)', (who) => {
+    for (const q of [0, 1, 2, 3]) {
+      const c = crowd(2, abreast, 'foes', who, q);
+      const [since, struck] = [new Map<number, number>(), new Set<number>()];
+      for (let i = 0; i < 900; i++) {
+        for (const u of c.us) if (u.dropAt && !since.has(u.id)) since.set(u.id, c.w.tick);
+        c.w.step([]);
+        expect(c.past()).toBe(0);
+        for (const u of c.us) {
+          if (u.order?.kind === 'attack') (expect(u.order.auto && c.held.some((h) => h.id === (u.order as { target: number }).target)).toBe(true), struck.add(u.id));
+          if (u.order?.kind !== 'move' && since.has(u.id)) (expect(c.w.tick - since.get(u.id)!).toBeGreaterThanOrEqual(ticks(2)), since.delete(u.id));
+          else if (!u.dropAt) since.delete(u.id);
+        }
+      }
+      expect(c.us.filter((u) => u.order?.kind === 'move').length).toBe(0);
+      expect(struck.size).toBe(who === 'serf' ? 0 : 30);
+      c.unmoved();
+    }
   });
 });

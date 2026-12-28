@@ -1050,6 +1050,7 @@ export function separate(this: World): void {
     const len2 = sx * sx + sy * sy;
     if (len2 && back < 0) this.tryMove(e, e.x - idiv(back * sx, len2), e.y - idiv(back * sy, len2));
   }
+  const posts = units.filter((e, i) => !air[i] && !walks(e));
   // Pressed further into a body not pushed than it stood at the tick's start (two of them in a narrow way, each
   // turning it along itself toward the other, let it through: point 367): back where it stood.
   const depth = (e: Entity, b: Entity, x: number, y: number) => e.radius + b.radius - dist(x, y, b.x, b.y);
@@ -1058,7 +1059,7 @@ export function separate(this: World): void {
     [e.x, e.y] = [e.px, e.py];
     // Wedged by a crowd between two told to hold, its step past their middles heading into neither: held there all the
     // same, its order dropped in its turn (it pressed there for good).
-    const b = rounded.has(e) ? undefined : bodies.find((b) => holds(b) && !atOdds(this, e, b));
+    const b = rounded.has(e) ? undefined : bodies.find((b) => bars(this, e, b, posts));
     if (b) rounded.set(e, b);
   }
   // One its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12). The foe it was pushed
@@ -1099,17 +1100,17 @@ export function separate(this: World): void {
     if (!d || !walks(e) || !this.tryMove(e, b.x + idiv((e.x - b.x) * out, d), b.y + idiv((e.y - b.y) * out, d)) || sunk(e)) [e.x, e.y] = [e.px, e.py];
   }
   // Nobody goes between two allies told to hold with no room there for it, however hard the crowd behind presses (Adrien
-  // 28/12, Q121 A): back where its tick began.
-  const holders = units.filter((e, i) => !air[i] && holds(e));
-  if (holders.length > 1)
+  // 28/12, Q121 A), nor on a move between two foes standing (Q127 a) B): back where its tick began.
+  const holders = posts.filter(holds);
+  if (posts.length > 1)
     for (let i = 0; i < n; i++) {
       const e = units[i];
       if (air[i] || holds(e) || (e.x === e.px && e.y === e.py)) continue;
       // (nor into the body of one of the two, as far as its middle)
-      const by = beside(this, e, holders, e.px, e.py, e.x, e.y);
+      const by = beside(this, e, stopped(this, e) ? posts : holders, e.px, e.py, e.x, e.y);
       if (by.length < 2) continue;
       const into = (b: Entity) => embedded(e, b, depth(e, b, e.x, e.y)) && depth(e, b, e.x, e.y) > depth(e, b, e.px, e.py);
-      const b = between(this, e, by)?.[0] ?? by.find((b) => into(b) && by.some((c) => c !== b && narrow(e, b, c)));
+      const b = between(this, e, by)?.[0] ?? by.find((b) => into(b) && by.some((c) => c !== b && narrow(this, e, b, c)));
       if (!b) continue;
       [e.x, e.y] = [e.px, e.py];
       // Held there, heading into neither: another way sought, or its order dropped, in its turn (as above).
@@ -1118,7 +1119,7 @@ export function separate(this: World): void {
   // (one ally told to hold alone, a crowd squeezes by as before)
   const waiting = units.filter((e) => {
     const b = e.barrier ? this.entities.get(e.barrier) : undefined;
-    return !!b && b.hp > 0 && !b.inside && holds(b) && holders.some((c) => c !== b && narrow(e, b, c));
+    return !!b && b.hp > 0 && !b.inside && bars(this, e, b, posts) && posts.some((c) => c !== b && blocks(this, e, c) && narrow(this, e, b, c));
   });
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
@@ -1140,9 +1141,9 @@ export function separate(this: World): void {
       if (yields) e.barredUntil = this.tick + BARRED;
       else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt) {
         // None past one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
-        const drops = holds(b) && !atOdds(this, e, b) && told(e);
+        const drops = told(e) && bars(this, e, b, posts);
         const beyond = dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius;
-        if (!(beyond || (held && drops)) || !this.planIn(e, () => (found = drops ? this.pastHolders(e, b) : this.detour(e, b)))) return;
+        if (!(beyond || (held && drops)) || !this.planIn(e, () => (found = drops ? this.pastHolders(e, b, posts) : this.detour(e, b)))) return;
         // Not before 2 s, for the way to open meanwhile (Adrien 28/12, Q118 a) B): pressed there till then (below).
         if (!found && drops) [e.detourAt, e.barrier] = [(e.dropAt ||= this.tick + PATIENCE), b.id];
         else {
@@ -1157,13 +1158,13 @@ export function separate(this: World): void {
       if (b) [e.dropAt, e.barrier] = [this.tick + PATIENCE, b.id];
     }
     if (e.dropAt) {
-      const b = told(e) ? (this.holderAt(e) ?? behind(this, e, waiting)) : undefined;
+      const b = told(e) ? (this.holderAt(e, posts) ?? behind(this, e, waiting)) : undefined;
       // Free of them, in a fight, or where it was going (its foe come within reach: walking again later, its order was
       // dropped at once): nothing bars its order any more.
       if (!b || !e.goal) e.dropAt = e.barrier = 0;
       else if (this.tick >= e.dropAt) {
         let found = false;
-        if (!this.planIn(e, () => (found = this.pastHolders(e, b)))) continue;
+        if (!this.planIn(e, () => (found = this.pastHolders(e, b, posts)))) continue;
         [e.dropAt, e.barrier, e.detourAt] = [0, 0, this.tick + DETOUR_GAP];
         const o = e.order!;
         // A patrol turns round, as at its ends (Adrien 28/12, Q118 b) B).
@@ -1431,21 +1432,31 @@ export function detour(this: World, e: Entity, body: Entity, extra = Infinity): 
 
 /** How near `e` comes to one told to hold: as deep into it as one alone goes through with (separate). */
 const touch = (e: Entity, b: Entity) => b.radius + e.radius - FP / 8;
-/** No room for `e` between these two told to hold. */
-const narrow = (e: Entity, b: Entity, c: Entity) => dist(b.x, b.y, c.x, c.y) < touch(e, b) + touch(e, c) + FP / 8;
-/** Those of `holders`, its allies, near enough to `e` going from (px, py) to (qx, qy) to stand on either side of its way. */
+/** No room for `e` between these two, both allies told to hold or both foes. */
+const narrow = (w: World, e: Entity, b: Entity, c: Entity) => dist(b.x, b.y, c.x, c.y) < touch(e, b) + touch(e, c) + FP / 8 && atOdds(w, e, b) === atOdds(w, e, c);
+/** Stopped by two foes standing with no room between them (Adrien 28/12, Q127 a) B): on a move, or since they made it drop one, the fight it then picks itself included. */
+const stopped = (w: World, e: Entity) => {
+  if (e.order?.kind === 'move') return true;
+  const b = e.barrier ? w.entities.get(e.barrier) : undefined;
+  return !!b && atOdds(w, e, b);
+};
+/** An ally told to hold, or a foe standing in sight of one these stop: an unseen one neither bars nor gives itself away. */
+const blocks = (w: World, e: Entity, b: Entity) => (atOdds(w, e, b) ? stopped(w, e) && !walks(b) && w.hostile(e.owner, b.owner) && w.sees(e.owner, b) : holds(b));
+/** One that bars `e`'s order: an ally told to hold, or one of two foes in `posts` with no room between them (one alone, a crowd squeezes by). */
+const bars = (w: World, e: Entity, b: Entity, posts: Entity[]) => blocks(w, e, b) && (!atOdds(w, e, b) || posts.some((c) => c !== b && narrow(w, e, b, c) && blocks(w, e, c)));
+/** Those of `holders` that stop it, near enough to `e` going from (px, py) to (qx, qy) to stand on either side of its way. */
 const beside = (w: World, e: Entity, holders: Entity[], px: number, py: number, qx: number, qy: number): Entity[] => {
   const by: Entity[] = [];
   const [mx, my] = [Math.abs(qx - px), Math.abs(qy - py)];
   for (const b of holders) {
     const r = 2 * (b.radius + e.radius);
-    if (Math.abs(b.x - px) < r + mx && Math.abs(b.y - py) < r + my && !atOdds(w, e, b)) by.push(b);
+    if (Math.abs(b.x - px) < r + mx && Math.abs(b.y - py) < r + my && blocks(w, e, b)) by.push(b);
   }
   return by;
 };
 
 /**
- * The two allies told to hold that `e`, going from (px, py) to (qx, qy) (this tick's move), goes between with no room
+ * The two allies told to hold, or foes standing (`blocks`), that `e`, going from (px, py) to (qx, qy) (this tick's move), goes between with no room
  * there for it, or through (Adrien 28/12, Q121 A): over the line from one's middle to the other's, or on past its end
  * nearer than it touches.
  */
@@ -1455,7 +1466,7 @@ const between = (w: World, e: Entity, holders: Entity[], px = e.px, py = e.py, q
   const by = beside(w, e, holders, px, py, qx, qy);
   for (const [k, b] of by.entries())
     for (const c of by.slice(k + 1)) {
-      if (!narrow(e, b, c)) continue;
+      if (!narrow(w, e, b, c)) continue;
       const [lx, ly] = [c.x - b.x, c.y - b.y];
       const from = lx * (py - b.y) - ly * (px - b.x);
       const to = lx * (qy - b.y) - ly * (qx - b.x);
@@ -1466,30 +1477,31 @@ const between = (w: World, e: Entity, holders: Entity[], px = e.px, py = e.py, q
   return undefined;
 };
 
-/** The ally told to hold that stops one of `waiting` (Entity.barrier) which `e` stands against, if any. */
+/** The one that stops one of `waiting` (Entity.barrier) which `e` stands against, if any. */
 const behind = (w: World, e: Entity, waiting: Entity[]): Entity | undefined => {
   const u = waiting.find((u) => u !== e && !w.hostile(e.owner, u.owner) && dist(e.x, e.y, u.x, u.y) < e.radius + u.radius + FP / 2);
   const b = u && w.entities.get(u.barrier);
-  return b && !atOdds(w, e, b) ? b : undefined;
+  return b && blocks(w, e, b) ? b : undefined;
 };
 
-/** The ally told to hold its position that `e` stands against, the nearest one, if any. */
-export function holderAt(this: World, e: Entity): Entity | undefined {
+
+/** The one that bars its order (`bars`, `posts`: the units standing) that `e` stands against, the nearest one, if any. */
+export function holderAt(this: World, e: Entity, posts: Entity[]): Entity | undefined {
   let best: Entity | undefined;
   let least = FP / 2;
   for (const b of this.entities.values()) {
-    if (b === e || b.def.kind !== 'unit' || b.hp <= 0 || b.inside || soars(b) || !holds(b) || atOdds(this, e, b)) continue;
+    if (b === e || b.def.kind !== 'unit' || b.hp <= 0 || b.inside || soars(b) || walks(b)) continue;
     const gap = dist(e.x, e.y, b.x, b.y) - e.radius - b.radius;
-    if (gap < least) [best, least] = [b, gap];
+    if (gap < least && bars(this, e, b, posts)) [best, least] = [b, gap];
   }
   return best;
 }
 
 /**
- * A way for `e`, held by `body`, past every ally told to hold its position, whose tiles count as shut for good: taken if
- * there is one. False when its order has no way left to be carried out: nowhere nearer to stand than here.
+ * A way for `e`, held by `body`, past every ally told to hold its position, whose tiles count as shut for good, and with
+ * a foe for `body` past those of `posts` that bar it too (Adrien 28/12, Q127 a) B): taken if there is one. False when its order has no way left to be carried out: nowhere nearer to stand than here.
  */
-export function pastHolders(this: World, e: Entity, body: Entity, back?: [number, number]): boolean {
+export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[], back?: [number, number]): boolean {
   const g = this.grid;
   const o = e.order!;
   const t = 'target' in o && o.target ? this.entities.get(o.target) : undefined;
@@ -1512,8 +1524,9 @@ export function pastHolders(this: World, e: Entity, body: Entity, back?: [number
   else if (rect && g.inside(tileOf(bx), tileOf(by)) && g.lineWalkable(x0, y0, bx, by)) [e.x, e.y] = [bx, by];
   const own = startTiles(g, e);
   const shut = new Set<number>();
-  for (const b of this.entities.values()) {
-    if (b === e || b.def.kind !== 'unit' || b.hp <= 0 || b.inside || soars(b) || !holds(b) || this.hostile(e.owner, b.owner)) continue;
+  const foes = atOdds(this, e, body) ? posts.filter((b) => atOdds(this, e, b) && bars(this, e, b, posts)) : [];
+  const held = [...this.entities.values()].filter((b) => b.def.kind === 'unit' && b.hp > 0 && !b.inside && !soars(b) && holds(b));
+  for (const b of [...held.filter((b) => b !== e && !this.hostile(e.owner, b.owner)), ...foes]) {
     const reach = b.radius + e.radius;
     if (!t && !rect && dist(goal.x, goal.y, b.x, b.y) <= reach) continue;
     for (let y = tileOf(b.y - reach); y <= tileOf(b.y + reach); y++)
@@ -1521,10 +1534,10 @@ export function pastHolders(this: World, e: Entity, body: Entity, back?: [number
         if (g.inside(x, y) && (rect || !own.includes(y * g.width + x)) && dist(x * FP + FP / 2, y * FP + FP / 2, b.x, b.y) <= reach) shut.add(y * g.width + x);
   }
   const old = [e.goal, e.path, e.wn, e.wayAt, e.blockedTicks] as const;
-  const holders = [...this.entities.values()].filter((b) => b.def.kind === 'unit' && b.hp > 0 && !b.inside && !soars(b) && holds(b));
+  const holders = foes.length ? [...held.filter((b) => !atOdds(this, e, b)), ...foes] : held;
   // A crowd: no way found for one of them, none for the next from beside it to a point beside the first's, the same
-  // allies holding on the same ground: known without the search.
-  const point = !t && !rect && !range && !back && holders.some((c) => c !== body && narrow(e, body, c));
+  // ones holding on the same ground: known without the search.
+  const point = !t && !rect && !range && !back && holders.some((c) => c !== body && narrow(this, e, body, c));
   const stood = holders.reduce((h, b) => (Math.imul(h, 31) + b.id * 7 + b.x * 3 + b.y) | 0, g.changes);
   if (this.noWay.stood !== stood) this.noWay = { stood, from: [] };
   const open = (ax: number, ay: number, bx: number, by: number) => g.lineWalkable(ax, ay, bx, by) && !between(this, e, holders, ax, ay, bx, by);
@@ -1562,7 +1575,7 @@ export function pastHolders(this: World, e: Entity, body: Entity, back?: [number
     const l = (isqrt(lx * lx + ly * ly) || 1) * (lx * (y0 - b.y) - ly * (x0 - b.x) < 0 ? -1 : 1);
     const [qx, qy] = [x0 - idiv(ly * FP, l), y0 + idiv(lx * FP, l)];
     [e.goal, e.path, e.wn, e.wayAt, e.blockedTicks] = old;
-    if (g.inside(tileOf(qx), tileOf(qy)) && g.lineWalkable(x0, y0, qx, qy) && this.pastHolders(e, body, [qx, qy])) return true;
+    if (g.inside(tileOf(qx), tileOf(qy)) && g.lineWalkable(x0, y0, qx, qy) && this.pastHolders(e, body, posts, [qx, qy])) return true;
   }
   if (there && !gap && dist(ex, ey, e.x, e.y) > (rect ? 0 : FP)) {
     [e.wn, e.still] = [-1, 0];

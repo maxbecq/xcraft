@@ -827,7 +827,10 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   }
   e.blockedTicks = 0;
   e.stuck = 0;
-  e.dropAt = e.barrier = 0;
+  e.dropAt = 0;
+  // Its move dropped before two foes standing, it still goes not between them in the fight it picks itself (movement.ts stopped, Q127).
+  const b = !order || (order.kind === 'attack' && order.auto) ? this.entities.get(e.barrier) : undefined;
+  if (!b || !this.hostile(e.owner, b.owner)) e.barrier = 0;
 }
 
 /** The Obélisque beams a building down (fiche 2010, mod): seen by its side, placed as usual, paid, then the

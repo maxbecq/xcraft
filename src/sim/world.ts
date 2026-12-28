@@ -121,7 +121,7 @@ export interface Entity {
   barredUntil: number;
   /** The tick its order is dropped at, no way left past allies told to hold, or 0 (movement.ts separate, Q118). */
   dropAt: number;
-  /** The ally told to hold that bars its order (dropAt), kept once dropped till its next one, or 0 (movement.ts separate, Q121). */
+  /** The ally told to hold, or the foe (Q127), that bars its order (dropAt), kept once dropped till its next one, or 0 (movement.ts separate, Q121). */
   barrier: number;
   /** The bunker (Fortin) this unit shelters in, or 0; its own id: Osiris getting up again (Retour à la vie), out of all reach. */
   inside: number;
