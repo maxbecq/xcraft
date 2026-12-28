@@ -101,7 +101,7 @@ function plate(wide: number, reach: number, n: number): BufferGeometry {
 }
 
 /** The blocks: when they part, how long each is carried at least, how long after the one before; how high over the ground they go. */
-const PART = 1.25, CARRY = 1.7, AFTER = 0.18, LIFT = 0.4;
+const PART = 1.25, CARRY = 1.7, AFTER = 0.28, LIFT = 0.4;
 /** An arm's reach out to its block, and back into the hull (s); its two links are of `TUBE` long tubes, one inside the other. */
 const REACH = 0.55, TUBE = 0.5, TUBES = 3;
 
@@ -130,9 +130,9 @@ export function cut(mesh: Mesh, axis: 0 | 1 | 2, at: number): [Mesh, Mesh] {
   }) as [Mesh, Mesh];
 }
 
-/** A quarter of the cabin on its plate of the floor: where it leaves from and lands, its top over its foot, when it goes; the
+/** A quarter of the cabin on its plate of the floor: where it leaves from and lands, its top over its foot and where it is gripped along it, when it goes; the
  * arm that carries it: its shoulder, its two links' tubes, its hand. */
-type Block = { o: Group; from: Vector3; to: Vector3; top: number; start: number; carry: number; walls: Group; side: number; ahead: number; shoulder: Vector3; links: Mesh[][]; joints: Object3D[] };
+type Block = { o: Group; from: Vector3; to: Vector3; top: number; grip: number; start: number; carry: number; walls: Group; side: number; ahead: number; shoulder: Vector3; links: Mesh[][]; joints: Object3D[] };
 
 type Hinge = { o: Object3D; axis: 'x' | 'z'; from: number; start: number; turn: number };
 
@@ -141,7 +141,7 @@ export class ZBase {
   private readonly blocks: Block[] = [];
   private readonly cabin = new Group();
   private readonly arms = new Group();
-  private readonly steel = owned(new MeshStandardMaterial({ color: 0x4a525b, roughness: 0.45, metalness: 0.6 }));
+  private readonly steel: MeshStandardMaterial;
   private readonly hinges: Hinge[] = [];
   /** A pack: where it starts from, as far in from its place on the ground as `inside`, as high as `up`; when it comes out. */
   private readonly packs: { o: Object3D; inside: number; up: number; span: number[] }[] = [];
@@ -168,6 +168,10 @@ export class ZBase {
     if (skin) this.mat.customProgramCacheKey = skin.customProgramCacheKey;
     if (eggPaint) Object.assign(this.mat, eggPaint, { roughnessMap: null, metalnessMap: null, emissiveMap: null });
     this.mat.color.setRGB(0.6, 0.66, 0.76); // the machine's own dark steel
+    this.steel = owned(this.mat.clone()); // the arms': the same paint, lighter
+    this.steel.onBeforeCompile = this.mat.onBeforeCompile;
+    this.steel.customProgramCacheKey = this.mat.customProgramCacheKey;
+    this.steel.color.setRGB(2.1, 2.9, 4);
     machine.add(this.top, this.floor, this.cabin, this.arms);
     this.joints = ['zepaule', 'zcoude', 'zpoignet'].map((n) => machine.getObjectByName(n)).filter((o): o is Object3D => !!o);
     const cab: Mesh[] = [];
@@ -287,13 +291,19 @@ export class ZBase {
       this.leaf(walls, wall(size.z).rotateY((s * side * Math.PI) / 2).translate((s * side * size.x) / 2, 0, 0), 0);
       this.leaf(walls, wall(size.x).rotateY(s * ahead > 0 ? 0 : Math.PI).translate(0, 0, (s * ahead * size.z) / 2), 0);
     }
-    if (ahead < 0) this.leaf(walls, plate(size.x, size.z, 2).translate(0, size.y, -size.z / 2), 0);
+    // A lid the arm grips: whole on the bin's halves, on the cab's, which slope to its nose, along the cut only.
+    const lid = ahead < 0 ? size.z : 0.18;
+    this.leaf(walls, plate(size.x, lid, 2).translate(0, size.y, -size.z / 2), 0);
     // Wider than its corner plate on the smallest footprints: over the rest of the floor, not out of it.
     const over = new Vector3(side * Math.max(0, size.x + THICK - wide) / 2, 0, ahead * Math.max(0, size.z + THICK - long) / 2);
     this.leaf(o, pallet.translate(over.x, 0, over.z), 0);
     this.cabin.add(o);
     const bar = (x: number, y: number, z: number, at = 0) => {
-      const m = this.leaf(this.arms, new BoxGeometry(x, y, z).translate(0, 0, at), 0);
+      const g = new BoxGeometry(x, y, z).translate(0, 0, at), uv = g.getAttribute('uv');
+      // Each face a stretch of the strapped plate's paint.
+      const [x0, y0, x1, y1] = STRAPPED;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (x0 + uv.getX(k) * (x1 - x0)) / 1500, 1 - (y0 + uv.getY(k) * (y1 - y0) * 0.4) / 2000);
+      const m = this.leaf(this.arms, g, 0);
       m.material = this.steel;
       return m;
     };
@@ -304,7 +314,7 @@ export class ZBase {
     const joints = [0.12, 0.1, 0.11].map((w, k) => (k < 2 ? bar(w, w, w) : bar(0.16, 0.035, 0.16)));
     const start = PART + AFTER * this.blocks.length;
     // Set down once the floor has come up to its corner: it completes it.
-    this.blocks.push({ o, walls, carry: Math.max(CARRY, ready - start + 0.15), from: new Vector3(c.x, box.min.y, c.z), to: to.sub(over), top: size.y, start, side, ahead, shoulder: new Vector3(side * 0.16, 0.2, SPLIT + ahead * 0.2), links, joints });
+    this.blocks.push({ o, walls, carry: Math.max(CARRY, ready - start + 0.4), from: new Vector3(c.x, box.min.y, c.z), to: to.sub(over), top: size.y, grip: (lid - size.z) / 2, start, side, ahead, shoulder: new Vector3(side * 0.25, 0.2, SPLIT + ahead * 0.2), links, joints });
   }
 
   /** The blocks and their arms `t` seconds in, the hull `dug` into the ground. */
@@ -326,10 +336,12 @@ export class ZBase {
       s.y -= dug;
       const hand = _h.copy(b.o.position);
       hand.y += b.top + 0.02;
+      hand.z += b.grip;
       hand.lerpVectors(_e.copy(s).add(_k.set(0, 0, b.ahead * 0.12)), hand, out);
+      hand.x += b.side * 0.8 * out * (1 - out); // round the cabin's flank, not through it
       const way = _k.subVectors(hand, s), d = way.length(), long = MathUtils.clamp(d * 0.6, TUBE, TUBE * TUBES * 0.94);
       way.normalize();
-      const up = _u.set(0, out, -b.ahead * (1 - out) * 0.6);
+      const up = _u.set(b.side * (1 - out), out, -b.ahead * (1 - out) * 0.6);
       up.addScaledVector(way, -up.dot(way)).normalize();
       const elbow = _e.lerpVectors(s, hand, 0.5).addScaledVector(up, Math.sqrt(Math.max(0, long * long - (d * d) / 4)));
       [s, elbow, hand].forEach((p, i) => b.joints[i].position.copy(p));
