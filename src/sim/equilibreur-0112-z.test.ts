@@ -198,7 +198,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     expect(w.shots.at(-1)).toMatchObject({ air2: true, beamImpacts: [{ x: clear.x, y: clear.y, air: false }] });
   });
 
-  it('hits allied and enemy buildings once at half power, ray by ray (point 351)', () => {
+  it('hits enemy buildings once at half power, ray by ray, allied ones spared (point 351; Adrien, Q112 B)', () => {
     for (const mirrored of [false, true]) {
       const w = zMatch();
       const shooter = w.spawn('quadripode', 0, 40 * FP, 40 * FP);
@@ -216,9 +216,9 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
       w.strike(shooter, target);
 
       const damage = [target, ally, enemy, blocked].map((e) => e.maxHp + e.maxShield - e.hp - e.shield);
-      expect(damage).toEqual([59, 30, 30, 0]);
+      expect(damage).toEqual([59, 0, 30, 0]);
       expect(w.shots.at(-1)?.beamImpacts).toEqual(
-        [ally, enemy].map(({ x, y, id }) => ({ x, y, id, air: false })),
+        [enemy].map(({ x, y, id }) => ({ x, y, id, air: false })),
       );
       w.walls[0].left = 1;
       w.step([]);

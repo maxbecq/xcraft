@@ -123,9 +123,9 @@ describe('Laser lourd', () => {
     return [target, ...others].map((e) => e.hp < e.maxHp);
   };
 
-  it('strikes the air from a flying socle alone, and never its own side\'s units; its buildings still', () => {
-    for (const type of ['coleoptere', 'mastodonte']) expect(laser(type), type).toEqual([true, true, true, false, false, true]);
-    for (const type of ['quadripode', 'octopode', 'tourelle']) expect(laser(type), type).toEqual([true, true, false, false, false, true]);
+  it('strikes the air from a flying socle alone, and never its own side\'s units nor buildings', () => {
+    for (const type of ['coleoptere', 'mastodonte']) expect(laser(type), type).toEqual([true, true, true, false, false, false]);
+    for (const type of ['quadripode', 'octopode', 'tourelle']) expect(laser(type), type).toEqual([true, true, false, false, false, false]);
   });
 });
 
