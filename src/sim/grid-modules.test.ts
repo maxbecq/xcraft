@@ -361,12 +361,12 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
 
   it('the Trône fallen: its square open but for its modules; raised again there, by its owner alone, it takes them back', () => {
     const { w, b } = setup('trone', 5);
-    for (const ext of ['relais', 'porte', 'concentrateur']) raise(w, b, ext);
-    expect(state(w, b.tx, b.ty)).toEqual(square([]));
+    for (const ext of ['relais', 'porte']) raise(w, b, ext); // two modules at most (Adrien 28/12): the Concentrateur's corner stays open
+    expect(state(w, b.tx, b.ty)).toEqual(square([[3, 0]]));
     const [tx, ty] = [b.tx, b.ty];
     b.hp = 0;
     step(w, 2);
-    expect(state(w, tx, ty)).toEqual(['3,0', '0,3', '3,3']);
+    expect(state(w, tx, ty)).toEqual(['0,3', '3,3']);
     const zone = w.spawn('obelisque', 0, (tx - 5) * FP, ty * FP); // back in a field
     expect(w.powered(0, (tx + 2) * FP, (ty + 2) * FP)).toBe(true);
     expect([w.canPlace('trone', tx, ty, 0), w.canPlace('trone', tx + 1, ty, 0), w.canPlace('orbecommandement', tx + 1, ty + 1, 0)]).toEqual([true, false, false]);
@@ -375,7 +375,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     zone.hp = 0;
     const again = w.site('trone', 0, tx, ty);
     (w as unknown as { hurry(e: Entity): void }).hurry(again);
-    expect([...again.exts].sort()).toEqual(['concentrateur', 'porte', 'relais']);
-    expect(state(w, tx, ty)).toEqual(square([]));
+    expect([...again.exts].sort()).toEqual(['porte', 'relais']);
+    expect(state(w, tx, ty)).toEqual(square([[3, 0]]));
   });
 });

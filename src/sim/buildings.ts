@@ -173,7 +173,7 @@ export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, f
 }
 
 /** Adrien 28/12 (backlog 708), a trial: « limiter le nombre de modules constructibles par bâtiment Isdaris [...] à deux sur
- * les trois possibles ». Provisional (Q125): standing, rising and queued ones count, one lost or cancelled gives its place back. */
+ * les trois possibles ». His answer to Q125 (A): standing, rising and queued ones count, one lost or cancelled gives its place back. */
 export const MODULES_FULL = 'Deux modules au plus par bâtiment.';
 
 /** Why this extension's module cannot rise beside this building, or '': as many as it may have, or no room (moduleRoom). */

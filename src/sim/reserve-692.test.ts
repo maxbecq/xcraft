@@ -38,7 +38,7 @@ describe("the Réserve psy's footprint", () => {
   it('2 by 2 tiles by default, on any other value, and in a network game whatever the key', async () => {
     for (const l of [await load(null), await load('1'), await load('4', '?net=host&room=ABCD')]) {
       expect(l.size).toBe(2);
-      expect(l.REPLAY_RULES).toBe(65);
+      expect(l.REPLAY_RULES).toBe(66);
     }
   });
 
@@ -46,7 +46,7 @@ describe("the Réserve psy's footprint", () => {
     for (const n of [3, 4]) {
       const l = await load(String(n));
       expect(l.size).toBe(n);
-      expect(l.REPLAY_RULES).toBe(65 + 1000 * n);
+      expect(l.REPLAY_RULES).toBe(66 + 1000 * n);
     }
   });
 

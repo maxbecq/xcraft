@@ -908,7 +908,7 @@ export function cuveBlast(this: World, e: Entity, impacts: FuseImpact[]): void {
 
 /**
  * A Canon orbital shot lands: it spares nothing under it, whatever its armour or its shield's (Adrien 28/12: « 1200 points
- * de dégâts sans prise en compte de l'armure (1200 infligés dans tous les cas) »). Provisional until he answers Q124:
+ * de dégâts sans prise en compte de l'armure (1200 infligés dans tous les cas) »). His answer to Q124 (A):
  * the other protections (invulnerable, phased, Drone protecteur, Régénérant, Nuage de nanites) still count.
  */
 export function orbitalHit(this: World, s: World['strikes'][number]): void {
