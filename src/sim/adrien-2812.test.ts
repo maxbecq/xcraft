@@ -23,4 +23,8 @@ describe('hit points', () => {
   it('Intelligence centrale 3500', () => {
     expect((DEFS.intelligence as UnitDef).hp).toBe(3500);
   });
+
+  it('Antre 3000', () => {
+    expect((DEFS.antre as UnitDef).hp).toBe(3000);
+  });
 });
