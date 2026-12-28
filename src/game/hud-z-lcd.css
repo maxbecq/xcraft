@@ -176,6 +176,9 @@
 :root body.z.z.z:not(.alt) .pause-box :is(.help, .pause-options) :is(h3, h4, legend) { padding: 1px 6px; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
 :root body.z.z.z:not(.alt) .pause-box .help kbd { background: #000; border: 1px solid var(--g3); box-shadow: none; }
 :root body.z.z.z:not(.alt) .pause-box .pause-options :is(input, select) { accent-color: var(--g); }
+/* The options on computers: half the menu's blur and half its letters' halo, their small text was hard to read (the user
+   27/12, point 683). */
+:root body.z.z.z:not(.mobile, .alt) .pause-box > .pause-options { --bleed: 0 0 1px rgba(122, 248, 148, 0.7), 0 0 4px rgba(122, 248, 148, 0.35); filter: blur(0.175px); }
 
 /* ---------------------------------------------------------------- the touch interface (point 453, 22/12)
    The same LCD on hud-mobile.css's parts: their places, sizes and gestures stay its own; only the dress changes, over
