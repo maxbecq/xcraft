@@ -5460,7 +5460,7 @@ export class EntityRenderer {
         this.release(m.v);
         return false;
       }
-      if (m.v.type === 'drone' && !m.v.gait && trial('xcraft.essai.chantierz')) {
+      if (m.v.type === 'drone' && !m.v.gait) {
         // Rolled on its tracks to the centre, then flattened there; no silhouette of it through the plates.
         if (m.at === undefined) {
           unxray(m.v.model);
@@ -11055,15 +11055,6 @@ function rollTracks(v: View): void {
     }
   }
 }
-
-/** A look on trial, picked by its key in the browser's storage; none by default. */
-const trial = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null; // no storage (tests), or blocked
-  }
-};
 
 /** A Drone rolled a frame closer to `to` on its tracks, at its own speed, braking at the end: it turns on the spot to
  * face it, never slides sideways. Whether it stands there. */
