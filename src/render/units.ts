@@ -8701,7 +8701,7 @@ export class EntityRenderer {
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
     if (e.type === 'drakegeant') body.add(howdah(e.owner));
     // A Double énergétique has no cloak of its own (équilibreur 11/12, Q2 B): drawn plainly, as the simulation shows it.
-    if ((e.def as UnitDef).cloaked && !e.illusion) ghost(body);
+    if ((e.def as UnitDef).cloaked && !e.illusion) ghost(body, e.type === 'minechimique');
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.
     if (e.def.kind === 'unit')
       body.traverse((o) => {

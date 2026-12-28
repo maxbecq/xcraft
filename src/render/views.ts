@@ -31,10 +31,12 @@ export type KitArm = {
 };
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
-export function ghost(body: Object3D): void {
+export function ghost(body: Object3D, skin = false): void {
   body.traverse((o) => {
     if (!(o instanceof Mesh)) return;
-    const m = owned((o.material as Material).clone());
+    const from = o.material as Material, m = owned(from.clone());
+    // a clone drops its source's shader hooks: kept on request, the copy wears its owner's colour (the Mine chimique's crown)
+    if (skin) { m.onBeforeCompile = from.onBeforeCompile; m.customProgramCacheKey = from.customProgramCacheKey; }
     m.transparent = true;
     m.opacity = 0.3;
     m.depthWrite = false;
