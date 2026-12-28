@@ -522,8 +522,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Her spear arm cut off as a piece of its own (armsplit.py ONLY=brasb), the spear in its fist on a haft of its own:
   // she draws it back over her shoulder and hurls it (the user, 04/12: "un vrai mouvement de bras"; units.ts STRIKES).
   walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3, arms: [0.14, 0.55], props: { lance: 1, brasb: 1 }, grip: [-0.25, 0.33, 0.03], bare: true },
-  // Its fiche v11 model (Meshy, 04/12): wings spread from the shoulders at 0.6, up to their tips at 1.0.
-  corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
+  // Its Blender model (sources-3d/corbeau-695, backlog 695): a body 0.55 to 0.72 high, wings hinged at the shoulders
+  // (0.685) from the body's flank at 0.08 out, whole up to their raised wrists.
+  corbeau: { kind: 'fly', hip: 0.5, wings: [0.08, 0.685, 0.8] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
   plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true,
