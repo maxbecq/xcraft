@@ -28,3 +28,14 @@ describe('hit points', () => {
     expect((DEFS.antre as UnitDef).hp).toBe(3000);
   });
 });
+
+it('the Balise de vacarme takes 15 hp a second from the living round it', () => {
+  const w = field();
+  const nain = at(w, 'nain', 1, 60, 60);
+  const mechanical = at(w, 'pegase', 1, 62, 60);
+  at(w, 'vacarme', 0, 60, 61, { ttl: ticks(60) });
+  const [hp, whole] = [nain.hp, mechanical.hp];
+  run(w, 2);
+  expect(hp - nain.hp).toBe(30);
+  expect(mechanical.hp).toBe(whole);
+});
