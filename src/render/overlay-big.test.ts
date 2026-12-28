@@ -30,14 +30,16 @@ function bar(type: string, touch = false): number[] {
 const barWidth = (type: string, touch = false) => bar(type, touch)[2];
 
 // Point 477 (the user, 22/12): a tiny bar on a Mastodonte.
-it('les grosses unités Z et Humains ont une barre à leur largeur, les petites et le tactile gardent la petite', () => {
+it('les grosses unités Z et Humains ont une barre à leur largeur, les petites aussi, le tactile garde la petite', () => {
   for (const type of ['mastodonte', 'octopode', 'hexapode', 'barge', 'scarabee', 'dirigeable', 'ankylosaure']) {
     const e = { type, radius: (DEFS[type] as UnitDef).radius * FP, def: DEFS[type] };
     expect(barWidth(type), type).toBeCloseTo(0.7 * 2 * ringRadius(e) * 40);
     expect(barWidth(type), type).toBeGreaterThan(40);
     expect(barWidth(type, true), type).toBe(26);
   }
-  for (const type of ['drone', 'dronecombat', 'quadripode', 'coleoptere', 'zespion', 'serf', 'legionnaire', 'bourdon']) expect(barWidth(type), type).toBe(26);
+  expect(barWidth('legionnaire')).toBeCloseTo(0.65 * 40);
+  expect(barWidth('quadripode')).toBeCloseTo(1.5 * 40);
+  for (const type of ['drone', 'quadripode', 'coleoptere', 'serf', 'legionnaire', 'bourdon']) expect(barWidth(type, true), type).toBe(26);
 });
 
 // The user, 28/12: a Trône's module drawn pulled in to it, its ring with it, its bars left on its tiles.
@@ -55,10 +57,10 @@ it('les barres d\'un module du Trône vont avec son dessin et son cercle, celles
 });
 
 // The user, 28/12: the life bar crossed the Légionnaire. Seen level here: 40 px a tile, the ground at 400.
-it('la barre des petites unités Z et Humains passe au-dessus du modèle, le tactile garde sa hauteur', () => {
+it('la barre des petites unités Z et Humains se tient juste au-dessus du modèle, le tactile garde sa hauteur', () => {
   const height = (type: string, touch = false) => (400 - bar(type, touch)[1]) / 40;
-  expect(height('legionnaire')).toBeCloseTo(2.55);
-  expect(height('serf')).toBeCloseTo(1.75);
-  expect(height('minechimique')).toBeCloseTo(1.05);
+  expect(height('legionnaire')).toBeCloseTo(1.72);
+  expect(height('serf')).toBeCloseTo(1.6);
+  expect(height('minechimique')).toBeCloseTo(0.68);
   expect(height('legionnaire', true)).toBeCloseTo(1.05);
 });

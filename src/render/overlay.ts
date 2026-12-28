@@ -14,12 +14,14 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-cam
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
  * off the screen at the usual zoom (QA B2, 2026-11-27): it sits on the shaft, above the terrace, instead. */
 const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
-/** Bars of the small units of the Z and the Humains taller than their fixed 1.05 (height above the ground, or above the
- * height they fly at): it crossed them (the user, 28/12). Measured on each model by tools/reglage, whichever way it faces, at
- * rest, on the move and striking, with its load or its arms: its highest point as the game's camera sees it, 0.2 over. */
-const SMALL_BAR: Record<string, number> = {
-  drone: 1.4, dronecombat: 1.4, quadripode: 1.7, coleoptere: 2.8,
-  serf: 1.75, auxiliaire: 1.65, legionnaire: 2.55, soigneur: 2.25, phalangiste: 1.95, bourdon: 2.7, alchimiste: 1.7, cadavre: 1.6, belluaire: 3.4,
+/** The bars of the small units of the Z and the Humains, in tiles: height above the ground (or above the height they fly at)
+ * and width. The height a little over the model at rest facing the camera, the width about nine tenths of its drawn one, between
+ * its front and its side (the user, 28/12: across the Légionnaire, then « trop hautes » and « pas à la taille de l'unité en
+ * largeur »). A weapon or a tail may cross it as the unit turns. */
+const SMALL_BAR: Record<string, [number, number]> = {
+  drone: [1.15, 0.77], dronecombat: [1.4, 1.1], quadripode: [1.7, 1.5], coleoptere: [2.42, 2.1], zespion: [0.93, 0.87],
+  serf: [1.6, 0.77], auxiliaire: [1.34, 0.75], legionnaire: [1.72, 0.65], soigneur: [1.7, 0.6], phalangiste: [1.67, 0.7], bourdon: [2.45, 1.5],
+  alchimiste: [1.6, 0.6], minechimique: [0.68, 0.88], minealchimique: [1.13, 0.88], cadavre: [1.43, 0.58], belluaire: [2.84, 1.6],
 };
 /** From this radius (tiles) a unit of the Z or the Humains has a bar as wide as itself: the Hexapode, the Dirigeable and up. */
 const BIG_UNIT = 0.6;
@@ -140,7 +142,7 @@ export class Overlay {
 
   /** How high over the ground a small unit's bar sits (a touch screen keeps the fixed height). */
   private unitBar(e: Entity): number {
-    return (this.thick ? undefined : SMALL_BAR[e.type]) ?? 1.05;
+    return (this.thick ? undefined : SMALL_BAR[e.type]?.[0]) ?? 1.05;
   }
 
   /** Style c: a row of round badges above each unit under a lasting effect, its pictogram on its colour. */
@@ -223,7 +225,7 @@ export class Overlay {
       // a unit of the Dieux, whose models stand two to four tiles tall (its bar was in the middle of its body).
       const tall = !size && (e.def as UnitDef).faction === 'dieux';
       // The large units of the Z and the Humains as the Isdaris's (the user, 22/12, point 477: a tiny bar on a Mastodonte):
-      // as wide as the unit, so above it, not across it. The small ones keep the small bar.
+      // as wide as the unit, so above it, not across it. The small ones have theirs from SMALL_BAR.
       const big = !size && !this.thick && ((e.def as UnitDef).faction === 'z' || (e.def as UnitDef).faction === 'humains') && (e.def as UnitDef).radius >= BIG_UNIT;
       const wide = big || (e.def.kind === 'unit' && e.def.faction === 'isdaris');
       const top = size ? this.top(e.id, e.buildLeft === 0) : tall || wide ? this.top(e.id, true) : undefined;
@@ -247,18 +249,19 @@ export class Overlay {
       }
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;
       // A building's bar spans most of its footprint as drawn on screen (a size × size diamond, √2·size wide),
-      // so it scales with the building and the zoom; a unit's stays a fixed small bar.
+      // so it scales with the building and the zoom; so do the small units' (SMALL_BAR), but on a touch screen: a fixed small bar.
       // A unit of the Dieux's spans most of its width (twice its radius), never less than the usual small bar.
       // A unit of the Isdaris's spans most of its selection ring (the user, 19/12, point 383: as wide as the unit and its ring).
       let bw = 26;
-      if (size || tall || wide) {
+      const small = this.thick ? undefined : SMALL_BAR[e.type]?.[1];
+      if (size || tall || wide || small) {
         const a = this.a.set(x, 0, z).project(camera);
         const b = this.b.set(x, 0, z).add(this.right).project(camera);
         const perTile = Math.hypot(((b.x - a.x) / 2) * w, ((b.y - a.y) / 2) * h); // pixels per world unit, across
-        bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (tall ? (e.def as UnitDef).radius : ringRadius(e)) * perTile);
+        bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, (small ?? 0.7 * 2 * (tall ? (e.def as UnitDef).radius : ringRadius(e))) * perTile);
       }
       const k = this.thick ? THICK : 1;
-      const bh = Math.round(k * (size || tall || wide ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
+      const bh = Math.round(k * (size || tall || wide || small ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.
