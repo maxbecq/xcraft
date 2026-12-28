@@ -1,5 +1,5 @@
 /** Movement: paths, following them, pace, stepping aside, separation. */
-import { type BuildingDef, DEFS, depthOf, halfOf, isGod, KIT, spell, type UnitDef } from '../data';
+import { type BuildingDef, DEFS, depthOf, halfOf, isGod, isMelee, KIT, spell, type UnitDef } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, isqrt, tileOf, toFp } from './fixed';
 import { airPath, crosses, inside } from './airway';
 import { KEEP_OFF } from './grid';
@@ -1093,7 +1093,9 @@ export function separate(this: World): void {
       // An ally standing in its way, no way past it on either side: it bars the walk outright, and is pushed aside a
       // while (point 367). Not searched round: a crowd arriving round its earliest, a search each, was too many.
       // One told to hold its position never moves for it (Adrien 26/12): a way round is sought, as past a foe.
-      if (!fixedInPlace(b) && !holds(b) && !atOdds(this, e, b)) e.barredUntil = this.tick + BARRED;
+      // Nor is one fighting pushed at once by a melee fighter: a free spot beyond it is sought first (Adrien 28/12, Q107 B).
+      const flanks = this.tick >= e.detourAt && fights(e) && fights(b) && !!e.goal && dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius && armedClose(this, e);
+      if (!flanks && !fixedInPlace(b) && !holds(b) && !atOdds(this, e, b)) e.barredUntil = this.tick + BARRED;
       else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt) {
         // None past one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
         const drops = holds(b) && !atOdds(this, e, b) && told(e);
@@ -1148,6 +1150,12 @@ const holds = (e: Entity) => e.stand && !walks(e) && (e.def as UnitDef).speed > 
 const told = (e: Entity) => !!e.order && !(e.order.kind === 'build' && (DEFS[e.order.type] as BuildingDef).warp) && !(e.order.kind === 'attack' && e.order.auto) && !(e.order.kind === 'attackMove' && e.order.target) && !(e.order.kind === 'heal' && e.order.auto) && !soars(e) && !climbs(e);
 /** Sent to strike `b`. */
 const strikes = (a: Entity, b: Entity) => a.order?.kind === 'attack' && a.order.target === b.id;
+/** In a fight: sent to strike, or a foe met on an attack-move. */
+const fights = (e: Entity) => e.order?.kind === 'attack' || (e.order?.kind === 'attackMove' && !!e.order.target);
+const armedClose = (w: World, e: Entity) => {
+  const a = w.weapon(e);
+  return !!a && isMelee(a);
+};
 /** Foes, or one sent to strike the other, its own side's or not: struck by its allies, a unit gives no more ground (Adrien 28/12, Q107 B). */
 const atOdds = (w: World, a: Entity, b: Entity) => w.hostile(a.owner, b.owner) || strikes(a, b) || strikes(b, a);
 const roundsAllies = (e: Entity) => walks(e) && !soars(e) && !climbs(e);

@@ -34,3 +34,13 @@ describe('a unit struck by its own allies (Q107 B)', () => {
     for (let k = 0; k < 4; k++) expect(assault(target, who, n, 0, (k * Math.PI) / 2).moved).toBe(0);
   });
 });
+
+it('melee fighters go round their allies in the fight to a free spot: six Belluaires all strike Thor, foes or not (Q107 B)', () => {
+  // Measured over twelve directions: 598 dealt in 300 ticks, 494 when they pushed one another first.
+  for (const side of [0, 1])
+    for (let k = 0; k < 4; k++) {
+      const r = assault('thor', 'belluaire', 6, side, (k * Math.PI) / 2);
+      expect([r.moved, r.touching]).toEqual([0, 6]);
+      expect(r.dealt).toBeGreaterThan(550);
+    }
+});
