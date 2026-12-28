@@ -1059,9 +1059,9 @@ export function separate(this: World): void {
         if (m === undefined) continue;
         for (const j of members[m]) {
           const b = units[j];
-          if (b.owner === e.owner || air[j]) continue;
+          if (air[j] || (b.owner === e.owner && !strikes(e, b) && !strikes(b, e))) continue;
           const r = e.radius + b.radius - FP / 16;
-          if (Math.abs(b.x - e.x) >= r || Math.abs(b.y - e.y) >= r || walks(b) || !this.hostile(e.owner, b.owner)) continue;
+          if (Math.abs(b.x - e.x) >= r || Math.abs(b.y - e.y) >= r || walks(b) || !atOdds(this, e, b)) continue;
           const over = depth(e, b, e.x, e.y) - allowed(e, b);
           if (over > most || (over > 0 && over === most && b.id < into!.id)) [into, most] = [b, over];
         }
@@ -1093,10 +1093,10 @@ export function separate(this: World): void {
       // An ally standing in its way, no way past it on either side: it bars the walk outright, and is pushed aside a
       // while (point 367). Not searched round: a crowd arriving round its earliest, a search each, was too many.
       // One told to hold its position never moves for it (Adrien 26/12): a way round is sought, as past a foe.
-      if (!fixedInPlace(b) && !holds(b) && !this.hostile(e.owner, b.owner)) e.barredUntil = this.tick + BARRED;
+      if (!fixedInPlace(b) && !holds(b) && !atOdds(this, e, b)) e.barredUntil = this.tick + BARRED;
       else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt) {
         // None past one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
-        const drops = holds(b) && !this.hostile(e.owner, b.owner) && told(e);
+        const drops = holds(b) && !atOdds(this, e, b) && told(e);
         const beyond = dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius;
         if (!(beyond || (held && drops)) || !this.planIn(e, () => (found = drops ? this.pastHolders(e, b) : this.detour(e, b)))) return;
         if (!found && drops) this.setOrder(e, null);
@@ -1146,6 +1146,10 @@ const aloft = (e: Entity) => soars(e) || (e.type === 'transporteur' && e.boost >
 const holds = (e: Entity) => e.stand && !walks(e) && (e.def as UnitDef).speed > 0;
 /** On an order its player gave, not a fight it picked itself (attack-moving included) nor work out of the pushes. */
 const told = (e: Entity) => !!e.order && !(e.order.kind === 'build' && (DEFS[e.order.type] as BuildingDef).warp) && !(e.order.kind === 'attack' && e.order.auto) && !(e.order.kind === 'attackMove' && e.order.target) && !(e.order.kind === 'heal' && e.order.auto) && !soars(e) && !climbs(e);
+/** Sent to strike `b`. */
+const strikes = (a: Entity, b: Entity) => a.order?.kind === 'attack' && a.order.target === b.id;
+/** Foes, or one sent to strike the other, its own side's or not: struck by its allies, a unit gives no more ground (Adrien 28/12, Q107 B). */
+const atOdds = (w: World, a: Entity, b: Entity) => w.hostile(a.owner, b.owner) || strikes(a, b) || strikes(b, a);
 const roundsAllies = (e: Entity) => walks(e) && !soars(e) && !climbs(e);
 /**
  * `e` not pushed by `m` (point 367, Q16): by a foe walking, while it stands; a god or an uprooted building by any other
@@ -1187,7 +1191,7 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // A unit is all but never pushed (équilibreur 14/12, Q16, point 367): never by a foe walking into it, a god included,
   // nor by an ally walking, which goes round it, unless it bars that walk outright (found so, separate).
   const over = aloft(a) !== aloft(b);
-  const foes = this.hostile(a.owner, b.owner);
+  const foes = atOdds(this, a, b);
   const ground = !aloft(a) && !aloft(b);
   // Two foes standing, touching: neither is moved for the other, whoever presses behind (Adrien 25/12: « complètement
   // inamovibles pour les ennemis »; split in half before, a Sphinx in stone or a soldier strolled before Créatures).
@@ -1312,7 +1316,7 @@ export function detour(this: World, e: Entity, body: Entity): boolean {
   const near = body.radius + 2 * FP + e.radius;
   const bodies = [body];
   for (const u of this.entities.values())
-    if (u !== body && u !== e && u.def.kind === 'unit' && u.hp > 0 && !u.inside && !soars(u) && u.order?.kind !== 'gather' && !this.fallen.has(u.id) && !this.stranded.has(u.id) && dist(u.x, u.y, body.x, body.y) <= near + u.radius && dist(e.goal!.x, e.goal!.y, u.x, u.y) > u.radius + e.radius && (fixedInPlace(u) || stands(this, u, e, this.hostile(u.owner, e.owner)))) bodies.push(u);
+    if (u !== body && u !== e && u.def.kind === 'unit' && u.hp > 0 && !u.inside && !soars(u) && u.order?.kind !== 'gather' && !this.fallen.has(u.id) && !this.stranded.has(u.id) && dist(u.x, u.y, body.x, body.y) <= near + u.radius && dist(e.goal!.x, e.goal!.y, u.x, u.y) > u.radius + e.radius && (fixedInPlace(u) || stands(this, u, e, atOdds(this, u, e)))) bodies.push(u);
   for (const b of bodies) {
     const reach = b.radius + e.radius;
     for (let ty = tileOf(b.y - reach); ty <= tileOf(b.y + reach); ty++)
@@ -1438,9 +1442,9 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
     // Bound there for a fight (a foe's side, a patient): an ally standing on the spot bars it outright, pushed aside a
     // while (point 367: a Légionnaire behind two striking a headquarters never struck it). Not one told to hold, which
     // never moves: the walker would push the other idle allies aside for nothing.
-    else if (!fixedInPlace(body) && !holds(body) && !this.hostile(m.owner, body.owner)) m.barredUntil = this.tick + BARRED;
+    else if (!fixedInPlace(body) && !holds(body) && !atOdds(this, m, body)) m.barredUntil = this.tick + BARRED;
     // By one told to hold, it is held there: another spot to do it from, or none (separate, pastHolders).
-    else if (holds(body) && !this.hostile(m.owner, body.owner)) rounded.set(m, body);
+    else if (holds(body) && !atOdds(this, m, body)) rounded.set(m, body);
     return [0, 0];
   }
   const hd = isqrt(hx * hx + hy * hy) || 1;
