@@ -7,15 +7,17 @@ import { eggPaint, owned } from './models';
  * stretches (the user 28/12: « un processus mécanique exactement comme pour les œufs […] les pans de la benne s'étendent
  * et se déplient par terre »). The sides of its bin come down on the ground, each with the plates packed against it, which
  * unroll from its edge, end over end, then sideways, until they floor the footprint; meanwhile the bin's front lies back,
- * the arm folds over it, bin and cab come down between the tracks and the whole settles into the ground, its lamps out.
+ * the arm folds over it, bin and cab come down between the tracks; last, the machine goes down a hatch that two shutters close flush.
  * Everything is laid out in the model's frame (`machine`, +z ahead), the sizes measured on drone-meshy.glb.
  */
 const OPEN = [0.1, 1.1], ARM = [0.55, 1.2], SINK = [0.6, 1.1], SETTLE = [1.3, 2];
 /** A plate's own turn, and how long after the one before it (s). */
 const TURN = 0.38, NEXT = 0.22;
-/** How far the bin and cab come down, then the whole machine; a plate's longest reach packed upright in the bin, its
+/** A quarter of the floor after the other, its corner plates opening as one (s). */
+const QUARTER = 0.28;
+/** How far the bin and cab come down, the whole machine as it settles, then down its hatch; a plate's longest reach packed upright in the bin, its
  * thickness, its height on the ground. */
-const DOWN = 0.17, DIG = 0.12, PACK = 0.24, THICK = 0.02, FLOOR = 0.035;
+const DOWN = 0.17, DIG = 0.12, DIVE = 0.55, PACK = 0.24, THICK = 0.02, FLOOR = 0.035;
 /** The hull's edges on the ground: its half-width, its nose, its tail, and where the bin meets the cab. */
 const HX = 0.29, NOSE = 0.41, TAIL = -0.53, SPLIT = -0.05;
 /** The bin's bottom edge, on its sides and tail. */
@@ -107,7 +109,10 @@ export class ZBase {
   /** The machine's own parts and their rest heights, its lamps. */
   private readonly body: [Object3D, number][];
   private readonly lamps: Object3D[] = [];
+  /** The hatch's dark bottom, and its two shutters, which slide out from under the floor. */
   private readonly bed: Mesh;
+  private readonly doors: Mesh[];
+  private readonly shut: number;
   private readonly joints: Object3D[];
   private readonly floor = new Group();
   private readonly mat: MeshStandardMaterial;
@@ -170,7 +175,7 @@ export class ZBase {
       for (let k = 0; k < n; k++) {
         const o = this.leaf(from, plate(wide, d, k + this.packs.length), k ? d : 0);
         this.hinges.push({ o, axis: 'x', from: k ? -Math.PI : wall ? -Math.PI / 2 : 0, start: k ? span[1] + NEXT * (k - 1) : span[0], turn: k ? TURN : span[1] - span[0] });
-        later.push([o, k, wide, d, right, left]);
+        later.push([o, this.packs.length < 3 ? 2 * this.packs.length - 2 : 0, wide, d, right, left]);
         if (!k && wall) {
           // The bin's own side stands against its first plate, and lies down with it.
           slide.position.set(0, up, -inside);
@@ -188,11 +193,12 @@ export class ZBase {
     pack(-Math.PI / 2, -HX, TAIL + rear / 2, rear, half - HX, HX - RIM_X + CLEAR, RIM_Y, OPEN, fore, behind, 'left');
     pack(Math.PI, 0, TAIL, 0.42, behind, RIM_Z - TAIL + CLEAR, RIM_Y, OPEN, HX - 0.21, HX - 0.21, 'tail');
     pack(0, 0, NOSE, 0.42, ahead, 0.3, FLOOR, [0.9, 1.35], HX - 0.21, HX - 0.21);
-    // The one that closes the floor round its tracks, come up from under it as it settles.
-    this.bed = this.leaf(this.floor, plate(2 * HX, NOSE - TAIL, 0), TAIL);
-    // The corners', folded over on their plates, opened once those are down, from the machine outwards.
+    this.bed = this.leaf(this.floor, plate(2 * HX + 0.06, NOSE - TAIL + 0.06, 0), TAIL - 0.03);
+    this.bed.material = owned(new MeshStandardMaterial({ color: 0x080a0c, roughness: 1 }));
+    this.doors = [1, -1].map((s) => this.leaf(this.floor, plate(NOSE - TAIL, HX, 1).rotateY((s * Math.PI) / 2).translate(0, 0, (NOSE + TAIL) / 2), 0));
+    // The corners', folded over on their plates, opened once those are down, a quarter of the floor after the other.
     let end = last;
-    for (const [o, row, wide, d, ...sides] of later)
+    for (const [o, quarter, wide, d, ...sides] of later)
       sides.forEach((reach, i) => {
         if (reach < 0.02) return;
         const s = i ? -1 : 1, n = Math.ceil(reach / wide), w = reach / n;
@@ -202,13 +208,14 @@ export class ZBase {
           const at = k ? s * w : (s * wide) / 2;
           const leaf = this.leaf(from, k ? g : g.translate(0, 0, d / 2), 0);
           leaf.position.x = at;
-          this.hinges.push({ o: leaf, axis: 'z', from: s * Math.PI, start: last + NEXT * k + 0.03 * row, turn: TURN });
+          this.hinges.push({ o: leaf, axis: 'z', from: s * Math.PI, start: last + QUARTER * (quarter + i) + NEXT * k, turn: TURN });
           if (k) g.translate(0, 0, d / 2);
           from = leaf;
         }
-        end = Math.max(end, last + NEXT * (n - 1) + 0.03 * row);
+        end = Math.max(end, last + QUARTER * (quarter + i) + NEXT * (n - 1));
       });
-    this.length = end + TURN;
+    this.shut = end + TURN;
+    this.length = this.shut + 1.1;
     this.body = machine.children.filter((o) => o !== this.floor && !sides.some(([, p]) => p === o)).map((o) => [o, o.position.y]);
     this.step(0);
   }
@@ -228,10 +235,13 @@ export class ZBase {
     if (this.done) return;
     const arm = ramp(t, ARM[0], ARM[1]);
     this.joints.forEach((j, i) => j.rotation.set(ARM_FOLD[i] * arm, 0, 0));
-    const dug = DIG * ramp(t, SETTLE[0], SETTLE[1]);
+    const set = ramp(t, SETTLE[0], SETTLE[1]), dug = DIG * set + DIVE * ramp(t, this.shut - 0.1, this.shut + 0.7);
     for (const [o, y] of this.body) o.position.y = y - dug - (o === this.top ? DOWN * ramp(t, SINK[0], SINK[1]) : 0);
-    this.bed.position.y = MathUtils.lerp(-0.06, FLOOR - 0.004, dug / DIG);
-    for (const o of this.lamps) o.visible = t < SETTLE[1];
+    this.bed.position.y = MathUtils.lerp(-0.06, 0.004, set);
+    // Kept under the ground until the floor they come from under is down.
+    const out = ramp(t, this.shut + 0.5, this.length);
+    this.doors.forEach((o, i) => o.position.set((i ? -1 : 1) * HX * (1 - out), t < this.shut ? -0.06 : FLOOR - 0.003 - 0.012 * (1 - out), 0));
+    for (const o of this.lamps) o.visible = t < this.shut;
     this.front.rotation.x = (-Math.PI / 2) * ramp(t, OPEN[0], SINK[0]);
     // Out over the tracks first, then down.
     for (const { o, inside, up, span: [a, b] } of this.packs) {
@@ -245,6 +255,7 @@ export class ZBase {
   /** All down: the plates, which no longer move, drawn as one (not the bin's sides, flat under theirs). */
   private settle(): void {
     this.done = true;
+    for (const [o] of this.body) o.visible = false; // under its shutters
     this.floor.updateWorldMatrix(true, true);
     const inv = this.floor.matrixWorld.clone().invert();
     const parts: BufferGeometry[] = [], old: BufferGeometry[] = [];

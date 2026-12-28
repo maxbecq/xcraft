@@ -64,6 +64,6 @@ describe('the Drone unfolding into a base (681)', () => {
     expect(hit / n / n).toBeGreaterThan(0.9); // the rest: the joints between the plates
     const box = new Box3().setFromObject(d);
     for (const k of [box.max.x, box.max.z, -box.min.x, -box.min.z]) expect(k).toBeCloseTo(half, 1);
-    expect(new Box3().setFromObject(d.getObjectByName('zcoude')!).min.y).toBeGreaterThan(0.05); // its arm clear of the floor
+for (const n of ['ztourelle', 'ztracks']) expect(new Box3().setFromObject(d.getObjectByName(n)!).max.y, n).toBeLessThan(0.03); // the machine down its hatch
   });
 });
