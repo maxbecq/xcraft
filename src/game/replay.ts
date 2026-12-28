@@ -1,5 +1,5 @@
 /** Replays: a game kept as the commands the simulation took, saved, opened from a file and played back. */
-import { type Faction, FACTIONS, RESERVE_TRIAL } from '../data';
+import { type Faction, FACTIONS } from '../data';
 import { FIRST_MAP, mapFile, MAPS, type MapFile } from '../maps';
 import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
@@ -244,8 +244,7 @@ export function parseReplay(text: string): Replay | string {
 //     (Q125 A); each of the Trône's modules blocks the corner it is drawn on (Q123 A, Q126 A); Attaque de mêlée and
 //     Attaque à distance for the Portail's units, the Créature at 80 minerals; the Dieux' ranged upgrades at the melee
 //     cost; nobody goes between two allies told to hold (Q121 A).
-// (3000 or 4000 more with the Réserve psy's trial footprint: another simulation, its replays apart.)
-export const REPLAY_RULES = 66 + 1000 * RESERVE_TRIAL;
+export const REPLAY_RULES = 66;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
