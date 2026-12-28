@@ -46,6 +46,7 @@ import { walkedTiles } from './gateways';
 import { SANCTUARY_HAZE, Sanctuary } from './render/sanctuary';
 import { sceneryFog } from './render/scenery-fog';
 import { PoolRooms } from './render/bains';
+import { basins } from './render/basin';
 import { PaintedCity, Rain } from './render/painted';
 import { dropMeasures, forgetRescued, keepMeasures, PerfRecorder, rescuedMeasures } from './perfrec';
 import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
@@ -332,6 +333,11 @@ if (pools?.mapped) {
 // The asteroids float over space, seen through the chasms and past the edges.
 const space = biome.space ? new Space(map, fog) : null;
 if (space) scene.add(space.root);
+// Trial (backlog 591): the Astéroïdes' closed pockets of void hold a sunken floor of rock, breached at the bridges.
+let basinTrial = false;
+try { basinTrial = !!localStorage.getItem('xcraft.essai.crateres'); } catch { /* no storage */ }
+const basin = basinTrial && map.id === 'asteroides' ? basins(map, (m) => fogMaterial(m, fog, map)) : null;
+if (basin) scene.add(basin);
 // Over the volcano's lava, embers and smoke (fewer at the basse level).
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;
 if (embers) scene.add(embers.root);
@@ -352,7 +358,7 @@ addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) =
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
 if (aurora) scene.add(aurora.root);
 // The scenery that never moves, out of each frame's walk (space's asteroids do: they follow the camera).
-for (const o of [terrain, decor.root, ...city, spots, embers?.root, sanctuary?.root, aurora?.root]) if (o) still(o);
+for (const o of [terrain, decor.root, ...city, spots, embers?.root, sanctuary?.root, aurora?.root, basin]) if (o) still(o);
 
 // Warm low sun from the north-west, cool sky fill: long readable shadows like SC2.
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
