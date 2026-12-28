@@ -4,16 +4,7 @@ import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
 import { Box3, DataTexture, type Mesh, OrthographicCamera, Scene, type ShaderMaterial, Vector3 } from 'three';
-import { creepOnView, inView, networkKey, offAxis, PowerNet } from './power';
-
-describe('creep trace angles', () => {
-  it('measures how far a texture direction runs from the screen axes', () => {
-    expect(offAxis(Math.PI / 4)).toBeCloseTo(0); // canvas (1, 1): straight up the screen
-    expect(offAxis(-Math.PI / 4)).toBeCloseTo(0); // canvas (1, -1): straight across
-    expect(offAxis(0)).toBeCloseTo(29.9, 0); // the texture's own axes land on screen diagonals
-    expect(offAxis(Math.PI / 2)).toBeCloseTo(29.9, 0);
-  });
-});
+import { creepOnView, inView, networkKey, PowerNet } from './power';
 
 describe('the network drawn anew', () => {
   it('when a Pod, fed, turns into a Pod supérieur, a node, under the same id (Adrien 21/12, Q48)', () => {

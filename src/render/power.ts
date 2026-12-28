@@ -108,22 +108,6 @@ function fieldMap(): CanvasTexture {
 /** The creep's textures: its circuit board (pcb.ts), and noise. */
 let pcb: { board: CanvasTexture; noise: CanvasTexture } | null = null;
 
-/** Sine of the camera's elevation: how much the view squashes the ground's depth on screen. */
-const VIEW_SQUASH = 0.574;
-
-/**
- * How far a direction on the creep texture (canvas x, y) lies on screen from the nearest horizontal or
- * vertical, in degrees. The texture is laid with u = x and v = -z and the camera looks down (-1, -1), so
- * canvas (1, 1) runs straight up the screen and (1, -1) straight across.
- */
-export function offAxis(angle: number): number {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  const deg = (Math.atan2(((c + s) / Math.SQRT2) * VIEW_SQUASH, (c - s) / Math.SQRT2) * 180) / Math.PI;
-  const m = ((deg % 90) + 90) % 90;
-  return Math.min(m, 90 - m);
-}
-
 /** Tileable value noise, `cells` lattice cells across, two octaves, in [0, 1]. */
 function tileNoise(size: number, cells: number, seed: number): Float32Array {
   let k = seed;
