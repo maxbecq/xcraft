@@ -514,7 +514,11 @@ function lipNear(map: GameMap): Float32Array {
           if (a >= 0 && b >= 0 && a < w && b < h && (d === ramp || level[b * w + a] === level[i])) d[i] = Math.min(d[i], d[b * w + a] + Math.hypot(dx, dz));
         }
       }
+  const upper = brokenCrest();
   const near = far.map((d, i) => {
+    // The upper cliffs' edge whole up to the ramps, the band only narrower there: gone from the ground, not from the wall, it
+    // left the wall's rock cut off in a ruled line.
+    if (upper && level[i] >= 2) return Math.max(0, 1 - d / (2.4 + (LIP_REACH - 2.4) * smooth01(ramp[i] / 3)));
     if (B.ground !== 'etrange') return Math.max(0, 1 - d / LIP_REACH) * smooth01(ramp[i] / 2.5);
     const wide = bareWide(i % w, (i / w) | 0);
     return Math.max(0, 1 - d / (1.6 + 4.4 * wide)) * (0.8 + 0.2 * smooth01(wide / 0.4)) * smooth01(ramp[i] / 1.4);
@@ -600,6 +604,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   const [x0, y0, x1, y1] = part.area ?? [0, 0, map.width, map.height];
   leanMap = map;
   rimCache.clear();
+  notchCache.clear();
   thinCache.clear();
   footCache.clear();
   // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
@@ -746,7 +751,15 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       } else if (t.ramp && B.id !== 'desert' && B.ground !== 'etrange' && !rampFloorOf(B.id)) for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track (the strange world's: its dust, a ruled edge at each end otherwise)
       // Natural ground: a tile along a wall cut finer, its walled edges jagged as the wall's top and foot are.
       const jags = jaggy() && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e) && !(t.level < 0 && map.arch?.[(y + EDGES[e].dy) * map.width + x + EDGES[e].dx])) : [];
-      if (jags.some(Boolean)) {
+      const gives = t.level >= 2 && !t.ramp ? CORNER_POS.map(([cx, cy]) => (topLevel(x + cx, y + cy) === t.level ? notchDir(x + cx, y + cy) : NO_NOTCH)) : [];
+      const broken = gives.some((d) => d.lengthSq() > 0);
+      const give = (p: Vector3, c: Color, gx: number, gz: number, k: number[]) => {
+        const far = notch(gx, gz);
+        let near = 0;
+        gives.forEach((d, i) => { p.x += d.x * k[i] * far; p.z += d.y * k[i] * far; if (d.lengthSq()) near += k[i]; });
+        c.multiplyScalar(1 + (bayShade(far) - 1) * near * near);
+      };
+      if (jags.some(Boolean) || (broken && cut < 0)) {
         const sided = jags.map((j, e) => j && rampSide(map, x, y, e)), talls = sided.map((j, e) => (j ? wallHeights(map, x, y, e) : [0, 0])), tops = sided.map((j, e) => j && talls[e][0] + talls[e][1] > 0);
         const n = WALL_SEGMENTS; // the wall's columns, so its top meets these points
         const at = (u: number, w: number): [Vector3, Color, number] => {
@@ -772,12 +785,13 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
           move(2, x + u, y + 1, u, w ** 2);
           move(3, x, y + w, w, (1 - u) ** 2);
           move(1, x + 1, y + w, w, u ** 2);
+          if (broken) give(p, c, x + u, y + w, k);
           return [p, c, stone];
         };
         // Fine only where a jag runs: along a walled edge every column of the wall's, across it the two rows next to it
         // (the jag fades as the square of the distance), the middle of the tile in one piece: about half the triangles.
         const steps = (lo: boolean, hi: boolean, along: boolean) =>
-          along ? Array.from({ length: n + 1 }, (_, k) => k / n) : [0, ...(lo ? [1 / n, 2 / n] : []), ...(hi ? [(n - 2) / n, (n - 1) / n] : []), 1];
+          along || broken ? Array.from({ length: n + 1 }, (_, k) => k / n) : [0, ...(lo ? [1 / n, 2 / n] : []), ...(hi ? [(n - 2) / n, (n - 1) / n] : []), 1];
         const us = steps(jags[3], jags[1], jags[0] || jags[2]);
         const ws = steps(jags[0], jags[2], jags[1] || jags[3]);
         const g = ws.map((w) => us.map((u) => at(u, w)));
@@ -798,7 +812,30 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const b = (cut + 3) % 4;
       const low = cutLevel(map, x, y, cut);
       const lowV = [cut, a, b].map((i) => groundVertex(x + CORNER_POS[i][0], low * LEVEL_HEIGHT, y + CORNER_POS[i][1], low));
-      gb.tri([v[a][0], v[(cut + 2) % 4][0], v[b][0]], [v[a][1], v[(cut + 2) % 4][1], v[b][1]], up, [v[a][2], v[(cut + 2) % 4][2], v[b][2]]);
+      const high = [a, (cut + 2) % 4, b];
+      if (!broken) gb.tri(high.map((i) => v[i][0]), high.map((i) => v[i][1]), up, high.map((i) => v[i][2]));
+      else {
+        // Cut as fine as its wall's columns, so the two meet along the broken crest.
+        const n = WALL_SEGMENTS;
+        const at = (i: number, j: number): [Vector3, Color, number] => {
+          const k = [0, 0, 0, 0];
+          [k[high[0]], k[high[1]], k[high[2]]] = [(n - i - j) / n, i / n, j / n];
+          const [p, c] = [new Vector3(), new Color(0, 0, 0)];
+          let [gx, gz, stone] = [x, y, 0];
+          for (const q of high) {
+            p.addScaledVector(v[q][0], k[q]);
+            [c.r, c.g, c.b] = [c.r + v[q][1].r * k[q], c.g + v[q][1].g * k[q], c.b + v[q][1].b * k[q]];
+            [gx, gz, stone] = [gx + CORNER_POS[q][0] * k[q], gz + CORNER_POS[q][1] * k[q], stone + v[q][2] * k[q]];
+          }
+          give(p, c, gx, gz, k);
+          return [p, c, stone];
+        };
+        const tri = (q: [Vector3, Color, number][]) => gb.tri(q.map((p) => p[0]), q.map((p) => p[1]), up, q.map((p) => p[2]));
+        for (let i = 0; i < n; i++) for (let j = 0; i + j < n; j++) {
+          tri([at(i, j), at(i + 1, j), at(i, j + 1)]);
+          if (i + j < n - 1) tri([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+        }
+      }
       const spans = B.chasm.land && !!map.arch?.[y * map.width + x]; // a bridge's slab, the low land drawn already
       if (!spans) gb.tri(lowV.map((p) => p[0]), lowV.map((p) => p[1]), up, lowV.map((p) => p[2]));
       const pa = new Vector2(x + CORNER_POS[a][0], y + CORNER_POS[a][1]);
@@ -1051,20 +1088,24 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   const dunes = sand && DUNES[B.id] ? B.id : '';
   const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
   const tone = wall.follow || B.ground === 'etrange' ? toneTexture(map) : null;
+  const upper = brokenCrest();
   const snow = !!wall.ledges && B.id === 'glace', slate = !!wall.ledges && !snow; // what lies on the ledges: the ice planet's snow, or the ground's dust
   // The strange world: a ramp's low sides lay under the ground's own dust, no wall to be seen (the user, 27/12: « il manque des parois latérales bien visibles »).
+  const bays = upper ? notchTexture(map) : null;
+  if (bays) m.addEventListener('dispose', () => bays.dispose());
   const flanks = B.ground === 'etrange' && map.ramp.some(Boolean) ? rampSides(map, true) : null;
   if (flanks) m.addEventListener('dispose', () => flanks.dispose());
   if (tone) wornBy(m, tone);
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${flanks ? 'flancs' : ''}${key()}`;
+  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${flanks ? 'flancs' : ''}${upper ? 'hautes' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.groundMap = { value: ground };
     shader.uniforms.groundTint = { value: tints };
     if (wall.rubble) shader.uniforms.rubbleMap = { value: wallPicture(wall.rubble) };
     if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) } });
+    if (bays) shader.uniforms.notchMap = { value: bays };
     if (tone) shader.uniforms.toneMap = { value: tone };
     if (flanks) shader.uniforms.rampSides = { value: flanks };
     if (B.ground === 'etrange') shader.uniforms.bareMap = { value: bareRock() };
@@ -1078,16 +1119,37 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0)${wall.follow && !B.space ? ' * (fuse > 0.0 ? min(1.0, (1.0 - fuse) * 3.0) : 1.0)' : ''} * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${flanks ? `uniform sampler2D rampSides;\n${sideTall('mapSize')}` : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
+      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${bays ? 'uniform sampler2D notchMap;\n' : ''}${flanks ? `uniform sampler2D rampSides;\n${sideTall('mapSize')}` : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>${wall.follow ? lipGlsl('map') : ''}`)
       .replace(
         '#include <map_fragment>',
         `{
-          vec2 wq = pow(abs(normalize(vWallN).xz) + 1e-4, vec2(4.0));
+          ${bays ? `vec4 crest = texture2D(notchMap, vWall.xz / mapSize);
+          vec2 way = crest.gb * 2.0 - 1.0;
+          // (not where the face itself turns well away from it: drawn out sideways there)
+          float own = smoothstep(0.2, 0.6, length(way)) * smoothstep(0.45, 0.75, dot(normalize(vWallN.xz + 1e-4), way) / max(length(way), 0.01));
+          vec2 wq = pow(abs(mix(normalize(vWallN).xz, way, own)) + 1e-4, vec2(4.0));` : 'vec2 wq = pow(abs(normalize(vWallN).xz) + 1e-4, vec2(4.0));'}
           wq /= wq.x + wq.y;
           vec2 size = vec2(${wall.size.map((n) => n.toFixed(2)).join(', ')});
           vec3 face = vWall${wall.ledges ? ` - vec3(0.0, ${BED_DIP}, 0.0)` : ''};
           vec3 rock = texture2D(map, face.zy / size).rgb * wq.x + texture2D(map, face.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
+          ${bays ? `// The heights' all run the same way round, or a rock was mirrored where the wall turns; a diagonal wall has its own.
+          if (own > 0.0) {
+            vec2 turn = vec2(way.y > 0.0 ? -1.0 : 1.0, way.x > 0.0 ? 1.0 : -1.0) * face.xz;
+            vec3 turned = texture2D(map, vec2(turn.y, face.y) / size).rgb * wq.x + texture2D(map, vec2(turn.x, face.y) / size + vec2(0.37, 0.0)).rgb * wq.y;
+            turned = mix(turned, texture2D(map, vec2((turn.x + turn.y) * 0.70711, face.y) / size + vec2(0.71, 0.0)).rgb, smoothstep(0.5, 0.8, 2.0 * abs(way.x * way.y) / dot(way, way)));
+            rock = mix(rock, turned, own);
+          }` : ''}
+          ${upper ? `// The heights' painted rock, its light always from the left of the wall as one faces it.
+          float high = max(smoothstep(1.05, 1.15, vWall.y / ${LEVEL_HEIGHT.toFixed(2)}), smoothstep(0.3, 0.7, crest.a)); // (down to its foot where it stands two levels high)
+          if (high > 0.0) {
+            vec2 look = mix(normalize(vWallN.xz + 1e-4), way, own);
+            vec2 run = vec2(look.y > 0.0 ? 1.0 : -1.0, look.x > 0.0 ? -1.0 : 1.0) * vWall.xz;
+            vec2 slabs = size * 1.25;
+            vec3 slab = painted(texture2D(map, vec2(run.y, face.y) / slabs).a) * wq.x + painted(texture2D(map, vec2(run.x, face.y) / slabs + vec2(0.37, 0.0)).a) * wq.y;
+            slab = mix(slab, painted(texture2D(map, vec2((run.x + run.y) * 0.70711, face.y) / slabs + vec2(0.71, 0.0)).a), smoothstep(0.5, 0.8, 2.0 * abs(look.x * look.y) / max(dot(look, look), 0.01)));
+            rock = mix(rock, slab, high);
+          }` : ''}
           ${slate ? `// A diagonal wall has its own: the two others laid one over the other left it blurred.
           vec2 dn = normalize(vWallN).xz;
           float along = (dn.x * dn.y > 0.0 ? face.x - face.z : face.x + face.z) * 0.70711;
@@ -1106,6 +1168,9 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vec2 at = vWall.xz - wn.xz * past;
           vec2 fu = at / 5.0;
           ${wall.facets || wall.ledges ? '' : '// Its rounded shoulder from above: from the side the picture was drawn out in streaks across it.\n          rock = mix(rock, texture2D(map, vWall.xz / size.x).rgb * 0.7, smoothstep(0.5, 0.8, wn.y));'}
+          ${upper ? `float tall = vWall.y / ${LEVEL_HEIGHT.toFixed(2)};
+          gUp = smoothstep(1.3, 1.7, tall);
+          gMatte = smoothstep(1.0, 1.3, tall);` : ''}
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
@@ -1121,10 +1186,17 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${flanks ? `vec3 by = texture2D(rampSides, vWall.xz / mapSize).rgb;
           float flank = smoothstep(0.15, 0.45, by.r) * smoothstep(0.005, 0.03, sideTall(vWall.xz, by.g)); // all rock, down to its foot
           k *= 1.0 - flank * (vFuse < 0.0 ? 0.55 : 1.0); // the dust still drifts up its foot` : ''}
+          ${upper ? '// The heights\' crest: the ground hangs over it here, the bare face comes up through it there.\n          float broken = (lNoise(vWall.xz * 1.15 + 7.0) - 0.5) * 1.3 + (lNoise(vWall.xz * 3.7 + 20.0) - 0.5) * 0.7;\n          if (vFuse > 0.0) k = clamp(k + broken * 1.3 * gUp, 0.0, 1.0);' : ''}
           float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets && !B.space ? '0.5' : '0.2'};
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
-          ${wall.facets ? '' : `// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y)${flanks ? ' * (1.0 - flank)' : ''});`}
+          ${wall.facets ? '' : `// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y${upper ? ' + max(broken, 0.0) * 0.9 * gUp' : ''})${flanks ? ' * (1.0 - flank)' : ''});`}
           vec3 stone = rock * vColor.rgb;
+          ${upper ? `float bay = crest.r - 0.5;
+          float shade = mix(1.0, 1.0 - 0.34 * smoothstep(0.03, 0.3, -bay) + 0.13 * smoothstep(0.05, 0.25, bay), gUp); // as bayShade
+          stone *= shade * (1.0 + 0.1 * smoothstep(1.15, 1.6, tall)); // paler towards its crest, no step in light there
+          if (vFuse > 0.0) soil *= shade;
+          stone *= mix(1.0, 0.92 * mix(0.62, 1.0, smoothstep(1.0, 1.5, tall)), high); // darker to its foot, under the pale lip
+          stone *= mix(vec3(1.0), vec3(0.92, 0.925, 0.96), smoothstep(1.0, 1.3, tall));` : ''}
           ${snow ? `// Its lines of snow, the picture's own too, blown off by stretches, each bed apart: unbroken they ruled the high walls.
           float kept = 1.0 - smoothstep(0.4, 0.56, 0.5 + 0.5 * sin(vWall.x * 0.8 - vWall.z * 0.6 + face.y * 2.7) * sin(vWall.x * 0.5 + vWall.z * 0.9 - face.y * 1.9 + 1.0));
           // The bed's own rock, from under the line, in its place.
@@ -1139,6 +1211,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
       )
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * ${wall.follow ? 'mix(0.8, 1.0, smoothstep(0.5, 0.95, vFuse))' : '0.8'})${B.ground === 'etrange' ? ' - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * 4.5 * gFuseK' : ''});`);
+    if (upper) matte(shader);
   };
 }
 /**
@@ -1191,7 +1264,7 @@ export const STRANGE_ROCK = `
  * `lipOver(ground, at, a)`, `a` 1 at the edge, 0 LIP_REACH tiles in. Only the picture's stones and their shadows are
  * laid, on the ground's own dust: a wide bank here, none there, lone stones further in, and no line where they end.
  */
-const lipGlsl = (rock: string) => `${B.ground === 'etrange' ? STRANGE_ROCK : ''}
+const lipGlsl = (rock: string) => `${B.ground === 'etrange' ? STRANGE_ROCK : ''}${brokenCrest() ? PAINTED : ''}
   float gBare = 0.0;
   float lHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float lNoise(vec2 p) {
@@ -1221,22 +1294,37 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     return mix(ground * (1.0 - 0.35 * smoothstep(-0.45, 0.05, bank)), bareColour(rock.z) * 1.15, gBare);
   }` : B.ground === 'volcan' ? `// Between the plateau and the brink (the user, 26/12: « il manque un terrain intermédiaire »): the cliff's own basalt,
   // cracked, whole on the very edge and in tongues further in, then its broken pieces, finer and finer over the ash.
+  float gUp = 0.0; // 1 at an upper cliff's top (brokenCrest)
+  float gMatte = 0.0; // how much of its sheen it loses there
   float gDust = 1.0; // 0 in the heart of the upper plateaus' own ground (basalt): the pieces take its cold grey there
   vec3 lipOver(vec3 ground, vec2 at, float a) {
     const mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
-    vec3 bare = mix(texture2D(${rock}, at / vec2(4.2, 3.1)).rgb, texture2D(${rock}, turn * at / vec2(3.4, 2.5) + 0.4).rgb, smoothstep(0.45, 0.55, lNoise(at * 0.6 + 3.0)));
+    // On the heights by smaller patches, so none of the picture's long crevices runs on along the brink.
+    float swap = mix(lNoise(at * 0.6 + 3.0), lNoise(at * 1.35 + 3.0), gUp);
+    vec3 bare = mix(texture2D(${rock}, at / vec2(4.2, 3.1)).rgb, texture2D(${rock}, turn * at / vec2(3.4, 2.5) + 0.4).rgb, smoothstep(0.45, 0.55, swap));
+    // (seen from above, laid along the screen: its light from the upper left there too)
+    vec2 screen = vec2(at.x - at.y, - at.x - at.y) * 0.70711;
+    bare = mix(bare, mix(painted(texture2D(${rock}, screen / vec2(4.2, 3.1)).a), painted(texture2D(${rock}, screen / vec2(3.7, 2.7) + 0.4).a), smoothstep(0.45, 0.55, swap)), gUp);
     float high = dot(bare, vec3(0.3333));
     float bank = a * 1.6 - 1.0 + ((lNoise(at * 0.5 + 11.0) - 0.45) * 1.7 + (lNoise(at * 1.7 + 5.0) - 0.5) * 0.7) * smoothstep(0.0, 0.3, a) * (1.0 - 0.6 * smoothstep(0.75, 1.0, a));
+    bank += gUp * ((lNoise(at * 1.2 + 81.0) - 0.5) * 1.5 + (lNoise(at * 3.1 + 17.0) - 0.5) * 0.6) * smoothstep(0.0, 0.3, a); // in tongues: it stopped along the joint, in a line
+    bank -= gUp * 0.5 * (1.0 - smoothstep(0.7, 0.95, a)); // few of its stones past the brink: the top calm, the face stands out from it
     gBare = smoothstep(0.0, 0.2, bank + (high - 0.14) * 1.2);
+    // On the heights the ash itself, brown between two blacks, turns to the basalt's grey.
+    ground = mix(ground, dot(ground, vec3(0.3, 0.59, 0.11)) * vec3(0.74, 0.75, 0.79), gUp * smoothstep(0.0, 0.3, a));
     // The pieces, their shadows dark round them: broken slabs by the rock, chips further on, thinning out.
     float coarse = dot(texture2D(rubbleMap, at / vec2(3.4, 2.55)).rgb, vec3(0.3333)) / 0.025; // its mean
     float fine = dot(texture2D(rubbleMap, turn * at / vec2(1.6, 1.2)).rgb, vec3(0.3333)) / 0.025;
     float strewn = bank + (lNoise(at * 2.3 + 40.0) - 0.5) * 0.5;
     float piece = mix(fine, coarse, smoothstep(-0.55, -0.3, strewn + (lNoise(at * 1.1 + 70.0) - 0.5) * 0.4));
     float lies = smoothstep(-0.95, -0.45, strewn) * smoothstep(0.0, 0.12, a);
-    ground = mix(ground * (1.0 - 0.3 * lies), mix(vec3(0.034, 0.036, 0.039), vec3(0.054, 0.05, 0.047), gDust * gDust * gDust) * clamp(piece, 0.25, 1.9), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
+    ground = mix(ground * (1.0 - 0.3 * lies), mix(vec3(0.034, 0.036, 0.039), vec3(0.054, 0.05, 0.047), gDust * gDust * gDust) * (1.0 - 0.05 * gUp) * clamp(piece, 0.25, 1.9 - 0.6 * gUp), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
     // Its palest faces held back: in the sun they stood out as snow.
-    return mix(ground, bare * pow(0.14 / max(high, 0.02), 0.45) * vec3(0.44, 0.415, 0.4), gBare);
+    // On the heights it turns to the plateau's black basalt on the way in, by blocks: a ground between the two.
+    vec3 hue = mix(vec3(0.44, 0.415, 0.4), mix(vec3(0.25, 0.246, 0.25), vec3(0.17, 0.172, 0.185), smoothstep(1.0, 0.5, a + (lNoise(at * 1.5 + 90.0) - 0.5) * 0.7)), gUp);
+    // The brink catches the sun, from behind it: a pale lip, broken, tells the height at a glance.
+    hue *= 1.0 + gUp * smoothstep(0.62, 0.92, a + (lNoise(at * 2.1 + 51.0) - 0.5) * 0.3) * (0.75 + 0.6 * lNoise(at * 1.3 + 27.0));
+    return mix(ground, bare * pow(0.14 / max(high, 0.02), mix(0.45, 0.35, gUp)) * hue, gBare);
   }` : `vec3 lipOver(vec3 ground, vec2 at, float a) {
     // How thick the stones lie: gone along whole stretches of the edge, a tongue two tiles long elsewhere.
     float bank = a * 1.35 - 1.4 + (lNoise(at * 0.5 + 11.0) - 0.3) * 2.0 * smoothstep(0.0, 0.3, a) + (lNoise(at * 1.4 + 5.0) - 0.5) * 0.55;
@@ -1248,6 +1336,25 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     return ground * lit * (1.0 - 0.12 * m1);
   }`}
 `;
+/**
+ * The volcano's upper cliffs (the user, 26/12, 27/12 and 28/12: « encore des falaises avec des transitions rectilignes avec la texture
+ * plateau », « il faut que les falaises des niveaux supérieurs soient plus sombres », « Relief simplifié. »): their crest broken
+ * by broad spurs and coves, ground and wall together (notch), of a few great slabs darker than the lower cliffs, a pale lip on
+ * their brink, the band on their top turning to the plateau's black basalt. Their painted rock lies in the alpha of the cliffs'
+ * picture (tools/biomes/volcan_haut.py): the ground's shader has no room for one more.
+ */
+const brokenCrest = (): boolean => B.ground === 'volcan';
+/** That rock's colour, its lit planes a little warm, its shaded ones cold. */
+const PAINTED = `
+  vec3 painted(float alpha) {
+    float v = pow(clamp((alpha - 0.4) / 0.6, 0.0, 1.0), 2.2);
+    v = min(v, 0.16) + max(v - 0.16, 0.0) * 0.55; // no plane gleams
+    return v * mix(vec3(0.94, 1.0, 1.1), vec3(1.1, 1.0, 0.87), smoothstep(0.04, 0.4, v));
+  }`;
+/** Next to no sheen on it (a little, so its hollows are not holes): on so dark a rock it weighed as much as its own colour, a brown veil over it (as on the plateau's, `basalt`). */
+function matte(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1.0 - 0.8 * gMatte;\nmaterial.specularColorBlended *= 1.0 - 0.8 * gMatte;');
+}
 /** Where the ground is dark and strewn with stones round a heap of boulders (render/decor.ts): x, z, reach; at most four. */
 const heapSpots = { value: [0, 1, 2, 3].map(() => new Vector3()) };
 export function dirtyGround(spots: [number, number, number][]): void {
@@ -1258,7 +1365,8 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   const id = B.id;
-  m.customProgramCacheKey = () => `rubble-${id}-${key()}`;
+  const upper = brokenCrest();
+  m.customProgramCacheKey = () => `rubble-${id}-${upper ? 'hautes-' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.rubbleMap = { value: wallPicture(name) };
@@ -1273,12 +1381,13 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
       .replace('float slab = ', `${B.wall?.follow ? 'n -= smoothstep(0.35, 0.9, vStone) * 0.3;\n        ' : ''}float slab = `)
       .replace('diffuseColor *= texelColor;', `float heap = 0.0;
         for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
-        ${B.wall?.follow ? `if (max(gLip, ${B.high ? 'max(vStone, gBank)' : 'vStone'}) > 0.0) texelColor.rgb = mix(texelColor.rgb, lipOver(texelColor.rgb, vGround, max(gLip, ${B.high ? 'max(pow(max(vStone, 0.0), mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))), gBank * 0.72)' : 'vStone'})), max(gLipK, smoothstep(0.0, 0.2, ${B.high ? 'max(vStone, gBank)' : 'vStone'}))); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(max(abs(vStone), ${B.wall?.follow ? 'gScree' : 'max(gScree, gLip)'}), heap * 0.62)) * (1.0 - 0.5 * heap);
+        ${upper ? 'gUp = smoothstep(1.3, 1.7, vLevel);\n        gMatte = gUp * smoothstep(0.0, 0.35, max(vStone, gBank));\n        ' : ''}${B.wall?.follow ? `if (max(gLip, ${B.high ? 'max(vStone, gBank)' : 'vStone'}) > 0.0) texelColor.rgb = mix(texelColor.rgb, lipOver(texelColor.rgb, vGround, max(gLip, ${B.high ? `max(pow(max(vStone, 0.0), ${upper ? 'mix(' : ''}mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))${upper ? ', 1.2, gUp)' : ''}), gBank * 0.72)` : 'vStone'})), max(gLipK, smoothstep(0.0, 0.2, ${B.high ? 'max(vStone, gBank)' : 'vStone'}))); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(max(abs(vStone), ${B.wall?.follow ? 'gScree' : 'max(gScree, gLip)'}), heap * 0.62)) * (1.0 - 0.5 * heap);
         // Up a high ramp, before the plateau's own dark ground: ash and stones as dark as they are, no pale hole between the two.
         // (Less and less to a brink, whose own rock shows.)
         gApron *= 1.0 - smoothstep(0.05, 0.75, max(vStone, gLip) + (gNoise(vGround * 2.7 + 9.0) - 0.5) * 0.4);
         if (gApron > 0.0) texelColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.35, 0.44), gApron * smoothstep(0.012, 0.035, dot(texelColor.rgb * vColor.rgb, vec3(0.3, 0.59, 0.11))));
         diffuseColor *= texelColor;`);
+    if (upper) matte(shader);
     // At the edge, lit as the wall's top row is (pictureWalls): the two meshes' slopes and relief drew a line where they meet.
     if (B.wall?.follow) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), max(smoothstep(0.6, 0.98, vStone), gBare * 0.85)));`);
@@ -1773,6 +1882,67 @@ function rimShift(vx: number, vz: number): Vector2 {
   return s;
 }
 const rimCache = new Map<number, Vector2>();
+const NO_NOTCH = new Vector2();
+/**
+ * The upper cliffs' crest broken (brokenCrest): which way a corner of it gives, none by a ramp, by ground torn open or
+ * where three levels meet. The ground's points and the wall's top between two corners take `notch` along the blend of the two.
+ */
+function notchDir(vx: number, vz: number): Vector2 {
+  const m = leanMap;
+  if (!brokenCrest() || !Number.isInteger(vx) || !Number.isInteger(vz) || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height) return NO_NOTCH;
+  const key = vz * (m.width + 1) + vx;
+  let d = notchCache.get(key);
+  if (!d) {
+    const torn = tornGround(m);
+    const kept = topLevel(vx, vz) < 2 || threeLevels(new Vector2(vx, vz)) || [[1, 1], [0, 1], [1, 0], [0, 0]].some(([x, y]) => m.ramp[(vz - y) * m.width + vx - x] || torn?.has(vx - x, vz - y));
+    notchCache.set(key, (d = kept ? NO_NOTCH : downhill(vx, vz, new Vector2())));
+  }
+  return d;
+}
+const notchCache = new Map<number, Vector2>();
+/** How far out (in, below 0) the broken crest stands at a place, in tiles: broad spurs and coves, a few blocks on them. */
+function notch(x: number, z: number): number {
+  const block = smooth01((noise(x + 3.7, z + 9.1, 1.1, 101) - 0.36) / 0.28) - 0.55;
+  const spur = smooth01((noise(x + 3.7, z + 9.1, 2.3, 101) - 0.34) / 0.3) - 0.5;
+  return spur * 0.8 + block * 0.12;
+}
+/** The light painted on the broken crest at a place: its bays in shade, its blocks' edges paler. The ground takes it by its points, the wall by `notchTexture`. */
+const bayShade = (far: number): number => 1 - 0.34 * smooth01((-far - 0.03) / 0.27) + 0.13 * smooth01((far - 0.05) / 0.2);
+/**
+ * The same for the wall's shader, four texels to a tile: red `notch`, 0.5 on the crest's own line; green and blue which way the
+ * wall faces there (x, z), alpha 1 by one two levels high, evened out along it: its picture laid by each face's own way was cut off at a tile's corner.
+ */
+function notchTexture(map: GameMap): DataTexture {
+  const near = lipNear(map), [w, h] = [map.width * 4, map.height * 4];
+  const data = new Uint8Array(w * h * 4).fill(128);
+  for (let i = 0; i < w * h; i++) {
+    data[i * 4 + 3] = 0;
+    const [x, z] = [((i % w) + 0.5) / 4, (Math.floor(i / w) + 0.5) / 4];
+    const [cx, cz] = [Math.round(x), Math.round(z)];
+    // (a wall reaches a tile out of its crest, where nothing is near the top)
+    if (![0, 1, -1].some((v) => [0, 1, -1].some((u) => near[(cz + v) * (map.width + 1) + cx + u]))) continue;
+    data[i * 4] = Math.min(255, Math.max(0, Math.round((notch(x, z) + 0.5) * 255)));
+    const way = new Vector2();
+    let twice = false; // by a wall two levels high
+    let from = 9; // the nearest corner of such a crest: past it, less and less, the lower cliffs as they were
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) {
+      const down = topLevel(cx + u, cz + v) >= 2 ? downhill(cx + u, cz + v, NO_NOTCH) : NO_NOTCH;
+      if (!down.lengthSq()) continue;
+      const far = Math.hypot(cx + u - x, cz + v - z);
+      if (far < from) twice = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([i, j]) => tileAt(map, cx + u + i, cz + v + j)?.level === 0);
+      from = Math.min(from, far);
+      way.addScaledVector(down, Math.max(0, 1 - far / 1.6) ** 2);
+    }
+    if (twice) data[i * 4 + 3] = 255;
+    if (way.lengthSq() > 1e-4) way.setLength(1 - smooth01((from - 1) / 0.4));
+    data[i * 4 + 1] = Math.round((way.x + 1) * 127.5);
+    data[i * 4 + 2] = Math.round((way.y + 1) * 127.5);
+  }
+  const t = new DataTexture(data, w, h);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 /**
  * How thin the sand lies over a sandstone lip at a grid corner, 0 to 1 (2: none): a chasm's edge must show where the ground stops,
  * and two plateaus face to face across a gap of a tile or two must not read as one slope of sand.
@@ -1931,8 +2101,11 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // A worn lip (see rimDrop) only where this wall starts from the highest ground at that corner, as the ground does.
   const drop = (c: Vector2, t: number) => (Number.isInteger(c.x) && Number.isInteger(c.y) && t >= topLevel(c.x, c.y) * LEVEL_HEIGHT - 0.01 ? rimDrop(c.x, c.y) : 0);
   const bySlope = !!rampFloorOf(B.id)?.sides && Math.abs(t0 - t1) > 0.1; // a ramp's side, before the lip's own drop
+  const give = (c: Vector2, t: number) => (t >= 2 * LEVEL_HEIGHT - 0.01 ? notchDir(c.x, c.y) : NO_NOTCH);
+  const [g0, g1] = [give(c0, t0), give(c1, t1)];
   t0 -= drop(p0, t0);
   t1 -= drop(p1, t1);
+  const breaks = brokenCrest() && Math.max(t0, t1) > 1.5 * LEVEL_HEIGHT;
   const grid: Vector3[][] = [];
   const cols: Color[][] = [];
   const fuses: number[][] = [];
@@ -1977,6 +2150,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     // Moved across its edge as the ground on both sides is (edgeJag), the whole column.
     const [gx, gz] = [c0.x + (c1.x - c0.x) * t, c0.y + (c1.y - c0.y) * t];
     const [j, crest] = !jag ? [0, 0] : sided ? sideShape(gx, gz, t, (t0 - b0 + (t1 - b1 - t0 + b0) * t) / LEVEL_HEIGHT) : [edgeJag(gx, gz, t), 0];
+    if (g0.lengthSq() + g1.lengthSq() > 0) sh.add(g0.clone().lerp(g1, t).multiplyScalar(notch(gx, gz))); // the broken crest, its foot as it was
     const px = c0.x + (c1.x - c0.x) * t + sh.x + Math.abs(out.x) * j;
     const pz = c0.y + (c1.y - c0.y) * t + sh.y + Math.abs(out.y) * j;
     const top = t0 + (t1 - t0) * t + crest;
@@ -2101,7 +2275,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       const ember = B.cliff?.ember ?? B.wall?.ember;
       if (ember && rock) {
-        const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
+        const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * (breaks ? banded : tall); // (a diagonal wall has none: it stopped dead beside one)
         c.setRGB(c.r + ember.r * k, c.g + ember.g * k, c.b + ember.b * k);
       }
       if (fused) {

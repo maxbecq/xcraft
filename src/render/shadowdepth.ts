@@ -1,4 +1,5 @@
 import { type InstancedMesh, type Material, type Mesh, MeshDepthMaterial, type Object3D, type SkinnedMesh } from 'three';
+import { signCast } from './unit-shade';
 
 type Shown = Material & { map?: unknown; alphaMap?: unknown; displacementMap?: unknown; wireframe?: boolean };
 
@@ -14,15 +15,19 @@ const kindOf = (o: Mesh) =>
   ((o as InstancedMesh).instanceColor ? 4 : 0) |
   (o.geometry.morphAttributes.position || o.geometry.morphAttributes.normal ? 8 : 0);
 
-export function depthFor(o: Mesh, m: Shown): MeshDepthMaterial {
-  const kind = kindOf(o);
+/** Whether the units sign their shadows (the Thermes, unit-shade.ts): their depth materials are then theirs alone. */
+let signed = false;
+export const signUnitCasts = () => void (signed = true);
+
+export function depthFor(o: Mesh, m: Shown, scenery = false): MeshDepthMaterial {
+  const sign = signed && !scenery, kind = kindOf(o) + (sign ? 16 : 0);
   let list = byMaterial.get(m);
   if (!list) byMaterial.set(m, (list = []));
   const known = list[kind];
   if (known) return known;
   const key = [kind, m.side, m.shadowSide, !!m.map, !!m.alphaMap, m.alphaTest > 0, m.alphaToCoverage, !!m.displacementMap, m.clipShadows && (m.clippingPlanes?.length ?? 0), m.wireframe].join('-');
   let depth = depths.get(key);
-  if (!depth) depths.set(key, (depth = new MeshDepthMaterial()));
+  if (!depth) depths.set(key, (depth = sign ? signCast(new MeshDepthMaterial()) : new MeshDepthMaterial()));
   list[kind] = depth;
   return depth;
 }
@@ -38,10 +43,10 @@ export function depthFor(o: Mesh, m: Shown): MeshDepthMaterial {
  * changed their shape for V8 and slowed every property read of three's render loop (about 5 ms a frame, CPU slowed
  * 4 times).
  */
-export function stableShadowDepth(root: Object3D): void {
+export function stableShadowDepth(root: Object3D, scenery = false): void {
   root.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh || o.customDepthMaterial || Array.isArray(mesh.material)) return;
-    o.customDepthMaterial = depthFor(mesh, mesh.material as Shown);
+    o.customDepthMaterial = depthFor(mesh, mesh.material as Shown, scenery);
   });
 }

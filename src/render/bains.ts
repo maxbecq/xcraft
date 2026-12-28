@@ -1,5 +1,7 @@
+import { signUnitCasts } from './shadowdepth';
+import { castDepth, deepenCast } from './unit-shade';
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, RingGeometry, LinearFilter, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, AdditiveBlending, NormalBlending, type Material, Matrix4, Mesh, MeshBasicMaterial,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, RingGeometry, LinearFilter, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, AdditiveBlending, NormalBlending, type LightShadow, type Material, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter, Euler, Object3D
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -14,7 +16,7 @@ import { around, broken, BROKEN_PAVED, type Hole, type Tile } from './bains-hole
 import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE_W, leafMaterial, LIP_H, LIP_W, HOOP, hoop, monument, obelisk, parapet, plants, SPOUT_ENDS, type Kit } from './bains-decor';
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
-import { FOG_AT } from '../terrain';
+import { currentBiome, FOG_AT } from '../terrain';
 import { chunkStatic } from './chunks';
 import { SMALL } from './gltf';
 import { KeptTexture } from './kept';
@@ -1049,6 +1051,8 @@ function square(p: Point, q: Point, a: Point, b: Point, d: Point): Point {
 
 export class PoolRooms {
   readonly root = new Group();
+  /** The sun's shadow, set once the sun stands: the units' own part of it lies deeper (unit-shade.ts). */
+  sunShadow?: LightShadow;
   /** Static pieces, merged by material at the end: [geometry already placed, material]. */
   private readonly parts = new Map<Material, BufferGeometry[]>();
   private readonly drifters: Drifter[] = [];
@@ -1196,6 +1200,11 @@ export class PoolRooms {
     // Laid flat, the floors lie in one plane with the tops of the cliffs' skins: the floor wins.
     for (const m of this.floors.slice(2)) [m.polygonOffset, m.polygonOffsetUnits] = [true, -16];
     if (this.mapped) calm(this.cyan);
+    const cast = castDepth(currentBiome());
+    if (cast) {
+      signUnitCasts();
+      for (const m of [...Object.values(this.marks), ...this.floors, this.steps, this.n3Stairs, this.n3Diagonal]) if (m instanceof MeshStandardMaterial) deepenCast(m, cast, () => this.sunShadow);
+    }
     for (const m of [this.stone, this.hex, this.smooth, this.trim, this.steps, this.nose, this.cliff, this.marble, this.glass, this.blue, this.cyan, this.water, this.deep, this.shallow, this.corridor, this.recess, this.n3Stairs, this.n3Diagonal, this.niche, this.teal, this.pale, this.leaf, this.plain, this.lens, this.bed, this.shard, this.shardTeal, this.rock, ...Object.values(this.marks), ...this.floors]) fog(m);
     if (this.mapped) {
       // Marble is laid flat: no worn lip as on the rocks' cliffs, up to a quarter of a tile at random, which left the

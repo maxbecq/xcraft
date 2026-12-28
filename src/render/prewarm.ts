@@ -122,7 +122,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
   const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? dustSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
   for (const o of fx) if (!o.userData.ownScene) scene.add(o); // one in a scene of its own stays there
-  stableShadowDepth(scene); // the decor, deposits and ground (each entity's view gets it when made)
+  stableShadowDepth(scene, true); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the
   // match start before the compiling ends, none of the catalogue ever shows in the middle of the map.
   for (const o of [...shapes.roots, ...bursts, ...fx]) if (!o.userData.ownScene) o.visible = false;
@@ -727,7 +727,7 @@ export class LateWarm {
       this.done(); // that type is left to compile when it shows
       return true;
     }
-    stableShadowDepth(this.scene);
+    stableShadowDepth(this.scene, true);
     this.meshes = [];
     this.scene.traverse((o) => void (o instanceof Mesh && this.meshes.push(o)));
     this.pictures = m.pictures === false ? [] : picturesOf(this.scene);

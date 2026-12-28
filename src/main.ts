@@ -371,6 +371,7 @@ sun.shadow.normalBias = 0.02;
 // The shadow box follows the camera, so shadows stay crisp.
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
 scene.add(sun, sun.target);
+if (pools) pools.sunShadow = sun.shadow;
 await breathe();
 const audio = new Audio();
 audio.prepare(); // behind the loading screen, not on the first tap (see Audio.prepare)

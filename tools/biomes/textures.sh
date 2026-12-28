@@ -128,6 +128,8 @@ wall "$TMP/asteroides-eclats.png" "$OUT/falaise-asteroides-eclats.webp"
 # not taken for lava; and its broken pieces, the asteroids' darkened.
 magick "$FAL/../../cartes-soir-0304/matieres/basalte-1.png" -modulate 100,55 -colorspace RGB -evaluate multiply 2.6 -channel G -evaluate multiply 0.95 -channel B -evaluate multiply 0.84 +channel -colorspace sRGB "$TMP/volcan.png"
 wall "$TMP/volcan.png" "$OUT/falaise-volcan.webp"
+# In its alpha, the upper cliffs' own painted rock (codex imagegen).
+"${PYTHON:-python3}" tools/biomes/volcan_haut.py "$OUT/falaise-volcan.webp" "$FAL/../../volcan-arete-0306/lisibilite-2812/sources/simple.png" "$OUT/falaise-volcan.webp" 0.6
 magick "$OUT/falaise-asteroides-eclats.webp" -evaluate multiply 0.45 -quality 82 "$OUT/falaise-volcan-eboulis.webp"
 # Its upper plateaus' ground: dark matte slabs of cooled lava (prompt beside the source), their broad shades evened out so the
 # repeat does not show, a cold grey the biome's warm light brings back to charcoal.
