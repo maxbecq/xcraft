@@ -1220,7 +1220,7 @@ interface WeaponStats {
   /** Jet sonique: its band's width at level 1. */
   line?: number;
   flame?: boolean;
-  /** Lance-flammes: its zone's radius is this, plus as much a socle level, the first counted (Adrien 27/12). */
+  /** Lance-flammes: its zone's radius at level 1, as much again each level above (Adrien 27/12, Q108 B). */
   burst?: number;
   targets?: number;
   spell?: string;
@@ -1257,7 +1257,7 @@ export function weaponAt(key: string, level: number, aloft = false): Attack | un
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
   if (w.flame) a.flame = true;
-  if (w.burst) a.burst = w.burst * (1 + l);
+  if (w.burst) a.burst = w.burst * l;
   if (w.targets) a.targets = w.targets;
   if (w.spell) a.spell = w.spell;
   if (w.selfHit) a.selfHit = true;

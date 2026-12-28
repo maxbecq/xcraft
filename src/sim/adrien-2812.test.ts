@@ -52,13 +52,13 @@ it('the Réparateur: 1 beam of 4 hp/s, 2 of 4, 2 of 8, 3 of 8, 3 of 12, by the l
 });
 
 describe('Lance-flammes: a zone round its target, on top of its line', () => {
-  it('0.5, 0.75, 1, 1.25, 1.5 by the level of its socle', () => {
-    expect([1, 2, 3, 4, 5].map((l) => weaponAt('flammes', l)!.burst)).toEqual([0.5, 0.75, 1, 1.25, 1.5]);
+  it('0.25, 0.5, 0.75, 1, 1.25 by the level of its socle', () => {
+    expect([1, 2, 3, 4, 5].map((l) => weaponAt('flammes', l)!.burst)).toEqual([0.25, 0.5, 0.75, 1, 1.25]);
   });
 
   it('burns once each, at full strength, the enemies on the ground in it, allies and flyers spared', () => {
     const w = field();
-    const socle = at(w, 'quadripode', 0, 60, 60, { kit: 'flammes' });
+    const socle = at(w, 'hexapode', 0, 60, 60, { kit: 'flammes' });
     const target = at(w, 'auxiliaire', 1, 62, 60);
     const gone = (e: Entity) => e.maxHp - e.hp;
     // Off the line (0.25 and its body), its middle `away` from the target's.
@@ -68,18 +68,28 @@ describe('Lance-flammes: a zone round its target, on top of its line', () => {
     const [ally, flyer] = [beside(r + 0.45, 'quadripode', 0), beside(-(r + 0.45), 'dirigeable')];
     const between = at(w, 'auxiliaire', 1, 61, 60);
     w.hit(socle, target, w.weapon(socle)!);
-    expect([target, near, between, far, ally, flyer].map(gone)).toEqual([21, 21, 21, 0, 0, 0]);
+    expect([target, near, between, far, ally, flyer].map(gone)).toEqual([23, 23, 23, 0, 0, 0]);
+  });
+
+  it('0.25 at level 1: no wider than its line round a target in the middle of it', () => {
+    const w = field();
+    const socle = at(w, 'quadripode', 0, 60, 60, { kit: 'flammes' });
+    const target = at(w, 'auxiliaire', 1, 62, 60);
+    const r = target.radius / FP;
+    const [near, far] = [at(w, 'auxiliaire', 1, 62, 60 + r + 0.2), at(w, 'auxiliaire', 1, 62, 60 - r - 0.3)];
+    w.hit(socle, target, w.weapon(socle)!);
+    expect([near, far].map((e) => e.maxHp - e.hp)).toEqual([21, 0]);
   });
 
   it('starts from the edge of a building it burns', () => {
     const w = field();
-    const socle = at(w, 'quadripode', 0, 60, 61, { kit: 'flammes' });
+    const socle = at(w, 'hexapode', 0, 60, 61, { kit: 'flammes' });
     const house = at(w, 'conseil', 1, 62, 59);
     const { radius } = DEFS.auxiliaire as UnitDef;
     const mason = at(w, 'auxiliaire', 1, 61.9, 61 + radius + 0.4);
     w.hit(socle, house, w.weapon(socle)!);
     expect([house.x - house.radius, house.y]).toEqual([62 * FP, 61 * FP]);
-    expect(mason.maxHp - mason.hp).toBe(21);
+    expect(mason.maxHp - mason.hp).toBe(23);
   });
 });
 
