@@ -717,6 +717,9 @@ const densities: [number, number][] = [];
 
 const TICK = 1 / TICK_RATE;
 const clock = new Clock();
+// Back on the page, alone: the match goes on from where it stood, the time away not caught up in the first frame drawn
+// (a quarter of a second of simulation at once held it 92 to 95 ms on the user's Mac, 27/12). Online it is owed to the others.
+document.addEventListener('visibilitychange', () => !net && !document.hidden && clock.getDelta());
 let acc = 0;
 // Pause menu (with the controls) and tool buttons.
 let paused = false;
