@@ -3061,6 +3061,7 @@ function withBorder(map: GameMap): GameMap {
         continue;
       }
       const c = tiles[y][x];
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) continue; // the last tile round is low ground, as all the land beyond: a height left there would run on to the horizon as one straight slope
       if (c === 'x' || c === 'v') [big.chasm![i], big.bottomless![i]] = [1, c === 'v' ? 1 : 0];
       else big.level[i] = Number(c) || 0;
     }
