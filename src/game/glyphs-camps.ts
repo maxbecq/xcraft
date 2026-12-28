@@ -106,7 +106,7 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   omniscience: 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 1v2M12 21v2M1 12h0M23 12h0',
   portailarmor: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 11l3 1.2v2.8c0 2-1.3 3.3-3 4-1.7-.7-3-2-3-4v-2.8z',
   portailatk: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 8v10M9.5 15h5',
-  portaildist: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 8v10M9.5 15h5', // the melee line's picture, until it has its own
+  portaildist: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M8.3 17.7l7-7.5M11.8 10h3.6v3.6M7.9 15.3h2.6v2.6',
   robots: 'M6 8h12v10H6zM9 12h.01M15 12h.01M9 15h6M12 8V5M10 5h4M3 11v4M21 11v4',
   teleportation: 'M3 21h18M7 21a5 3 0 0 1 10 0M12 3v10M9 10l3 3 3-3M6 6l2 2M18 6l-2 2',
   teleportrapide: 'M3 21h.01M6 18h.01M9 15h.01M11 13l6-6M13 7h4v4M15 17l3-3 3 3M15 21l3-3 3 3',
