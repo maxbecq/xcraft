@@ -144,16 +144,19 @@ const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15,
 // Dieux: waves fight to the end only from minute 20 (local search of 19/12, arena 136 games: 65 to 69 wins in 100).
 export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS, waveToTheEnd: 20 } };
 /**
- * Isdaris extensions the AI researches, in order: ground vehicles, druides, then flyers. Each waits for its host,
- * so the Laboratoire (Portail) comes first until the Psycho-assembleur stands, whose vehicles then go first.
+ * Isdaris extensions the AI researches, in order: Druides, then the Psycho-assembleur's flyers. Each waits for its host.
  */
-// The Totem too (Voyageurs, the vehicles' research, the Couloir temporel). Then those of the Orbe de commandement (Assassins, Dragons, its Observatoire) and of the Trône (its three powers),
+// The Totem too (Voyageurs, the vehicles' research, the Couloir temporel). Then those of the Orbe de commandement (Assassins, Dragons) and of the Trône (two of its powers),
 // each once its host stands: off this list, among the late researches, they never came, nor the units and powers
 // behind them.
 // Not the Miniportail (the Archer needs one on its Portail): as a research it goes on every Portail, each training two
 // at once. First of this list, it took 250 minerals from the opening and left the other Portails their Cuve génétique
 // (Isdaris 15 to 7 wins in 24 against the 0.9.173 AI).
-export const EXTENSIONS = ['assembleur', 'laboratoire', 'balise', 'totem', 'autel', 'pyramide', 'relais', 'concentrateur', 'porte', 'observatoire'];
+export const EXTENSIONS = ['laboratoire', 'balise', 'totem', 'autel', 'pyramide', 'relais', 'concentrateur'];
+/** Two modules at most per building (Adrien 28/12, backlog 708): the third the AI goes without. Of the Psycho-assembleur's the
+ * Assembleur: its research list and the Couloir temporel go through the Totem, the flyers through the Balise. Of the
+ * Orbe's the Observatoire (sight only), of the Trône's the Porte, last in the order it had. */
+const LEFT_OUT = ['assembleur', 'observatoire', 'porte'];
 /** Minerals and energy kept over the price before the AI puts a second copy of an extension on another building. */
 const SPARE_EXTENSION = 400;
 /**
@@ -162,7 +165,7 @@ const SPARE_EXTENSION = 400;
  * are bought by the gods (summon).
  */
 const LATE: Record<string, string[]> = Object.fromEntries(
-  Object.keys(FACTIONS).map((f) => [f, Object.entries(DEFS).filter(([k, d]) => d.kind === 'upgrade' && d.faction === f && !(RESEARCH[f] ?? []).includes(k) && !EXTENSIONS.includes(k) && !ARTEFACTS.includes(k) && k !== 'niveau').map(([k]) => k)]),
+  Object.keys(FACTIONS).map((f) => [f, Object.entries(DEFS).filter(([k, d]) => d.kind === 'upgrade' && d.faction === f && !(RESEARCH[f] ?? []).includes(k) && !EXTENSIONS.includes(k) && !LEFT_OUT.includes(k) && !ARTEFACTS.includes(k) && k !== 'niveau').map(([k]) => k)]),
 );
 /** Late buildings besides ai.extra, by faction: [type, from minute], one of each (Métallurgie: the Humans' vehicles). */
 // The Alchimisterie at minute 5 (its Soigneurs early with the Auxiliaires, équilibreur 05/12).
@@ -1664,6 +1667,8 @@ export class AI {
     for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? LATE[p.faction] : [])])]) {
       // An extension goes through its own step below (the Totem, in both, was paid for twice in the turn's budget).
       if (saving || pressed || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
+      // The Laboratoire's place kept on a Portail (two modules at most, backlog 708): the Druides and its research need it.
+      if (t === 'cuvegenetique' && !w.hasExt(this.player, 'laboratoire') && w.researchable(this.player, 'laboratoire')) continue;
       // Z: Attaque de proximité only serves the flame thrower; the socles' tiers wait for the first weapon.
       if (t.startsWith('zproxi') && !w.level(this.player, 'lanceflammes')) continue;
       if ((DEFS[t] as UpgradeDef).level > 1 && /^r(quadripode|hexapode|coleoptere)$/.test((DEFS[t] as UpgradeDef).line) && !w.level(this.player, 'lanceroquettes')) continue;

@@ -431,8 +431,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const d = DEFS[t] as UpgradeDef;
     // An extension: on the selected buildings that do not carry it yet (it is theirs alone).
     const free = d.host ? same.filter((o) => o.buildLeft === 0 && h.world.researchable(h.player, t, o)) : same;
-    // Its module's place taken round every one of them (point 321): shown greyed, the order still told why (commands.ts).
-    const shut = d.module && !free.length ? same.filter((o) => o.buildLeft === 0 && !o.exts.includes(t) && !o.queue.includes(t) && !h.world.moduleRoom(o, t)) : [];
+    // Its module's place taken round every one of them (point 321), or two modules there already (backlog 708): shown
+    // greyed, the order still told why (commands.ts).
+    const shut = d.module && !free.length ? same.filter((o) => o.buildLeft === 0 && !o.exts.includes(t) && !o.queue.includes(t) && h.world.moduleShut(o, t)) : [];
     // The Orbe de commandement (point 321, équilibreur 12/12): its extensions on the row under its research. The
     // Psycho-assembleur's under its units, on the classic console (point 533, équilibreur 22/12).
     const nextRow = () => {
@@ -443,7 +444,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     };
     if (shut.length) {
       nextRow();
-      list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: 'Pas de place à côté du bâtiment pour cette extension.', action: () => cmd({ kind: 'train', ids: shut.map((x) => x.id), type: t }) });
+      list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: h.world.moduleShut(shut[0], t), action: () => cmd({ kind: 'train', ids: shut.map((x) => x.id), type: t }) });
       continue;
     }
     // Its line held by a level paused in an unplugged module (Adrien 20/12, Q27 B): the next level shown greyed, and why.

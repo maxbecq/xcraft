@@ -172,6 +172,17 @@ export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, f
   return true;
 }
 
+/** Adrien 28/12 (backlog 708), a trial: « limiter le nombre de modules constructibles par bâtiment Isdaris [...] à deux sur
+ * les trois possibles ». Provisional (Q125): standing, rising and queued ones count, one lost or cancelled gives its place back. */
+export const MODULES_FULL = 'Deux modules au plus par bâtiment.';
+
+/** Why this extension's module cannot rise beside this building, or '': as many as it may have, or no room (moduleRoom). */
+export function moduleShut(this: World, b: Entity, ext: string): string {
+  const has = (x: string) => !!(DEFS[x] as UpgradeDef | undefined)?.module;
+  if (has(ext) && b.exts.filter(has).length + b.queue.filter(has).length >= BALANCE.rules.modulesPerBuilding) return MODULES_FULL;
+  return this.moduleRoom(b, ext) ? '' : 'Pas de place à côté du bâtiment pour cette extension.';
+}
+
 /** An extension's research begun: its module's site beside the building, rising as the research goes (operate). */
 export function raiseModule(this: World, b: Entity, ext: string): void {
   const m = (DEFS[ext] as UpgradeDef).module;
@@ -505,6 +516,7 @@ export function rehook(this: World, b: Entity): void {
   for (const [ext, type, [dx, dy]] of MODULES[b.type] ?? []) {
     for (const m of this.entities.values()) {
       if (m.type !== type || m.owner !== b.owner || m.tx !== b.tx + dx || m.ty !== b.ty + dy || m.buildLeft > 0 || m.hp <= 0 || this.entities.has(m.host)) continue;
+      if (this.moduleShut(b, ext) === MODULES_FULL) return;
       m.host = b.id;
       if (!b.exts.includes(ext)) b.exts.push(ext);
     }

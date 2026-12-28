@@ -241,14 +241,14 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(w.moduleGroup(porte).map((e) => e.id).sort()).toEqual([b.id, porte.id].sort());
   });
 
-  it('the Portail and its three modules: 14 tiles, no more shut to walkers (backlog 459)', () => {
+  it('the Portail and the places of its three modules: 14 tiles, no more shut to walkers (backlog 459), two raised at most (708)', () => {
     const { w, b } = setup('portail');
     const before = w.grid.blocked.slice();
-    for (const ext of ['miniportail', 'cuvegenetique', 'laboratoire']) raise(w, b, ext);
+    for (const ext of ['miniportail', 'cuvegenetique']) raise(w, b, ext);
     const shut: string[] = [];
     for (let y = b.ty - 3; y < b.ty + 6; y++) for (let x = b.tx - 3; x < b.tx + 6; x++) if (w.grid.blocked[y * w.grid.width + x] > before[y * w.grid.width + x]) shut.push(`${x - b.tx},${y - b.ty}`);
-    expect(shut.sort()).toEqual(['-1,1', '-1,2', '1,-1', '3,1', '3,2'].sort());
-    expect(shut.length + (b.def as BuildingDef).size ** 2).toBe(14);
+    expect(shut.sort()).toEqual(['-1,1', '-1,2', '3,1', '3,2'].sort());
+    expect(w.reservedTiles().size + (b.def as BuildingDef).size ** 2).toBe(14);
     // The tiles kept for them, the same.
     expect(w.reservedTiles().size).toBe(5);
     // Its units come out on open ground beside it, whichever side they are called to, and walk off.
@@ -284,14 +284,14 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
 
   it('the Portail rebuilt in its place takes back its modules of 1 tile and 1 by 2 (backlog 459)', () => {
     const { w, b } = setup('portail');
-    for (const ext of ['miniportail', 'cuvegenetique', 'laboratoire']) raise(w, b, ext);
+    for (const ext of ['cuvegenetique', 'laboratoire']) raise(w, b, ext);
     const [tx, ty] = [b.tx, b.ty];
     b.hp = 0;
     step(w, 2);
     expect(w.canPlace('portail', tx, ty, 0)).toBe(true);
     const again = w.site('portail', 0, tx, ty);
     (w as unknown as { hurry(e: Entity): void }).hurry(again);
-    expect([...again.exts].sort()).toEqual(['cuvegenetique', 'laboratoire', 'miniportail']);
+    expect([...again.exts].sort()).toEqual(['cuvegenetique', 'laboratoire']);
   });
 
   // Backlog 702 (Adrien 28/12, Q123 A): each module blocks the corner tile it is drawn on, the Trône no longer does.

@@ -1262,7 +1262,7 @@ export class World {
     const up = DEFS[type];
     if (up?.kind !== 'upgrade' || up.faction !== this.players[player].faction) return false;
     if (up.host) {
-      const free = (b: Entity) => b.type === up.host && b.buildLeft === 0 && !b.exts.includes(type) && !b.queue.includes(type) && this.moduleRoom(b, type);
+      const free = (b: Entity) => b.type === up.host && b.buildLeft === 0 && !b.exts.includes(type) && !b.queue.includes(type) && !this.moduleShut(b, type);
       return at ? at.owner === player && free(at) : [...this.entities.values()].some((b) => b.owner === player && free(b));
     }
     // A level only once the one below is had, as in SC2, and none of its line already queued anywhere (a paused one

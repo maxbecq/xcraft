@@ -287,7 +287,7 @@ export function apply(this: World, c: Command): void {
           // An extension goes onto this very building (notice): skip those that carry it or have it queued.
           if ((DEFS[c.type] as UpgradeDef).host) {
             if (!this.researchable(c.player, c.type, b)) {
-              if (b.buildLeft === 0 && !b.exts.includes(c.type) && !b.queue.includes(c.type) && !this.moduleRoom(b, c.type)) lacking = 'Pas de place à côté du bâtiment pour cette extension.';
+              if (b.buildLeft === 0 && !b.exts.includes(c.type) && !b.queue.includes(c.type)) lacking = this.moduleShut(b, c.type) || lacking;
               continue;
             }
           } else if (!this.researchable(c.player, c.type)) {

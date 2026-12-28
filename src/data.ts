@@ -920,7 +920,7 @@ const BASE: Record<string, object> = {
   transporteur: { kind: 'unit', name: 'Transporteur', radius: 0.7, mechanical: true, requires: { assembleur: 1 }, abilities: ['boosttransport', 'zoneprotection', 'posedrone'], faction: 'isdaris', hotkey: 'R' },
   // Mod: « Chimère » (green Nano-assembleur), a flying hunter: ion blaster, 21 a second, air and ground.
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
-  // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
+  // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building; two of them at most, BALANCE.rules.modulesPerBuilding).
   miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', at: [3, 1] }),
   cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', at: [-1, 1] }),
   laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail', { type: 'modlaboratoire', at: [1, -1] }),
