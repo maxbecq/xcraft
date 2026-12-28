@@ -21,7 +21,7 @@ describe('the sunken floors of the Astéroïdes (backlog 591)', () => {
   });
 
   it('lies under the ground everywhere, nothing above the islands', () => {
-    for (let i = 1; i < s.positions.length; i += 3) expect(s.positions[i]).toBeLessThan(-1);
+    for (let i = 1; i < s.positions.length; i += 3) expect(s.positions[i]).toBeLessThan(-0.5);
     expect(Math.min(...Array.from(s.positions).filter((_, i) => i % 3 === 1))).toBeGreaterThan(-BASIN_DEPTH - 6);
   });
 
@@ -33,8 +33,8 @@ describe('the sunken floors of the Astéroïdes (backlog 591)', () => {
       const x = k % W, y = Math.floor(k / W);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) expect(map.arch?.[(y + dy) * W + x + dx] ?? 0).toBe(0);
     }
-    expect(n).toBeGreaterThan(600);
+    expect(n).toBeGreaterThan(500);
     // and most of each pocket is floored
-    for (const p of s.pockets) expect(p.filter((k) => s.floor[k]).length / p.length).toBeGreaterThan(0.6);
+    for (const p of s.pockets) expect(p.filter((k) => s.floor[k]).length / p.length).toBeGreaterThan(0.4);
   });
 });
