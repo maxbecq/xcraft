@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type BuildingDef, DEFS } from '../data';
 import { heightAt, tileAt } from '../map';
 import { buildMap, mapFile } from '../maps';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
-import { BufferGeometry, Group, Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh } from 'three';
 import { BROKEN_PAVED } from './bains-holes';
 import { pave, Paving } from './paving';
 
@@ -29,6 +29,11 @@ describe('paving', () => {
       expect(got.p.filter((_, i) => i % 3 !== 1 || used.has((i - 1) / 3))).toEqual(want.p.filter((_, i) => i % 3 !== 1 || used.has((i - 1) / 3)));
       expect(got.uv).toEqual(want.uv);
       expect(got.index).toEqual(want.index);
+      // the light on the stones, as three works it out
+      const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(got.p, 3)).setIndex(got.index);
+      geo.computeVertexNormals();
+      const normals = geo.getAttribute('normal').array;
+      expect(Math.max(...normals.map((v, i) => Math.abs(v - got.normal[i])))).toBeLessThan(1e-6);
     }
   });
 
@@ -49,6 +54,41 @@ describe('paving', () => {
     const other = town('caserne'); // on no well of its own: paved as everywhere
     expect(near(other.geometry)).toBeGreaterThan(0);
     expect(other.children).toHaveLength(0);
+  });
+
+  it('paves a town again a little each frame, the old paving there until then, the same in the end (backlog 152)', () => {
+    const w = createMatch(['humains', 'humains']);
+    for (const e of [...w.entities.values()]) if (e.def.kind === 'building') w.entities.delete(e.id);
+    const root = new Group();
+    const paving = new Paving(root, w.map, null as never, false);
+    Object.assign(paving, { paving: () => undefined });
+    const add = (id: number, x: number) => w.entities.set(id, { id, owner: 0, type: 'caserne', def: DEFS.caserne, buildLeft: 0, x: x * FP, y: 40 * FP } as unknown as Entity);
+    const town = root.children[0];
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now++); // each look at the clock is a millisecond later
+    try {
+      add(9001, 30);
+      paving.update(w, () => true);
+      const first = town.children[0];
+      add(9002, 42);
+      add(9003, 52);
+      paving.update(w, () => true);
+      let frames = 0;
+      for (; town.children[0] === first && frames < 1000; frames++) {
+        expect(town.children).toHaveLength(1);
+        paving.update(w, () => true);
+      }
+      expect(frames).toBeGreaterThan(3);
+      expect(frames).toBeLessThan(1000);
+      expect(town.children).toHaveLength(1);
+      const own = [9001, 9002, 9003].map((id) => w.entities.get(id)!);
+      const g = (town.children[0] as Mesh).geometry;
+      const want = pave(w.map, own, new Map());
+      expect([...g.getIndex()!.array]).toEqual(want.index);
+      expect(g.getAttribute('position').array).toEqual(want.p);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('lays no loose stone between a base and a far expansion (point 373)', () => {

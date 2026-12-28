@@ -236,6 +236,8 @@ export class Paving {
   private readonly home = new Map<number, Entity>();
   /** Each player's paving, and what it was made from. */
   private readonly towns = new Map<number, { key: string; mesh: Mesh }>();
+  /** Towns being paved again, a little each frame; what they had stays until then. */
+  private readonly laying = new Map<number, { key: string; own: Entity[]; steps: ReturnType<typeof paveSteps> }>();
   private sample: Mesh | null = null;
 
   constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean, private readonly pale = false, private readonly floor?: { shards: number[]; wells: [number, number][] } | null) {
@@ -243,6 +245,7 @@ export class Paving {
   }
 
   update(world: World, sees: (e: Entity) => boolean): void {
+    this.lay();
     for (const e of world.entities.values()) {
       if (e.type === 'casernevolante' && e.buildLeft <= 0 && !this.was.has(e.id)) this.home.set(e.id, { ...e });
       if (e.type === 'casernevol') this.was.set(e.id, e.type);
@@ -266,14 +269,30 @@ export class Paving {
       if (owners.has(owner)) continue;
       drop(town.mesh);
       this.towns.delete(owner);
+      this.laying.delete(owner);
     }
     for (const owner of owners) {
       const own = built.filter((e) => e.owner === owner);
       const ownKey = own.map((e) => `${e.id}:${e.type}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
       const town = this.towns.get(owner);
-      if (town?.key === ownKey) continue;
-      if (town) drop(town.mesh);
-      this.towns.set(owner, { key: ownKey, mesh: this.build(own, share) });
+      if (town?.key === ownKey) this.laying.delete(owner);
+      else if (!town) this.towns.set(owner, { key: ownKey, mesh: this.build(own, share) });
+      else if (this.laying.get(owner)?.key !== ownKey) this.laying.set(owner, { key: ownKey, own, steps: paveSteps(this.map, own, share) });
+    }
+  }
+
+  /** Goes on with the towns being paved again, LAY_MS a frame: at once, a big town held the frame its building was finished in. */
+  private lay(): void {
+    const until = performance.now() + LAY_MS;
+    for (const [owner, { key, own, steps }] of this.laying) {
+      let step = steps.next();
+      while (!step.done && performance.now() < until) step = steps.next();
+      if (!step.done) return;
+      this.laying.delete(owner);
+      const old = this.towns.get(owner);
+      this.towns.set(owner, { key, mesh: this.build(own, new Map(), step.value) });
+      if (old) drop(old.mesh);
+      return; // the geometry made is enough for this frame
     }
   }
 
@@ -306,14 +325,14 @@ export class Paving {
     return (this.material = m);
   }
 
-  private build(own: Entity[], share: Map<number, number>): Mesh {
-    const { p, uv, cov, index } = pave(this.map, own, share);
+  private build(own: Entity[], share: Map<number, number>, parts = pave(this.map, own, share)): Mesh {
+    const { p, uv, cov, index, normal } = parts;
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(p, 3));
     geo.setAttribute('uv', new BufferAttribute(uv, 2));
     geo.setAttribute('aCov', new BufferAttribute(cov, 1));
+    geo.setAttribute('normal', new BufferAttribute(normal, 3));
     geo.setIndex(index);
-    geo.computeVertexNormals();
     const mesh = new Mesh(geo, this.paving());
     mesh.receiveShadow = true;
     mesh.renderOrder = 1;
@@ -339,13 +358,27 @@ export class Paving {
   }
 }
 
+/** The time a frame gives to paving a town again (ms). */
+const LAY_MS = 2;
+
+type Paved = { p: Float32Array; uv: Float32Array; cov: Float32Array; index: number[]; normal: Float32Array };
+
+/** One player's paving, all at once. */
+export function pave(map: GameMap, own: Entity[], share: Map<number, number>): Paved {
+  const steps = paveSteps(map, own, share);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
 /**
  * One player's paving as a draped grid: positions, texture coordinates, each vertex's coverage, and the triangles kept.
  * Each building and street only touches the vertices it can cover (its square, the street's box): a town's whole grid
  * against every building and street, at each change, held a frame 49 to 117 ms (backlog 152 b). Same numbers as that
- * for every vertex drawn; one no square of it reaches is left at height 0, never drawn.
+ * for every vertex drawn; one no square of it reaches is left at height 0, never drawn. In steps: a building, a street
+ * or a row of the grid at a time.
  */
-export function pave(map: GameMap, own: Entity[], share: Map<number, number>): { p: Float32Array; uv: Float32Array; cov: Float32Array; index: number[] } {
+function* paveSteps(map: GameMap, own: Entity[], share: Map<number, number>): Generator<void, Paved> {
   const pos = (e: Entity) => [e.x / FP, e.y / FP] as const;
   const reach = (e: Entity) => (halfOf(e.def as BuildingDef) + PLAZA) * (share.get(e.id) ?? 1);
   // Streets: each building to the nearest one already linked, starting from the town hall.
@@ -397,8 +430,12 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
     const level = tileAt(map, Math.floor(ex), Math.floor(ez))?.level;
     const same = (x: number, z: number) => { const t = tileAt(map, Math.floor(x), Math.floor(z)); return !t || !!t.ramp || t.level === level; };
     stamp(ex - r, ez - r, ex + r, ez + r, (x, z) => (same(x, z) ? (r - Math.hypot(x - ex, z - ez)) / FRAY : 0));
+    yield;
   }
-  for (const s of streets) stamp(Math.min(s[0], s[2]) - STREET, Math.min(s[1], s[3]) - STREET, Math.max(s[0], s[2]) + STREET, Math.max(s[1], s[3]) + STREET, (x, z) => (STREET - segDist(x, z, s)) / FRAY);
+  for (const s of streets) {
+    stamp(Math.min(s[0], s[2]) - STREET, Math.min(s[1], s[3]) - STREET, Math.max(s[0], s[2]) + STREET, Math.max(s[1], s[3]) + STREET, (x, z) => (STREET - segDist(x, z, s)) / FRAY);
+    yield;
+  }
   // Only the corners of a square something reaches can be drawn: the others (most of a town's box, between a base and
   // its expansion) are given no height nor wobble, and stay unused (a town's paving held a frame 28 ms, backlog 152 b).
   const near = new Uint8Array(nx * nz);
@@ -407,7 +444,8 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
       const a = j * nx + i;
       if (c[a] > 0 || c[a + 1] > 0 || c[a + nx] > 0 || c[a + nx + 1] > 0) near[a] = near[a + 1] = near[a + nx] = near[a + nx + 1] = 1;
     }
-  for (let j = 0; j < nz; j++)
+  for (let j = 0; j < nz; j++) {
+    yield;
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
       const x = x0 + i * step;
@@ -423,6 +461,7 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
       // between a base and its expansion before (point 373, annotation 18/12).
       cov[k] = c[k] > 0 ? Math.max(0, Math.min(1, c[k] + wobble)) : 0;
     }
+  }
   // A vertex over the void (chasm tile): heightAt gives the ground's height there, so stones would float in space
   // (point 373, asteroids: a Caserne volante's first paving far from the base stretches the grid over the void).
   const chasm = map.chasm;
@@ -433,7 +472,8 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
     return tx < 0 || tz < 0 || tx >= map.width || tz >= map.height || chasm[tz * map.width + tx] > 0;
   };
   const index: number[] = [];
-  for (let j = 0; j < nz - 1; j++)
+  for (let j = 0; j < nz - 1; j++) {
+    yield;
     for (let i = 0; i < nx - 1; i++) {
       const a = j * nx + i;
       const [b, d, e] = [a + 1, a + nx, a + nx + 1];
@@ -443,5 +483,28 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
       if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.6) continue; // not draped down a cliff
       index.push(a, d, b, b, d, e);
     }
-  return { p, uv, cov, index };
+  }
+  // As BufferGeometry.computeVertexNormals: at once it was half of the whole.
+  const normal = new Float32Array(p.length);
+  for (let t = 0; t < index.length; t += 3) {
+    if (t % 384 === 0) yield;
+    const [a, b, d] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+    const [ux, uy, uz] = [p[d] - p[b], p[d + 1] - p[b + 1], p[d + 2] - p[b + 2]];
+    const [vx, vy, vz] = [p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]];
+    const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (const k of [a, b, d]) {
+      normal[k] += x;
+      normal[k + 1] += y;
+      normal[k + 2] += z;
+    }
+  }
+  for (let k = 0; k < normal.length; k += 3) {
+    if (k % 1536 === 0) yield;
+    if (!normal[k] && !normal[k + 1] && !normal[k + 2]) continue; // a vertex never drawn
+    const f = 1 / Math.sqrt(normal[k] * normal[k] + normal[k + 1] * normal[k + 1] + normal[k + 2] * normal[k + 2]);
+    normal[k] *= f;
+    normal[k + 1] *= f;
+    normal[k + 2] *= f;
+  }
+  return { p, uv, cov, index, normal };
 }
