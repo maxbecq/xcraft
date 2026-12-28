@@ -11,14 +11,14 @@ it("a damaged Humains building's fires stand 50 to 70 % as high as its middle on
   expect(singe(0.29)).toBe(1);
 });
 
-it('the old fire never burns on a Humains building, still on the others between a quarter and half their hp', () => {
+it('the old fire never burns on a damaged building, of any side', () => {
   const w = createMatch(['humains', 'z']);
   w.entities.clear();
-  for (const [type, x] of [['caserne', 10], ['grenier', 16], ['tour', 22], ['pod', 30]] as const) {
+  for (const [type, x] of [['caserne', 10], ['grenier', 16], ['tour', 22], ['pod', 30], ['obelisque', 36], ['antre', 42]] as const) {
     const b = w.spawn(type, 0, x * FP, 20 * FP);
     b.hp = Math.round(b.maxHp * 0.4);
   }
   const burn = vi.fn();
   ambientEffects(w, {} as never, new Proxy({}, { get: (_, k) => (k === 'burn' ? burn : () => {}) }) as never, () => true, 1 / 60, () => false);
-  expect(burn).toHaveBeenCalledTimes(1);
+  expect(burn).not.toHaveBeenCalled();
 });

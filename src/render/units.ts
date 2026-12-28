@@ -4428,8 +4428,8 @@ export class EntityRenderer {
    * enflammée »): below WRECK_HP of its hp, one corner of it breaks off at a slant (its materials' copies cut there by
    * three clipping planes, clipIntersection: only what is past all three goes), the broken piece toppling off it and
    * crashing in dust, stones heaped at its foot, the building sooted; it burns where it broke with drawn flames (WRECKS,
-   * effects.ts). Repaired above WRECK_MEND, it is whole again. A Humains one burns there from half its hp down, lower
-   * (effects.ts singe), neither sooted nor broken yet.
+   * effects.ts). Repaired above WRECK_MEND, it is whole again. From half its hp down it burns there with the Humains' drawn
+   * flames, lower (effects.ts singe), neither sooted nor broken yet (every side's: the user 28/12, backlog 644).
    */
   private wreckStep(v: View, e: Entity, dt: number): void {
     const hp = e.hp / e.maxHp;
@@ -4440,7 +4440,7 @@ export class EntityRenderer {
     const w = v.wreck;
     const { size = 2, faction } = DEFS[v.type] as { size?: number; faction?: string };
     if (!w) {
-      if (faction !== 'humains' || hp > 0.5 || hp <= 0) return void (v.singed = undefined);
+      if (!faction || hp > 0.5 || hp <= 0) return void (v.singed = undefined);
       if (v.singed?.model !== v.model) v.singed = { model: v.model, ...wreckCorner(v, e) };
       const s = v.singed!;
       return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true });
