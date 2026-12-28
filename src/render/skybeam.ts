@@ -8,6 +8,9 @@ import { NOISE } from './glsl';
  */
 const HEIGHT = 34; // where it falls from; drawn on up to the screen's top edge and past it (reach)
 const HALF = 1.5; // half its width, its haze's edge
+/** Zoomed far out it gets no thinner on the screen than this share of its height (backlog 689, the user, 28/12: « que le
+ * rayon ait une taille minimale en cas de fort dézoom »): its width where 120 tiles show, the board he chose. */
+const THIN = (2 * HALF) / 120;
 const POOL = 3.6;
 
 const common = { transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true } as const;
@@ -25,9 +28,10 @@ export const skyShaft = (): ShaderMaterial => new ShaderMaterial({
       vSeed = fract(o.x * 0.37 + o.z * 0.61) * 40.0;
       float up = position.y + 0.5;
       vec3 p = o.xyz + vec3(0.0, up * modelMatrix[1][1], 0.0);
-      vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), cameraPosition - p));
+      vec3 side = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); // across the screen, wherever the site is on it
+      float half_ = max(${HALF.toFixed(2)}, ${THIN.toFixed(4)} / projectionMatrix[1][1]);
       vAt = vec2(position.x * 2.0, up * modelMatrix[1][1]);
-      gl_Position = projectionMatrix * viewMatrix * vec4(p + side * vAt.x * ${HALF.toFixed(2)}, 1.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p + side * vAt.x * half_, 1.0);
       // zoomed out, its top stands behind the camera: kept in front of it, or the near plane cuts the shaft mid-screen
       gl_Position.z = max(gl_Position.z, -gl_Position.w);
     }`,
