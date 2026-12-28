@@ -10,8 +10,8 @@ import { EntityRenderer, ringRadius } from './units';
 const map: GameMap = { width: 1, height: 1, level: new Uint8Array(1), ramp: [null], rampStep: new Uint8Array(1) };
 afterEach(() => vi.unstubAllGlobals());
 
-/** The life bar's width drawn over a unit (40 px a tile). */
-function barWidth(type: string, touch = false): number {
+/** The life bar drawn over a unit: x, y, width, height (40 px a tile). */
+function bar(type: string, touch = false): number[] {
   const fillRect = vi.fn();
   const ctx = { fillRect, setTransform: vi.fn(), clearRect: vi.fn(), setLineDash: vi.fn() };
   vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => ctx }) });
@@ -25,8 +25,9 @@ function barWidth(type: string, touch = false): number {
   camera.position.z = 10;
   camera.updateMatrixWorld();
   overlay.draw({ entities: new Map([[1, e]]) } as World, camera, new Set(), () => true, 1);
-  return fillRect.mock.calls[1][2];
+  return fillRect.mock.calls[1];
 }
+const barWidth = (type: string, touch = false) => bar(type, touch)[2];
 
 // Point 477 (the user, 22/12): a tiny bar on a Mastodonte.
 it('les grosses unités Z et Humains ont une barre à leur largeur, les petites et le tactile gardent la petite', () => {
@@ -51,4 +52,13 @@ it('les barres d\'un module du Trône vont avec son dessin et son cercle, celles
   };
   expect(at('modporte')).toEqual([0.5, -0.3]);
   expect(at('trone')).toEqual([0.1, 0]);
+});
+
+// The user, 28/12: the life bar crossed the Légionnaire. Seen level here: 40 px a tile, the ground at 400.
+it('la barre des petites unités Z et Humains passe au-dessus du modèle, le tactile garde sa hauteur', () => {
+  const height = (type: string, touch = false) => (400 - bar(type, touch)[1]) / 40;
+  expect(height('legionnaire')).toBeCloseTo(2.55);
+  expect(height('serf')).toBeCloseTo(1.75);
+  expect(height('minechimique')).toBeCloseTo(1.05);
+  expect(height('legionnaire', true)).toBeCloseTo(1.05);
 });

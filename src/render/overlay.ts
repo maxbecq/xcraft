@@ -14,6 +14,13 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-cam
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
  * off the screen at the usual zoom (QA B2, 2026-11-27): it sits on the shaft, above the terrace, instead. */
 const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
+/** Bars of the small units of the Z and the Humains taller than their fixed 1.05 (height above the ground, or above the
+ * height they fly at): it crossed them (the user, 28/12). Measured on each model by tools/reglage, whichever way it faces, at
+ * rest, on the move and striking, with its load or its arms: its highest point as the game's camera sees it, 0.2 over. */
+const SMALL_BAR: Record<string, number> = {
+  drone: 1.4, dronecombat: 1.4, quadripode: 1.7, coleoptere: 2.8,
+  serf: 1.75, auxiliaire: 1.65, legionnaire: 2.55, soigneur: 2.25, phalangiste: 1.95, bourdon: 2.7, alchimiste: 1.7, cadavre: 1.6, belluaire: 3.4,
+};
 /** From this radius (tiles) a unit of the Z or the Humains has a bar as wide as itself: the Hexapode, the Dirigeable and up. */
 const BIG_UNIT = 0.6;
 /** How far back from its middle the Plate-forme's bar clears (tiles): its deck's far corner and the arm there. */
@@ -131,6 +138,11 @@ export class Overlay {
   /** How far a body is drawn off its place (units.ts barShift): its bars go with it. */
   shift: (id: number) => [number, number] = () => [0, 0];
 
+  /** How high over the ground a small unit's bar sits (a touch screen keeps the fixed height). */
+  private unitBar(e: Entity): number {
+    return (this.thick ? undefined : SMALL_BAR[e.type]) ?? 1.05;
+  }
+
   /** Style c: a row of round badges above each unit under a lasting effect, its pictogram on its colour. */
   private badges(world: World, camera: Camera, sees: (e: Entity) => boolean, alpha: number, w: number, h: number): void {
     const ctx = this.ctx;
@@ -146,7 +158,9 @@ export class Overlay {
       // Above the model as drawn, not inside a tall one (the Kit Détection's radar over a socle, the user 07/12).
       const top = this.top(e.id, e.buildLeft === 0);
       const base = heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? airLift(this.map, x, z) : 0);
-      this.v.set(x, top !== undefined ? Math.max(base, top + 0.45) : base, z).project(camera);
+      // Over a small unit's raised bar too.
+      const bar = this.unitBar(e) > 1.05 ? base - 1.05 + this.unitBar(e) + 0.2 : base;
+      this.v.set(x, Math.max(base, bar, top !== undefined ? top + 0.45 : base), z).project(camera);
       const sx = ((this.v.x + 1) / 2) * w;
       const sy = ((1 - this.v.y) / 2) * h - 12;
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;
@@ -209,12 +223,12 @@ export class Overlay {
       // a unit of the Dieux, whose models stand two to four tiles tall (its bar was in the middle of its body).
       const tall = !size && (e.def as UnitDef).faction === 'dieux';
       // The large units of the Z and the Humains as the Isdaris's (the user, 22/12, point 477: a tiny bar on a Mastodonte):
-      // as wide as the unit, so above it, not across it. The small ones keep the small fixed bar.
+      // as wide as the unit, so above it, not across it. The small ones keep the small bar.
       const big = !size && !this.thick && ((e.def as UnitDef).faction === 'z' || (e.def as UnitDef).faction === 'humains') && (e.def as UnitDef).radius >= BIG_UNIT;
       const wide = big || (e.def.kind === 'unit' && e.def.faction === 'isdaris');
       const top = size ? this.top(e.id, e.buildLeft === 0) : tall || wide ? this.top(e.id, true) : undefined;
       const capped = top !== undefined && BAR_CAP[e.type] !== undefined ? Math.min(top, heightAt(this.map, x, z) + BAR_CAP[e.type]) : top;
-      const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? airLift(this.map, x, z) : 0);
+      const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : this.unitBar(e)) + (soars(e) ? airLift(this.map, x, z) : 0);
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) continue;
       const sx = ((this.v.x + 1) / 2) * w;
