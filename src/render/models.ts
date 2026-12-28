@@ -721,16 +721,18 @@ function teamBand(m: MeshStandardMaterial, v: number): void {
 /** The Artefacterie's banners, their cloth painted warm at the foot by its fire and dark at the back: both failed
  * teamSkin's blue test and stayed violet on a red side. Told by its hue instead, no stone of the atlas being that blue.
  * The Immortel's cloth too: its blue ran violet at the edges of its cream pattern. */
-const TEAM_BY_HUE = new Set(['artefacterie', 'immortel']);
-function teamBanner(m: MeshStandardMaterial): void {
+const TEAM_BY_HUE = new Map([['artefacterie', true], ['immortel', true], ['temple', false], ['puitsdivin', false]]);
+function teamBanner(m: MeshStandardMaterial, deep = true): void {
   const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${key}teambanner`;
+  m.customProgramCacheKey = () => `${key}teambanner${deep}`;
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev.call(m, shader, r);
     shader.fragmentShader = shader.fragmentShader.replace(
       'float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));',
-      'float teamMask = smoothstep(1.4, 1.7, paint.b / max(paint.g, 0.001)) * smoothstep(0.7, 0.9, paint.b / max(paint.r, 0.001)) * smoothstep(0.01, 0.02, paint.b);',
+      deep ? 'float teamMask = smoothstep(1.4, 1.7, paint.b / max(paint.g, 0.001)) * smoothstep(0.7, 0.9, paint.b / max(paint.r, 0.001)) * smoothstep(0.01, 0.02, paint.b);'
+        // both tests: by hue the blends at a painted band's edges only, not the atlas's night-blue stone (0.03 of blue)
+        : 'float teamMask = max(smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g)), smoothstep(1.45, 1.75, paint.b / max(paint.g, 0.001)) * smoothstep(0.7, 0.9, paint.b / max(paint.r, 0.001)) * smoothstep(0.12, 0.2, paint.b));',
     );
   };
 }
@@ -2299,7 +2301,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // Its scales in relief: the painted map doubles as a bump map, so their edges catch the light.
           const scales = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.5, roughness: 0.55 });
           serpentSkins = TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(scales, c, 0)));
-          serpentSkins.forEach(teamBanner);
+          serpentSkins.forEach((m) => teamBanner(m));
         });
       }
       const character = CHARACTERS[type];
@@ -2319,7 +2321,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
-            if (TEAM_BY_HUE.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(teamBanner);
+            if (TEAM_BY_HUE.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBanner(m, TEAM_BY_HUE.get(type)));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
