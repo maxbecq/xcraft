@@ -234,7 +234,10 @@ export function parseReplay(text: string): Replay | string {
 // 63: his rules of 27/12 on the Z: Intelligence centrale 3500 hp, Balise de vacarme 15 a second, the Réparateur's beams,
 //     the Lance-flammes' zone, the Jet sonique and the Laser lourd in the air from a flying socle alone, the latter sparing
 //     its side's units, the Accumulateur's energy and its Décharge. The Antre at 3000 hp, its Bienfaits de l'expansion shrinking.
-export const REPLAY_RULES = 63;
+// 65: his answers of 28/12: the Lance-flammes' zone 0.25 at level 1 and 0.25 more a level (Q108 B), the Laser lourd's
+//     sweep spares its side's buildings too (Q112 B); the Laboratoire at 350 minerals, no energy, the Cuve génétique at
+//     200 and 200, 40 s.
+export const REPLAY_RULES = 65;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
