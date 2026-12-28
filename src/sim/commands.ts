@@ -827,7 +827,7 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   }
   e.blockedTicks = 0;
   e.stuck = 0;
-  e.dropAt = 0;
+  e.dropAt = e.barrier = 0;
 }
 
 /** The Obélisque beams a building down (fiche 2010, mod): seen by its side, placed as usual, paid, then the

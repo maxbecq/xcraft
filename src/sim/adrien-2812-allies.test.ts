@@ -3,7 +3,7 @@ import type { Dir, GameMap } from '../map';
 import { FP, ticks } from './fixed';
 import { type Entity, World } from './world';
 
-/** Adrien's answers of 28/12: Q107 B (a unit struck by its own allies), Q118 a) B, b) B (an order barred by allies told to hold). */
+/** Adrien's answers of 28/12: Q107 B (a unit struck by its own allies), Q118 a) B, b) B (an order barred by allies told to hold), Q121 A (a crowd before them). */
 const N = 48;
 /** An open field, the tiles `high` a level up with no ramp. */
 const ground = (high: (x: number, y: number) => boolean = () => false): GameMap => ({
@@ -104,5 +104,83 @@ describe('an order barred by allies told to hold (Q118)', () => {
     let most = 0;
     for (let i = 0; i < 600; i++) (w.step([]), (most = Math.max(most, m.x)));
     expect(Math.abs(most - far)).toBeLessThan(FP);
+  });
+});
+
+describe('a crowd before allies told to hold a corridor (Q121 A)', () => {
+  type Stand = 'hold' | 'idle' | 'foes';
+  /** Thirty `who` sent through a corridor `rows` tiles wide, (12..35, 24..), past Légionnaires at x = 20, turned `q` quarters. */
+  const crowd = (rows: number, at: [number, number][], stand: Stand = 'hold', who = 'legionnaire', q = 0) => {
+    const spin = (x: number, y: number): [number, number] => {
+      for (let k = 0; k < q; k++) [x, y] = [N - y, x];
+      return [Math.round(x * FP), Math.round(y * FP)];
+    };
+    const unspin = (e: Entity) => {
+      let [x, y] = [e.x / FP, e.y / FP];
+      for (let k = 0; k < (4 - q) % 4; k++) [x, y] = [N - y, x];
+      return x;
+    };
+    const high = (x: number, y: number) => {
+      for (let k = 0; k < (4 - q) % 4; k++) [x, y] = [N - 1 - y, x];
+      return x >= 12 && x <= 35 && (y < 24 || y >= 24 + rows);
+    };
+    const w = new World(ground(high), 2);
+    const side = stand === 'foes' ? 1 : 0;
+    const held = at.map(([x, y]) => tough(w.spawn('legionnaire', side, ...spin(x, y))));
+    const us = Array.from({ length: 30 }, (_, i) => tough(w.spawn(who, 0, ...spin(10 - Math.floor(i / 5), 22.5 + (i % 5)))));
+    if (stand !== 'idle') w.step([{ player: side, kind: 'hold', ids: held.map((e) => e.id) }]);
+    const send = () => w.step([{ player: 0, kind: 'move', ids: us.map((u) => u.id), x: spin(40, 24.5)[0], y: spin(40, 24.5)[1] }]);
+    send();
+    const spots = held.map((e) => [e.x, e.y]);
+    return { w, held, us, send, unmoved: () => expect(held.map((e) => [e.x, e.y])).toEqual(spots), past: () => us.filter((u) => unspin(u) > 21.3).length, busy: () => us.filter((u) => u.order).length };
+  };
+  const abreast: [number, number][] = [[20, 24.5], [20, 25.5]];
+
+  // 24 to 28 of the thirty went through between them before.
+  it.each(['legionnaire', 'serf', 'belluaire', 'esprit'])('nobody goes through, each waits its 2 s then drops its order (%s, the four turns)', (who) => {
+    for (const q of [0, 1, 2, 3])
+      for (const at of [abreast, [[20, 24.45], [20.72, 25.1]], [[20, 24.45], [19.4, 25.1]]] as [number, number][][]) {
+        const c = crowd(2, at, 'hold', who, q);
+        const since = new Map<number, number>();
+        for (let i = 0; i < 300; i++) {
+          for (const u of c.us) if (u.dropAt && !since.has(u.id)) since.set(u.id, c.w.tick);
+          c.w.step([]);
+          expect(c.past()).toBe(0);
+          for (const u of c.us) {
+            if (!u.dropAt && u.order) since.delete(u.id);
+            if (!u.order && since.has(u.id)) (expect(c.w.tick - since.get(u.id)!).toBeGreaterThanOrEqual(ticks(2)), since.delete(u.id));
+          }
+        }
+        expect(c.busy()).toBe(0);
+        // Sent again, no more of them.
+        c.send();
+        for (let i = 0; i < 300; i++) c.w.step([]);
+        expect([c.past(), c.busy()]).toEqual([0, 0]);
+        c.unmoved();
+      }
+  });
+
+  it('all go through when the two leave before that', () => {
+    const c = crowd(2, abreast);
+    while (!c.us.some((u) => u.dropAt)) c.w.step([]);
+    for (let i = 0; i < 10; i++) c.w.step([]);
+    c.w.step([{ player: 0, kind: 'move', ids: c.held.map((e) => e.id), x: 44 * FP, y: 40 * FP }]);
+    for (let i = 0; i < 600; i++) c.w.step([]);
+    expect(c.past()).toBe(30);
+  });
+
+  it('goes on as before beside them where there is room, past two only idle, one alone, or two foes', () => {
+    const run = (...a: Parameters<typeof crowd>) => {
+      const c = crowd(...a);
+      for (let i = 0; i < 600; i++) c.w.step([]);
+      if (a[2] !== 'idle') c.unmoved();
+      return c.past();
+    };
+    expect(run(3, abreast)).toBe(30);
+    expect(run(3, [[20, 24.5], [20, 26.5]])).toBe(30);
+    expect(run(2, abreast, 'idle')).toBe(30);
+    // The counts of the 0.9.306.
+    expect(run(2, [[20, 25]])).toBe(25);
+    expect(run(2, abreast, 'foes')).toBe(24);
   });
 });

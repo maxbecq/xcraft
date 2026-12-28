@@ -94,6 +94,8 @@ export function fingerprint(world: World): number {
   value(world.regions.map((r) => ({ list: r.list, failed: r.failed, at: r.at, changes: r.changes })), 3);
   // A goal across a pinched tile found out of reach of late (movement.ts pathFor): it settles the next plans there.
   value(world.unreached, 3);
+  // The walks found barred by allies told to hold (movement.ts pastHolders): they settle whose order is dropped next.
+  value(world.noWay, 3);
   // goTo's count of the tick, whose longest wait sets the next tick's turn.
   value(world.planning, 2);
   mix(inside.nextId);
