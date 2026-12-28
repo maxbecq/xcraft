@@ -4,13 +4,13 @@ import { picture } from './textures';
 
 /** Backlog 591, trial `xcraft.essai.crateres`: on the Astéroïdes map, the pocket of void closed in by each starting island,
  * its neighbours and their bridges holds a sunken floor of rock with a crater, the islands' own walls coming down to it.
- * Near the bridges the floor breaks off: a breach onto space and the rock's underside. Scenery only: no tile of the map
- * is read for walking or changed. */
+ * The floor and its cliff close the whole round, under the bridges too: no void shows inside. Scenery only: no tile of
+ * the map is read for walking or changed. */
 
 /** How far under the islands' ground the floor lies. */
 export const BASIN_DEPTH = 3.8;
-/** The floor stops this far (tiles) from a bridge: the breach. Wider before a bridge that stands between the floor and the
- * camera (the game looks from +x +z): the floor's broken edge has to clear what the bridge hides to be seen. */
+/** How far (tiles) the crater keeps from a bridge, farther from one that stands between it and the camera (the game looks
+ * from +x +z). The floor itself once broke off there, a breach onto space; the corners are closed now. */
 const BREACH = 4, BREACH_NEAR = 7;
 /** How far toward the camera, in tiles, a point of the floor shows on the ground plane (35° pitch, 45° yaw). */
 const SHIFT = BASIN_DEPTH * 1.43 * Math.SQRT1_2;
@@ -34,7 +34,7 @@ const noise = (x: number, z: number, size: number, s = 0) => {
 export interface BasinShape {
   /** The tiles of each pocket chosen (map index). */
   pockets: number[][];
-  /** Whether a tile carries floor (map index): pocket tiles and the islands' rim over them, the breaches left out. */
+  /** Whether a tile carries floor (map index): pocket tiles and the rim of land and bridges round them. */
   floor: Uint8Array;
   positions: Float32Array;
   uvs: Float32Array;
@@ -92,7 +92,7 @@ export function basinShape(map: GameMap): BasinShape {
       if (c[i]) continue;
       (map.arch?.[i] ? arches : land).push([x + 0.5, y + 0.5]);
     }
-    // how far inside a bridge's breach a point is (negative: clear of every breach)
+    // how close to a bridge a point is (negative: clear of them all); places the crater
     const breached = (x: number, z: number) => {
       let d = -Infinity;
       for (const [ax, az] of arches) d = Math.max(d, (ax + az > x + z ? BREACH_NEAR : BREACH) - Math.hypot(ax - x, az - z));
@@ -103,14 +103,13 @@ export function basinShape(map: GameMap): BasinShape {
       for (const [px, pz] of pts) d = Math.min(d, Math.hypot(px - x, pz - z));
       return d;
     };
-    // the floor's tiles: the pocket, and the land's rim four tiles in (the islands' walls lean in under their edge,
-    // and the near island hides nothing but floor)
+    // the floor's tiles: the pocket, and the rim of land and bridges four tiles in (the islands' walls lean in under
+    // their edge, and the near island hides nothing but floor)
     const kept = (x: number, y: number) => {
       if (x < 0 || y < 0 || x >= W || y >= H) return false;
       const i = y * W + x;
-      if (map.arch?.[i]) return false;
-      if (breached(x + 0.5, y + 0.5) > (noise(x, y, 2.3, 5) - 0.5) * 1.6) return false;
       if (inP[i]) return true;
+      if (c[i]) return false; // the void beyond a bridge is not this pocket's
       for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
         const nx = x + dx, ny = y + dy;
         if (nx >= 0 && ny >= 0 && nx < W && ny < H && inP[ny * W + nx]) return true;
@@ -178,7 +177,7 @@ export function basinShape(map: GameMap): BasinShape {
         const a = vertex(x * SUB + i, y * SUB + j), b = vertex(x * SUB + i + 1, y * SUB + j), d = vertex(x * SUB + i, y * SUB + j + 1), e = vertex(x * SUB + i + 1, y * SUB + j + 1);
         index.push(a, d, e, a, e, b);
       }
-      // a breach: where the floor ends over the void, the rock's broken thickness hanging under its edge
+      // where the floor ends over the void beyond a bridge, the rock's broken thickness hanging under its edge
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= W || ny >= H || keptAt(nx, ny) || !c[ny * W + nx]) continue;
@@ -192,11 +191,11 @@ export function basinShape(map: GameMap): BasinShape {
         }
         index.push(at, at + 1, at + 3, at, at + 3, at + 2);
       }
-      // the cliff: under each island's lip round the pocket, a wall of standing ribs from the rim's shade down to the floor
+      // the cliff: under each island's lip and each bridge round the pocket, a wall of standing ribs from the rim's shade down to the floor
       // (the islands' own walls stop short and lean in: without it the floor ran on under them as a flat dark band)
       if (inP[y * W + x]) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H || c[ny * W + nx] || map.arch?.[ny * W + nx]) continue;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || c[ny * W + nx]) continue;
         const RIBS = 3;
         for (let r = 0; r < RIBS; r++) {
           const at = positions.length / 3;

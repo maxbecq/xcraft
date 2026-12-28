@@ -25,16 +25,17 @@ describe('the sunken floors of the Astéroïdes (backlog 591)', () => {
     expect(Math.min(...Array.from(s.positions).filter((_, i) => i % 3 === 1))).toBeGreaterThan(-BASIN_DEPTH - 6);
   });
 
-  it('leaves a breach at the bridges: no floor on a bridge nor beside one', () => {
-    let n = 0;
+  it('closes the whole round: every pocket tile floored, under the bridges too, none of the void beyond them', () => {
+    for (const p of s.pockets) for (const k of p) expect(s.floor[k]).toBe(1);
+    const inP = new Set(s.pockets.flat());
+    let bridged = 0;
     for (let k = 0; k < s.floor.length; k++) {
       if (!s.floor[k]) continue;
-      n++;
-      const x = k % W, y = Math.floor(k / W);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) expect(map.arch?.[(y + dy) * W + x + dx] ?? 0).toBe(0);
+      if (map.chasm![k]) expect(inP.has(k)).toBe(true);
+      if (map.arch?.[k]) bridged++;
     }
-    expect(n).toBeGreaterThan(500);
-    // and most of each pocket is floored
-    for (const p of s.pockets) expect(p.filter((k) => s.floor[k]).length / p.length).toBeGreaterThan(0.4);
+    expect(bridged).toBeGreaterThan(0);
+    // every side of a pocket tile is floor: no edge onto the void inside
+    for (const k of inP) for (const j of [k - 1, k + 1, k - W, k + W]) expect(s.floor[j]).toBe(1);
   });
 });
