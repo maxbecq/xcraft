@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DodecahedronGeometry, DoubleSide, Group, InstancedMesh, type Material,
-  Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type Texture, Points, PointsMaterial, Quaternion, RepeatWrapping, Sphere, SphereGeometry,
+  Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Points, PointsMaterial, Quaternion, RepeatWrapping, Sphere, SphereGeometry,
   Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { smoothstep } from './gait';
@@ -361,15 +361,13 @@ export class Serpent {
 
   constructor(
     shape: BufferGeometry,
-    materials: { team?: Material; map?: Texture },
+    materials: { team?: Material; skin: MeshStandardMaterial },
     private readonly ground: (x: number, z: number) => number,
     seed: number,
     rising: boolean,
     s: SerpentState,
   ) {
-    // Its own material, Meshy's painted scales.
-    // Its scales in relief: the painted map doubles as a bump map, so their edges catch the light.
-    this.skin = owned(new MeshStandardMaterial({ map: materials.map, bumpMap: materials.map, bumpScale: 1.5, roughness: 0.55 }));
+    this.skin = materials.skin;
     // The body: Meshy's snake straightened along +z (tools: xcraft-revues/dieux/jormungand/meshy/straighten.py), its
     // snout at z 0; bent along the rings each frame, its head kept rigid.
     const geo = shape.clone();

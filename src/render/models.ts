@@ -2220,7 +2220,8 @@ const IDENTITY = new Matrix4();
 /** Loads the Blender models; types without one keep their placeholder. */
 /** Jörmungand's straight body, loaded with its model. */
 export let serpentShape: BufferGeometry | undefined;
-export let serpentMap: Texture | undefined;
+/** His painted scales, the band down his back in each player's colour (backlog 687), one per seat. */
+export let serpentSkins: MeshStandardMaterial[] = [];
 
 /** The Z socle's evolution egg (render/zshell.ts), Meshy's from the user's pick of 07/12: its shell in place, baked. */
 export let eggShape: BufferGeometry | undefined;
@@ -2293,8 +2294,12 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         g.traverse((o) => {
           if (!(o instanceof Mesh) || serpentShape) return;
           serpentShape = o.geometry as BufferGeometry;
-          serpentMap = (o.material as MeshStandardMaterial).map ?? undefined;
-          if (serpentMap) serpentMap.anisotropy = 4;
+          const map = (o.material as MeshStandardMaterial).map;
+          if (map) map.anisotropy = 4;
+          // Its scales in relief: the painted map doubles as a bump map, so their edges catch the light.
+          const scales = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.5, roughness: 0.55 });
+          serpentSkins = TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(scales, c, 0)));
+          serpentSkins.forEach(teamBanner);
         });
       }
       const character = CHARACTERS[type];
