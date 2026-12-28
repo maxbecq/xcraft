@@ -103,6 +103,19 @@ describe('an order barred by allies told to hold (Q118)', () => {
     expect(w.tick - again).toBeGreaterThanOrEqual(ticks(2));
   });
 
+  it('a room shut by the two is known so without a search over the whole map', () => {
+    // A room (36..42, 21..27) at the corridor's end, walled but for it: 1 360 nodes searched before.
+    const w = new World(ground((x, y) => (x >= 28 && x <= 35 && (y < 24 || y > 25)) || (x >= 28 && x <= 43 && (y < 21 || y > 27)) || x === 43), 2);
+    const held = [24.5, 25.5].map((y) => w.spawn('legionnaire', 0, 32 * FP, y * FP));
+    const m = w.spawn('legionnaire', 0, 29 * FP, 24.5 * FP);
+    w.step([{ player: 0, kind: 'hold', ids: held.map((e) => e.id) }, { player: 0, kind: 'move', ids: [m.id], x: 39.5 * FP, y: 24.5 * FP }]);
+    const nodes = w.grid.nodes;
+    for (let i = 0; i < 200; i++) w.step([]);
+    expect(m.order).toBeNull();
+    expect(m.x).toBeLessThan(32 * FP);
+    expect(w.grid.nodes - nodes).toBeLessThan(100);
+  });
+
   it('a patrol turns round instead, to and fro on its side of them, and goes through once they leave (Q118 b) B)', () => {
     const { w, held, m } = barred();
     w.step([{ player: 0, kind: 'patrol', ids: [m.id], x: 40 * FP, y: 24.5 * FP }]);

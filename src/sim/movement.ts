@@ -1532,8 +1532,14 @@ export function pastHolders(this: World, e: Entity, body: Entity, back?: [number
   const kept = [this.searched, this.regions, this.unreached, this.shut, this.shutAt] as const;
   [this.searched, this.regions, this.unreached, this.shut, this.shutAt] = [[], [], [], new Map(), this.tick];
   for (const i of shut) g.blocked[i]++;
+  const [ox, oy] = old[1].length ? old[1].slice(-2) : [goal.x, goal.y];
+  // To a point these shut in, with every tile round it (a way ending beside it will do, below): known without the search,
+  // which went over the whole map to find none (18 ms on 256 tiles), as detour.
+  const round = (x: number, y: number) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [tileOf(x) + dx, tileOf(y) + dy])).flatMap(([x, y]) => (g.inside(x, y) ? [y * g.width + x] : []));
+  const lost = !t && !rect && !range && g.enclosed(own, [...new Set([...round(goal.x, goal.y), ...round(ox, oy)])], POCKET);
   try {
-    g.apart(() => {
+    if (lost) g.spared();
+    else g.apart(() => {
       if (rect) this.doorstep(e, rect.tx, rect.ty, rect.size, rect.depth, Math.max(rect.tx * FP, Math.min(e.x, (rect.tx + rect.size) * FP)), Math.max(rect.ty * FP, Math.min(e.y, (rect.ty + rect.depth) * FP)));
       else this.plan(e, goal.x, goal.y);
     });
@@ -1546,8 +1552,7 @@ export function pastHolders(this: World, e: Entity, body: Entity, back?: [number
   const [ex, ey] = n ? [e.path[n - 2], e.path[n - 1]] : [e.x, e.y];
   // Where it was going, or as near as it needs; a way that falls short is none (no door: doorstep leaves it no path).
   const near = t || range ? range + e.radius + (t?.def.kind === 'building' ? halfOf(t.def as BuildingDef) * FP : (t?.radius ?? 0)) + FP : 0;
-  const [ox, oy] = old[1].length ? old[1].slice(-2) : [goal.x, goal.y];
-  const there = rect ? n > 0 : dist(ex, ey, goal.x, goal.y) <= near || dist(ex, ey, ox, oy) <= FP;
+  const there = lost ? false : rect ? n > 0 : dist(ex, ey, goal.x, goal.y) <= near || dist(ex, ey, ox, oy) <= FP;
   // Wedged between two of them, its own tile leads out on their far side too: planned again from a tile back.
   let gap: [Entity, Entity] | undefined;
   if (there && !back) for (let i = 0; i < n && !gap; i += 2) gap = between(this, e, holders, i ? e.path[i - 2] : x0, i ? e.path[i - 1] : y0, e.path[i], e.path[i + 1]);
