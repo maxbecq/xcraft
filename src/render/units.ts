@@ -5,6 +5,7 @@ import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
+import { ZBase } from './zbase';
 import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
@@ -1643,8 +1644,8 @@ export class EntityRenderer {
   private fallen: Fallen[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
-  /** Z drones merging into the building they raised (`at`: the age at which it came to the centre). */
-  private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3; at?: number }[] = [];
+  /** Z drones merging into the building they raised (`at`: the age at which it came to the centre, then began to unfold, zbase.ts). */
+  private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3; at?: number; base?: ZBase }[] = [];
   /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
   private fusing: { v: View; age: number; from: Vector3; to: Vector3; ball: Ball; saved: [Mesh, Material | Material[]][]; r0: number; c0: Vector3; c1: Vector3; r1: number }[] = [];
   private last = performance.now();
@@ -5466,10 +5467,14 @@ export class EntityRenderer {
           const { x, z } = m.v.root.position;
           if (rollTo(m.v, m.to, heightAt(this.map, x, z), dt)) m.at = m.age;
         } else {
-          // Square to the footprint, turned on the spot as its arm goes down.
-          const square = Math.PI / 2;
-          m.v.model.rotation.y = turnToward(m.v.model.rotation.y, Math.round(m.v.model.rotation.y / square) * square, dt * 3);
-          flatten(m.v, Math.min(1, (m.age - m.at) / DEPLOY_SPREAD), (b.def as BuildingDef).size);
+          // Square to the footprint, turned on the spot, then unfolded (zbase.ts).
+          const square = Math.PI / 2, to = Math.round(m.v.model.rotation.y / square) * square;
+          m.v.model.rotation.y = turnToward(m.v.model.rotation.y, to, dt * 3);
+          if (!m.base && Math.abs(m.v.model.rotation.y - to) < 0.01) {
+            m.base = new ZBase(m.v.model, baseHalf(this.views.get(m.building)?.model, (b.def as BuildingDef).size));
+            m.at = m.age;
+          }
+          m.base?.step(m.age - m.at, b.buildLeft! / TICK_RATE);
         }
         return true;
       }
@@ -11076,23 +11081,11 @@ export function rollTo(v: View, to: Vector3, y: number, dt: number): boolean {
   return false;
 }
 
-/** The Drone flattened into the base of the building it raises (`k` 0 to 1): its arm laid down along the ground, then
- * its body pressed low and wide between its tracks; a base for a footprint of `size` tiles. */
-function flatten(v: View, k: number, size: number): void {
-  const rest = (v.model.userData.flat ??= v.model.scale.clone()) as Vector3;
-  const arm = smoothstep(k / 0.45);
-  const down = smoothstep((k - 0.3) / 0.7);
-  const wide = size / 3;
-  const s = [1 + (FLAT[0] * wide - 1) * down, 1 + (FLAT[1] - 1) * down, 1 + (FLAT[2] * wide - 1) * down];
-  v.model.scale.set(rest.x * s[0], rest.y * s[1], rest.z * s[2]);
-  // The arm keeps its own proportions on the body pressed under it.
-  v.model.getObjectByName('ztourelle')?.scale.set(1 / s[0], 1 / s[1], 1 / s[2]);
-  ['zepaule', 'zcoude', 'zpoignet'].forEach((n, i) => v.model.getObjectByName(n)?.rotation.set(FLAT_ARM[i] * arm, 0, 0));
+/** Half the width of the floor a Drone unfolds under a building: the building's own, within its footprint. */
+function baseHalf(building: Object3D | undefined, size: number): number {
+  const box = building && new Box3().setFromObject(building).getSize(new Vector3());
+  return Math.min(size * 0.47, box ? (Math.min(box.x, box.z) / 2) * 0.95 : Infinity);
 }
-/** How wide, high and long the flattened Drone is against its rest shape, on a footprint of three tiles. */
-const FLAT = [3.4, 0.26, 2];
-/** Its shoulder, elbow and wrist laid down (rad). */
-const FLAT_ARM = [1.05, -0.75, -0.3];
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
  * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */

@@ -1,0 +1,69 @@
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { NodeIO, type Node } from '@gltf-transform/core';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { BufferAttribute, BufferGeometry, Box3, Group, Matrix4, Mesh, Object3D, Raycaster, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { ZBase } from './zbase';
+
+/** The Drone's model as the game stands it: 1.65 times its file's size. */
+async function drone(): Promise<Group> {
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('public/models/drone-meshy.glb')).getRoot();
+  const build = (n: Node): Object3D => {
+    const p = n.getMesh()?.listPrimitives()[0];
+    const g = new BufferGeometry();
+    if (p) {
+      const a = p.getAttribute('POSITION')!;
+      g.setAttribute('position', new BufferAttribute(new Float32Array(Array.from({ length: a.getCount() }, (_, i) => a.getElement(i, [])).flat()), 3));
+      g.setIndex(Array.from(p.getIndices()!.getArray()!));
+    }
+    const o = p ? new Mesh(g) : new Object3D();
+    o.name = n.getName();
+    o.position.fromArray(n.getTranslation());
+    o.quaternion.fromArray(n.getRotation());
+    o.scale.fromArray(n.getScale());
+    for (const c of n.listChildren()) o.add(build(c));
+    return o;
+  };
+  const g = new Group(), scene = new Group();
+  scene.scale.setScalar(1.65);
+  g.add(scene);
+  for (const n of root.listScenes()[0].listChildren()) scene.add(build(n));
+  return g;
+}
+describe('the Drone unfolding into a base (681)', () => {
+  // The user 28/12: « ne doit pas se faire pas gonflement ou étirement, mais par un processus mécanique ».
+  it.each([2, 3, 4, 5])('moves rigid pieces only and floors a footprint of %i tiles', async (size) => {
+    const d = await drone(), half = size * 0.47, base = new ZBase(d, half);
+    const sizes = (o: Object3D) => new Vector3().setFromMatrixScale(o.matrixWorld);
+    const drawn: Mesh[] = [];
+    d.updateWorldMatrix(true, true);
+    d.traverse((o) => o instanceof Mesh && sizes(o).x > 0 && drawn.push(o));
+    const rest = drawn.map(sizes);
+    let worst = 0;
+    for (let t = 0; t < base.length; t += 1 / 30) {
+      base.step(t);
+      d.updateWorldMatrix(true, true);
+      drawn.forEach((o, i) => {
+        // Neither scaled nor sheared: its three axes as long as at rest and still square to each other.
+        const s = sizes(o), e = new Matrix4().copy(o.matrixWorld).elements;
+        const [x, y, z] = [0, 4, 8].map((c) => new Vector3(e[c], e[c + 1], e[c + 2]).normalize());
+        worst = Math.max(worst, ...s.divide(rest[i]).toArray().map((k) => Math.abs(k - 1)), Math.abs(x.dot(y)), Math.abs(y.dot(z)), Math.abs(x.dot(z)));
+      });
+    }
+    expect(drawn.length).toBeGreaterThan(40);
+    expect(worst).toBeLessThan(0.01);
+    base.step(base.length);
+    d.updateWorldMatrix(true, true);
+    const ray = new Raycaster(), n = 37;
+    let hit = 0;
+    for (let i = 0; i < n * n; i++) {
+      ray.set(new Vector3((((i % n) + 0.5) / n - 0.5) * 2 * half, 3, ((Math.floor(i / n) + 0.5) / n - 0.5) * 2 * half), new Vector3(0, -1, 0));
+      if (ray.intersectObject(d, true).length) hit++;
+    }
+    expect(hit / n / n).toBeGreaterThan(0.9); // the rest: the joints between the plates
+    const box = new Box3().setFromObject(d);
+    for (const k of [box.max.x, box.max.z, -box.min.x, -box.min.z]) expect(k).toBeCloseTo(half, 1);
+    expect(new Box3().setFromObject(d.getObjectByName('zcoude')!).min.y).toBeGreaterThan(0.05); // its arm clear of the floor
+  });
+});
