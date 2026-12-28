@@ -1,4 +1,4 @@
-import { DoubleSide, Mesh, NormalBlending, type Object3D, PlaneGeometry, ShaderMaterial } from 'three';
+import { type Camera, DoubleSide, MathUtils, Mesh, NormalBlending, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { NOISE } from './glsl';
 
 /**
@@ -6,7 +6,7 @@ import { NOISE } from './glsl';
  * ciel" »): an upright shaft in the gold of the Obélisques' own construction shafts (power.ts), poured from the sky onto
  * the site while it materialises, its matter falling down it, and the light it throws on the ground. Render only.
  */
-const HEIGHT = 34; // its top out of any view
+const HEIGHT = 34; // where it falls from; drawn on up to the screen's top edge and past it (reach)
 const HALF = 1.5; // half its width, its haze's edge
 const POOL = 3.6;
 
@@ -28,6 +28,8 @@ export const skyShaft = (): ShaderMaterial => new ShaderMaterial({
       vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), cameraPosition - p));
       vAt = vec2(position.x * 2.0, up * modelMatrix[1][1]);
       gl_Position = projectionMatrix * viewMatrix * vec4(p + side * vAt.x * ${HALF.toFixed(2)}, 1.0);
+      // zoomed out, its top stands behind the camera: kept in front of it, or the near plane cuts the shaft mid-screen
+      gl_Position.z = max(gl_Position.z, -gl_Position.w);
     }`,
   fragmentShader: /* glsl */ `
     uniform float uT;
@@ -80,6 +82,24 @@ export const skyPool = (): ShaderMaterial => new ShaderMaterial({
     }`,
 });
 
+const foot = new Vector3();
+const top = new Vector3();
+
+/**
+ * How long a shaft standing at (x, y, z), `h` tall, is drawn, and how lit: on past the screen's top edge, never ending
+ * in the middle of it (the user, Discord 27/12, backlog 689: « ne s'arrête jamais au milieu de l'écran lorsqu'on le
+ * voit »). Its site far below the screen, it fades as a whole and is gone where those `h` tiles would no longer reach the
+ * screen, or it would cross every view north of the site. For the game's camera, orthographic.
+ */
+export function reach(camera: Camera, x: number, y: number, z: number, h: number): { length: number; lit: number } {
+  foot.set(x, y, z).project(camera);
+  top.set(x, y + h, z).project(camera);
+  return {
+    length: h * Math.max(1, (1.1 - foot.y) / (top.y - foot.y)),
+    lit: Math.max(MathUtils.smoothstep(top.y, -1, -0.4), MathUtils.smoothstep(foot.y, -1.2, -1)), // whole while its site shows
+  };
+}
+
 /** One shaft and its light on the ground: it comes down on the site, stands, and thins away. */
 export class SkyBeam {
   private static readonly plane = new PlaneGeometry(1, 1);
@@ -87,6 +107,7 @@ export class SkyBeam {
   private readonly pool: Mesh;
   private down = 0; // 0 in the sky, 1 on the ground
   private k = 0.02;
+  private h = 0; // from its foot up to HEIGHT
   live = true;
 
   constructor(parent: Object3D, private readonly x: number, private readonly y: number, private readonly z: number, shaft: ShaderMaterial, pool: ShaderMaterial) {
@@ -96,6 +117,12 @@ export class SkyBeam {
     this.pool.renderOrder = 2;
     this.shaft.renderOrder = 9;
     this.shaft.frustumCulled = this.pool.frustumCulled = false;
+    this.shaft.onBeforeRender = (_r, _s, camera) => {
+      const { position: p, scale } = this.shaft;
+      const { length, lit } = reach(camera, p.x, p.y, p.z, this.h);
+      scale.set(Math.max(1e-3, this.k * lit), length, 1);
+      this.shaft.updateMatrixWorld();
+    };
     parent.add(this.shaft, this.pool);
     this.step(0);
   }
@@ -104,9 +131,8 @@ export class SkyBeam {
   step(dt: number): boolean {
     this.down = Math.min(1, this.down + dt / 0.45);
     this.k = Math.max(0, Math.min(1, this.k + (this.live ? dt / 0.3 : -dt / 0.6)));
-    const h = HEIGHT * Math.max(0.01, this.down * this.down);
-    this.shaft.position.set(this.x, this.y + HEIGHT - h, this.z);
-    this.shaft.scale.set(Math.max(1e-3, this.k), h, 1);
+    this.h = HEIGHT * Math.max(0.01, this.down * this.down);
+    this.shaft.position.set(this.x, this.y + HEIGHT - this.h, this.z);
     this.pool.scale.setScalar(Math.max(1e-3, this.down < 1 ? 0 : this.k));
     if (this.live || this.k > 0) return true;
     this.shaft.removeFromParent();
