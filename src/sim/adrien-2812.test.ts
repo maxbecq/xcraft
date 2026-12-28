@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, reaches, type UnitDef, weaponAt } from '../data';
+import { ABILITIES, DEFS, reaches, type UnitDef, weaponAt } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
@@ -117,4 +117,20 @@ describe('Laser lourd', () => {
     for (const type of ['coleoptere', 'mastodonte']) expect(laser(type), type).toEqual([true, true, true, false, false, true]);
     for (const type of ['quadripode', 'octopode', 'tourelle']) expect(laser(type), type).toEqual([true, true, false, false, false, true]);
   });
+});
+
+it('the Centre K fits every support kit but the Patte ultramécanique on the flying socles, all four on those that walk', () => {
+  const fitted = (type: string) => ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'].map((name) => {
+    const w = field();
+    Object.assign(w.players[0], { minerals: 5000, energy: 5000 });
+    const ic = [...w.entities.values()].find((e) => e.type === 'intelligence' && e.owner === 0)!;
+    const centre = at(w, 'centrek', 0, ic.x / FP + 4, ic.y / FP - 1);
+    const research = ABILITIES[name].research;
+    if (research) w.players[0].upgrades[research] = 1;
+    const socle = at(w, type, 0, 60, 60);
+    w.step([{ player: 0, kind: 'ability', ids: [centre.id], name, x: socle.x, y: socle.y }]);
+    return socle.support !== 0;
+  });
+  for (const type of ['coleoptere', 'mastodonte', 'barge']) expect(fitted(type), type).toEqual([true, true, true, false]);
+  for (const type of ['quadripode', 'hexapode', 'octopode']) expect(fitted(type), type).toEqual([true, true, true, true]);
 });
