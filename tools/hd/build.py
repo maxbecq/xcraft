@@ -79,7 +79,9 @@ SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-
 # (sources-3d/humains-gouttieres-612/remplir.py, backlog 612)
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/{t}-couleur.png' for t in ('alchimiste', 'auxiliaire', 'serf', 'soigneur')})
 # the evolutions of backlog 612, then the user's remarks of 25/12 (dark cracks out of the cloth, lighter leather and steel) painted over those same images
-SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-infanterie-612/{t}-couleur.png' for t in ('auxiliaire', 'legionnaire', 'soigneur')})
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-infanterie-612/{t}-couleur.png' for t in ('legionnaire', 'soigneur')})
+# the Auxiliaire (point 688): its paint cleaned and its islands put in another place, the team colour's apart from the rest
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-textures-688/{t}-couleur.png' for t in ('auxiliaire',)})
 # the Soigneur's staff and the Serf's drill made again in Blender (25/12): their 2048 px colour
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-armes-2512/{t}-couleur.png' for t in ('cristal', 'piqueur')})
 # the Phalange (look B, no flask): its 2048 px colour in the shipped UVs

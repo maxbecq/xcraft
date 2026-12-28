@@ -158,3 +158,8 @@ Infanterie, remarques du 25/12 (point 612). Modèles d'avant (`avant/`), couleur
 - Peinture : `node faces.mjs avant/<type>-meshy.glb faces.json`, puis `peindre.py` dans Blender sur la couleur de départ en rgb brut 2048 (`humains-evolutions-612` pour l'Auxiliaire et le Légionnaire, `humains-gouttieres-612` pour le Soigneur). Le résultat est lu par `tools/hd/build.py --only <type>` ; en 512 px (WebP, qualité 90), il est posé dans le .glb par `glbset.py`.
 - Soigneur (3 749 triangles, la robe recoupée devant) : le tablier et les cordons suivent la robe (`drape`) ; jupe et tablier ont leur propre place dans la texture (`skirtChart` de poigne.mjs et la fin de peindre.py suivent le même tracé) ; ses UV et sa couleur ne vont donc qu'ensemble.
 - Serf : couleur inchangée ; piqueur grossi par `big` dans `CHARACTERS`, hotte par `backBasket` (models.ts).
+
+Auxiliaire et Légionnaire, textures (point 688). Modèles d'avant, scripts, places neuves (`<type>-uv.json`) et couleurs 2048 et 512 : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-textures-688/`, avec `LISEZMOI.md`.
+- Vus petits, ils prenaient des points bleus sur le cuir et des éclats sombres dans l'étoffe : les copies réduites de la texture mêlaient des îlots voisins, bleus et bruns. `ranger.py` range les îlots bleus d'un côté, le reste de l'autre, peinture copiée au pixel près ; `ranger.mjs` pose les UV neuves et la couleur 512 dans le .glb.
+- Peinture nettoyée avant rangement : `marine.py` (Auxiliaire : bleu nuit que le jeu ne lit pas comme couleur du joueur), `legionnaire.py` (miettes, fissures, ourlets déchirés).
+- Les UV et la couleur ne vont qu'ensemble : les couleurs de `humains-infanterie-612` ne vont plus sur ces deux modèles.
