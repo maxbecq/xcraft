@@ -877,7 +877,7 @@ const BASE: Record<string, object> = {
   // The Portail's (point 321): the Laboratoire is where the Portail's research is done now (« c'est en son sein »).
   modminiportail: gridModule('Miniportail', 'miniportail', 1, 2),
   modcuvegenetique: gridModule('Cuve génétique', 'cuvegenetique', 1, 2),
-  modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire', 1), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
+  modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire', 1), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portaildist1', 'portaildist2', 'portaildist3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
     kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['transporteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
@@ -924,7 +924,9 @@ const BASE: Record<string, object> = {
   miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', at: [3, 1] }),
   cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', at: [-1, 1] }),
   laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail', { type: 'modlaboratoire', at: [1, -1] }),
-  ...upgrades('portailatk', 'Attaque portail', 'K', { laboratoire: 1 }, 'isdaris'),
+  // Adrien 28/12: the Attaque portail split in two, by the weapon's reach (the ids of the first kept).
+  ...upgrades('portailatk', 'Attaque de mêlée', 'K', { laboratoire: 1 }, 'isdaris', 3, 'portailatk', 'Créatures et Assassins : +10 % de dégâts par niveau.'),
+  ...upgrades('portaildist', 'Attaque à distance', 'D', { laboratoire: 1 }, 'isdaris', 3, 'portaildist', 'Archers et Druides : +10 % de dégâts par niveau.'),
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
@@ -1162,10 +1164,10 @@ const BASE: Record<string, object> = {
 };
 
 /** The three levels of a Forge line (costs and times in balance.json); `base`: buildings the line needs from level 1. */
-function upgrades(line: UpgradeLine, name: string, hotkey: string, base?: Record<string, number>, faction: Faction = 'humains', levels = 3, key = line): Record<string, object> {
+function upgrades(line: UpgradeLine, name: string, hotkey: string, base?: Record<string, number>, faction: Faction = 'humains', levels = 3, key = line, effect?: string): Record<string, object> {
   const out: Record<string, object> = {};
   const steps = faction === 'humains' ? UPGRADE_REQUIRES : [undefined, undefined, undefined];
-  for (let i = 0; i < levels; i++) out[`${key}${i + 1}`] = { kind: 'upgrade', name: `${name} ${i + 1}`, line, level: i + 1, requires: { ...base, ...steps[i] }, faction, hotkey };
+  for (let i = 0; i < levels; i++) out[`${key}${i + 1}`] = { kind: 'upgrade', name: `${name} ${i + 1}`, effect, line, level: i + 1, requires: { ...base, ...steps[i] }, faction, hotkey };
   return out;
 }
 

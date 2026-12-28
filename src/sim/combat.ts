@@ -68,9 +68,9 @@ export function nearCouncil(this: World, e: Entity): boolean {
   return false;
 }
 
-/** Which attack upgrade line a weapon follows: Forge melee or ranged (Humans), Portail or Assembleur (Isdaris). */
+/** Which attack upgrade line a weapon follows: Forge melee or ranged (Humans), Portail melee or ranged, or Assembleur (Isdaris). */
 export function attackLine(this: World, e: Entity, a: Attack): UpgradeLine {
-  if (this.players[e.owner].faction === 'isdaris') return (e.def as UnitDef).mechanical ? 'assembleuratk' : 'portailatk';
+  if (this.players[e.owner].faction === 'isdaris') return (e.def as UnitDef).mechanical ? 'assembleuratk' : isMelee(a) ? 'portailatk' : 'portaildist';
   // Z.doc: the flame thrower follows Attaque de proximité, like any melee weapon.
   if (this.players[e.owner].faction === 'z') return isMelee(a) || e.kit === 'flammes' ? 'zproxi' : 'zdist';
   return isMelee(a) ? 'melee' : 'ranged';

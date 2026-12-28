@@ -25,7 +25,7 @@ Le camp **Z** (les Machines) a pour référence la fiche de l'équilibreur de se
 
 Ajoutées la nuit du 16 au 17 novembre, d'après la notice 1.2-1, toutes provisoires (valeurs du mod quand il en a, sinon de l'auteur du code) :
 - **Humains** : `marche`, `grandconseil`, `grandealchimisterie`, `cuve`, `cadavre`, `scarabee`, et les recherches (`vehicles1` à `3`, `skin1` à `3`, `canonsscies`, `cuirasse`, `scieassaut`, `lamesempoisonnees`, `chargenapalm`, `observation`, `croissance`, `pillage`, `entrainementgroupe`, `armeschimiques`, `cocktail`, `regenerant`, `acide`, `oeilpercant`, `dressageallosaures`, `trebuchet`, `charlourd`, `decollage`, `chargement`, `scarabeassaut`).
-- **Isdaris** : `baliste`, `espion`, `dragon`, `voyageur`, `behemoth`, `orbecommandement`, `trone`, `deflecteur`, les extensions (`miniportail`, `cuvegenetique`, `laboratoire`, `assembleur`, `balise`, `totem`, `autel`, `pyramide`, `observatoire`, `relais`, `porte`) et les recherches (`portailatk1` à `3`, `portailarmor1` à `3`, `assembleuratk1` à `3`, `assembleurarmor1` à `3`, `bouclier1` à `3`, `cercle1` et `2`, `robots`, `enfouissement`, `deflagration`, `silence`, `teleportation`, `manteau`, `feucirculaire`, `couloir`, `chocmental`, `boostgenetique`, `teleportrapide`, `canonlourd`, `dephasage`, `renvoi`, `omniscience`).
+- **Isdaris** : `baliste`, `espion`, `dragon`, `voyageur`, `behemoth`, `orbecommandement`, `trone`, `deflecteur`, les extensions (`miniportail`, `cuvegenetique`, `laboratoire`, `assembleur`, `balise`, `totem`, `autel`, `pyramide`, `observatoire`, `relais`, `porte`) et les recherches (`portailatk1` à `3`, `portaildist1` à `3`, `portailarmor1` à `3`, `assembleuratk1` à `3`, `assembleurarmor1` à `3`, `bouclier1` à `3`, `cercle1` et `2`, `robots`, `enfouissement`, `deflagration`, `silence`, `teleportation`, `manteau`, `feucirculaire`, `couloir`, `chocmental`, `boostgenetique`, `teleportrapide`, `canonlourd`, `dephasage`, `renvoi`, `omniscience`).
 - Toutes les nouvelles capacités dans `abilities`, et les effets des recherches dans `rules.upgrades`.
 
 Ajoutées le 17 novembre, provisoires aussi :
@@ -221,3 +221,10 @@ Chaque dieu (et Gaïa) a son mana, sauf Thor (`none`, équilibreur 22/11/2026) :
 - Couloir temporel : portée illimitée ; l'Espion visé est l'Espion à soi le plus proche du point, n'importe où sur la carte.
 - Espion isdaris : 200 minerais, 100 d'énergie.
 - Disque tournoyant : recherche supprimée ; le Chasseur discobole a la compétence d'office.
+
+## Demande de l'équilibreur du 28/12/2026 (Isdaris)
+
+- « Attaque portail » devient « Attaque de mêlée » (`portailatk1` à `3`, coûts et durées inchangés) : Créatures et Assassins seulement.
+- Nouvelle recherche « Attaque à distance » (`portaildist1` à `3`, mêmes coûts et durées) : Archers et Druides.
+- Blindage portail : 300 / 300, 400 / 400 et 500 / 500, durées inchangées.
+- Créature : 80 minerais au lieu de 70.

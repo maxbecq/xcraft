@@ -176,9 +176,9 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       id: 'tir',
       family: 'timing',
       name: 'Tir psychique',
-      // Archers first, the Laboratoire early for the Druides and the Portail's attack: at range, against the infantry.
+      // Archers first, the Laboratoire early for the Druides and the ranged attack: at range, against the infantry.
       army: { archer: 5, creature: 2, druide: 2 },
-      research: ['portailatk1', 'portailarmor1', 'portailatk2'],
+      research: ['portaildist1', 'portailatk1', 'portailarmor1', 'portaildist2', 'portailatk2'],
       extensionMinute: 3,
       expandMinute: 4,
       attackMinute: 7,
@@ -191,7 +191,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       // Créatures in numbers with Enfouissement and Archers behind them, an early strike (the Psycho-assembleur and the
       // Orbe de commandement sooner for the Assassins cost it every second game: 21 wins in 48).
       army: { creature: 4, archer: 3, druide: 1 },
-      research: ['portailatk1', 'enfouissement', 'portailarmor1', 'portailatk2'],
+      research: ['portailatk1', 'enfouissement', 'portaildist1', 'portailarmor1', 'portailatk2', 'portaildist2'],
       extensionMinute: 4,
       expandMinute: 5,
       attackMinute: 6,
@@ -204,7 +204,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       name: 'Mages',
       // Druides and Archers behind a few Créatures, Déflagration early; a later, harder strike.
       army: { druide: 3, archer: 3, creature: 2 },
-      research: ['portailatk1', 'portailarmor1', 'silence', 'portailatk2'],
+      research: ['portaildist1', 'portailatk1', 'portailarmor1', 'silence', 'portaildist2', 'portailatk2'],
       extensionMinute: 3,
       expandMinute: 3,
       attackMinute: 8,
