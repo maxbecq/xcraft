@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, FACTIONS, placedInert } from '../data';
+import { type BuildingDef, DEFS, FACTIONS, MODULES, placedInert } from '../data';
 import { fingerprint } from './fingerprint';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
@@ -190,6 +190,21 @@ describe('bac à sable: inert enemy units', () => {
       expect(w.canPlace(type, tx, ty), type).toBe(true);
       expect(w.winner).toBeNull();
     }
+  });
+
+  it('an inert Trône is refused over a module left by ours, which only ours takes back (backlog 712)', () => {
+    const w = createMatch(['isdaris']);
+    const [x, y] = at(w).map((v) => Math.floor(v / FP));
+    const [, type, [dx, dy]] = MODULES.trone[0];
+    let [tx, ty] = [-1, -1];
+    for (let r = 0; r < 20 && tx < 0; r++) for (let j = -r; j <= r && tx < 0; j++) for (let i = -r; i <= r && tx < 0; i++) if (w.canPlace('trone', x + i, y + j)) [tx, ty] = [x + i, y + j];
+    expect(tx).toBeGreaterThan(0);
+    const left = w.spawn(type, 0, (tx + dx) * FP, (ty + dy) * FP);
+    left.host = 1e6; // its Trône gone
+    expect(w.unplugged(left)).toBe(true);
+    expect(w.hooksAt('trone', tx, ty, left.tx, left.ty, 0)).toBe(true);
+    w.step([dummy('trone', tx * FP, ty * FP)]);
+    expect([...w.entities.values()].some((e) => e.type === 'trone')).toBe(false);
   });
 
   it('never in a match with two players', () => {

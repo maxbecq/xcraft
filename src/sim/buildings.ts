@@ -137,12 +137,13 @@ export function sharesModulePlace(this: World, type: string, tx: number, ty: num
 }
 
 /** Whether tile (x, y) of a building put at (tx, ty) holds a module that outlived one of its type there, its own to take
- * back (rehook): it stands in that corner, no obstacle to it (the Trône's, backlog 702). */
+ * back (rehook): it stands in that corner, no obstacle to it (the Trône's, backlog 702). Never without a player (the Bac à
+ * sable's inert buildings): nothing hooks what they stand on. */
 export function hooksAt(this: World, type: string, tx: number, ty: number, x: number, y: number, player: number): boolean {
   if (!leavesTile(type, x - tx, y - ty)) return false;
   // (Its corner modules take one tile each.)
   for (const e of this.entities.values()) {
-    if (e.tx === x && e.ty === y && (player < 0 || e.owner === player) && this.unplugged(e) && MODULES[type].some(([, m, [dx, dy]]) => m === e.type && x === tx + dx && y === ty + dy)) return true;
+    if (e.tx === x && e.ty === y && e.owner === player && this.unplugged(e) && MODULES[type].some(([, m, [dx, dy]]) => m === e.type && x === tx + dx && y === ty + dy)) return true;
   }
   return false;
 }
