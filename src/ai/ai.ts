@@ -1137,7 +1137,7 @@ export class AI {
         if (serfs.some((s) => s.order?.kind === 'repair' && s.order.target === b.id)) continue;
         const s = this.builder(serfs.filter((s) => s.order?.kind === 'gather'), [b.tx, b.ty], (b.def as BuildingDef).size);
         if (!s) continue;
-        ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: b.x, y: b.y, target: b.id });
+        ctx.out.push({ player: this.player, kind: 'repair', ids: [s.id], target: b.id });
         ctx.minerals -= cost;
         ctx.energy -= energy;
       }
@@ -1156,7 +1156,7 @@ export class AI {
         const s = serfs.filter((s) => s.order?.kind === 'gather' && !sent.has(s.id)).sort((a, b) => dist(a.x, a.y, t.x, t.y) - dist(b.x, b.y, t.x, t.y) || a.id - b.id)[0];
         if (!s) continue;
         sent.add(s.id);
-        ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: t.x, y: t.y, target: t.id }, { player: this.player, kind: 'stop', ids: [t.id] });
+        ctx.out.push({ player: this.player, kind: 'repair', ids: [s.id], target: t.id }, { player: this.player, kind: 'stop', ids: [t.id] });
         // Out of the army from this turn on, as from the next ones (`mended`): no move to the rally behind the stop.
         if (ctx.army.includes(t)) ctx.army.splice(ctx.army.indexOf(t), 1);
         ctx.minerals -= cost;

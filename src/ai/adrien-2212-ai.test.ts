@@ -107,7 +107,7 @@ describe('AI, Adrien 21/12', () => {
     const ts = [6, 9].map((d) => Object.assign(w.spawn('transporteur', 0, ob.x + d * FP, ob.y + 6 * FP), { hp: 116 }));
     for (let i = 0; i < ticks(6); i++) w.step([]);
     const cmds = orders(w, ai, 10);
-    const fixers = ts.map((t) => cmds.find((c): c is Extract<Command, { kind: 'smart' }> => c.kind === 'smart' && c.target === t.id)?.ids[0]);
+    const fixers = ts.map((t) => cmds.find((c): c is Extract<Command, { kind: 'repair' }> => c.kind === 'repair' && c.target === t.id)?.ids[0]);
     for (const id of fixers) expect(of(w, 0, 'moissonneur').map((m) => m.id)).toContain(id);
     expect(fixers[0]).not.toBe(fixers[1]); // one Moissonneur each (Codex)
     for (const t of ts) expect(t.hp).toBeGreaterThan(116);

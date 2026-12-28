@@ -229,7 +229,9 @@ export function parseReplay(text: string): Replay | string {
 //     Antre at 700 and its Bienfaits de l'expansion; Gaïa's levels at 700 and 900, 50 and 60 s; the Intelligence
 //     centrale at 900. An ally told to hold its position never steps aside; a worker rallied on an energy building goes in.
 //     His answer of 27/12: an Assimilateur's weapon fires off the creep too.
-export const REPLAY_RULES = 61;
+// 62: Adrien's rules of 27/12: a worker right-clicked on a hurt energy building or transport goes in, and mends it only
+//     when it is full.
+export const REPLAY_RULES = 62;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
