@@ -390,8 +390,80 @@ export function flyTop(map: GameMap): number {
   return y;
 }
 
-/** How far over the ground at (x, y) a flyer cruises: flyTop less the ground there. */
-export const airLift = (map: GameMap, x: number, y: number): number => flyTop(map) - heightAt(map, x, y);
+/**
+ * A trial (backlog 707, `xcraft.essai.altitude`; off: nothing changes): flyers this far over the ground under them,
+ * as in SC2 (3.75 over cliffs 2 high, at our LEVEL_HEIGHT), the key's own number when above 1. The drawing only.
+ */
+const FLY_LOCAL = ((): number => {
+  try {
+    const v = parseFloat(localStorage.getItem('xcraft.essai.altitude') ?? '');
+    return v > 1 ? v : v ? 2.35 : 0;
+  } catch {
+    return 0; // no storage (tests, workers)
+  }
+})();
+
+const fieldCache = new WeakMap<GameMap, Float32Array>();
+
+/**
+ * The ground flyers follow in the trial, at the tiles' corners ((width + 1) x (height + 1)): the highest ground
+ * within FIELD_REACH tiles, then smoothed twice over FIELD_BLUR, so a cliff is one long slope begun before its foot
+ * and a flyer stays over the ground under it.
+ */
+const FIELD_REACH = 3;
+const FIELD_BLUR = 3;
+export function flyField(map: GameMap): Float32Array {
+  let f = fieldCache.get(map);
+  if (f) return f;
+  const [w, h] = [map.width + 1, map.height + 1];
+  const c = tileData(map).corners;
+  f = new Float32Array(w * h);
+  for (let ty = 0; ty < map.height; ty++)
+    for (let tx = 0; tx < map.width; tx++) {
+      const i = (ty * map.width + tx) * 4;
+      const top = Math.max(c[i], c[i + 1], c[i + 2], c[i + 3]);
+      for (const k of [ty * w + tx, ty * w + tx + 1, (ty + 1) * w + tx, (ty + 1) * w + tx + 1]) f[k] = Math.max(f[k], top);
+    }
+  // One pass along x then along y, the edges repeated: the highest within r, or the mean within r.
+  const pass = (src: Float32Array, r: number, mean: boolean): Float32Array => {
+    let from = src;
+    for (const [n, m, step, row] of [[w, h, 1, w], [h, w, w, 1]] as const) {
+      const out = new Float32Array(w * h);
+      for (let j = 0; j < m; j++)
+        for (let i = 0; i < n; i++) {
+          let v = mean ? 0 : -Infinity;
+          for (let d = -r; d <= r; d++) {
+            const q = from[j * row + Math.min(n - 1, Math.max(0, i + d)) * step];
+            v = mean ? v + q : Math.max(v, q);
+          }
+          out[j * row + i * step] = mean ? v / (2 * r + 1) : v;
+        }
+      from = out;
+    }
+    return from;
+  };
+  f = pass(pass(pass(f, FIELD_REACH, false), FIELD_BLUR, true), FIELD_BLUR, true);
+  fieldCache.set(map, f);
+  return f;
+}
+
+/** The trial's height of a flyer at (x, y) (world height): the smoothed ground there and `over` more. */
+export function flyOver(map: GameMap, x: number, y: number, over: number): number {
+  const f = flyField(map);
+  const w = map.width + 1;
+  const cx = Math.min(map.width, Math.max(0, x));
+  const cy = Math.min(map.height, Math.max(0, y));
+  const [tx, ty] = [Math.min(map.width - 1, Math.floor(cx)), Math.min(map.height - 1, Math.floor(cy))];
+  const [u, v] = [cx - tx, cy - ty];
+  const i = ty * w + tx;
+  return (f[i] * (1 - u) + f[i + 1] * u) * (1 - v) + (f[i + w] * (1 - u) + f[i + w + 1] * u) * v + over;
+}
+
+/** A flyer's height at (x, y) (world height): flyTop, or in the trial the smoothed ground there and FLY_LOCAL more. */
+export const flyAt = (map: GameMap, x: number, y: number): number => (FLY_LOCAL ? flyOver(map, x, y, FLY_LOCAL) : flyTop(map));
+
+/** How far over the ground at (x, y) a flyer cruises: flyAt less the ground there. */
+export const airLift = (map: GameMap, x: number, y: number): number => flyAt(map, x, y) - heightAt(map, x, y);
 
 export function heightAt(map: GameMap, x: number, y: number): number {
   const tx = Math.min(map.width - 1, Math.max(0, Math.floor(x)));

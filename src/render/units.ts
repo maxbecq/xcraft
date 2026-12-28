@@ -30,7 +30,7 @@ import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './g
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
 import { layPool } from './deposits';
-import { airLift, type GameMap, flyTop, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
+import { airLift, type GameMap, flyAt, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars, type Shot } from '../sim/world';
@@ -4248,7 +4248,7 @@ export class EntityRenderer {
       const box = solidBounds(v.model, true, new Box3());
       const half = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 2;
       const mid = box.getCenter(new Vector3()).y - v.root.position.y - v.model.position.y;
-      v.cocoon = { egg: new Cocoon(Math.max((e.radius / FP) * 0.95, (half * 0.95) / 0.78), v.model, flyTop(this.map) - v.root.position.y), scale: v.model.scale.x, y: v.model.position.y, mid, t: Math.random() * 10 };
+      v.cocoon = { egg: new Cocoon(Math.max((e.radius / FP) * 0.95, (half * 0.95) / 0.78), v.model, flyAt(this.map, v.root.position.x, v.root.position.z) - v.root.position.y), scale: v.model.scale.x, y: v.model.position.y, mid, t: Math.random() * 10 };
       v.root.add(v.cocoon.egg.mesh);
     }
     const c = v.cocoon;
@@ -7157,7 +7157,7 @@ export class EntityRenderer {
         idle.time *= Math.max(0, 1 - dt * 6);
       } else play(v, has(CLIP.ready) && (attacking || this.nearsFoe(v, e, def)) ? CLIP.ready : CLIP.idle, attacking ? 1.4 : 0.8); // the Auxiliaire shoulders his rifle to fire
       // Its circle on the ground, its body at the map's one cruising height (flyTop), whatever the level under it.
-      v.model.position.y = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : 0;
+      v.model.position.y = v.fly ? (flyAt(this.map, v.root.position.x, v.root.position.z) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : 0;
       v.model.children[0].rotation.x = 0;
       // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
       for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
@@ -7282,7 +7282,7 @@ export class EntityRenderer {
     // Body: bounce twice per stride, lean into the walk, sway from side to side, breathe at rest.
     // Hovering robots float; walkers bounce with their stride.
     const flying = soars(e);
-    let hover = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
+    let hover = v.fly ? (flyAt(this.map, v.root.position.x, v.root.position.z) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     if (e.type === 'moissonneur') {
       reaperArms(v, e);
     }
@@ -7296,7 +7296,7 @@ export class EntityRenderer {
       f.age += dt;
       const rise = Math.max(0, Math.min(1, (f.age - SPOOL_S) / CLIMB_S));
       const up = rise * rise * rise * (rise * (rise * 6 - 15) + 10); // smootherstep: no speed at either end
-      hover = (flyTop(this.map) - v.root.position.y) * up + Math.sin(t * 1.6 + e.id) * 0.07 * up + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
+      hover = (flyAt(this.map, v.root.position.x, v.root.position.z) - v.root.position.y) * up + Math.sin(t * 1.6 + e.id) * 0.07 * up + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
       v.model.position.y = hover;
       v.model.rotation.z += Math.sin(rise * Math.PI) * 0.04;
       if (f.age > SPOOL_S + CLIMB_S) v.flight = undefined;
