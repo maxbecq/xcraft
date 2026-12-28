@@ -655,6 +655,20 @@ export const depthOf = (d: { size: number; depth?: number }): number => d.depth 
 /** Half a footprint, in tiles, where a circle stands for it (a blast's reach, a building's radius): the mean of its two sides. */
 export const halfOf = (d: { size: number; depth?: number }): number => (d.size + depthOf(d)) / 4;
 
+/**
+ * Backlog 692, a trial until Adrien has answered: the Réserve psy on 3 by 3 or 4 by 4 tiles, no longer 2 by 2, so no
+ * body stands in its drawn base (2.7 tiles across). `xcraft.essai.reserve` at 3 or 4, never in a network game: both
+ * sides must play by the same rules. 0: off.
+ */
+export const RESERVE_TRIAL: 0 | 3 | 4 = (() => {
+  try {
+    const size = localStorage.getItem('xcraft.essai.reserve');
+    return new URLSearchParams(location.search).has('net') ? 0 : size === '3' ? 3 : size === '4' ? 4 : 0;
+  } catch {
+    return 0; // no storage: the tests, a browser that blocks it
+  }
+})();
+
 /** What each thing is; its numbers come from balance.json (merged into DEFS below). */
 /**
  * Point 321 (équilibreur 12/12, « modif générales v3 »): an Orbe de commandement or a Trône stands at 5 of a tic-tac-toe
@@ -818,7 +832,7 @@ const BASE: Record<string, object> = {
   // Mod: an Émetteur turned into a « Pylône sanglant » (annihilateur de matière: 200 every 6.6 s, range 10, ground only).
   // The mod asks for an Orbe de commandement, not in the game yet: a Nano-assembleur stands in.
   pylonesanglant: { kind: 'building', name: 'Pylône sanglant', size: 2, requires: { orbecommandement: 1 }, warp: true, morphOnly: true, faction: 'isdaris', hotkey: 'P' },
-  reservepsy: { kind: 'building', name: 'Réserve psy', size: 2, warp: true, needsPower: true, abilities: ['autorecharge'], faction: 'isdaris', hotkey: 'P' },
+  reservepsy: { kind: 'building', name: 'Réserve psy', size: RESERVE_TRIAL || 2, warp: true, needsPower: true, abilities: ['autorecharge'], faction: 'isdaris', hotkey: 'P' },
   portail: {
     kind: 'building', name: 'Portail', size: 3, trains: ['archer', 'creature', 'druide', 'assassin'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'T',
     // Point 321 (équilibreur 12/12): its extensions only; its research is the Laboratoire's (modlaboratoire).

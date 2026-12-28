@@ -1,5 +1,5 @@
 /** Replays: a game kept as the commands the simulation took, saved, opened from a file and played back. */
-import { type Faction, FACTIONS } from '../data';
+import { type Faction, FACTIONS, RESERVE_TRIAL } from '../data';
 import { FIRST_MAP, mapFile, MAPS, type MapFile } from '../maps';
 import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
@@ -240,7 +240,8 @@ export function parseReplay(text: string): Replay | string {
 // 65: his answers of 28/12: the Lance-flammes' zone 0.25 at level 1 and 0.25 more a level (Q108 B), the Laser lourd's
 //     sweep spares its side's buildings too (Q112 B); the Laboratoire at 350 minerals, no energy, the Cuve génétique at
 //     200 and 200, 40 s.
-export const REPLAY_RULES = 65;
+// (3000 or 4000 more with the Réserve psy's trial footprint: another simulation, its replays apart.)
+export const REPLAY_RULES = 65 + 1000 * RESERVE_TRIAL;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
