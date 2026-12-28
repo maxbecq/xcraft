@@ -4444,7 +4444,7 @@ export class EntityRenderer {
       if (!faction || hp > 0.5 || hp <= 0) return void (v.singed = undefined);
       if (v.singed?.model !== v.model) {
         const c = wreckCorner(v, e);
-        v.singed = { model: v.model, from: v.root.position.clone(), ...c };
+        v.singed = { model: v.model, ...c };
         // Its fires against the building's own foot: at its box's edges, a round temple's burned in the sand beside it. The
         // Humains' as the user has them.
         if (faction !== 'humains') {
@@ -4454,11 +4454,7 @@ export class EntityRenderer {
         }
       }
       const s = v.singed!;
-      // an uprooted Yggdrasill walks with its fires
-      const off = v.root.position.clone().sub(s.from);
-      const onto = s.onto && ((i: number, p: Vector3) => s.onto!(i, p.clone().sub(off)).clone().add(off));
-      WRECKS.push({ at: s.fire.clone().add(off), foot: s.foot.clone().add(off), size, seed: e.id, box: s.box.clone().translate(off), hp, k: singe(hp), isdaris: false, humains: true, onto });
-      return;
+      return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true, onto: s.onto });
     }
     w.age += dt;
     const c = w.chunk;
