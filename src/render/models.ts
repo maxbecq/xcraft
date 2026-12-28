@@ -718,6 +718,17 @@ function teamBand(m: MeshStandardMaterial, v: number): void {
     );
   };
 }
+/** The Temple primordial's team part: team paint all over, so no test of its blue. Its ruin darkens the material's colour
+ * (units.ts ruinStep), which took it under teamSkin's threshold and left violet beams on a red side. */
+function teamWhole(m: MeshStandardMaterial): void {
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}teamwhole`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));', 'float teamMask = 1.0;');
+  };
+}
 /** The Artefacterie's banners, their cloth painted warm at the foot by its fire and dark at the back: both failed
  * teamSkin's blue test and stayed violet on a red side. Told by its hue instead, no stone of the atlas being that blue.
  * The Immortel's cloth too: its blue ran violet at the edges of its cream pattern. */
@@ -2316,8 +2327,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // Drone's bin floor, made it the whole model's skin).
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : SITE_OF[type] || DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(SITE_OF[type] ?? type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(SITE_OF[type] ?? type), noRim(type) ? 0 : undefined, false, REVIVED.has(type), type === 'bourdon'))));
             const part = o instanceof Mesh ? `${type}:${(o.material as Material).name}` : '';
-            if (o instanceof Mesh && TEAM_PARTS[type]?.includes((o.material as Material).name) && !partSkins.has(part))
+            if (o instanceof Mesh && TEAM_PARTS[type]?.includes((o.material as Material).name) && !partSkins.has(part)) {
               partSkins.set(part, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, 0))));
+              if (part === 'primordial:primordial_equipe') partSkins.get(part)!.forEach(teamWhole);
+            }
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
