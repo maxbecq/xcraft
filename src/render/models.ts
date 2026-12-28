@@ -751,6 +751,11 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * too, white or in the team colour; their side reads from their team paint and their ring on the ground). */
 const noRim = (type: string): boolean => NO_RIM.has(type) || DEFS[type]?.kind === 'unit';
 
+/** Trial `xcraft.essai.teamskin` (backlog 687): paint that leans blue but sits under the team mask's threshold is shown grey.
+ * At the edge of a painted zone the mask takes the filtered texel by half only, and the blue left under it read violet on a
+ * red player (the Bourdon's atlas of tiny islands). Off by default. */
+const TEAM_GREY = (() => { try { return !!localStorage.getItem('xcraft.essai.teamskin'); } catch { return false; } })();
+
 function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number, ownMetal = false, revive = false): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
@@ -786,7 +791,7 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         float leather = smoothstep(0.04, 0.12, paint.r - paint.b) * (1.0 - smoothstep(0.35, 0.5, lum0)) * (1.0 - teamMask);
         paint = mix(paint, vec3(0.72, 0.74, 0.78), steel * ${revive ? '0.3' : '0.7'}) * (1.0 - ${revive ? '0.0' : clear ? '0.1' : '0.45'} * leather)${clear ? ' * 1.35' : ''};` : ''}
         ${vivid ? `paint = min(mix(vec3(dot(paint, vec3(0.3, 0.59, 0.11))), paint, ${revive ? '1.8' : '1.35'}) * ${revive ? '1.5' : '1.3'} + 0.01, 1.0);` : ''}
-        diffuseColor.rgb = mix(paint, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${clear ? '2.6 + 0.08' : shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
+        diffuseColor.rgb = mix(${TEAM_GREY ? 'mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))), smoothstep(0.0, 0.03, paint.b - max(paint.r * 1.5, paint.g)))' : 'paint'}, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${clear ? '2.6 + 0.08' : shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
         ${living ? 'vec4 life = lifeGlow(paint, vLife, vSeed, veinTime);\n        diffuseColor.rgb *= life.a;' : ''}
         `)
         // Isdaris units (ivory): their white marble stays plainly white, the team colour on their blue parts alone (the
