@@ -84,6 +84,25 @@ describe('an order barred by allies told to hold (Q118)', () => {
     expect(Math.hypot(m.x - 40 * FP, m.y - 24.5 * FP)).toBeLessThan(FP);
   });
 
+  it('the 2 s start afresh for one that got to strike meanwhile, its foe come within reach then gone back behind them', () => {
+    const { w, held, m } = barred();
+    const foe = tough(w.spawn('serf', 1, 23 * FP, 24.5 * FP));
+    [...held, m].forEach(tough);
+    const put = (x: number) => ([foe.x, foe.y, foe.order, foe.path] = [x, 24.5 * FP, null, []]);
+    m.x = 18 * FP;
+    for (let i = 0; i < 3; i++) w.step([]);
+    w.step([{ player: 0, kind: 'attack', ids: [m.id], x: foe.x, y: foe.y, target: foe.id }]);
+    for (let i = 0; i < 200 && !m.dropAt; i++) (w.step([]), put(23 * FP));
+    expect(m.dropAt).toBeGreaterThan(0);
+    const near = m.x - FP;
+    for (let i = 0; i < 60; i++) (put(near), w.step([]));
+    expect(m.order).toMatchObject({ kind: 'attack', target: foe.id });
+    const again = w.tick;
+    for (let i = 0; i < 200 && m.order; i++) (put(23 * FP), w.step([]));
+    expect(m.order).toBeNull();
+    expect(w.tick - again).toBeGreaterThanOrEqual(ticks(2));
+  });
+
   it('a patrol turns round instead, to and fro on its side of them, and goes through once they leave (Q118 b) B)', () => {
     const { w, held, m } = barred();
     w.step([{ player: 0, kind: 'patrol', ids: [m.id], x: 40 * FP, y: 24.5 * FP }]);

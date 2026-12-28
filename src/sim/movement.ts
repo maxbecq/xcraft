@@ -1158,9 +1158,10 @@ export function separate(this: World): void {
     }
     if (e.dropAt) {
       const b = told(e) ? (this.holderAt(e) ?? behind(this, e, waiting)) : undefined;
-      // Free of them, or in a fight: nothing bars its order any more.
-      if (!b) e.dropAt = e.barrier = 0;
-      else if (e.goal && this.tick >= e.dropAt) {
+      // Free of them, in a fight, or where it was going (its foe come within reach: walking again later, its order was
+      // dropped at once): nothing bars its order any more.
+      if (!b || !e.goal) e.dropAt = e.barrier = 0;
+      else if (this.tick >= e.dropAt) {
         let found = false;
         if (!this.planIn(e, () => (found = this.pastHolders(e, b)))) continue;
         [e.dropAt, e.barrier, e.detourAt] = [0, 0, this.tick + DETOUR_GAP];
