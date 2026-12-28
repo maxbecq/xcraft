@@ -7,6 +7,7 @@ import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from '.
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
+import { backTo } from './takeback';
 import { css, palette, roleOf } from '../access';
 
 const DRAG_PX = 5;
@@ -298,8 +299,6 @@ export class Input {
         this.orderedAt = performance.now();
       }
     });
-    // A finger on the interface: the order a tap still holds back goes first, to those it was meant for.
-    window.addEventListener('pointerdown', (e) => e.target !== canvas && this.giveHeld(), true);
     // iOS opens its magnifier on a double tap held down: not on the press that draws a box.
     canvas.addEventListener('touchstart', (e) => this.boxNext && e.preventDefault(), { passive: false });
     canvas.addEventListener('pointermove', (e) => {
@@ -323,7 +322,6 @@ export class Input {
     canvas.addEventListener('pointercancel', (e) => {
       if (e.pointerType !== 'touch') return;
       this.touches.delete(e.pointerId);
-      this.giveHeld();
       if (this.touches.size) return;
       // A touch the browser took back ends any box it was drawing: the next press starts afresh.
       clearTimeout(this.longPress);
@@ -372,9 +370,8 @@ export class Input {
   /** Phones: the last tap on bare ground, and whether the finger now down came right after it (its drag is a box). */
   private emptyTap = { time: -Infinity, x: 0, y: 0 };
   private boxNext = false;
-  /** Phones: the move a tap on bare ground gives, held back BOX_TAP_MS: a box begun there takes it back. */
-  private heldOrder: { x: number; z: number } | null = null;
-  private heldTimer = 0;
+  /** Phones: what gives the units the last tap on bare ground sent off back what they were doing, if a box begins there. */
+  private undo: Command[] = [];
   private lastClick = { time: 0, type: '' };
   /** Counted for the alternative interface: clicks on things, and our workers sent to a resource (hud-alt.ts). */
   picks = 0;
@@ -430,18 +427,11 @@ export class Input {
   /** A dragging finger's speed (pixels per second) and the time of its last move. */
   private panVel = { x: 0, y: 0, t: 0 };
 
-  /** Gives the move held back, if any. */
-  private giveHeld(): void {
-    clearTimeout(this.heldTimer);
-    const o = this.heldOrder;
-    this.heldOrder = null;
-    if (o) this.orderAt(o.x, o.z);
-  }
-
   /** A selection box from this point (screen pixels), under the finger down. */
   private startBox(x: number, y: number): void {
     clearTimeout(this.longPress);
-    this.heldOrder = null;
+    this.undo.forEach((c) => this.hooks.issue(c));
+    this.undo = [];
     this.touchMode = 'box';
     this.dragStart = { x, y };
     // From nothing at the new start: the last box's size would show until the finger moves.
@@ -462,8 +452,7 @@ export class Input {
     const last = this.emptyTap;
     this.boxNext = this.touches.size === 1 && performance.now() - last.time < BOX_TAP_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) < BOX_TAP_PX;
     last.time = -Infinity;
-    if (this.boxNext) clearTimeout(this.heldTimer);
-    else this.giveHeld();
+    if (!this.boxNext) this.undo = [];
     this.hooks.fling?.(0, 0); // a finger down catches a sliding view
     this.panVel = { x: 0, y: 0, t: performance.now() };
     clearTimeout(this.longPress);
@@ -593,7 +582,7 @@ export class Input {
 
   /** A tap: select own things; with a selection, order on anything else; double tap selects all of a kind. */
   private tap(x: number, y: number): void {
-    this.giveHeld();
+    this.undo = [];
     const ground = this.groundAt(x, y);
     // Picked as a click picks: the order a tap may become takes the resource first (see below), never the selection.
     // One of ours is taken as an order would take it, a god by its whole figure: a tap on Gaïa's body picks her, never
@@ -634,12 +623,12 @@ export class Input {
     // Buildings alone: a tap elsewhere lets go of them (their rally point takes a long press).
     if (this.own().length && ground && !this.own().every((e) => e.def.kind === 'building')) {
       const on = this.entityAt(x, y, this.harvesting(), true);
-      // The second of two quick taps goes at once: tapping on and on never holds the army still.
-      if (!this.mobile || on || this.boxNext) return this.orderAt(ground.x, ground.z, on);
-      this.emptyTap = { time: now, x, y };
-      this.heldOrder = { x: ground.x, z: ground.z };
-      this.heldTimer = window.setTimeout(() => this.giveHeld(), BOX_TAP_MS);
-      return;
+      // The order goes at once (point 706); a box begun by a second touch there takes it back (startBox).
+      if (this.mobile && !on && !this.boxNext) {
+        this.emptyTap = { time: now, x, y };
+        this.undo = backTo(this.own());
+      }
+      return this.orderAt(ground.x, ground.z, on);
     }
     if (this.mobile && !target) this.emptyTap = { time: now, x, y };
     this.selected.clear();

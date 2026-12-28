@@ -758,17 +758,17 @@ describe('phones: a tap on bare ground, then a drag from the second press (point
   const setup = (fields: Record<string, unknown> = {}) => {
     vi.useFakeTimers();
     vi.stubGlobal('window', globalThis);
-    const [ordered, pan, zoom] = [vi.fn(), vi.fn(), vi.fn()];
+    const [ordered, pan, zoom, issue] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
     const input = bare({
       mobile: true, touches: new Map(), touchMode: null, dragStart: null, selected: new Set([1]), box: { hidden: true, style: {} },
-      emptyTap: { time: -Infinity, x: 0, y: 0 }, boxNext: false, heldOrder: null, lastTap: { time: 0, type: '' }, hooks: { pan, zoom },
+      emptyTap: { time: -Infinity, x: 0, y: 0 }, boxNext: false, undo: [], lastTap: { time: 0, type: '' }, hooks: { pan, zoom, issue },
       groundAt: (x: number, y: number) => new Vector3(x, 0, y), aimTargetAt: () => undefined, entityAt: () => undefined, ownBuildingAt: () => undefined,
-      containerAt: () => undefined, harvesting: () => false, own: () => [{ def: { kind: 'unit' } }], orderAt: ordered, inBox: () => [2, 3], ...fields,
+      containerAt: () => undefined, harvesting: () => false, own: () => [{ id: 1, owner: 0, def: { kind: 'unit' }, queue: [], next: [], order: null }], orderAt: ordered, inBox: () => [2, 3], ...fields,
     });
     const at = (x: number, y: number, pointerId = 1) => ({ clientX: x, clientY: y, pointerId });
     const canvas = { setPointerCapture() {} };
     return {
-      input, ordered, pan, zoom,
+      input, ordered, pan, zoom, issue,
       down: (x: number, y: number, id?: number) => input.touchDown(at(x, y, id), canvas),
       move: (x: number, y: number, id?: number) => input.touchMove(at(x, y, id)),
       up: (x: number, y: number, id?: number) => input.touchUp(at(x, y, id)),
@@ -779,28 +779,37 @@ describe('phones: a tap on bare ground, then a drag from the second press (point
     vi.unstubAllGlobals();
   });
 
-  it('draws a box, the first tap giving no order and the map staying put', () => {
+  it('draws a box, the order of the first tap taken back and the map staying put', () => {
     const t = setup();
     t.down(100, 100); t.up(100, 100);
     vi.advanceTimersByTime(120);
-    t.down(105, 100); t.move(160, 150);
+    t.down(105, 100);
+    expect(t.issue).not.toHaveBeenCalled();
+    t.move(160, 150);
+    expect(t.issue.mock.calls).toEqual([[{ player: 0, kind: 'stop', ids: [1] }]]);
     expect(t.input.box.hidden).toBe(false);
     t.up(160, 150);
     vi.advanceTimersByTime(1000);
     expect([...t.input.selected]).toEqual([2, 3]);
-    expect(t.ordered).not.toHaveBeenCalled();
+    expect(t.ordered).toHaveBeenCalledTimes(1);
+    expect(t.issue).toHaveBeenCalledTimes(1);
     expect(t.pan).not.toHaveBeenCalled();
   });
 
-  it('a lone tap orders once, a moment later; two taps order at once', () => {
+  it('every tap orders as the finger lifts (point 706), once, and nothing is taken back without a box', () => {
     const t = setup();
     t.down(100, 100); t.up(100, 100);
-    expect(t.ordered).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(260);
+    expect(t.ordered).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
     expect(t.ordered).toHaveBeenCalledTimes(1);
     t.down(100, 100); t.up(100, 100);
     t.down(102, 100); t.up(102, 100);
     expect(t.ordered).toHaveBeenLastCalledWith(102, 100, undefined);
+    expect(t.ordered).toHaveBeenCalledTimes(3);
+    // A box from a long press later on: the orders stay.
+    vi.advanceTimersByTime(1000);
+    t.input.startBox(100, 100);
+    expect(t.issue).not.toHaveBeenCalled();
   });
 
   it('a drag too late or too far from the tap moves the map, the order given', () => {

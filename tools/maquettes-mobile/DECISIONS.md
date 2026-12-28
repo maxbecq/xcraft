@@ -130,5 +130,6 @@ Mêmes règles dans la charte de chaque camp : maquettes Z de la bulle (Plate-fo
   - L'appui long sur la carte, sans rien sous le doigt et avec des unités choisies, trace toujours un cadre de
     sélection. L'appui long ne place plus le point de ralliement : il est dans la bulle.
   - Double toucher sur un sol vide, puis glisser sans relever : le même cadre (point 613). L'ordre de déplacement d'un
-    toucher sur le sol attend donc 0,25 s, pour qu'un cadre ne fasse pas partir les unités choisies.
+    toucher sur le sol part tout de suite (point 706, il attendait 0,25 s) ; si un cadre suit, les unités reprennent ce
+    qu'elles faisaient (`src/game/takeback.ts`).
   - Les options tactiles « menu en étoile » et « replier les panneaux » sont retirées.
