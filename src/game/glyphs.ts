@@ -152,7 +152,7 @@ const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete',
 const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant', posedrone: 'droneprotecteur' };
 
 /** Humains abilities drawn as files (icons/cmd/humains) though their pictogram is not in HUMAINS_GLYPHS. */
-const DRAWN_MORE = new Set(['refuge', 'regenerant', 'festin', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve']);
+const DRAWN_MORE = new Set(['refuge']);
 
 /** What a command's picture is drawn from (the command card's Button, or a type alone). */
 export interface Pictured { icon?: string; weapon?: string; cmd?: string; ability?: string; type?: string }
