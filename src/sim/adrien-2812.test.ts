@@ -223,6 +223,7 @@ describe("the Accumulateur's attack", () => {
       expect(foe.maxHp - foe.hp).toBe(own); // not on itself
       for (let i = 0; i < 4; i++) w.hit(acc, foe, weaponAt('decharge', 1)!);
       expect(loss()).toBe(plain + 5);
+      expect(loss(0)).toBe(0); // a blow of nothing stays nothing
       w.tick += ticks(7) - 1;
       expect(loss()).toBe(plain + 5);
       w.tick += 1;

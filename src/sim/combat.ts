@@ -402,7 +402,7 @@ function protectedDamage(w: World, t: Entity, damage: number, pierce = false): P
   const armor = pierce ? 0 : ('armor' in t.def ? t.def.armor : 0)
     + (t.owner >= 0 && (t.def.kind === 'unit' || (t.def.kind === 'building' && w.players[t.owner].faction === 'z')) ? w.armorBonus(t) : 0);
   // The Décharges on it (Adrien 27/12): so many points more, whatever its armour (provisional: he does not say).
-  const extra = t.shocks.length ? t.shocks.filter((until) => until > w.tick).length * ABILITIES.decharge.damage! : 0;
+  const extra = damage > 0 && t.shocks.length ? t.shocks.filter((until) => until > w.tick).length * ABILITIES.decharge.damage! : 0;
   return { damage, armor, shieldArmor, extra };
 }
 
