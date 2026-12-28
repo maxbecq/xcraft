@@ -1647,12 +1647,14 @@ export function fableLights(scene: Object3D, building = false): void {
     } else if (m.name === 'reserve_verre' && !m.userData.dim) {
       m.userData.dim = true;
       m.emissiveIntensity = 0.45; // its pale blue-white light added to the vat's under the bloom
-    } else if ((m.name === 'marbre' || m.name === 'behemoth_marbre') && !m.userData.dim) {
+    } else if ((m.name === 'marbre' || m.name === 'marbre_peint' || m.name === 'behemoth_marbre') && !m.userData.dim) {
       // Pure white marble flared in the bloom, past the other Isdaris buildings (the user's remark, 0.9.173).
       m.userData.dim = true;
       // Fable's marble A, toned down to 0.58, chosen by the user from the in-game board (0.9.183). One shared jpg: packed
       // in each glb, compress.sh shrank its marble to a 3 KB webp that wiped out the veins.
-      m.map = marbleMap ??= marble();
+      // `marbre_peint`: its own picture, painted on the building (sources-3d/isdaris-obelisque-605).
+      if (m.name === 'marbre_peint') m.map!.anisotropy = 4;
+      else m.map = marbleMap ??= marble();
       m.color.setScalar(building ? PALE : 0.58);
       m.needsUpdate = true;
       // Matte as the Meshy buildings (0.8): at Blender's 0.42 the sun's glint on the terraces and stairs, swollen by the

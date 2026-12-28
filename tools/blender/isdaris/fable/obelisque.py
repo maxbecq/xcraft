@@ -58,7 +58,11 @@ SL, PZ, PE, RB = 0.16, 0.76, 1.16, HB - 0.15  # dessus de la dalle, dessus de la
 OC = (-0.38, 0.38)  # aplomb de l'obélisque : décalé vers le coin arrière, comme dans la 2D, sans toucher le petit obélisque de ce coin
 P0, P1, PT, TB = 1.84, 1.29, 0.85, 1.1  # côté du socle en bas et en haut, dessus du socle, côté de la tablette
 PC_ = HB - 0.05 - P0 / 2  # centre des coins
-base += [box("dalle", 0, 0, 0.0, 2 * HB, 2 * HB, SL, M, NB), box("rebord", 0, 0, SL, 2 * RB, 2 * RB, 0.06, M, NB),
+# Le 28/12 (672, « donne l'impression que les parties latérales du socle flottent au dessus du sol ») : la dalle, mince plaque de 0,16,
+# devient un soubassement deux fois plus haut (sol du jeu à z = -HS), prolongé sous le sol de FO : aux niveaux des bases, le sol le
+# plus creusé du jeu (dunes de la lune) descend de 0,40 case sous le bord. Le reste du modèle ne change pas, porté HS plus haut.
+HS, FO = 0.16, 0.42 / 0.712  # la fondation de FO (0,42 case) est enterrée par tools/meshy/fable.mjs (sunk)
+base += [box("dalle", 0, 0, -HS - FO, 2 * HB, 2 * HB, SL + HS + FO, M, NB), box("rebord", 0, 0, SL, 2 * RB, 2 * RB, 0.06, M, NB),
          prism("terrasse", [(-RB, -PE), (PE, -PE), (PE, RB), (-RB, RB)], SL, PZ, M, NB)]
 for a in (0, 90):
     base.append(place(stairs(f"escalier{a}", -(PC_ - P0 / 2), PC_ - P0 / 2, -RB, -PE, SL, PZ, 10, M, NB), rotz(a)))
@@ -128,6 +132,11 @@ me.materials.append(HM); bpy.context.scene.collection.objects.link(bpy.data.obje
 for nm in ("base", "float_obelisque"):
     for p in bpy.data.objects[nm].data.polygons: p.use_smooth = False
     box_uv(bpy.data.objects[nm])
+# Le chant du soubassement prend le marbre là où il est le plus calme, à un autre endroit pour chaque paire de côtés : ses taches s'y répondaient en miroir.
+me = bpy.data.objects["base"].data
+for p in me.polygons:
+    if abs(p.normal.z) < 0.1 and min(me.vertices[i].co.z for i in p.vertices) < -HS:
+        for li in p.loop_indices: me.uv_layers["UVMap"].data[li].uv.y += 0.76 if abs(p.normal.x) > 0.5 else 0.91
 for k in CY: bbox_uv(bpy.data.objects[f"fx_cyan_{k}"])
 RES = int(os.environ.get("RES", 1536)); T = (0, 0, 3.2)
 shot(os.path.join(here, "rendus", "obelisque-face.png"), 45, T, 11.64, RES, 45, sun=2.4, amb=0.55)
