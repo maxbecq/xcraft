@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type UnitDef, DEFS } from '../data';
+import { DEFS, type UnitDef, weaponAt } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
@@ -49,4 +49,36 @@ it('the Réparateur: 1 beam of 4 hp/s, 2 of 4, 2 of 8, 3 of 8, 3 of 12, by the l
     return [w.kitLevel(healer), ...hurt.map((h) => h.hp - 100).filter((n) => n > 0)];
   });
   expect(beams).toEqual([[1, 4], [2, 4, 4], [3, 8, 8], [4, 8, 8, 8], [5, 12, 12, 12]]);
+});
+
+describe('Lance-flammes: a zone round its target, on top of its line', () => {
+  it('0.5, 0.75, 1, 1.25, 1.5 by the level of its socle', () => {
+    expect([1, 2, 3, 4, 5].map((l) => weaponAt('flammes', l)!.burst)).toEqual([0.5, 0.75, 1, 1.25, 1.5]);
+  });
+
+  it('burns once each, at full strength, the enemies on the ground in it, allies and flyers spared', () => {
+    const w = field();
+    const socle = at(w, 'quadripode', 0, 60, 60, { kit: 'flammes' });
+    const target = at(w, 'auxiliaire', 1, 62, 60);
+    const gone = (e: Entity) => e.maxHp - e.hp;
+    // Off the line (0.25 and its body), its middle `away` from the target's.
+    const beside = (away: number, type = 'auxiliaire', owner = 1) => at(w, type, owner, 62, 60 + away);
+    const r = target.radius / FP;
+    const [near, far] = [beside(r + 0.45), beside(-(r + 0.55))];
+    const [ally, flyer] = [beside(r + 0.45, 'quadripode', 0), beside(-(r + 0.45), 'dirigeable')];
+    const between = at(w, 'auxiliaire', 1, 61, 60);
+    w.hit(socle, target, w.weapon(socle)!);
+    expect([target, near, between, far, ally, flyer].map(gone)).toEqual([21, 21, 21, 0, 0, 0]);
+  });
+
+  it('starts from the edge of a building it burns', () => {
+    const w = field();
+    const socle = at(w, 'quadripode', 0, 60, 61, { kit: 'flammes' });
+    const house = at(w, 'conseil', 1, 62, 59);
+    const { radius } = DEFS.auxiliaire as UnitDef;
+    const mason = at(w, 'auxiliaire', 1, 61.9, 61 + radius + 0.4);
+    w.hit(socle, house, w.weapon(socle)!);
+    expect([house.x - house.radius, house.y]).toEqual([62 * FP, 61 * FP]);
+    expect(mason.maxHp - mason.hp).toBe(21);
+  });
 });

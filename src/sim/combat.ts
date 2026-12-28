@@ -1148,19 +1148,24 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     }
   }
   // Z Lance-flammes (équilibreur 22/11): a jet the length of its range from the shooter's edge, through the target and
-  // on; every enemy on the ground on it burns, between and behind (each the blow against its own class).
+  // on; every enemy on the ground on it burns, between and behind (each the blow against its own class). So does every
+  // one whose body is within a.burst of the target (Adrien 27/12; provisional: at full strength, units alone, from the
+  // edge a building turns to the shooter). Once each.
   if (a.flame) {
     const [lx, ly] = [t.x - e.x, t.y - e.y];
     const len = dist(e.x, e.y, t.x, t.y) || 1;
     const end = e.radius + toFp(a.range);
+    const wall = t.def.kind === 'building' ? Math.min(t.radius, len) : 0;
+    const [bx, by] = [t.x - idiv(lx * wall, len), t.y - idiv(ly * wall, len)];
+    const burst = a.burst ? toFp(a.burst) : -1;
     for (const o of [...this.entities.values()]) {
       // Proposition 4 (provisional): allies on the line spared.
       if (o === e || o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || flies(o) || (!BALANCE.rules.z.flameHitsAllies && !this.hostile(o.owner, e.owner))) continue;
       // Along the line and off it, in whole units (no floating root in the simulation).
       const k = idiv((o.x - e.x) * lx + (o.y - e.y) * ly, len);
-      if (k <= 0 || k - o.radius > end) continue;
       const cross = idiv(Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx), len);
-      if (cross <= o.radius + FP / 4 && !this.sanded(e, o, a)) this.hurt(o, this.aside(e, o, a), e.owner);
+      const onLine = k > 0 && k - o.radius <= end && cross <= o.radius + FP / 4;
+      if ((onLine || dist(o.x, o.y, bx, by) - o.radius <= burst) && !this.sanded(e, o, a)) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Canon X-04: fired at a target in contact, the shooter takes its own blast (Z.doc).

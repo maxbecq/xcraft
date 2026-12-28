@@ -52,6 +52,8 @@ export interface Attack {
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
    * between the shooter and its target and behind it. */
   flame?: boolean;
+  /** Z Lance-flammes (Adrien 27/12): it burns this far round its target too (tiles), beyond the line. */
+  burst?: number;
   /** Z Arc électrique: this many targets in all, the bolt leaping from each to the enemy nearest it (Adrien 20/12). */
   targets?: number;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
@@ -1009,7 +1011,7 @@ const BASE: Record<string, object> = {
   megaespion: research('Mega Espion', 'M', "L'Espion gagne 60 PV, 1 de vision, de la vitesse et l'Impulsion magnétique (immobilise les unités d'une petite zone 5 s).", undefined, 'z'),
   podsuperieur: research('Pod supérieur', 'U', 'Les Pods peuvent évoluer en Pods supérieurs.', undefined, 'z'),
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
-  lanceflammes: research('Lance-flammes', 'F', 'Lance-flammes pour les socles, choisi à leur construction.', undefined, 'z'),
+  lanceflammes: research('Lance-flammes', 'F', 'Jet de flammes pour les socles, choisi à leur construction : brûle les ennemis au sol sur sa ligne et dans une zone autour de sa cible, plus large à chaque niveau de socle.', undefined, 'z'),
   rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
   rjetsonique: research('Jet sonique', 'J', `Bande de son de ${String(BALANCE.weapons.jetsonique.line).replace('.', ',')} case de large, qui frappe tout ce qu’elle touche au sol jusqu’à sa cible, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.`, { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
@@ -1211,6 +1213,8 @@ interface WeaponStats {
   /** Jet sonique: its band's width at level 1. */
   line?: number;
   flame?: boolean;
+  /** Lance-flammes: its zone's radius is this, plus as much a socle level, the first counted (Adrien 27/12). */
+  burst?: number;
   targets?: number;
   selfHit?: boolean;
   /** No target nearer than this (Canon X-04, Adrien 20/12). */
@@ -1244,6 +1248,7 @@ export function weaponAt(key: string, level: number): Attack | undefined {
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
   if (w.flame) a.flame = true;
+  if (w.burst) a.burst = w.burst * (1 + l);
   if (w.targets) a.targets = w.targets;
   if (w.selfHit) a.selfHit = true;
   if (w.minRange) a.minRange = w.minRange;

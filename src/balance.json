@@ -296,7 +296,7 @@
   "weapons": {
     "mitrailleuse": { "vs": [14, 11, 14, 11, 7, 7], "maxLevel": 4, "range": 4, "cooldown": 1.5, "cost": { "minerals": 0, "energy": 0 } },
     "laser": { "vs": [15, 15, 15, 15, 15, 15], "maxLevel": 4, "range": 5, "cooldown": 1.7, "cost": { "minerals": 70, "energy": 0 } },
-    "flammes": { "vs": [21, 21, 21, 21, 21, 21], "maxLevel": 4, "range": 2, "cooldown": 2, "air": false, "flame": true, "cost": { "minerals": 50, "energy": 60 } },
+    "flammes": { "vs": [21, 21, 21, 21, 21, 21], "maxLevel": 4, "range": 2, "cooldown": 2, "air": false, "flame": true, "burst": 0.25, "cost": { "minerals": 50, "energy": 60 } },
     "roquettes": { "vs": [15, 45, 15, 45, 30, 30], "maxLevel": 4, "range": 5, "ranges": [5, 6, 7, 8], "cooldown": 2.5, "cost": { "minerals": 70, "energy": 20 } },
     "dechiqueteur": { "vs": [48, 48, 36, 36, 24, 36], "maxLevel": 4, "range": 0.1, "cooldown": 1.6, "air": false, "cost": { "minerals": 80, "energy": 0 } },
     "jetsonique": { "vs": [53, 53, 53, 53, 53, 53], "maxLevel": 4, "range": 3, "cooldown": 3.1, "air": false, "line": 0.5, "cost": { "minerals": 125, "energy": 60 } },

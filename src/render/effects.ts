@@ -3452,6 +3452,9 @@ export class Effects {
         // (as far as what it was shot at, a big building's middle, but no further as that runs off: Effects.flameEnd)
         else to = this.flameEnd(nozzle, to, (long = Math.max(flatTo(p), flatTo(to))));
       }
+      // Provisional: its zone round the target (Adrien 27/12), a plain ring on the ground.
+      const burst = world.weapon(shooter)?.burst;
+      if (burst) this.ring(this.at(s.x2, s.y2, 0.08), 0xff8a30, burst, 0.4);
       const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, painted: FX_STYLE !== 'avant' };
       [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
       this.jets.set(s.id!, jet);
