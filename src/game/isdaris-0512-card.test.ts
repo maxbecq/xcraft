@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FP } from '../sim/fixed';
+import { DEFS, type UpgradeDef } from '../data';
 import { createMatch } from '../sim/setup';
 import type { Entity, World } from '../sim/world';
 import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
@@ -9,7 +10,7 @@ import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
 const { Hud } = await import('./hud');
 const { buttonsFor } = await import('./hud-card');
 
-type B = { label: string; type?: string; ability?: string; reason?: string; blank?: boolean };
+type B = { label: string; type?: string; cost?: { minerals: number; energy: number }; ability?: string; reason?: string; blank?: boolean };
 const card = (w: World, selected: Entity[], subMenu?: 'research') =>
   buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, issue: () => {}, selKey: 'k', subMenu: subMenu ? { sel: 'k', kind: subMenu } : null, mobile: false })) as B[];
 
@@ -79,6 +80,14 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     const orphan = Object.assign(w.spawn('modtotem', 0, 60 * FP, 39 * FP), { host: 99999 });
     orphan.queue.push('assembleuratk2');
     expect(card(w, [totem]).some((b) => b.reason === PAUSED_LINE)).toBe(false);
+  });
+
+  it("the Portail's card: the Laboratoire 350 minerals and no energy, the Cuve génétique 200 and 200 in 40 s (Adrien 28/12)", () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const list = card(w, [w.spawn('portail', 0, 40 * FP, 40 * FP)]);
+    const shown = (t: string) => [list.find((b) => b.type === t)!.cost, (DEFS[t] as UpgradeDef).buildTime];
+    expect(shown('laboratoire')).toEqual([{ minerals: 350, energy: 0 }, 30]); // its time unchanged
+    expect(shown('cuvegenetique')).toEqual([{ minerals: 200, energy: 200 }, 40]);
   });
 
   // Point 321: the Portail's research in its Laboratoire, on the module's own card; none on the Portail's.
