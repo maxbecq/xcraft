@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS, depthOf, GRID_MODULE_SIZE, MODULES } from '../data';
+import { whyNot } from '../game/ergo';
 import { FP } from './fixed';
 import { createMatch } from './setup';
 import type { Entity, World } from './world';
 
 // Point 321 (équilibreur 12/12): the Orbe de commandement's and the Trône's extensions as modules at 3, 7 and 9 of a
 // tic-tac-toe grid round them (1-2-3 north, modules 2 by 2: provisional, data.ts GRID_MODULE_SIZE).
-const setup = (type = 'orbecommandement') => {
+// `round`: so many tiles of open ground all round it too.
+const setup = (type = 'orbecommandement', round = 0) => {
   const w = createMatch(['isdaris', 'humains']);
   w.players[0].minerals = w.players[0].energy = 99999;
   // A spot whose module places are all open ground on its level (the map has rocks and cliffs about).
   const g = w.grid;
   const size = (DEFS[type] as BuildingDef).size;
+  const clear = (tx: number, ty: number) => {
+    for (let y = ty - round; y < ty + size + round; y++) for (let x = tx - round; x < tx + size + round; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== g.flatLevel(tx, ty)) return false;
+    return true;
+  };
   const fits = (tx: number, ty: number) =>
+    (!round || clear(tx, ty)) &&
     w.canPlace(type, tx, ty) &&
     MODULES[type].every(([, m, [dx, dy]]) => {
       const def = DEFS[m] as BuildingDef;
@@ -41,9 +48,9 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     ['orbecommandement', 'observatoire', 'modobservatoire', 1, -S, 600],
     ['orbecommandement', 'pyramide', 'modpyramide', 0, 3, 800],
     ['orbecommandement', 'autel', 'modautel', 3, 1, 800],
-    ['trone', 'concentrateur', 'modconcentrateur', 4, -1, 700],
-    ['trone', 'porte', 'modporte', -1, 4, 700],
-    ['trone', 'relais', 'modrelais', 4, 4, 700],
+    ['trone', 'concentrateur', 'modconcentrateur', 3, 0, 700],
+    ['trone', 'porte', 'modporte', 0, 3, 700],
+    ['trone', 'relais', 'modrelais', 3, 3, 700],
     // The Portail's, on its hexagonal platforms (backlog 459, the user 22/12).
     ['portail', 'miniportail', 'modminiportail', 3, 1, 800],
     ['portail', 'cuvegenetique', 'modcuvegenetique', -1, 1, 600],
@@ -110,7 +117,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
 
   it('a module place taken refuses the extension, with a message', () => {
     const { w, b } = setup('trone');
-    w.spawn('emetteur', 1, (b.tx + 4) * FP, (b.ty + 4) * FP);
+    w.spawn('emetteur', 1, (b.tx + 3) * FP, (b.ty + 3) * FP);
     research(w, b.id, 'relais');
     expect(b.queue).toEqual([]);
     expect(mod(w, 'modrelais')).toBeUndefined();
@@ -287,9 +294,88 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect([...again.exts].sort()).toEqual(['cuvegenetique', 'laboratoire', 'miniportail']);
   });
 
-  it('the Trône keeps one tile past each corner only, as its modules are drawn (backlog 527)', () => {
-    const { w, b } = setup('trone');
+  // Backlog 702 (Adrien 28/12, Q123 A): each module blocks the corner tile it is drawn on, the Trône no longer does.
+  const CORNERS = [[0, 3], [3, 0], [3, 3]];
+  const state = (w: World, tx: number, ty: number) => {
+    const shut: string[] = [];
+    for (let y = -1; y <= 4; y++) for (let x = -1; x <= 4; x++) if (!w.grid.open(tx + x, ty + y)) shut.push(`${x},${y}`);
+    return shut;
+  };
+  const square = (without: number[][]) => {
+    const out: string[] = [];
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (!without.some(([a, b]) => a === x && b === y)) out.push(`${x},${y}`);
+    return out;
+  };
+
+  it('the Trône leaves its three corners open, rising or raised, kept for its modules; each module shuts its own', () => {
+    const { w, b } = setup('trone', 5);
     const kept = [...w.reservedTiles()].map((i) => [(i % w.map.width) - b.tx, Math.floor(i / w.map.width) - b.ty]);
-    expect(kept.sort((a, c) => a[0] - c[0] || a[1] - c[1])).toEqual([[-1, 4], [4, -1], [4, 4]]);
+    expect(kept.sort((a, c) => a[0] - c[0] || a[1] - c[1])).toEqual(CORNERS);
+    expect(state(w, b.tx, b.ty)).toEqual(square(CORNERS));
+    const site = w.site('trone', 0, b.tx + 10, b.ty);
+    expect(site.buildLeft).toBeGreaterThan(0);
+    expect(state(w, site.tx, site.ty)).toEqual(square(CORNERS));
+    // Nothing else goes there, one tile wide or more (provisional: kept for the modules).
+    for (const [x, y] of CORNERS) for (const t of ['tourelle', 'fortin']) expect(w.canPlace(t, b.tx + x, b.ty + y)).toBe(false);
+    // The Relais: shut as soon as its site rises, open again once it falls.
+    research(w, b.id, 'relais');
+    expect(mod(w, 'modrelais')!.buildLeft).toBeGreaterThan(0);
+    expect(state(w, b.tx, b.ty)).toEqual(square([[0, 3], [3, 0]]));
+    step(w, w.trainTime(b, 'relais') + 2);
+    const m = mod(w, 'modrelais')!;
+    expect(m.buildLeft).toBe(0);
+    m.hp = 0;
+    step(w, 2);
+    expect(state(w, b.tx, b.ty)).toEqual(square(CORNERS));
+    // Taken out of the queue while rising: open too.
+    research(w, b.id, 'porte');
+    expect(state(w, b.tx, b.ty)).toEqual(square([[3, 0], [3, 3]]));
+    w.step([{ player: 0, kind: 'cancel', ids: [b.id], slot: 0 }]);
+    expect(state(w, b.tx, b.ty)).toEqual(square(CORNERS));
+  });
+
+  it('a unit walks onto a free corner of the Trône, and off it when the module rises', () => {
+    const { w, b } = setup('trone', 5);
+    const u = w.spawn('legionnaire', 0, b.x + 5 * FP, b.y + 5 * FP);
+    const spot = [b.tx * FP + 3.5 * FP, b.ty * FP + 3.5 * FP];
+    w.step([{ player: 0, kind: 'move', ids: [u.id], x: spot[0], y: spot[1] }]);
+    step(w, 200);
+    expect([Math.floor(u.x / FP) - b.tx, Math.floor(u.y / FP) - b.ty]).toEqual([3, 3]);
+    research(w, b.id, 'relais');
+    step(w, 40);
+    expect(mod(w, 'modrelais')).toBeDefined();
+    expect(w.grid.open(Math.floor(u.x / FP), Math.floor(u.y / FP))).toBe(true);
+  });
+
+  it('a module in its corner is reached and struck from outside', () => {
+    const { w, b } = setup('trone', 5);
+    raise(w, b, 'relais');
+    const m = mod(w, 'modrelais')!;
+    const u = w.spawn('legionnaire', 1, m.x + 4 * FP, m.y + 4 * FP);
+    step(w, 5); // seen by its side: an order on what it does not see is a walk there
+    const full = m.hp + m.shield;
+    w.step([{ player: 1, kind: 'attack', ids: [u.id], x: m.x, y: m.y, target: m.id }]);
+    step(w, 300);
+    expect(m.hp + m.shield).toBeLessThan(full);
+  });
+
+  it('the Trône fallen: its square open but for its modules; raised again there, by its owner alone, it takes them back', () => {
+    const { w, b } = setup('trone', 5);
+    for (const ext of ['relais', 'porte', 'concentrateur']) raise(w, b, ext);
+    expect(state(w, b.tx, b.ty)).toEqual(square([]));
+    const [tx, ty] = [b.tx, b.ty];
+    b.hp = 0;
+    step(w, 2);
+    expect(state(w, tx, ty)).toEqual(['3,0', '0,3', '3,3']);
+    const zone = w.spawn('obelisque', 0, (tx - 5) * FP, ty * FP); // back in a field
+    expect(w.powered(0, (tx + 2) * FP, (ty + 2) * FP)).toBe(true);
+    expect([w.canPlace('trone', tx, ty, 0), w.canPlace('trone', tx + 1, ty, 0), w.canPlace('orbecommandement', tx + 1, ty + 1, 0)]).toEqual([true, false, false]);
+    expect(w.hooksAt('trone', tx, ty, tx + 3, ty + 3, 1)).toBe(false);
+    expect([whyNot(w, 'trone', tx, ty, 0), whyNot(w, 'trone', tx + 1, ty, 0)]).toEqual(['', 'Emplacement occupé']); // the screen says the same
+    zone.hp = 0;
+    const again = w.site('trone', 0, tx, ty);
+    (w as unknown as { hurry(e: Entity): void }).hurry(again);
+    expect([...again.exts].sort()).toEqual(['concentrateur', 'porte', 'relais']);
+    expect(state(w, tx, ty)).toEqual(square([]));
   });
 });

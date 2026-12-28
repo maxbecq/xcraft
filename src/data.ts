@@ -686,7 +686,7 @@ export const RESERVE_SHIFT = 0.15;
  * them here. The Portail's sit on tiles of their own instead, on its hexagonal platforms (backlog 459, the user 22/12):
  * its Laboratoire on 1 tile to the north, its Miniportail on 1 by 2 at the south of its east side, its Cuve génétique the
  * same to the west: 14 tiles in all; a departure from the mail's 3, 7 and 9. The Trône's keep 3, 7 and 9 on 1 tile each,
- * its corners', as they are drawn half a tile past it at most (backlog 527, Adrien 22/12: « trop étendue »). The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
+ * its own corner tiles, under their drawing (backlog 702, Adrien 28/12, Q123 A): it blocks those three no longer (leavesTile). The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
  * emplacements 2, 6 et 8 »; a departure from the mail, as the Psycho-assembleur's); on a side longer than the module,
  * the half tile left over goes round the building the same way (north eastward, east southward, south westward, west northward).
  */
@@ -954,9 +954,9 @@ const BASE: Record<string, object> = {
   dephasage: isd('Module déphasant', 'D', 'Le Béhémoth se déphase : invulnérable, sans attaquer.', { pyramide: 1, totem: 1 }),
   renvoi: isd('Sphère de renvoi', 'S', 'Le Voyageur protège un allié qui renvoie une part des dégâts.', { pyramide: 1, totem: 1 }),
   omniscience: isd('Omniscience', 'N', `Observateurs (anciens Espions) : vision +${BALANCE.rules.upgrades.omniscience}.`, { pyramide: 1, totem: 1 }),
-  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', at: [4, 4] }),
-  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', at: [-1, 4] }),
-  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', at: [4, -1] }),
+  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', at: [3, 3] }),
+  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', at: [0, 3] }),
+  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', at: [3, 0] }),
 
   // ---------------------------------------------------------------- Z (Z.doc, 2010): a nest of metal insects
   // Drones merge into the buildings they raise. The Intelligence centrale (and Suprême), the Pod (2 round it) and the
@@ -1330,6 +1330,10 @@ for (const [ext, d] of Object.entries(DEFS)) {
   Object.assign(DEFS[up.module.type], { cls: host.cls, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
   (MODULES[up.host] ??= []).push([ext, up.module.type, (up.module.at ??= gridAt(up.module.place!, host.size))]);
 }
+/** Whether a building leaves the tile (dx, dy) of its square to one of its modules (the Trône's three corners, Adrien 28/12,
+ * Q123 A): open ground until that module rises. */
+export const leavesTile = (type: string, dx: number, dy: number): boolean =>
+  !!MODULES[type]?.some(([, m, [x, y]]) => dx >= x && dy >= y && dx < x + (DEFS[m] as BuildingDef).size && dy < y + depthOf(DEFS[m] as BuildingDef));
 // Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.
 for (const t of ['pod', 'plateforme', 'tourelle']) (DEFS[t] as BuildingDef).power = BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS[t] as BuildingDef).size / 2 : 0);
 /** Minotaure Roi (équilibreur 01/12): the Minotaure once researched, heavy infantry, more hit points, a harder blow. */

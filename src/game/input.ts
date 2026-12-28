@@ -2,7 +2,7 @@ import { Box3, Plane, Raycaster, Vector2, Vector3, type Bone, type Camera, type 
 import { type GameMap, airLift, heightAt, LEVEL_HEIGHT, MAX_LEVEL } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
-import { type BuildingDef, depthOf, RESERVE_CLICK, type UnitDef } from '../data';
+import { type BuildingDef, depthOf, leavesTile, RESERVE_CLICK, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
@@ -652,13 +652,18 @@ export class Input {
    */
   private ownBuildingAt(ground: Vector3 | null): Entity | undefined {
     if (!ground) return undefined;
+    let host: Entity | undefined;
     for (const e of this.world.entities.values()) {
       if (e.owner !== this.player || e.def.kind !== 'building') continue;
       const size = (e.def as BuildingDef).size;
       const m = TAP_BUILDING_MARGIN;
-      if (ground.x >= e.tx - m && ground.x <= e.tx + size + m && ground.z >= e.ty - m && ground.z <= e.ty + depthOf(e.def as BuildingDef) + m) return e;
+      if (ground.x >= e.tx - m && ground.x <= e.tx + size + m && ground.z >= e.ty - m && ground.z <= e.ty + depthOf(e.def as BuildingDef) + m) {
+        // A corner it leaves to a module (the Trône): the module, if one stands there.
+        if (!leavesTile(e.type, Math.floor(ground.x) - e.tx, Math.floor(ground.z) - e.ty)) return e;
+        host ??= e;
+      }
     }
-    return undefined;
+    return host;
   }
 
   /** A click or tap on a fighter (option `army`): the army on screen, or that one alone when it is the second on it. */

@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, leavesTile, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { clsOf, hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
@@ -25,7 +25,7 @@ export function asSeen(this: World, player: number): FreeTiles {
       if (e.def.kind === 'unit') continue;
       const def = e.def as BuildingDef;
       const seen = e.def.kind === 'resource' ? v.tiles[e.ty * w + e.tx] !== UNSEEN : this.sees(player, e);
-      if (!seen && !e.airborne) for (let y = e.ty; y < e.ty + depthOf(def); y++) for (let x = e.tx; x < e.tx + def.size; x++) blockers.set(y * w + x, (blockers.get(y * w + x) ?? 0) + 1);
+      if (!seen && !e.airborne) for (let y = e.ty; y < e.ty + depthOf(def); y++) for (let x = e.tx; x < e.tx + def.size; x++) if (!leavesTile(e.type, x - e.tx, y - e.ty)) blockers.set(y * w + x, (blockers.get(y * w + x) ?? 0) + 1);
       for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
         const m = DEFS[type] as BuildingDef;
         for (let y = e.ty + dy; y < e.ty + dy + depthOf(m); y++) for (let x = e.tx + dx; x < e.tx + dx + m.size; x++) (seen ? shown : kept).add(y * w + x);
@@ -72,7 +72,7 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
   if (this.sharesModulePlace(type, tx, ty, free)) return false;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
-      if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y))) || (kept?.has(y * g.width + x) && !free?.(x, y, true))) return false;
+      if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y)) || this.hooksAt(type, tx, ty, x, y, player)) || (kept?.has(y * g.width + x) && !free?.(x, y, true))) return false;
       const l = g.flatLevel(x, y);
       if (l < 0 || (level !== -2 && l !== level)) return false;
       level = l;
@@ -132,6 +132,17 @@ export function sharesModulePlace(this: World, type: string, tx: number, ty: num
   for (const [, m, [dx, dy]] of mods) {
     const def = DEFS[m] as BuildingDef;
     for (let y = ty + dy; y < ty + dy + depthOf(def); y++) for (let x = tx + dx; x < tx + dx + def.size; x++) if (this.grid.inside(x, y) && kept.has(y * this.grid.width + x) && !free?.(x, y, true)) return true;
+  }
+  return false;
+}
+
+/** Whether tile (x, y) of a building put at (tx, ty) holds a module that outlived one of its type there, its own to take
+ * back (rehook): it stands in that corner, no obstacle to it (the Trône's, backlog 702). */
+export function hooksAt(this: World, type: string, tx: number, ty: number, x: number, y: number, player: number): boolean {
+  if (!leavesTile(type, x - tx, y - ty)) return false;
+  // (Its corner modules take one tile each.)
+  for (const e of this.entities.values()) {
+    if (e.tx === x && e.ty === y && (player < 0 || e.owner === player) && this.unplugged(e) && MODULES[type].some(([, m, [dx, dy]]) => m === e.type && x === tx + dx && y === ty + dy)) return true;
   }
   return false;
 }

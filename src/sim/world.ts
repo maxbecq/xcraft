@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, depthOf, type Faction, FACTIONS, halfOf, REHOOK_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, weaponAt, withKit } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, depthOf, type Faction, FACTIONS, halfOf, leavesTile, REHOOK_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, weaponAt, withKit } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -713,7 +713,7 @@ export class World {
 
   block(e: Entity, delta: number): void {
     const [size, depth] = [(e.def as BuildingDef).size, depthOf(e.def as BuildingDef)];
-    for (let y = e.ty; y < e.ty + depth; y++) for (let x = e.tx; x < e.tx + size; x++) this.grid.blocked[y * this.grid.width + x] += delta;
+    for (let y = e.ty; y < e.ty + depth; y++) for (let x = e.tx; x < e.tx + size; x++) if (!leavesTile(e.type, x - e.tx, y - e.ty)) this.grid.blocked[y * this.grid.width + x] += delta;
     this.grid.changes++;
   }
 

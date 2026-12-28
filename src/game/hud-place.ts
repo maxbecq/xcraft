@@ -1,6 +1,6 @@
 /** Building placement: the ghost and the grid under the cursor, and on a touch screen the pinned footprint with ✓ and ✕. */
 import { Vector3 } from 'three';
-import { ABILITIES, type BuildingDef, DEFS, depthOf, MODULES, OBSERVATION, raises, spell, type UnitDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, depthOf, leavesTile, MODULES, OBSERVATION, raises, spell, type UnitDef } from '../data';
 import { heightAt } from '../map';
 import { addonSlots, type FreeTiles } from '../sim/buildings';
 import { FP, TICK_RATE } from '../sim/fixed';
@@ -270,7 +270,7 @@ function knownGround(h: Hud): { hidden: Set<number>; kept: Set<number>; gone: Se
     let g = m.ground.get(e.id);
     if (!g || g.tx !== e.tx || g.ty !== e.ty || g.size !== size || g.depth !== depth) {
       m.ground.set(e.id, (g = { tx: e.tx, ty: e.ty, size, depth, tiles: [] }));
-      for (let y = e.ty; y < e.ty + depth; y++) for (let x = e.tx; x < e.tx + size; x++) g.tiles.push(y * w.map.width + x);
+      for (let y = e.ty; y < e.ty + depth; y++) for (let x = e.tx; x < e.tx + size; x++) if (!leavesTile(e.type, x - e.tx, y - e.ty)) g.tiles.push(y * w.map.width + x);
     }
     const now = w.sees(h.player, e);
     const s = m.seen.get(e.id);

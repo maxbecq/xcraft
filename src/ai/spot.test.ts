@@ -84,4 +84,15 @@ describe('AI spots for the hosts of the grid (point 321)', () => {
     expect(s).not.toBeNull();
     expect(s).not.toEqual(full);
   });
+
+  it('the Trône where the AI puts it: room for its three modules, on its own corners (backlog 702)', () => {
+    for (const map of ['ville-nuit', 'sanctuaire-six']) {
+      const w = createMatch(['isdaris', 'isdaris'], undefined, map);
+      const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.isdaris.hq)!;
+      const ai = new AI(w, 0) as unknown as { spot: (t: string, h: unknown) => [number, number] | null };
+      const at = ai.spot('trone', hq)!;
+      const b = w.site('trone', 0, at[0], at[1]);
+      expect([map, ...MODULES.trone.map(([ext]) => w.moduleRoom(b, ext))]).toEqual([map, true, true, true]);
+    }
+  });
 });
