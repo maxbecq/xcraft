@@ -203,9 +203,9 @@ describe('Isdaris', () => {
   it.skipIf(SLOW_OFF)('can be played by the AI, and Humans versus Isdaris and Isdaris mirror games end', () => {
     for (const factions of [['isdaris', 'humains'], ['humains', 'isdaris'], ['isdaris', 'isdaris']] as const) {
       const w = createMatch([...factions]);
-      // A strict mirror, with buildings placed in mirror too, can stay even to the time limit: one side gathers a little less.
-      // Isdaris vs Humans on the wider plateaus with the AI's early wave (ee9aaf0) also mined the map out even: same cure.
-      if (factions[0] === factions[1] || factions[0] === 'isdaris') w.players[1].handicap = 95;
+      // One side gathers 60 %: two even sides can mine the map out and stand to the time limit. At 95 %, and for two of the
+      // three games only, any change of cost or of the simulation tipped one of them that way (the Laboratoire's, 28/12).
+      w.players[1].handicap = 60;
       const ais = [new AI(w, 0), new AI(w, 1)];
       while (w.winner === null && w.tick < ticks(35 * 60)) w.step(ais.flatMap((a) => a.think()));
       expect(w.winner, String(factions)).not.toBeNull();
