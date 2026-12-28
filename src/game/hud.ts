@@ -152,6 +152,8 @@ export class Hud {
   altGone = false;
   /** Set by the game: a building model's top (world units), for the bubble above it. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
+  /** How far off its place its bars stand (render/overlay.ts shift): the bubble above them goes with them. */
+  shift: (id: number) => [number, number] = () => [0, 0];
   readonly grid: PlaceGrid;
   /** A spell's reach and area while it is aimed (game/aim-preview.ts). */
   readonly aimView: AimPreview;

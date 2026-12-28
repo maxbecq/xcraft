@@ -128,7 +128,7 @@ export class Overlay {
 
   /** Model top in world coordinates, so the bars clear the silhouette. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
-  /** How far a body is drawn off its place (units.ts shift): its bars go with it. */
+  /** How far a body is drawn off its place (units.ts barShift): its bars go with it. */
   shift: (id: number) => [number, number] = () => [0, 0];
 
   /** Style c: a row of round badges above each unit under a lasting effect, its pictogram on its colour. */

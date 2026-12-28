@@ -611,8 +611,9 @@ const orderMarks = new OrderMarks(scene, map);
 orderMarks.runes = factions[PLAYER] === 'dieux'; // its marks in runes, as its selection rings (render/rune-ring.ts)
 const marks = new Marks(scene, map, FX_STYLE);
 overlay.top = (id, built) => units.top(id, built);
-overlay.shift = (id) => units.shift(id);
+overlay.shift = (id) => units.barShift(id);
 hud.top = overlay.top;
+hud.shift = overlay.shift;
 // The touch interface shares the experimental one's bubble, production list and build tree (hud-alt.ts).
 hud.alt = input.alt = SCROLL.alt || TOUCH;
 hud.mobile = input.mobile = TOUCH;

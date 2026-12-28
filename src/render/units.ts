@@ -162,6 +162,12 @@ const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere
 /** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476); the Portail's modules' platforms, set in towards it (portail_hex.py). */
 const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.19], modbalise: [-0.16, 0] };
 
+/** How far a module is drawn pulled in to its building (models.ts gridSeat, the Trône's), in tiles; none for the others. */
+function seatShift(v: View): [number, number] {
+  const at = (DEFS[v.type] as BuildingDef | undefined)?.moduleOf ? v.model.getObjectByName('grid_seat')?.position : undefined;
+  return at ? [at.x, at.z] : [0, 0];
+}
+
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
 /** Height of the Z Plate-forme's deck, where the socles are built. */
@@ -2202,6 +2208,14 @@ export class EntityRenderer {
     if (!v) return [0, 0];
     const [x, z] = trail(v);
     return [x + (v.slip?.at[0] ?? 0), z + (v.slip?.at[1] ?? 0)];
+  }
+
+  /** Where a body's bars stand off its place (world tiles): its shift, and a module's drawn pulled in to its building, as its ring. */
+  barShift(id: number): [number, number] {
+    const v = this.views.get(id);
+    const [x, z] = this.shift(id);
+    const [kx, kz] = v ? seatShift(v) : [0, 0];
+    return [x + kx, z + kz];
   }
 
   /**
@@ -6113,8 +6127,7 @@ export class EntityRenderer {
         const [ox, oz] = trail(v); // the ring is on the root, itself moved for one let out of a Barge (fromBeam)
         // A module drawn pulled in to its building (models.ts gridSeat, the Trône's): its ring goes with it (Adrien
         // 25/12: « les cercles de sélection des addons apparaissent décalés »).
-        const seat = v.ring.visible && (e.def as BuildingDef).moduleOf ? v.model.getObjectByName('grid_seat')?.position : undefined;
-        const [kx, kz] = RING_OFFSET[e.type] ?? (seat ? [seat.x, seat.z] : [0, 0]);
+        const [kx, kz] = RING_OFFSET[e.type] ?? (v.ring.visible ? seatShift(v) : [0, 0]);
         const ahead = RING_AHEAD[e.type] ?? 0;
         v.ring.position.x = ox + kx + Math.sin(v.heading) * ahead;
         v.ring.position.z = oz + kz + Math.cos(v.heading) * ahead;

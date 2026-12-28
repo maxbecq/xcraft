@@ -103,8 +103,9 @@ export function updateAlt(h: Hud): void {
   tail.hidden = !b || h.mobile;
   if (!b || h.mobile) return;
   const size = (b.def as BuildingDef).size;
-  const x = b.x / FP;
-  const z = b.y / FP;
+  const [ox, oz] = h.shift(b.id);
+  const x = b.x / FP + ox;
+  const z = b.y / FP + oz;
   // Above the building's health bar (render/overlay.ts puts it a quarter tile over the model's top).
   const top = h.top(b.id, b.buildLeft === 0) ?? heightAt(h.map, x, z) + 1.2 + size * 0.45;
   const s = h.input.toScreen(at.set(x, top + 0.6, z));

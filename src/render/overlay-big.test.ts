@@ -1,11 +1,11 @@
-import { OrthographicCamera } from 'three';
+import { Group, OrthographicCamera } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { Overlay } from './overlay';
-import { ringRadius } from './units';
+import { EntityRenderer, ringRadius } from './units';
 
 const map: GameMap = { width: 1, height: 1, level: new Uint8Array(1), ramp: [null], rampStep: new Uint8Array(1) };
 afterEach(() => vi.unstubAllGlobals());
@@ -37,4 +37,18 @@ it('les grosses unités Z et Humains ont une barre à leur largeur, les petites 
     expect(barWidth(type, true), type).toBe(26);
   }
   for (const type of ['drone', 'dronecombat', 'quadripode', 'coleoptere', 'zespion', 'serf', 'legionnaire', 'bourdon']) expect(barWidth(type), type).toBe(26);
+});
+
+// The user, 28/12: a Trône's module drawn pulled in to it, its ring with it, its bars left on its tiles.
+it('les barres d\'un module du Trône vont avec son dessin et son cercle, celles des autres restent sur leurs cases', () => {
+  const at = (type: string) => {
+    const model = new Group();
+    const seat = new Group();
+    seat.name = 'grid_seat';
+    seat.position.set(0.4, 0, -0.3);
+    model.add(seat);
+    return EntityRenderer.prototype.barShift.call({ views: new Map([[1, { type, model }]]), shift: () => [0.1, 0] } as unknown as EntityRenderer, 1);
+  };
+  expect(at('modporte')).toEqual([0.5, -0.3]);
+  expect(at('trone')).toEqual([0.1, 0]);
 });
