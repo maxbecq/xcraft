@@ -1183,7 +1183,8 @@ interface WeaponDef {
   /** At level 1 (the weakest socle): what the AI and the cards go by; none for the Réparateur and the Accumulateur. */
   attack?: Attack;
   /** Z Réparateur (équilibreur 05/12): hp a second it gives back to machines and buildings, within what range and to
-   * how many at once, by the level of its socle (1 to 5), for no energy: 4 hp/s each, range 4 then +1, 1 target then +1. */
+   * how many at once, by the level of its socle (1 to 5), for no energy: range 4 then +1; beams of 4, 4, 8, 8, 12 hp/s, 1, 2, 2, 3, 3 of
+   * them (Adrien 27/12). */
   heal?: number[];
   healRange?: number[];
   healTargets?: number[];

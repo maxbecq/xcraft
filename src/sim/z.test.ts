@@ -523,11 +523,11 @@ describe('Z Réparateur (notice: « véhicules et bâtiments »; équilibreur 22
     expect(w.patient(medic)).toBe(ic);
   });
 
-  it('heals 4 hp a second at every socle level, within 4 5 6 7 8 (équilibreur 05/12), for no energy of its own', () => {
+  it('heals 4 4 8 8 12 hp a second a beam by the level of its socle (Adrien 27/12), within 4 5 6 7 8 (05/12), for no energy of its own', () => {
     const w = createMatch(['z', 'humains']);
     const at = (type: string, x: number, tier = 1) => Object.assign(w.spawn(type, 0, x * FP, 60 * FP), { kit: 'reparateur', tier });
     const levels = [at('quadripode', 20), at('quadripode', 30, 2), at('hexapode', 40, 2), at('octopode', 50), at('octopode', 60, 2)];
-    expect(levels.map((m) => w.healRate(m))).toEqual([4, 4, 4, 4, 4]);
+    expect(levels.map((m) => w.healRate(m))).toEqual([4, 4, 8, 8, 12]);
     expect(levels.map((m) => w.healReach(m) / FP)).toEqual([4, 5, 6, 7, 8]);
     expect(w.manaOf(levels[0])).toBeUndefined();
   });

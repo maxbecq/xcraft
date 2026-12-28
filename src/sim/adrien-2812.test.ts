@@ -39,3 +39,14 @@ it('the Balise de vacarme takes 15 hp a second from the living round it', () => 
   expect(hp - nain.hp).toBe(30);
   expect(mechanical.hp).toBe(whole);
 });
+
+it('the Réparateur: 1 beam of 4 hp/s, 2 of 4, 2 of 8, 3 of 8, 3 of 12, by the level of its socle', () => {
+  const beams = ([['quadripode', 1], ['hexapode', 1], ['hexapode', 2], ['octopode', 1], ['octopode', 2]] as const).map(([type, tier]) => {
+    const w = field();
+    const healer = at(w, type, 0, 60, 60, { kit: 'reparateur', tier });
+    const hurt = [0, 1, 2, 3].map((i) => at(w, 'pegase', 0, 57 + 2 * i, 62, { hp: 100 }));
+    w.mendAround(healer);
+    return [w.kitLevel(healer), ...hurt.map((h) => h.hp - 100).filter((n) => n > 0)];
+  });
+  expect(beams).toEqual([[1, 4], [2, 4, 4], [3, 8, 8], [4, 8, 8, 8], [5, 12, 12, 12]]);
+});

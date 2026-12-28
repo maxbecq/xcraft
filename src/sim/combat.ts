@@ -619,8 +619,8 @@ export function healReach(this: World, e: Entity): number {
 }
 
 /**
- * Z Réparateur (équilibreur 05/12), on a socle or a Tourelle: once a second, 4 hp to each of the most hurt machines and
- * finished buildings of its side within its reach, as many as its level (1 to 5). On its own, whatever its order, and
+ * Z Réparateur (équilibreur 05/12), on a socle or a Tourelle: once a second, a beam to each of the most hurt machines and
+ * finished buildings of its side within its reach, their number and their hp by its level (Adrien 27/12). On its own, whatever its order, and
  * without following one that walks away (no heal order reaches it: the right click gives one to healers only). True
  * when it mended something.
  * Two beams never meet on one patient (Adrien 22/12, backlog 509; provisional reading): what another Réparateur mended
