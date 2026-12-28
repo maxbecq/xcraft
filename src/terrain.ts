@@ -3091,6 +3091,9 @@ export const FOG_GLSL = (f: string) => `{
   gl_FragColor.rgb = mix(vec3(fogLum) * 0.55, gl_FragColor.rgb, smoothstep(0.55, 0.95, fogF)) * smoothstep(0.08, 0.45, fogF);
 }`;
 
+/** The dark beyond the map's edges, as each fogged material draws it (render/bains.ts fades its outer water instead). */
+export const EDGE_FADE = 'gl_FragColor.rgb *= 1.0 - smoothstep(edgeFade.x, edgeFade.y, length((vFogUv - clamp(vFogUv, 0.0, 1.0)) * mapSize));';
+
 /** Where a material reads its fog (a piece in one fog of its own, render/bains.ts afloat(), reads it elsewhere). */
 export const FOG_AT = 'texture2D(fogMap, clamp(vFogUv, fogLo, 1.0 - fogLo)).r';
 
@@ -3125,7 +3128,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
         `#include <dithering_fragment>
         vec2 fogLo = 0.5 / mapSize;
         ${FOG_GLSL(FOG_AT)}
-        gl_FragColor.rgb *= 1.0 - smoothstep(edgeFade.x, edgeFade.y, length((vFogUv - clamp(vFogUv, 0.0, 1.0)) * mapSize));`,
+        ${EDGE_FADE}`,
       );
   };
 }

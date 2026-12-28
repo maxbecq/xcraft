@@ -2,7 +2,7 @@ import { signUnitCasts } from './shadowdepth';
 import { castDepth, deepenCast } from './unit-shade';
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, RingGeometry, LinearFilter, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, AdditiveBlending, NormalBlending, type LightShadow, type Material, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter, Euler, Object3D
+  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter, Euler, Object3D, RedFormat
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -16,7 +16,7 @@ import { around, broken, BROKEN_PAVED, type Hole, type Tile } from './bains-hole
 import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE_W, leafMaterial, LIP_H, LIP_W, HOOP, hoop, monument, obelisk, parapet, plants, SPOUT_ENDS, type Kit } from './bains-decor';
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
-import { currentBiome, FOG_AT } from '../terrain';
+import { currentBiome, EDGE_FADE, FOG_AT } from '../terrain';
 import { chunkStatic } from './chunks';
 import { SMALL } from './gltf';
 import { KeptTexture } from './kept';
@@ -843,6 +843,40 @@ function calm(m: Material): void {
   };
 }
 
+/**
+ * The open water round the map runs on past its edges and fades out, nothing else added (the user, 28/12: « commencer simplement par étendre la zone d'eau qui entoure la carte, sans
+ * ajouter d'éléments particuliers »). How far it reaches, and where it starts to fade, in tiles off the edge.
+ */
+// Past any view of it, the whole map on screen included: its end in the haze drew the map's limit (the user, 28/12: « la limite de carte est encore perceptible »).
+const [ABORDS_REACH, ABORDS_FADE] = [240, 200];
+
+/**
+ * The fog of war carried on off the map's edges, display only: the map's own in its middle and `OUT_FOG` tiles more
+ * each way, where what sees lights its disc as on the map; its last ring is never lit, and is all there is beyond it.
+ * Before, the last tile's fog ran straight out to sea, a lit strip as far as the water goes (the user, 28/12: « pas
+ * besoin d'une règle particulière, les bords doivent apparaître comme le reste de la carte en dehors du brouillard »).
+ */
+const OUT_FOG = 20;
+const outFog = { value: null as DataTexture | null };
+
+/** Past the map's edge a fogged material thins out into the sky's colour, where the others go dark. Its own program (`key`). */
+function thinOut(m: Material, key: string): void {
+  const fogged = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    fogged.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace(EDGE_FADE, `{
+  // Nearly as far off either edge at a corner as along a side, its corner rounded (a circle ran short there, under
+  // 12 tiles; the farther of the two alone drew a point).
+  vec2 off = abs(vFogUv - clamp(vFogUv, 0.0, 1.0)) * mapSize / ${ABORDS_REACH.toFixed(1)};
+  gl_FragColor.a *= 1.0 - smoothstep(${(ABORDS_FADE / ABORDS_REACH).toFixed(3)}, 1.0, pow(pow(off.x, 8.0) + pow(off.y, 8.0), 0.125));
+}`)
+      .replace(FOG_AT, `texture2D(outFog, (vFogUv * mapSize + ${OUT_FOG}.0) / (mapSize + ${2 * OUT_FOG}.0)).r`)
+      .replace('uniform sampler2D fogMap;', 'uniform sampler2D fogMap, outFog;');
+    sh.uniforms.outFog = outFog;
+  };
+  m.customProgramCacheKey = () => key;
+}
+
 function waterShader(m: MeshBasicMaterial): MeshBasicMaterial {
   // Its own program: wrapped by the fog (terrain.ts), every basic material's hook reads alike, and three would share one.
   m.customProgramCacheKey = () => 'bains-eau';
@@ -1159,7 +1193,7 @@ export class PoolRooms {
   private readonly z0: number;
   private readonly y0: number;
 
-  constructor(map: GameMap, private readonly fog: (m: Material) => void) {
+  constructor(private readonly map: GameMap, private readonly fog: (m: Material) => void) {
     map = openUnderStatues(map);
     this.mapped = !!map.decor;
     this.plain = new MeshStandardMaterial({ color: this.mapped ? 0xdfe5e6 : 0xe6e0f2, roughness: 0.55, metalness: 0 });
@@ -1206,6 +1240,7 @@ export class PoolRooms {
       for (const m of [...Object.values(this.marks), ...this.floors, this.steps, this.n3Stairs, this.n3Diagonal]) if (m instanceof MeshStandardMaterial) deepenCast(m, cast, () => this.sunShadow);
     }
     for (const m of [this.stone, this.hex, this.smooth, this.trim, this.steps, this.nose, this.cliff, this.marble, this.glass, this.blue, this.cyan, this.water, this.deep, this.shallow, this.corridor, this.recess, this.n3Stairs, this.n3Diagonal, this.niche, this.teal, this.pale, this.leaf, this.plain, this.lens, this.bed, this.shard, this.shardTeal, this.rock, ...Object.values(this.marks), ...this.floors]) fog(m);
+    if (this.mapped) thinOut(this.water, 'bains-eau-abords');
     if (this.mapped) {
       // Marble is laid flat: no worn lip as on the rocks' cliffs, up to a quarter of a tile at random, which left the
       // floor wavy by the stairs' level landings (the user, 22/12: « Le sol doit être plat, j'ai l'impression qu'il gondole »).
@@ -1227,6 +1262,7 @@ export class PoolRooms {
       }))), mat);
       mesh.castShadow = mat !== this.water && mat !== this.cyan && mat !== this.deep && mat !== this.glass && mat !== this.corridor;
       if (mat === this.deep) mesh.renderOrder = 1;
+      if (mat.userData.under) [mesh.renderOrder, mesh.castShadow] = [-1, false]; // the outer water's bed, drawn before it
       if (mat === this.marks.path) mesh.renderOrder = -1; // under the band it runs up to
       // The lights are not shaded by the contact shadows (render/post.ts): darkened there, they lost their glow.
       if (mat === this.cyan || mat === this.blue || mat === this.glass || mat === this.corridor) mesh.userData.noAo = true;
@@ -1306,6 +1342,28 @@ export class PoolRooms {
     t.generateMipmaps = false;
     t.minFilter = t.magFilter = LinearFilter;
     return t;
+  }
+
+  /**
+   * The fog of war off the map's edges (see OUT_FOG): `tiles` the map's own (0, 1, 2 as the sim's), `eyes` what sees
+   * for the player ([x, y, radius] in tiles), `all` the whole map shown.
+   */
+  outerFog(tiles: Uint8Array, eyes: [number, number, number][], all: boolean): void {
+    const [W, H, P] = [this.map.width, this.map.height, OUT_FOG];
+    const w = W + 2 * P;
+    outFog.value ??= Object.assign(new DataTexture(new Uint8Array(w * (H + 2 * P)), w, H + 2 * P, RedFormat), { magFilter: LinearFilter, minFilter: LinearFilter });
+    const d = outFog.value.image.data as Uint8Array;
+    // Seen a moment ago: explored now, unless still in a disc.
+    for (let i = 0; i < d.length; i++) d[i] = all ? 255 : d[i] ? 128 : 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) d[(y + P) * w + x + P] = tiles[y * W + x] * 127.5;
+    for (const [ex, ey, r] of all ? [] : eyes) {
+      for (let y = Math.max(1 - P, Math.floor(ey - r)); y <= Math.min(H + P - 2, Math.ceil(ey + r)); y++) {
+        for (let x = Math.max(1 - P, Math.floor(ex - r)); x <= Math.min(W + P - 2, Math.ceil(ex + r)); x++) {
+          if ((x < 0 || y < 0 || x >= W || y >= H) && (x + 0.5 - ex) ** 2 + (y + 0.5 - ey) ** 2 <= r * r) d[(y + P) * w + x + P] = 255;
+        }
+      }
+    }
+    outFog.value.needsUpdate = true;
   }
 
   /** Water ripples and falls, the floating pieces bob and turn (dt in seconds). */
@@ -3843,6 +3901,55 @@ export class PoolRooms {
     if (n3Sides.length) this.put(mesh(n3Sides), this.floors[3], 0, 0, 0);
     feet.forEach((pos, lv) => pos.length && this.put(mesh(pos), this.floors[lv] ?? this.hex, 0, 0, 0));
     if (bands.length) this.put(mesh(bands), this.blue, 0, 0, 0);
+    if (outer.size) {
+      // Off each edge, a sheet at the height of the water along it, tile by tile (the outer basins stand at two heights);
+      // where the ground runs to the edge it slopes from the water on one side to the other's, unseen (no light on it):
+      // no step out there. Its bed at the basins' floor's own height, as pale, and in the depth: a step there, the
+      // screen's shading drew the old edge as a ribbon one tile wide (the user, 28/12: « il ne faut pas que le bord de
+      // la carte se voie »). The corners, a square each at their corner tile's height.
+      const R = ABORDS_REACH;
+      const lowest = Math.min(...[...outer].map((b) => waterY[b]));
+      const wy = (x: number, y: number) => (basin[y * W + x] >= 0 ? waterY[basin[y * W + x]] : NaN);
+      // A side's tiles, and a point `d` out of it at `k` along it.
+      const sides: [number, (k: number) => [number, number], (k: number, d: number) => [number, number]][] = [
+        [W, (k) => [k, 0], (k, d) => [k, -d]], [W, (k) => [k, H - 1], (k, d) => [k, H + d]],
+        [H, (k) => [0, k], (k, d) => [-d, k]], [H, (k) => [W - 1, k], (k, d) => [W + d, k]],
+      ];
+      const lines = sides.map(([n, tile]) => {
+        const h = Array.from({ length: n }, (_, k) => wy(...tile(k)));
+        // The ground's tiles: from the water before them to the water after (one side only: level with it).
+        const ends: [number, number][] = h.map((v) => [v, v]);
+        for (let k = 0; k < n; k++) {
+          if (!isNaN(h[k])) continue;
+          let e = k;
+          while (e < n && isNaN(h[e])) e++;
+          const [a, b] = [k ? h[k - 1] : e < n ? h[e] : lowest, e < n ? h[e] : k ? h[k - 1] : lowest];
+          for (let m = k; m < e; m++) ends[m] = [a + ((b - a) * (m - k)) / (e - k), a + ((b - a) * (m + 1 - k)) / (e - k)];
+          k = e - 1;
+        }
+        return ends;
+      });
+      const under: number[] = [];
+      // A triangle's corners, turned to face up.
+      const tri = (out: number[], a: number[], b: number[], c: number[]) => out.push(...a, ...((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? [...b, ...c] : [...c, ...b]));
+      const quad = (p: [number, number][], hs: number[]) => {
+        for (const [out, dy] of [[water, 0], [under, -DEPTH]] as const) {
+          const v = p.map(([x, z], m) => [x, hs[m] + dy, z]);
+          tri(out, v[0], v[1], v[2]);
+          tri(out, v[0], v[2], v[3]);
+        }
+      };
+      sides.forEach(([n, , at], s) => {
+        for (let k = 0; k < n; k++) quad([at(k, R), at(k, 0), at(k + 1, 0), at(k + 1, R)], [lines[s][k][0], lines[s][k][0], lines[s][k][1], lines[s][k][1]]);
+      });
+      for (const [x, z, sx, sz, hc] of [[0, 0, -1, -1, lines[0][0][0]], [W, 0, 1, -1, lines[0][W - 1][1]], [0, H, -1, 1, lines[1][0][0]], [W, H, 1, 1, lines[1][W - 1][1]]]) {
+        quad([[x, z], [x + sx * R, z], [x + sx * R, z + sz * R], [x, z + sz * R]], [hc, hc, hc, hc]);
+      }
+      const bed = new MeshBasicMaterial({ color: new Color(STONE).multiplyScalar(1.08), transparent: true, userData: { under: true } }); // no light on it: a shade over the lit floor's, as bright through the water
+      this.fog(bed);
+      thinOut(bed, 'bains-fond-abords');
+      this.put(mesh(under), bed, 0, 0, 0);
+    }
     if (water.length) {
       this.put(kept(mesh(water)), this.water, 0, 0, 0);
       this.put(kept(mesh(floor)), this.stone, 0, 0, 0);

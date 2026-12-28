@@ -652,6 +652,10 @@ function updateFog(): void {
   const tiles = fogRevealed ? vision.map(() => 2) : vision;
   const scenery = fogRevealed ? tiles : sceneryVision(tiles);
   updateFogTexture(fog, scenery);
+  if (pools?.mapped) {
+    const mine = world.players[PLAYER].team;
+    pools.outerFog(scenery, [...world.entities.values()].filter((e) => e.owner >= 0 && 'sight' in e.def && world.players[e.owner].team === mine).map((e) => [e.x / FP, e.y / FP, world.sightRadius(e)]), fogRevealed);
+  }
   minimap.fog(tiles, scenery);
   if (!bigBox.hidden) bigMap.fog(tiles, scenery);
   rec.add('fog', performance.now() - t0);
