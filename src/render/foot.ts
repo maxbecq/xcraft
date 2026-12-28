@@ -1,7 +1,7 @@
 import { InstancedMesh, Matrix4, Mesh, type Object3D, Triangle, Vector3 } from 'three';
 
 /** How high over the ground a building's parts still count as its foot, in tiles. */
-const LOW = 0.35;
+const LOW = 0.12;
 /** How far off its wall a fire brought to it stands, in tiles: before it, not in it. */
 const OFF = 0.08;
 
