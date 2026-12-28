@@ -364,6 +364,7 @@ function rebuildThings(full: boolean): void {
     });
   }
   if (!shown.has('grid')) layer.add(grid());
+  if (f.border) layer.add(limit(0.7, 0x10141c), limit(0.35, 0xffc21a));
   const sel = selectionBox();
   if (sel) layer.add(sel);
   drawTop();
@@ -381,6 +382,29 @@ function grid(): LineSegments {
   const l = new LineSegments(g, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false }));
   l.renderOrder = 4;
   return l;
+}
+
+/** The playable ground's limit on a map with a border (the user, 29/12: « un repère clair délimitant la zone jouable »):
+ *  a band on the border's side of it, following the ground and seen through it, so that no playable tile is covered. */
+function limit(wide: number, color: number): Mesh {
+  const n = f.size;
+  const pts: number[] = [];
+  const h = (x: number, y: number) => heightAt(map, Math.min(n - 0.01, Math.max(0, x)), Math.min(n - 0.01, Math.max(0, y))) + 0.2;
+  const quad = (ax: number, ay: number, bx: number, by: number, ox: number, oy: number) => {
+    const [ha, hb] = [h(ax, ay), h(bx, by)];
+    const [cx, cy, dx, dy] = [ax + ox * wide, ay + oy * wide, bx + ox * wide, by + oy * wide];
+    pts.push(ax, ha, ay, bx, hb, by, dx, hb, dy, ax, ha, ay, dx, hb, dy, cx, ha, cy);
+  };
+  for (let i = -1; i <= n; i++) {
+    const [a, b] = [i < 0 ? -wide : i, i === n ? n + wide : i + 1]; // the two ends reach the corners
+    quad(a, 0, b, 0, 0, -1), quad(a, n, b, n, 0, 1);
+    if (i >= 0 && i < n) quad(0, a, 0, b, -1, 0), quad(n, a, n, b, 1, 0);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+  const m = new Mesh(g, new MeshBasicMaterial({ color, side: DoubleSide, depthTest: false, depthWrite: false }));
+  m.renderOrder = color === 0xffc21a ? 6 : 5;
+  return m;
 }
 
 // ---- selection ----
