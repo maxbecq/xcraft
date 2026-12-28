@@ -18,9 +18,35 @@ export interface Stone { type: string; x: number; z: number; yaw: number; size: 
 /** The kinds a map file may stand itself (`stones`). */
 export const STONE_KINDS = ['rocks_a', 'rocks_b', 'gres_tas', 'gres_bloc', 'gres_groupe', 'gres_pointes', 'gres_ronds'];
 
+/**
+ * The border round a map (map file `border`), for the eye only: `width` tiles past each edge, where no one goes.
+ * `tiles`: one string per row of the map and its border together (size + 2 × width each way), a tile a character as in
+ * the editor's files ('0', '1', '2' a level, 'x' a chasm, 'v' one with no floor); those of the map itself are not read.
+ * Drawn in the stead of the land the game made up out there (the user, 28/12: « cette bordure fera partie de la carte et
+ * sera décorable dans l'éditeur. Elle ne sera plus générée automatiquement. »).
+ */
+export interface Border {
+  width: number;
+  tiles: string[];
+}
+
+/** A border's width in tiles: one for all (on trial). */
+export const BORDER_WIDTH = 16;
+
+/** A border's rows, checked (a file read in): its width the game's, each row whole, or undefined. */
+export function borderOf(v: unknown, size: number): Border | undefined {
+  const b = v as Partial<Border> | undefined;
+  const n = size + 2 * BORDER_WIDTH;
+  return b && b.width === BORDER_WIDTH && Array.isArray(b.tiles) && b.tiles.length === n && b.tiles.every((r) => typeof r === 'string' && r.length === n && /^[012xv.]*$/.test(r))
+    ? { width: BORDER_WIDTH, tiles: [...b.tiles] }
+    : undefined;
+}
+
 export interface GameMap {
   width: number;
   height: number;
+  /** The border round it (map file `border`). Rendering only. */
+  border?: Border;
   /** Cliff level of each tile: 0 (low ground) to MAX_LEVEL (the highest ground). */
   level: Uint8Array;
   /** Ramp tiles climb from their level to level + 1 towards this side, or this corner (a ramp across the grid). */

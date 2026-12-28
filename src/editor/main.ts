@@ -11,9 +11,9 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
-import { buildTerrain, drawnBridgeTiles, drawnWings, landed, setBiome, tileColor } from '../terrain';
+import { buildBorder, buildTerrain, drawnBridgeTiles, drawnWings, landed, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
-import { type GameMap, heightAt, rotateTile } from '../map';
+import { type Border, BORDER_WIDTH, type GameMap, heightAt, rotateTile } from '../map';
 import { BIOMES, decorStreets } from '../render/biome';
 import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
@@ -210,7 +210,7 @@ function redrawGround(which: 'all' | [number, number, number, number]): void {
     for (const c of chunks) if (c) (terrainRoot.remove(c), freeMesh(c));
     if (outskirtsPart) (terrainRoot.remove(outskirtsPart), freeMesh(outskirtsPart));
     chunks = new Array(n * n).fill(null);
-    outskirtsPart = buildTerrain(map, undefined, { area: [0, 0, 0, 0], outskirts: true });
+    outskirtsPart = map.border ? buildBorder(map) : buildTerrain(map, undefined, { area: [0, 0, 0, 0], outskirts: true });
     terrainRoot.add(outskirtsPart);
   }
   const [x0, y0, x1, y1] = which === 'all' ? [0, 0, f.size, f.size] : which;
@@ -581,8 +581,25 @@ function restore(from: string[], to: string[]): void {
   changed();
 }
 
+/** A border for the map, as its edges carried on: each tile the map's nearest (a chasm's: low ground). */
+function newBorder(): Border {
+  const n = f.size + 2 * BORDER_WIDTH;
+  const near = (v: number) => Math.min(f.size - 1, Math.max(0, v - BORDER_WIDTH));
+  return { width: BORDER_WIDTH, tiles: Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (isPit(f.tiles[near(y)][near(x)]) ? '0' : f.tiles[near(y)][near(x)])).join('')) };
+}
+
 function setTile(x: number, y: number, c: string): void {
-  if (x < 0 || y < 0 || x >= f.size || y >= f.size) return;
+  if (x < 0 || y < 0 || x >= f.size || y >= f.size) {
+    // The border (map.ts Border): made at the first stroke past an edge. All of it drawn again, with the land beyond.
+    if (Math.min(x, y) < -BORDER_WIDTH || Math.max(x, y) >= f.size + BORDER_WIDTH) return;
+    f.border ??= newBorder();
+    const [bx, by] = [x + BORDER_WIDTH, y + BORDER_WIDTH];
+    const line = f.border.tiles[by];
+    if (line[bx] === c) return;
+    f.border.tiles[by] = line.slice(0, bx) + c + line.slice(bx + 1);
+    groundDirty = 'all';
+    return;
+  }
   const row = f.tiles[y];
   if (row[x] === c) return;
   f.tiles[y] = row.slice(0, x) + c + row.slice(x + 1);
@@ -628,11 +645,12 @@ function apply(x: number, y: number, erase: boolean, first: boolean): void {
       const seen = new Set<number>();
       for (const [bx, by] of brushTiles(x, y)) {
         for (const [cx, cy] of copies(bx, by)) {
-          if (seen.has(cy * f.size + cx)) continue;
-          seen.add(cy * f.size + cx);
+          const key = (cy + BORDER_WIDTH) * 4096 + cx + BORDER_WIDTH;
+          if (seen.has(key)) continue;
+          seen.add(key);
           // Raising or lowering: one step per stroke, not one per frame the pointer stays.
-          if ((ed.paint === 'up' || ed.paint === 'down') && strokeSeen.has(cy * f.size + cx)) continue;
-          strokeSeen.add(cy * f.size + cx);
+          if ((ed.paint === 'up' || ed.paint === 'down') && strokeSeen.has(key)) continue;
+          strokeSeen.add(key);
           setTile(cx, cy, painted(tileOf(f, cx, cy), erase));
         }
       }
@@ -743,7 +761,9 @@ function tileUnder(e: { clientX: number; clientY: number }): [number, number] | 
   if (!p) return null;
   const x = Math.floor(p.x);
   const y = Math.floor(p.z);
-  return x >= 0 && y >= 0 && x < f.size && y < f.size ? [x, y] : null;
+  // Past the edges, the border's tiles: the relief alone is painted there (nothing stands nor goes).
+  const out = ed.tool === 'relief' ? BORDER_WIDTH : 0;
+  return x >= -out && y >= -out && x < f.size + out && y < f.size + out ? [x, y] : null;
 }
 
 const cursor = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), markMat(0xffe080, 0.45));

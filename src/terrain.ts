@@ -244,9 +244,14 @@ export function setBiome(b: Biome): void {
   setRelief(
     a
       ? (x, z) => {
+          [x, z] = [x - noiseOff, z - noiseOff]; // (a map drawn with its border: the map's own dunes)
+          const off = noiseOff;
+          noiseOff = 0;
           const phase = ((x * 0.8 + z * 0.6) / 7) * Math.PI * 2 + noise(x, z, 11, 13) * 5;
           const ridge = Math.pow(0.5 + 0.5 * Math.sin(phase), 2.2);
-          return a * (ridge + noise(x, z, 3, 17) * 0.35 - 0.3) * (b.id === 'lune' ? 1 - zoneAt(x, z) : 1); // the moon's dune zones are flattened
+          const h = a * (ridge + noise(x, z, 3, 17) * 0.35 - 0.3) * (b.id === 'lune' ? 1 - zoneAt(x, z) : 1); // the moon's dune zones are flattened
+          noiseOff = off;
+          return h;
         }
       : null,
   );
@@ -274,7 +279,10 @@ const VIOLET_MINIMAP = new Color(0x8d86a3);
 const VIOLET_RAMP = new Color(0xb592e6);
 
 /** Smooth noise over world positions (not tileable), 0..1. */
-const noise = (x: number, z: number, scale: number, seed: number) => fbm((x / scale) % 1024 / 1024, (z / scale) % 1024 / 1024, 3, 1024, seed);
+/** How far the map being drawn stands from its own tiles' numbers, each way: a map and its border together (withBorder)
+ * are numbered from the border's corner, and take the map's own noise, or the two would not meet. */
+let noiseOff = 0;
+const noise = (x: number, z: number, scale: number, seed: number) => fbm(((x - noiseOff) / scale) % 1024 / 1024, ((z - noiseOff) / scale) % 1024 / 1024, 3, 1024, seed);
 
 /** Colour of a tile for the minimap, in the loaded planet's colours or another's (a map picker's thumbnail). */
 export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Color {
@@ -597,9 +605,41 @@ const LAND_LIGHT = 0.29;
 
 /** `roads`: streets to paint on the ground, a texture over the whole map (see cityRoads). */
 export const buildTerrain = (map: GameMap, roads?: Texture, part: TerrainPart = {}): Group => whole(terrainSteps(map, roads, part));
+/** A map's border alone (the editor draws the map piece by piece): its four sides, and the land beyond. */
+export function buildBorder(map: GameMap): Group {
+  const w = map.border!.width;
+  const [W, H] = [map.width, map.height];
+  const g = new Group();
+  for (const area of [[-w, -w, W + w, 0], [-w, H, W + w, H + w], [-w, 0, 0, H], [W, 0, W + w, H]] as [number, number, number, number][]) g.add(buildTerrain(map, undefined, { area, outskirts: false }));
+  g.add(buildTerrain(map, undefined, { area: [0, 0, 0, 0], outskirts: true }));
+  return g;
+}
 
 /** The same, a row of tiles or so at a time (render/slices.ts): done in one go it held the page two seconds. One at a time. */
 export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart = {}): Steps<Group> {
+  if (!map.border) return yield* terrainOf(map, roads, part);
+  // A map with a border (map.ts Border): the two drawn as one map, numbered from the border's corner and set back by
+  // its width, so they meet without a seam (the ground's pictures, its bumps, the cliffs' rims read the tiles around).
+  // Each step with the map's own noise (noiseOff), and none of it left between two.
+  const w = map.border.width;
+  const [x0, y0, x1, y1] = part.area ?? [-w, -w, map.width + w, map.height + w];
+  noiseOff = w;
+  reliefAt(withBorder(map), 0, 0); // its dunes worked out now, with the map's own noise (kept per map)
+  noiseOff = 0;
+  const steps = terrainOf(withBorder(map), roads, { area: [x0 + w, y0 + w, x1 + w, y1 + w], outskirts: part.outskirts ?? !part.area });
+  for (;;) {
+    noiseOff = w;
+    const r = steps.next();
+    noiseOff = 0;
+    if (r.done) {
+      r.value.position.set(-w, 0, -w);
+      return r.value;
+    }
+    yield;
+  }
+}
+
+function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Steps<Group> {
   map = landed(map);
   const [x0, y0, x1, y1] = part.area ?? [0, 0, map.width, map.height];
   leanMap = map;
@@ -2440,8 +2480,10 @@ class Builder {
       this.fused ||= !!f;
       if (pic) this.pics[this.pos.length / 3 - 1] = pic[i];
       // Ground: planar mapping from above. Walls: along the face, and up it.
-      if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? p[i].z : p[i].x) : p[i].x + p[i].z) / 3, p[i].y / 3);
-      else this.uv.push(p[i].x / 5, p[i].z / 5);
+      // (A map drawn with its border, noiseOff: the pictures laid as on the map alone.)
+      const [x, z] = [p[i].x - noiseOff, p[i].z - noiseOff];
+      if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? z : x) : x + z) / 3, p[i].y / 3);
+      else this.uv.push(x / 5, z / 5);
     }
   }
 
@@ -2999,10 +3041,42 @@ export const overVoid = (map: GameMap, x: number, z: number) =>
   !!map.chasm?.[Math.min(map.height - 1, Math.max(0, Math.floor(z))) * map.width + Math.min(map.width - 1, Math.max(0, Math.floor(x)))];
 
 /** A short band of land beyond the map's edges, under the edge's fog, fading to black (see fogMaterial). Not playable. */
+/** How far the land beyond a map and its border (withBorder) is carried on flat, its last row's: out of any view. */
+const FAR_OUT = 240;
+const bordered = new WeakMap<GameMap, GameMap>();
+
+/** A map with its border round it (map.ts Border), for drawing alone: the border's tiles, the map's own in the middle. */
+function withBorder(map: GameMap): GameMap {
+  const made = bordered.get(map);
+  if (made) return made;
+  const { width: w, tiles } = map.border!;
+  const [W, H] = [map.width + 2 * w, map.height + 2 * w];
+  const big: GameMap = { width: W, height: H, level: new Uint8Array(W * H), ramp: new Array(W * H).fill(null), rampStep: new Uint8Array(W * H), chasm: new Uint8Array(W * H), bottomless: new Uint8Array(W * H) };
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (x >= w && y >= w && x < W - w && y < H - w) {
+        const j = (y - w) * map.width + x - w;
+        [big.level[i], big.ramp[i], big.rampStep[i], big.chasm![i], big.bottomless![i]] = [map.level[j], map.ramp[j], map.rampStep[j], map.chasm?.[j] ?? 0, map.bottomless?.[j] ?? 0];
+        continue;
+      }
+      const c = tiles[y][x];
+      if (c === 'x' || c === 'v') [big.chasm![i], big.bottomless![i]] = [1, c === 'v' ? 1 : 0];
+      else big.level[i] = Number(c) || 0;
+    }
+  }
+  if (!big.chasm!.includes(1)) delete big.chasm; // (a map with none has no such list: the planet's look reads it)
+  if (!big.bottomless!.includes(1)) delete big.bottomless;
+  (big as { flat?: true }).flat = true; // (kept by the map as drawn, landed: a copy)
+  bordered.set(map, big);
+  return big;
+}
+
 function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture): Steps<Group> {
   const b = new Builder();
   const up = new Vector3(0, 1, 0);
-  const OUT = landOut(map);
+  const flat = !!(map as { flat?: true }).flat;
+  const OUT = flat ? 0 : landOut(map);
   const STEP = lavaFlows(map) ? 0.5 : 1; // the map's own step, so each vertex on the edge is one of the ground's (or halfway between two: the edge is straight there); finer for a river's broken banks
   const cache = new Map<number, [Vector3, Color]>();
   const vert = (x: number, z: number): [Vector3, Color] => {
@@ -3029,6 +3103,21 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       const v = [vert(x, z), vert(x + STEP, z), vert(x + STEP, z + STEP), vert(x, z + STEP)];
       b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
     }
+  }
+  if (flat) {
+    // Each tile of the edge, one long piece at its own height and colour; the corners, a square each.
+    const { width: W, height: H } = map;
+    const at = (x: number, z: number): [Vector3, Color] => {
+      const [p, c] = vert(Math.min(W, Math.max(0, x)), Math.min(H, Math.max(0, z)));
+      return [new Vector3(x, p.y, z), c];
+    };
+    const piece = (x0: number, z0: number, x1: number, z1: number) => {
+      const v = [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)];
+      b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
+    };
+    for (let k = 0; k < W; k++) (piece(k, -FAR_OUT, k + 1, 0), piece(k, H, k + 1, H + FAR_OUT));
+    for (let k = 0; k < H; k++) (piece(-FAR_OUT, k, 0, k + 1), piece(W, k, W + FAR_OUT, k + 1));
+    for (const [x, z] of [[-FAR_OUT, -FAR_OUT], [W, -FAR_OUT], [-FAR_OUT, H], [W, H]]) piece(x, z, x + FAR_OUT, z + FAR_OUT);
   }
   // The ground's own look (see buildTerrain), or the edge would show as a change of grain.
   const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
@@ -3105,7 +3194,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
   mat.onBeforeCompile = (shader, r) => {
     prev?.call(mat, shader, r);
     shader.uniforms.fogMap = { value: fog };
-    shader.uniforms.edgeFade = { value: new Vector2(...(lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) };
+    shader.uniforms.edgeFade = { value: new Vector2(...(map.border ? [FAR_OUT - 40, FAR_OUT] as const : lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) }; // (a border, and the land beyond it, as lit as the map)
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')

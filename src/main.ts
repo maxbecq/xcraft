@@ -294,6 +294,8 @@ if (rescued) {
   document.body.append(box);
 }
 const map = world.map;
+// On trial (localStorage xcraft.essai.bordure = 1): a map's border drawn (map.ts Border); without it, the land the game makes up, as before.
+if (localStorage.getItem('xcraft.essai.bordure') !== '1') delete map.border;
 const scene = new Scene();
 scene.background = new Color(biome.background);
 setBiome(biome);

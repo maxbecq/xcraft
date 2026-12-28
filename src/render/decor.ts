@@ -436,7 +436,7 @@ export class Decor {
       }
     }
     if (!currentBiome().sanctuary) this.rampCorners(rampClear, spots); // the sanctuary's ramps are stairs between walls
-    if (!clearOfVoid) this.outskirts(spots); // beyond the edges is space: they would float
+    if (!clearOfVoid && !map.border) this.outskirts(spots); // beyond the edges is space: they would float; a map's border is drawn as it is written, nothing scattered on it
     if (add.fallen) this.fallen(spots, keepClear, add.fallen);
     if (add.rocks) {
       this.heap(spots, keepClear);

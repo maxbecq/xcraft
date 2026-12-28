@@ -1,6 +1,6 @@
 import { DEFS, depthOf, type Faction, FACTIONS, HQ_MINERAL_GAP, typesNow, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
-import { type Dir, type GameMap, RAMP_LENGTH, STEP, STONE_KINDS, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
+import { type Border, borderOf, type Dir, type GameMap, RAMP_LENGTH, STEP, STONE_KINDS, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
 import { CORNERS, type MapFile, type Shape, type StoneSpot, buildMap, hqSlot, mirrored, placeOf, turnsOf } from '../maps';
 import { checkTerrain, parseMap as parseMapText, PLANETS } from '../mapcheck';
 
@@ -47,6 +47,8 @@ export interface MapFile2 {
   units: { type: string; owner: number; at: [number, number] }[];
   /** Regions, variables and triggers (sim/triggers.ts), passed to the game by the export, which runs them (sim/scenario.ts). */
   triggers?: Triggers;
+  /** The border round the map (map.ts Border): painted like the map, where nothing stands nor goes. */
+  border?: Border;
   /** The players counts the game file offers (format 3 `players`), when not all those its symmetry allows (gameCounts). */
   counts?: number[];
 }
@@ -172,7 +174,8 @@ export const isPit = (c: string): boolean => c === 'x' || c === 'v';
 
 /** The level character of a tile ('x', 'v': chasm), or '' off the map. */
 export function tileOf(f: MapFile2, x: number, y: number): string {
-  return x >= 0 && y >= 0 && x < f.size && y < f.size ? f.tiles[y][x] : '';
+  if (x >= 0 && y >= 0 && x < f.size && y < f.size) return f.tiles[y][x];
+  return f.border?.tiles[y + f.border.width]?.[x + f.border.width] ?? ''; // its border's
 }
 
 /** What the big stones were laid out on: the planet, the relief (a chasm the same with or without a floor), the bases and their fields (FNV-1a). */
@@ -188,7 +191,7 @@ const bigStones = (f: MapFile2) => (f.big && f.big.ground === groundPrint(f) ? f
 /** The game's map structure for a format 2 file: the editor's view is the game's own renderer on it. */
 export function toGameMap(f: MapFile2): GameMap {
   const n = f.size;
-  const map: GameMap = { width: n, height: n, level: new Uint8Array(n * n), ramp: new Array(n * n).fill(null), rampStep: new Uint8Array(n * n) };
+  const map: GameMap = { width: n, height: n, level: new Uint8Array(n * n), ramp: new Array(n * n).fill(null), rampStep: new Uint8Array(n * n), ...(f.border ? { border: f.border } : {}) };
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const c = f.tiles[y][x];
@@ -304,6 +307,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     // What the editor wrote and the game took: its counts (when not all its symmetry allows), its triggers.
     ...(def.players.join() !== gameCounts({ symmetry, players: seats }).join() ? { counts: [...def.players] } : {}),
     ...(def.triggers ? { triggers: structuredClone(def.triggers) } : {}),
+    ...(def.border ? { border: structuredClone(def.border) } : {}),
   };
   // Those of the parts opened, laid out on the map's own planet only (maps.ts buildMap).
   const four = def.symmetry === 'auto' && turns.length > 2;
@@ -363,6 +367,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     biome: PLANETS.includes(f.biome as string) ? f.biome! : 'desert',
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
+    ...(borderOf(f.border, size) ? { border: borderOf(f.border, size) } : {}),
     ramps,
     ...(Array.isArray(shapes) ? { shapes } : {}),
     ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => !isPit(f.tiles![y][x])) }),
@@ -646,6 +651,7 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   // The shapes the map was read from, while they still draw this relief: a file read in and written out unchanged
   // is never refused for the rectangles rebuilt from its tiles (Codex 22/12: 600 shapes in, 601 out).
   if (f.shapes && sameRelief(map, f.shapes)) map.terrain = structuredClone(f.shapes);
+  if (f.border) map.border = structuredClone(f.border);
   if (map.terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${map.terrain.length} formes (${MAX_SHAPES} au plus).`);
   return { map, notes };
 }

@@ -1,7 +1,7 @@
 import { type Faction, HQ_MINERAL_GAP } from './data';
 import { IMPORTED, MAX_MAP_ID, mapPrint, parseMap } from './mapcheck';
 import type { Triggers } from './sim/triggers';
-import { type DecorKind, diagonal, type Dir, type GameMap, RAMP_DIRS, RAMP_LENGTH, type RampDir, RAMP_STEP, type Street, SUB, rampTiles, type Tiers, tiersTiles, turnDir, turnFootprint, turnTile } from './map';
+import { type Border, type DecorKind, diagonal, type Dir, type GameMap, RAMP_DIRS, RAMP_LENGTH, type RampDir, RAMP_STEP, type Street, SUB, rampTiles, type Tiers, tiersTiles, turnDir, turnFootprint, turnTile } from './map';
 
 /**
  * Maps are files: one JSON per map in src/maps/ (see src/maps/README.md). They are bundled at build time
@@ -27,6 +27,8 @@ export interface MapFile {
   calm?: [number, number][];
   /** The planet it is played on (render/biome.ts BIOMES id): the map gives it, as a tileset does. */
   biome: string;
+  /** The border round the map, drawn as it is written (map.ts Border): for the eye only. */
+  border?: Border;
   terrain: Shape[];
   /** Streets painted on the ground (player 1's part, turned like the terrain). For the eye only. */
   streets?: Street[];
@@ -582,6 +584,7 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
   ]));
   // The sanctuary planet's scenery (render/biome.ts `sanctuaire`, special: always its own) stands its great gateways.
   if (def.biome === 'sanctuaire') map.sanctuary = true;
+  if (def.border) map.border = def.border;
   map.id = def.id;
   return map;
 }
