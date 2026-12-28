@@ -8934,7 +8934,7 @@ export class EntityRenderer {
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
     if (e.type === 'jormungandr' && serpentShape) {
-      // The Blender coil stays as it is, hidden (it still answers clicks at the unit's place); a living serpent in its
+      // The Blender coil stays as it is, hidden (it answers clicks only while nothing of the serpent shows); a living serpent in its
       // colours is drawn instead. Just summoned (its whole lifetime ahead): it rises out of the ground.
       const materials = { team: teamMaterials[e.owner] ?? teamMaterials[0], map: serpentMap };
       body.visible = false;

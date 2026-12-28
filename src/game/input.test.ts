@@ -218,6 +218,48 @@ describe('what the ray under the cursor skips', () => {
   });
 });
 
+describe('a hidden piece of a model under the cursor', () => {
+  /** What a click takes of a unit made of a piece in a hidden group, in the way, and a body (or none) off the cursor. */
+  function picked(shown: 'body' | 'nothing' | 'effect', piece = false, model = true): Entity | undefined {
+    const unit = { id: 5, def: { kind: 'building' } } as unknown as Entity;
+    const root = new Group();
+    root.userData.id = 5;
+    const [body, held, shield] = [new Group(), new Group(), new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial())];
+    held.visible = piece;
+    held.add(shield);
+    const torso = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    torso.position.x = 3;
+    torso.visible = shown !== 'nothing';
+    torso.userData.noPick = shown === 'effect';
+    body.add(held, torso);
+    body.visible = model;
+    root.add(body);
+    root.updateMatrixWorld(true);
+    const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    camera.position.set(0, 0, 10);
+    camera.updateMatrixWorld(true);
+    return bare({
+      raycaster: new Raycaster(),
+      hooks: { camera: () => camera, roots: () => [root] },
+      world: { entities: new Map([[5, unit]]) },
+      map: { width: 8 },
+      ndc: () => new Vector2(0, 0),
+      caughtAt: () => undefined,
+    }).entityAt(0, 0);
+  }
+
+  it('takes no click (a shield not researched yet), and takes one once it shows', () => {
+    expect(picked('body')).toBeUndefined();
+    expect(picked('body', true)?.id).toBe(5);
+  });
+
+  it('a body hidden whole still answers: a walker in its shut egg, a site before its walls', () => {
+    expect(picked('nothing')?.id).toBe(5);
+    expect(picked('effect')?.id).toBe(5);
+    expect(picked('body', true, false)?.id).toBe(5);
+  });
+});
+
 describe('a god under the cursor', () => {
   // A god in the frame of render/models.ts: its body 1 wide and 3 tall, a wing out to x 1.75, its circle of ether on
   // the ground 6 across; a camera looking down -z.

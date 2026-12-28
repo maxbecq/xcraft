@@ -396,6 +396,13 @@ export class Serpent {
     // Rebuilt each frame: a sphere wide enough for any pose, so it is neither culled nor missed by a click.
     geo.boundingSphere = new Sphere(new Vector3(), LEN + 4);
     this.body = new Mesh(geo, this.skin);
+    // A click meets it as it coils now, not only within the box of the pose it was first measured in (its catch zone, kept).
+    this.body.raycast = (ray, hits) => {
+      const box = geo.boundingBox;
+      geo.boundingBox = null;
+      Mesh.prototype.raycast.call(this.body, ray, hits);
+      geo.boundingBox = box;
+    };
     this.body.castShadow = true;
     this.body.receiveShadow = true;
     this.body.frustumCulled = false;
@@ -863,6 +870,7 @@ export class Serpent {
       this.spines.setMatrixAt(n, m);
     }
     this.spines.instanceMatrix.needsUpdate = true;
+    this.spines.boundingSphere = null; // three keeps the first pose's: a click missed the fins
 
     // The head; its tongue flicks out now and then while it rests.
     this.head.position.copy(pts[0]).sub(origin);

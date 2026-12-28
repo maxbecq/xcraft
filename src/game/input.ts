@@ -29,6 +29,9 @@ const GOD_FEET = 0.6;
 /** That zone is never narrower on screen than this, however far the camera (selection study R8, 05/12). */
 const GOD_MIN_PX = 48;
 const scratch = new Box3();
+/** Whether anything a click may take shows in `o`: not its hidden pieces, its effects, nor a box of hidden material. */
+const drawn = (o: Object3D): boolean =>
+  o.visible && !o.userData.noPick && (((o as Mesh).isMesh && [(o as Mesh).material].flat().every((m) => m.visible)) || o.children.some(drawn));
 
 interface InputHooks {
   camera: () => Camera;
@@ -990,8 +993,16 @@ export class Input {
       // Scaffolding, selection rings and light pools are see-through for clicks, and so is all within a group marked so
       // (a well's sparks, inside its effects group).
       let o: Object3D | null = hit.object;
-      while (o && o.userData.id === undefined && !o.userData.noPick) o = o.parent;
+      let model: Object3D | undefined; // the root's own child the hit is in
+      let unseen = false; // under a hidden piece of it (three's ray meets those too: a shield not researched, a module's link)
+      while (o && o.userData.id === undefined && !o.userData.noPick) {
+        unseen ||= !!model && !model.visible;
+        model = o;
+        o = o.parent;
+      }
       if (!o || o.userData.noPick) continue;
+      // A model hidden whole still answers: a site before its walls, the rock under its mound, a walker in its shut egg.
+      if (unseen && drawn(model!)) continue;
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
