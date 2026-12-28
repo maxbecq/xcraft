@@ -677,9 +677,9 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
       this.setOrder(e, { kind: 'heal', target: t.id });
     } else if (worker && t?.def.kind === 'resource' && t.type === 'minerai') {
       this.setOrder(e, { kind: 'gather', target: t.id, phase: 'go', timer: 0 });
-    } else if (worker && t && t !== e && t.owner === e.owner && t.hp < t.maxHp && t.buildLeft === 0 && repairs(e.type, t) && !(((t.def as BuildingDef).energyRate || (t.def as UnitDef).transport) && this.seatFor(e, t))) {
+    } else if (worker && t && t !== e && t.owner === e.owner && t.hp < t.maxHp && t.buildLeft === 0 && repairs(e.type, t) && !(((t.def as BuildingDef).energyRate || (t.def as UnitDef).transport) && this.boards(e, t) && this.seatFor(e, t))) {
       // An energy building or a transport with a seat left is gone into, never mended (Adrien 27/12): the Réparer button
-      // does that. Full, it is mended.
+      // does that. Full, or not one it may board (a Moissonneur and the Transporteur, Q62), it is mended.
       // Z.doc: a drone repairs Z buildings and machines; the notice: the Serf too, the Esprit buildings only.
       this.setOrder(e, { kind: 'repair', target: t.id, owedM: 0, owedE: 0 });
     } else if (worker && t && t.owner === e.owner && t.def.kind === 'building' && t.buildLeft > 0 && !(t.def as BuildingDef).warp && !(t.def as BuildingDef).absorbs) {

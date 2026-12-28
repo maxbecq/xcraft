@@ -1031,7 +1031,7 @@ export class Input {
 
   /**
    * The thing an order goes to, but for a Transporteur the ray misses, only caught round the cursor: a click beside it
-   * is a move there, no order to get in (Adrien 25/12).
+   * is a move there, no order to get in (Adrien 25/12). Hurt, it stays a target for those that mend it.
    */
   private onBoard(t: Entity | undefined, hits: { e: Entity }[]): Entity | undefined {
     if (t?.type !== 'transporteur' || hits.some((h) => h.e === t)) return t;
