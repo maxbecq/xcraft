@@ -551,7 +551,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Orbe de commandement (notice, Observatoire): reveals a very wide zone. */
   observatoire: { name: 'Observatoire', effect: 'Révèle une très large zone de la carte.', hotkey: 'V', research: 'observatoire', ...BALANCE.abilities.observatoire },
   /** Trône (notice, Relais de canon orbital): a plasma beam from orbit on a point an Espion watches. */
-  canonorbital: { name: 'Canon orbital', effect: 'Un rayon de plasma depuis l\'orbite, sur un point qu\'un Observateur surveille.', hotkey: 'C', research: 'relais', ...BALANCE.abilities.canonorbital },
+  canonorbital: { name: 'Canon orbital', effect: `Un rayon de plasma depuis l'orbite, sur un point qu'un Observateur surveille : ${BALANCE.abilities.canonorbital.damage} dégâts à tout ce qui s'y trouve, armure ignorée.`, hotkey: 'C', research: 'relais', ...BALANCE.abilities.canonorbital },
   /** Trône (notice, Porte de déphasage): the Isdaris units round the point phase out for a while. */
   portedephasage: { name: 'Porte de déphasage', effect: `Les unités Isdaris autour du point se déphasent un moment, jusqu'à ${BALANCE.abilities.portedephasage.supply} de ravitaillement.`, hotkey: 'P', research: 'porte', ...BALANCE.abilities.portedephasage },
   /** Notice: the second, optional step of the Porte de déphasage: the group still phased is sent anywhere, out of phase. */

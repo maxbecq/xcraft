@@ -906,10 +906,14 @@ export function cuveBlast(this: World, e: Entity, impacts: FuseImpact[]): void {
   this.casts.push({ kind: 'explosioncuve', x: e.x, y: e.y });
 }
 
-/** A Canon orbital shot lands: it spares nothing under it. */
+/**
+ * A Canon orbital shot lands: it spares nothing under it, whatever its armour or its shield's (Adrien 28/12: « 1200 points
+ * de dégâts sans prise en compte de l'armure (1200 infligés dans tous les cas) »). Provisional until he answers Q124:
+ * the other protections (invulnerable, phased, Drone protecteur, Régénérant, Nuage de nanites) still count.
+ */
 export function orbitalHit(this: World, s: World['strikes'][number]): void {
   const ab = ABILITIES.canonorbital;
-  for (const t of [...this.entities.values()]) if (t.def.kind !== 'resource' && t.hp > 0 && !t.inside && dist(t.x, t.y, s.x, s.y) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, s.owner);
+  for (const t of [...this.entities.values()]) if (t.def.kind !== 'resource' && t.hp > 0 && !t.inside && dist(t.x, t.y, s.x, s.y) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, s.owner, true);
   this.casts.push({ kind: 'canonorbital', x: s.x, y: s.y });
 }
 

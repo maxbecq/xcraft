@@ -83,6 +83,20 @@ describe('Isdaris tree (notice 1.2-1)', () => {
     expect(w.entities.has(target.id)).toBe(false);
   });
 
+  it("the orbital cannon takes 1200 points, whatever the armour or the shield's (Adrien 28/12)", () => {
+    const w = isdaris();
+    w.players[0].upgrades.bouclier = 3;
+    const god = w.spawn('thor', 1, ...at(60, 60));
+    const temple = w.spawn('temple', 1, 20 * FP, 40 * FP);
+    const shielded = w.spawn('trone', 0, 20 * FP, 20 * FP);
+    expect(w.level(0, 'bouclier')).toBe(3);
+    for (const t of [god, temple, shielded]) {
+      const before = t.hp + t.shield;
+      w.orbitalHit({ owner: 1 - t.owner, x: t.x, y: t.y, left: 0 });
+      expect(before - t.hp - t.shield).toBe(1200);
+    }
+  });
+
   it('the orbital cannon strikes what stands under it when it lands, not what stood there at the order', () => {
     const w = isdaris();
     w.players[0].energy = 1000;

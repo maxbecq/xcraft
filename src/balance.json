@@ -363,7 +363,7 @@
     "renvoi": {"mana": 150, "cooldown": 75, "duration": 40, "range": 5, "radius": 1.5, "max": 300},
     "dephasage": {"cooldown": 90, "duration": 10},
     "observatoire": {"cooldown": 29, "duration": 30, "energy": 0, "radius": 15},
-    "canonorbital": {"cooldown": 300, "duration": 0, "energy": 0, "radius": 2, "damage": 600},
+    "canonorbital": {"cooldown": 300, "duration": 0, "energy": 0, "radius": 2, "damage": 1200},
     "portedephasage": {"cooldown": 300, "duration": 10, "energy": 0, "radius": 6, "supply": 15},
     "murenergie": {"cooldown": 150, "duration": 15, "energy": 0, "radius": 6},
     "envol": {"cooldown": 3, "duration": 0},
