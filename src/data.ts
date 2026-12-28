@@ -56,6 +56,8 @@ export interface Attack {
   burst?: number;
   /** Z Arc électrique: this many targets in all, the bolt leaping from each to the enemy nearest it (Adrien 20/12). */
   targets?: number;
+  /** Each blow is this spell cast: its energy, its rest (Z Accumulateur, Adrien 27/12). */
+  spell?: string;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
   selfHit?: boolean;
   /** Z Canon X-04 (Adrien 20/12): fires at nothing nearer than this, edge to edge. */
@@ -414,6 +416,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Adrien 22/12, backlog 514: no research; set down within 3 tiles of the Espion (23/12). */
   generebalise: { name: 'Générer une balise', effect: `Pose à ${BALANCE.abilities.generebalise.range} cases au plus une Balise (${BALANCE.units.balisecreep.hp} PV, immobile) qui étend le creep sur ${BALANCE.units.balisecreep.power} cases autour d'elle.`, hotkey: 'G', ...(BALANCE.abilities.generebalise as object) } as AbilityDef,
   impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'megaespion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
+  /** Z Accumulateur (Adrien 27/12; its name provisional): its attack (balance weapons.decharge), aimed once or on its
+   * own; `damage` is what each one adds to every other blow its target takes, for `duration`. */
+  decharge: { name: 'Décharge', effect: `Frappe une unité ou un bâtiment ennemi, au sol ou en vol, à ${BALANCE.weapons.decharge.range} cases ou plus selon le niveau du socle ; pendant ${BALANCE.abilities.decharge.duration} s, la cible subit +${BALANCE.abilities.decharge.damage} dégât de toutes les autres attaques, cumulable. Clic droit ou Alt + touche : automatique, jusqu'à épuisement de l'énergie.`, hotkey: 'C', ...(BALANCE.abilities.decharge as object) } as AbilityDef,
   /** Z Accumulateur (Z.doc): an enemy building frozen 20 s (no attack, no production, unhurt); a beacon that deafens
    * living units; allies round the caster unhurt. Energy costs (55, 130, 170) become cooldowns. */
   gel: { name: 'Gel électronique', effect: 'Gèle un bâtiment ennemi : il ne tire plus et ne produit plus pendant un moment.', hotkey: 'G', ...(BALANCE.abilities.gel as object) } as AbilityDef,
@@ -1018,7 +1023,7 @@ const BASE: Record<string, object> = {
   rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', "Un éclair qui rebondit de sa cible sur l'ennemi le plus proche, trois cibles en tout.", { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches. Un seul rayon à la fois sur une même machine : un second Réparateur en prend une autre.', { supreme: 1 }, 'z'),
-  raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
+  raccumulateur: research('Accumulateur', 'C', 'Décharge, puis, selon l’énergie du socle, Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
   rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),
   // Z Accumulateur: the Balise de vacarme, a small invulnerable-free beacon that deafens living units around it.
   // The Espion's Balise (Adrien 22/12, backlog 514): of class M, still, its creep 2 tiles round it. Drawn as the Balise de vacarme for now.
@@ -1218,6 +1223,7 @@ interface WeaponStats {
   /** Lance-flammes: its zone's radius is this, plus as much a socle level, the first counted (Adrien 27/12). */
   burst?: number;
   targets?: number;
+  spell?: string;
   selfHit?: boolean;
   /** No target nearer than this (Canon X-04, Adrien 20/12). */
   minRange?: number;
@@ -1253,6 +1259,7 @@ export function weaponAt(key: string, level: number, aloft = false): Attack | un
   if (w.flame) a.flame = true;
   if (w.burst) a.burst = w.burst * (1 + l);
   if (w.targets) a.targets = w.targets;
+  if (w.spell) a.spell = w.spell;
   if (w.selfHit) a.selfHit = true;
   if (w.minRange) a.minRange = w.minRange;
   return a;
@@ -1273,7 +1280,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
   accumulateur: weaponDef('accumulateur', 'Accumulateur', 'C', 'raccumulateur'),
 };
 /** Z weapons that bring abilities rather than an attack (Accumulateur, Z.doc). */
-export const WEAPON_ABILITIES: Record<string, string[]> = { accumulateur: ['gel', 'vacarme', 'cone', 'gravite'] };
+export const WEAPON_ABILITIES: Record<string, string[]> = { accumulateur: ['decharge', 'gel', 'vacarme', 'cone', 'gravite'] };
 
 const STATS: Record<string, object> = BALANCE.units;
 export const DEFS = Object.fromEntries(

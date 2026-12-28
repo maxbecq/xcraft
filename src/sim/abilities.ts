@@ -1,11 +1,11 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, type DamageClass, DEFS, depthOf, halfOf, isGod, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, type DamageClass, DEFS, depthOf, halfOf, isGod, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef, weaponAt } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
 import { flies, jolted, soars, type Entity, type Order, type World } from './world';
-import { clsOf, type FuseImpact, netted } from './combat';
+import { clsOf, type FuseImpact, kitLevel, netted } from './combat';
 
 /**
  * An ability's cooldown, in ticks. One that costs no energy (neither the caster's nor the player's) starts it only once
@@ -371,7 +371,7 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
 }
 
 const RESOLVED_AIMS = new Set([
-  'gel', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion', 'soinsdivins',
+  'gel', 'decharge', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion', 'soinsdivins',
   'foudre', 'jetdesable', 'teleportgaia', 'teleportgroupe', 'renvoi', 'acidedissolvant',
   'regenerant', 'peauderoc', 'reanimation', 'resurrection',
 ]);
@@ -425,6 +425,14 @@ function teleportPlan(this: World, e: Entity, name: 'teleportgaia' | 'teleportgr
   if (arrivals.length && arrivals.every(({ position }) => !this.hushed(e, ab, name, ...position))) return arrivals;
   // For castAt's message: refused for an arrival inside a Silence des ions, not for want of a place.
   if (arrivals.length) this.castHushed = true;
+}
+
+/** What a Décharge aimed there strikes: the enemy unit or building in view nearest the point, its body within the spell's radius. */
+export function dischargeTarget(this: World, e: Entity, x: number, y: number): Entity | undefined {
+  const r = toFp(ABILITIES.decharge.radius!);
+  return [...this.entities.values()]
+    .filter((t) => t.def.kind !== 'resource' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= r + t.radius)
+    .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
 }
 
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
@@ -579,6 +587,11 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t || targetHushed(t)) return false;
     this.hit(e, t, { damage: ab.damage!, range: 7, cooldown: 0 });
+  } else if (name === 'decharge') {
+    const t = this.dischargeTarget(e, x, y);
+    if (!t || targetHushed(t)) return false;
+    this.hit(e, t, weaponAt('decharge', kitLevel(e))!);
+    e.cooldown = Math.max(e.cooldown, ticks(ab.cooldown)); // one rest with the blows it gives on its own
   } else if (name === 'silence') {
     this.silences.push({ x, y, r: toFp(ab.radius!), until: this.tick + ticks(ab.duration) });
   } else if (name === 'jormungand') {

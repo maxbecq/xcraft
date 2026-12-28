@@ -170,6 +170,8 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Its range grows with its level (équilibreur 05/12): a tower's at its weapon level 2 (provisional, as its Réparateur).
   // A socle whose kit strikes nothing (Accumulateur, Réparateur) keeps up with an attack-move as any unarmed unit (Adrien
   // 22/12, backlog 512).
+  // The Accumulateur's Décharge on its own (Adrien 27/12): a weapon while its energy pays for one more.
+  if (level && e.autoShot && e.kit === 'accumulateur' && e.mana >= toFp(ABILITIES.decharge.mana!)) return weaponAt('decharge', level + e.tier - 1);
   if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1, flies(e)) ?? (e.def.kind === 'unit' ? ESCORT : undefined);
   if (level) return undefined;
   if (e.type === 'scarabee') {
@@ -369,7 +371,7 @@ export function fortify(this: World, u: Entity): void {
   u.hp += extra;
 }
 
-type ProtectedDamage = { damage: number; armor: number; shieldArmor: number };
+type ProtectedDamage = { damage: number; armor: number; shieldArmor: number; extra: number };
 
 /** Credit the latest hit, replacing any owners retained from the preceding batch. */
 export function creditHit(this: World, t: Entity, by: number, tied?: readonly number[]): void {
@@ -399,17 +401,19 @@ function protectedDamage(w: World, t: Entity, damage: number, pierce = false): P
     ? w.level(t.owner, 'bouclier') * BALANCE.rules.upgrades.bouclierArmor : 0;
   const armor = pierce ? 0 : ('armor' in t.def ? t.def.armor : 0)
     + (t.owner >= 0 && (t.def.kind === 'unit' || (t.def.kind === 'building' && w.players[t.owner].faction === 'z')) ? w.armorBonus(t) : 0);
-  return { damage, armor, shieldArmor };
+  // The Décharges on it (Adrien 27/12): so many points more, whatever its armour (provisional: he does not say).
+  const extra = t.shocks.length ? t.shocks.filter((until) => until > w.tick).length * ABILITIES.decharge.damage! : 0;
+  return { damage, armor, shieldArmor, extra };
 }
 
 /** Spends the remaining shield first; body armour applies only to a blow the shield did not absorb. */
-function takeDamage(t: Pick<Entity, 'hp' | 'shield'>, { damage, armor, shieldArmor }: ProtectedDamage): number {
+function takeDamage(t: Pick<Entity, 'hp' | 'shield'>, { damage, armor, shieldArmor, extra }: ProtectedDamage): number {
   if (damage > 0 && t.shield > 0) damage = Math.max(1, damage - shieldArmor);
-  const absorbed = Math.min(t.shield, damage);
+  const absorbed = Math.min(t.shield, damage + extra);
   t.shield -= absorbed;
-  if (damage <= absorbed) return absorbed;
+  if (damage + extra <= absorbed) return absorbed;
   const blocked = absorbed > 0 || armor <= 0 ? 0 : Math.max(armor, idiv(damage * armor * 5, 100));
-  const lost = Math.max(1, damage - absorbed - blocked);
+  const lost = absorbed > 0 ? damage + extra - absorbed : Math.max(1, damage - blocked) + extra;
   const had = Math.max(0, t.hp);
   t.hp -= lost;
   return absorbed + Math.min(lost, had);
@@ -908,6 +912,10 @@ export function strike(this: World, e: Entity, t: Entity): void {
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
   if (sanded) return;
+  if (a.spell) {
+    if (!this.ready(e, a.spell) || this.hushed(e, ABILITIES[a.spell], a.spell, t.x, t.y)) return;
+    this.spendMana(e, a.spell);
+  }
   // With the Trébuchet, a blow every 3.2 s at class S, the others at their own pace (Adrien 23/12).
   const every = trebuchetAt(this, e, t) ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
   e.cooldown = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(every) * 2, 3) : ticks(every);
@@ -1095,6 +1103,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   const hp0 = Math.max(0, t.hp);
   // The Walkyrie's Pourfendeuse (équilibreur 05/12): the armour of what she strikes counts for nothing, gods' too, not buildings'.
   const dealt = this.hurt(t, damage, undefined, e.type === 'walkyrie' && t.def.kind === 'unit');
+  // The Accumulateur's Décharge (Adrien 27/12): every other blow harder for a while, one more each; not this one.
+  if (a.spell === 'decharge') t.shocks = [...t.shocks.filter((until) => until > this.tick), this.tick + ticks(ABILITIES.decharge.duration)];
   // Z Laser lourd (points 324, 351): half a blow against each unit or building the two sweeps cross, its side's units
   // spared (Adrien 27/12), not its buildings (he names the units alone).
   const beamSweep = e.kit === 'laserlourd' ? Math.min(dist(e.x, e.y, t.x, t.y), toFp(a.range)) : undefined;

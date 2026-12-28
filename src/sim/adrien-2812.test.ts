@@ -144,3 +144,98 @@ it('the Accumulateur holds 50, 100, 150, 200, 250 of energy, its spells at the s
     [], ['gel'], ['gel', 'vacarme'], ['gel', 'vacarme', 'cone'], ['gel', 'vacarme', 'cone', 'gravite'],
   ]);
 });
+
+describe("the Accumulateur's attack", () => {
+  const scene = (type = 'quadripode', tier = 1) => {
+    const w = field();
+    const acc = at(w, type, 0, 60, 60, { kit: 'accumulateur', tier, mana: 50 * FP });
+    return { w, acc };
+  };
+  const auto = (w: World, acc: Entity) => w.step([{ player: 0, kind: 'ability', ids: [acc.id], name: 'autodecharge' }]);
+
+  it('6 to all, one more a level, from 6 tiles, a tenth more a level, every 5 s, on the ground and in the air', () => {
+    const levels = [1, 2, 3, 4, 5].map((l) => weaponAt('decharge', l)!);
+    expect(levels.map((a) => a.vs)).toEqual([6, 7, 8, 9, 10].map((d) => Array(6).fill(d)));
+    expect(levels.map((a) => a.range)).toEqual([6, 6.6, 7.2, 7.8, 8.4]);
+    expect([levels[0].cooldown, ABILITIES.decharge.cooldown, ABILITIES.decharge.mana]).toEqual([5, 5, 5]);
+    expect([reaches(levels[0], true), reaches(levels[0], false)]).toEqual([true, true]);
+  });
+
+  it('leaves the enemy be until switched on, then strikes every 5 s till its energy runs out', () => {
+    const { w, acc } = scene();
+    // Of its own regeneration none, to count the blows its 50 pay for.
+    const foe = at(w, 'conseil', 1, 63, 58);
+    run(w, 6);
+    expect([foe.shocks.length, acc.order]).toEqual([0, null]);
+    acc.mana = 15 * FP;
+    const shot = () => w.shots.filter((s) => s.id === acc.id).length;
+    auto(w, acc);
+    expect(acc.autoShot).toBe(true);
+    const blows: number[] = [];
+    for (let i = 0; i < ticks(24); i++) {
+      acc.mana = Math.min(acc.mana, (15 - 5 * blows.length) * FP); // no regeneration
+      w.step([]);
+      if (shot()) blows.push(w.tick);
+    }
+    expect(blows.length).toBe(3);
+    expect(blows.slice(1).map((t, i) => t - blows[i])).toEqual([ticks(5), ticks(5)]);
+    expect(w.weapon(acc)?.escort).toBe(true); // dry: unarmed again
+    auto(w, acc);
+    expect(acc.autoShot).toBe(false);
+  });
+
+  it('is cast once by hand, on a unit or a building, for 5 of energy and 5 s of rest, shared with its own blows', () => {
+    for (const type of ['auxiliaire', 'dirigeable', 'conseil']) {
+      const { w, acc } = scene();
+      const foe = at(w, type, 1, 63, 60);
+      w.step([]);
+      const mana = acc.mana;
+      w.step([{ player: 0, kind: 'ability', ids: [acc.id], name: 'decharge', x: foe.x, y: foe.y }]);
+      w.step([]);
+      expect(foe.shocks.length, type).toBe(1);
+      expect(mana - acc.mana).toBeGreaterThan(4 * FP);
+      expect([w.ready(acc, 'decharge'), acc.cooldown > ticks(4), acc.autoShot]).toEqual([false, true, false]);
+      run(w, 4.5);
+      expect(w.ready(acc, 'decharge')).toBe(false);
+      run(w, 0.6);
+      expect(w.ready(acc, 'decharge')).toBe(true);
+      expect(foe.shocks.length).toBe(1);
+    }
+  });
+
+  it('each blow adds 1 to every other one its target takes for 7 s, armour or not, unit or building; they add up', () => {
+    const { w, acc } = scene();
+    for (const type of ['auxiliaire', 'pegase', 'conseil']) {
+      const foe = at(w, type, 1, 64, 60);
+      const loss = (n = 30) => {
+        const hp = foe.hp;
+        w.hurt(foe, n);
+        return hp - foe.hp;
+      };
+      const [plain, weak] = [loss(), loss(1)];
+      const first = foe.hp;
+      w.hit(acc, foe, weaponAt('decharge', 1)!);
+      const own = first - foe.hp;
+      expect([loss(), loss(1)], type).toEqual([plain + 1, weak + 1]);
+      foe.shocks = [];
+      foe.hp = foe.maxHp;
+      w.hit(acc, foe, weaponAt('decharge', 1)!);
+      expect(foe.maxHp - foe.hp).toBe(own); // not on itself
+      for (let i = 0; i < 4; i++) w.hit(acc, foe, weaponAt('decharge', 1)!);
+      expect(loss()).toBe(plain + 5);
+      w.tick += ticks(7) - 1;
+      expect(loss()).toBe(plain + 5);
+      w.tick += 1;
+      expect(loss()).toBe(plain);
+    }
+  });
+
+  it('adds to what a shield takes too', () => {
+    const w = createMatch(['z', 'isdaris']);
+    const foe = at(w, 'archer', 1, 60, 60);
+    foe.shocks = [w.tick + 100, w.tick + 100];
+    const shield = foe.shield;
+    w.hurt(foe, 5);
+    expect([shield - foe.shield, foe.hp]).toEqual([7, foe.maxHp]);
+  });
+});

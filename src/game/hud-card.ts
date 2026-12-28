@@ -52,7 +52,7 @@ export interface Button {
 
 
 /** The spells that go on their own from their one button, right click (équilibreur 03/12), and the command for it. */
-const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation', filet: 'autofilet', resurrection: 'autoresurrection' };
+const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation', filet: 'autofilet', resurrection: 'autoresurrection', decharge: 'autodecharge' };
 /** A command without its player field. */
 type Order<C = Command> = C extends unknown ? Omit<C, 'player'> : never;
 
@@ -224,7 +224,7 @@ export function buttonsFor(h: Hud): Button[] {
       // gold light running round it while on (any of the selected casters).
       // Équilibreur 03/12: a spell that can go on its own has that one button, its light on while it does (right click).
       const self = AUTO_SPELLS[ab];
-      const auto = isSwitch ? eligible.some((u) => !u.autoOff) : ab === 'reanimation' || ab === 'resurrection' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : ab === 'filet' ? casters.some((u) => u.autoNet) : undefined;
+      const auto = isSwitch ? eligible.some((u) => !u.autoOff) : ab === 'reanimation' || ab === 'resurrection' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : ab === 'filet' ? casters.some((u) => u.autoNet) : ab === 'decharge' ? casters.some((u) => u.autoShot) : undefined;
       const toggle = self ? () => cmd({ kind: 'ability', ids: casters.map((u) => u.id), name: self }) : undefined;
       const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).

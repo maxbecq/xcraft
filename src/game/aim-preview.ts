@@ -4,8 +4,9 @@
  * notice says « alliés compris »: Pluie de feu, Tempête de Zeus…) and some of ours or our allies' stand in it.
  */
 import { CircleGeometry, Mesh, MeshBasicMaterial, RingGeometry, type Scene } from 'three';
-import { ABILITIES, type BuildingDef, halfOf, spell } from '../data';
+import { ABILITIES, type BuildingDef, halfOf, spell, weaponAt } from '../data';
 import { heightAt, type GameMap } from '../map';
+import { kitLevel } from '../sim/combat';
 import { dist, FP, toFp } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { dashedRing, sizeRing } from '../render/placegrid';
@@ -34,7 +35,9 @@ export function aimInfo(w: World, player: number, ids: Iterable<number>, name: s
   const near = (a: Entity, b: Entity) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id;
   const caster = (pool.length ? pool : able).sort(near)[0];
   const ab = spell(name, caster.lvl);
-  const range = ab.range !== undefined && ab.range <= NO_RING ? ab.range : undefined;
+  // The Accumulateur's Décharge reaches further by its socle's level.
+  const reach = name === 'decharge' ? weaponAt(name, kitLevel(caster))!.range : ab.range;
+  const range = reach !== undefined && reach <= NO_RING ? reach : undefined;
   const radius = ab.radius;
   let allies = 0;
   if (radius !== undefined && ABILITIES[name]?.effect?.includes('alliés compris'))

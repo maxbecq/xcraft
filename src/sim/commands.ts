@@ -480,9 +480,9 @@ export function apply(this: World, c: Command): void {
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
       // The Belluaire's Attraper une proie too (équilibreur 05/12); Isis's Résurrection on the same switch as the Réanimation.
-      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet' || c.name === 'autoresurrection') {
-        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
-        const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : 'autoRaise';
+      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet' || c.name === 'autoresurrection' || c.name === 'autodecharge') {
+        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : c.name === 'autodecharge' ? 'decharge' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
+        const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : c.name === 'autodecharge' ? 'autoShot' : 'autoRaise';
         // Not one fallen as this tick's commands begin (point 349): it no longer sways the group's switch.
         const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && this.abilitiesFor(e).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).

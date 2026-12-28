@@ -2648,7 +2648,7 @@ export class Effects {
       // Équilibreur 01/12: the Feu circulaire's zone, and the Zone de protection's (Adrien 20/12), drawn for every player who sees the unit.
       const guard = e.dome > 0;
       const fire = e.type === 'discobole' && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
-      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.veil > 0 || e.burrowed || guard || fire;
+      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.shocks.some((until) => until > world.tick) || e.veil > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, building, r, tall, seed, onBody } = this.frame(e, alpha);
       // Bouclier protecteur: a slow ring of pale blue motes on the ground at the drone's reach (its centre's distance).
@@ -2669,6 +2669,8 @@ export class Effects {
       if (e.reflect > 0) this.holos.put(`${e.id}:renvoi`, 'sphere', foot, Math.max(r + 0.35, ((this.top(e.id) ?? tall) + 0.3) * 0.55), (this.top(e.id) ?? tall) + 0.1, 0xffd860);
       // Ciblage: a small red diamond turning over what is marked, as long as it is (the user 07/12: that the player
       // knows who is marked; render/isfx.ts Holos 'mark').
+      // Provisional: a violet mark over what a Décharge weakens (Adrien 27/12).
+      if (e.shocks.some((until) => until > world.tick)) this.holos.put(`${e.id}:shock`, 'mark', foot, 0.4, (this.top(e.id) ?? tall) + 0.7, 0xa050ff);
       if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.5, (this.top(e.id) ?? tall) + 0.45, 0xff4030);
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
       if (e.phased > 0 && !building && e.type !== 'behemoth') this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
@@ -3539,7 +3541,7 @@ export class Effects {
     if (isd && this.isShot(s.type!, s, from, to, world)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to, world)) return;
-    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
+    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit === 'accumulateur' ? 'arc' : z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
     if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
