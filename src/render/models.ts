@@ -391,6 +391,7 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 // Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
 const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
+const meshyFile = (type: string) => `${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`;
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
@@ -2295,7 +2296,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       const meshy = !new URLSearchParams(location.search).has('proc');
       if (meshy && (STATIC_MESHY.includes(type) || SITE_OF[type])) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
+          const gltf = await loader.loadAsync(meshyFile(type));
           await hdSkin(type, gltf.scene);
           if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
@@ -2386,7 +2387,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       }
       if (meshy && character) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
+          const gltf = await loader.loadAsync(meshyFile(type));
           await hdSkin(type, gltf.scene);
           // the Belluaire's halo (past the tip of his upright lance) out of the measure of his height
           const halo = gltf.scene.getObjectByName('lance_halo');
