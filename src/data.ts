@@ -670,21 +670,22 @@ export const RESERVE_TRIAL: 0 | 3 | 4 = (() => {
 })();
 
 /**
- * Backlog 692, two trials on the Réserve psy's drawing alone (the user 28/12), '1' to see one, off by default.
- * `xcraft.essai.reserve-clic`: a click takes it by its base only, not by the vat standing over it (« réduire la zone
- * cliquable au socle »). `xcraft.essai.reserve-centre`: drawn 0.15 tile further along x and y, down the screen (« décaler
- * le graphique vers le bas pour mieux le centrer sur l'emprise réelle »): its slab ran from 1.46 up to 1.00 down.
+ * Backlog 692, two trials on the Réserve psy's drawing alone (the user 28/12), off by default.
+ * `xcraft.essai.reserve-clic` at 1: a click takes it by its base only, not by the vat standing over it (« réduire la
+ * zone cliquable au socle »). `xcraft.essai.reserve-centre` at 1 or 2: drawn 0.15 or 0.30 tile further along x and y,
+ * down the screen (« décaler le graphique vers le bas pour mieux le centrer sur l'emprise réelle »): its slab ran from
+ * 1.46 up to 1.00 down; at 0.30 its front edge meets the tiles' corner, 1.41 down.
  */
-const reserveTry = (key: string): boolean => {
+const reserveTry = (key: string): string | null => {
   try {
-    return localStorage.getItem(`xcraft.essai.reserve-${key}`) === '1';
+    return localStorage.getItem(`xcraft.essai.reserve-${key}`);
   } catch {
-    return false;
+    return null;
   }
 };
 /** How high a click still takes the Réserve psy, over its ground: its base's top is at 0.64, its vat starts there. */
-export const RESERVE_CLICK = reserveTry('clic') ? 0.65 : Infinity;
-export const RESERVE_SHIFT = reserveTry('centre') ? 0.15 : 0;
+export const RESERVE_CLICK = reserveTry('clic') === '1' ? 0.65 : Infinity;
+export const RESERVE_SHIFT = { 1: 0.15, 2: 0.3 }[reserveTry('centre') ?? ''] ?? 0;
 
 /** What each thing is; its numbers come from balance.json (merged into DEFS below). */
 /**
