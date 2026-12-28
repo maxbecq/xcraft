@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { eggPaint, owned } from './models';
 
@@ -6,11 +6,13 @@ import { eggPaint, owned } from './models';
  * The Drone turning into the base of the building it raises, as the eggs do: rigid plates on hinges, nothing swells nor
  * stretches (the user 28/12: « un processus mécanique exactement comme pour les œufs […] les pans de la benne s'étendent
  * et se déplient par terre »). The sides of its bin come down on the ground, each with the plates packed against it, which
- * unroll from its edge, end over end, then sideways, until they floor the footprint; meanwhile the bin's front lies back,
- * the arm folds over it, bin and cab come down between the tracks; last, the machine goes down a hatch that two shutters close flush.
+ * unroll from its edge, end over end, then sideways, until they floor the footprint but its four corners; meanwhile the
+ * cabin parts in four big blocks, which telescopic arms out of the hull carry to those corners and set down there (the user
+ * 28/12: « que la cabine se divise en quatre grandes structures avec des bras qui viennent les poser plus loin pour
+ * compléter le socle »); last, the machine goes down a hatch that two shutters close flush.
  * Everything is laid out in the model's frame (`machine`, +z ahead), the sizes measured on drone-meshy.glb.
  */
-const OPEN = [0.1, 1.1], ARM = [0.55, 1.2], SINK = [0.6, 1.1], SETTLE = [1.3, 2];
+const OPEN = [0.1, 1.1], ARM = [0.55, 1.2], SINK = [1.7, 2.3], SETTLE = [1.3, 2];
 /** A plate's own turn, and how long after the one before it (s). */
 const TURN = 0.38, NEXT = 0.22;
 /** A quarter of the floor after the other, its corner plates opening as one (s). */
@@ -30,6 +32,7 @@ const ARM_FOLD = [-1.7, 2, -1.87];
  * laid across a plate of the floor, and two whole panels, a vent with its lamp in the player's colour and a plain one. */
 const STRAPPED = [1040, 470, 1470, 1790], PANELS = [[524, 330, 976, 892], [522, 1132, 978, 1624]];
 
+const [_s, _h, _e, _k, _u, _d, _z] = [0, 0, 0, 0, 0, 0, 1].map((z) => new Vector3(0, 0, z));
 const ramp = (t: number, a: number, b: number) => MathUtils.smootherstep(t, a, b);
 
 /** The triangles of `mesh` sorted by `sort` (its connected pieces' bounds in `frame`, then each triangle's middle), each lot
@@ -97,12 +100,48 @@ function plate(wide: number, reach: number, n: number): BufferGeometry {
   }));
 }
 
+/** The blocks: when they part, how long each is carried at least, how long after the one before; how high over the ground they go. */
+const PART = 1.25, CARRY = 1.7, AFTER = 0.18, LIFT = 0.4;
+/** An arm's reach out to its block, and back into the hull (s); its two links are of `TUBE` long tubes, one inside the other. */
+const REACH = 0.55, TUBE = 0.5, TUBES = 3;
+
+/** `mesh` cut in two by the plane where `axis` is `at`, its paint as it was: what lies under it, what lies over it. */
+export function cut(mesh: Mesh, axis: 0 | 1 | 2, at: number): [Mesh, Mesh] {
+  const g = mesh.geometry, names = Object.keys(g.attributes);
+  const corner = (i: number) => names.map((n) => Array.from({ length: g.getAttribute(n).itemSize }, (_, c) => g.getAttribute(n).getComponent(i, c)));
+  const where = names.indexOf('position');
+  return [-1, 1].map((s) => {
+    const out: number[][] = names.map(() => []);
+    for (let t = 0; t < (g.index?.count ?? g.getAttribute('position').count); t += 3) {
+      const tri = [0, 1, 2].map((j) => corner(g.index ? g.index.getX(t + j) : t + j));
+      const poly: number[][][] = [];
+      tri.forEach((a, j) => {
+        const b = tri[(j + 1) % 3], da = s * (a[where][axis] - at), db = s * (b[where][axis] - at);
+        if (da >= 0) poly.push(a);
+        if (da * db < 0) poly.push(a.map((v, n) => v.map((x, c) => x + ((b[n][c] - x) * da) / (da - db))));
+      });
+      for (let j = 2; j < poly.length; j++) for (const p of [poly[0], poly[j - 1], poly[j]]) p.forEach((v, n) => out[n].push(...v));
+    }
+    const piece = new BufferGeometry();
+    names.forEach((n, i) => piece.setAttribute(n, new BufferAttribute(new Float32Array(out[i]), g.getAttribute(n).itemSize)));
+    const o = new Mesh(piece, mesh.material);
+    o.castShadow = o.receiveShadow = true;
+    return o;
+  }) as [Mesh, Mesh];
+}
+
+/** A quarter of the cabin on its plate of the floor: where it leaves from and lands, its top over its foot, when it goes; the
+ * arm that carries it: its shoulder, its two links' tubes, its hand. */
+type Block = { o: Group; from: Vector3; to: Vector3; top: number; start: number; carry: number; walls: Group; side: number; ahead: number; shoulder: Vector3; links: Mesh[][]; joints: Object3D[] };
+
 type Hinge = { o: Object3D; axis: 'x' | 'z'; from: number; start: number; turn: number };
 
 export class ZBase {
   private readonly top = new Group();
-  /** The bin's front, hinged at its bottom edge. */
-  private readonly front = new Group();
+  private readonly blocks: Block[] = [];
+  private readonly cabin = new Group();
+  private readonly arms = new Group();
+  private readonly steel = owned(new MeshStandardMaterial({ color: 0x4a525b, roughness: 0.45, metalness: 0.6 }));
   private readonly hinges: Hinge[] = [];
   /** A pack: where it starts from, as far in from its place on the ground as `inside`, as high as `up`; when it comes out. */
   private readonly packs: { o: Object3D; inside: number; up: number; span: number[] }[] = [];
@@ -129,10 +168,9 @@ export class ZBase {
     if (skin) this.mat.customProgramCacheKey = skin.customProgramCacheKey;
     if (eggPaint) Object.assign(this.mat, eggPaint, { roughnessMap: null, metalnessMap: null, emissiveMap: null });
     this.mat.color.setRGB(0.6, 0.66, 0.76); // the machine's own dark steel
-    machine.add(this.top, this.floor);
+    machine.add(this.top, this.floor, this.cabin, this.arms);
     this.joints = ['zepaule', 'zcoude', 'zpoignet'].map((n) => machine.getObjectByName(n)).filter((o): o is Object3D => !!o);
-    this.front.position.y = RIM_Y;
-    this.top.add(this.front);
+    const cab: Mesh[] = [];
     const sides: [string, Mesh][] = [];
     for (const name of ['corps', 'cyan_drone_glow', 'feu_drone_glow']) {
       const mesh = machine.getObjectByName(name) as Mesh | undefined;
@@ -140,15 +178,19 @@ export class ZBase {
       const lots = split(mesh, machine, (lo, hi, mid) => {
         if ((lo.y + hi.y) / 2 < 0.2) return 'hull';
         const side = mid.x > 0 ? 'right' : 'left';
-        if (hi.x - lo.x > 0.4 && hi.y > 0.45) return Math.abs(mid.x) > 0.17 ? side : mid.z < -0.42 ? 'tail' : mid.z > -0.08 ? 'front' : 'top';
+        if (hi.x - lo.x > 0.4 && hi.y > 0.45) return Math.abs(mid.x) > 0.17 ? side : mid.z < -0.42 ? 'tail' : 'cab';
         // Its corner posts and its lamps go with its sides.
-        return lo.y > 0.3 && hi.x - lo.x < 0.1 && Math.abs(mid.x) > 0.15 && mid.z < 0.05 ? side : 'top';
+        if (lo.y > 0.3 && hi.x - lo.x < 0.1 && Math.abs(mid.x) > 0.15 && mid.z < 0.05) return side;
+        return Math.max(-lo.z, hi.z) < 0.08 ? 'top' : 'cab'; // the arm's own foot stays
       });
       for (const [lot, piece] of lots) {
+        if (lot === 'cab') {
+          cab.push(piece);
+          continue;
+        }
         if (name !== 'corps') this.lamps.push(piece);
-        if (lot === 'front') piece.position.y = -RIM_Y;
-        else if (lot !== 'hull' && lot !== 'top') sides.push([lot, piece]);
-        (lot === 'front' ? this.front : lot === 'top' ? this.top : machine).add(piece);
+        if (lot !== 'hull' && lot !== 'top') sides.push([lot, piece]);
+        (lot === 'top' ? this.top : machine).add(piece);
       }
       // Its own place is a bone of the machine's one skin (models.ts rigidSkin): nothing of it is drawn there any more.
       mesh.scale.setScalar(0);
@@ -161,7 +203,7 @@ export class ZBase {
     // The packs: one against each side of the bin and its tail, one flat under the cab, whose plates carry the corners'.
     const [ahead, behind] = [half - NOSE, half + TAIL];
     let last = 0;
-    const later: [Object3D, number, number, number, number, number][] = [];
+    const later: [Object3D, number, boolean, number, number, number, number][] = [];
     const pack = (yaw: number, x: number, z: number, wide: number, reach: number, inside: number, up: number, span: number[], right: number, left: number, wall?: string) => {
       const n = Math.max(1, Math.ceil(reach / PACK)), d = reach / n;
       const root = new Group();
@@ -175,7 +217,7 @@ export class ZBase {
       for (let k = 0; k < n; k++) {
         const o = this.leaf(from, plate(wide, d, k + this.packs.length), k ? d : 0);
         this.hinges.push({ o, axis: 'x', from: k ? -Math.PI : wall ? -Math.PI / 2 : 0, start: k ? span[1] + NEXT * (k - 1) : span[0], turn: k ? TURN : span[1] - span[0] });
-        later.push([o, this.packs.length < 3 ? 2 * this.packs.length - 2 : 0, wide, d, right, left]);
+        later.push([o, this.packs.length < 3 ? 2 * this.packs.length - 2 : 0, this.packs.length < 3 && k === n - 1, wide, d, right, left]);
         if (!k && wall) {
           // The bin's own side stands against its first plate, and lies down with it.
           slide.position.set(0, up, -inside);
@@ -198,12 +240,17 @@ export class ZBase {
     this.doors = [1, -1].map((s) => this.leaf(this.floor, plate(NOSE - TAIL, HX, 1).rotateY((s * Math.PI) / 2).translate(0, 0, (NOSE + TAIL) / 2), 0));
     // The corners', folded over on their plates, opened once those are down, a quarter of the floor after the other.
     let end = last;
-    for (const [o, quarter, wide, d, ...sides] of later)
+    for (const [o, quarter, far, wide, d, ...sides] of later)
       sides.forEach((reach, i) => {
         if (reach < 0.02) return;
         const s = i ? -1 : 1, n = Math.ceil(reach / wide), w = reach / n;
         let from = o;
-        for (let k = 0; k < n; k++) {
+        if (far) {
+          // The footprint's corner: a block's.
+          const right = quarter === 0 ? 1 : -1, ahead = right * (i ? 1 : -1);
+          this.block(cab, right, ahead, plate(d, w, 1 + quarter + i).translate(0, 0, -w / 2), d, w, last + QUARTER * (quarter + i) + NEXT * (n - 2) + TURN, new Vector3(right * (half - d / 2), FLOOR, ahead * (half - w / 2)));
+        }
+        for (let k = 0; k < n - +far; k++) {
           const g = plate(d, w, k + i + this.hinges.length).rotateY((s * Math.PI) / 2);
           const at = k ? s * w : (s * wide) / 2;
           const leaf = this.leaf(from, k ? g : g.translate(0, 0, d / 2), 0);
@@ -214,10 +261,86 @@ export class ZBase {
         }
         end = Math.max(end, last + QUARTER * (quarter + i) + NEXT * (n - 1));
       });
-    this.shut = end + TURN;
+    for (const g of cab) g.geometry.dispose();
+    this.shut = Math.max(end + TURN, ...this.blocks.map((b) => b.start + b.carry + REACH));
     this.length = this.shut + 1.1;
-    this.body = machine.children.filter((o) => o !== this.floor && !sides.some(([, p]) => p === o)).map((o) => [o, o.position.y]);
+    this.body = machine.children.filter((o) => ![this.floor, this.cabin, this.arms].includes(o as Group) && !sides.some(([, p]) => p === o)).map((o) => [o, o.position.y]);
     this.step(0);
+  }
+
+  /** The quarter of `cab` on that side and that end, walled where it is cut, on its `pallet` of the floor, and its arm. */
+  private block(cab: Mesh[], side: number, ahead: number, pallet: BufferGeometry, wide: number, long: number, ready: number, to: Vector3): void {
+    const o = new Group();
+    for (const mesh of cab) {
+      const half = cut(mesh, 0, 0)[side > 0 ? 1 : 0], piece = cut(half, 2, SPLIT)[ahead > 0 ? 1 : 0];
+      half.geometry.dispose();
+      if (piece.geometry.getAttribute('position').count) o.add(piece);
+      else piece.geometry.dispose();
+    }
+    const box = new Box3().setFromObject(o), c = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+    for (const piece of o.children) (piece as Mesh).geometry.translate(-c.x, -box.min.y, -c.z);
+    // Closed by plates of its own height where it was cut; the bin's halves, whose sides are down on the ground, all round.
+    const walls = new Group();
+    o.add(walls);
+    const wall = (wide: number) => plate(wide, size.y, 2).rotateX(-Math.PI / 2);
+    for (const s of ahead > 0 ? [-1] : [-1, 1]) {
+      this.leaf(walls, wall(size.z).rotateY((s * side * Math.PI) / 2).translate((s * side * size.x) / 2, 0, 0), 0);
+      this.leaf(walls, wall(size.x).rotateY(s * ahead > 0 ? 0 : Math.PI).translate(0, 0, (s * ahead * size.z) / 2), 0);
+    }
+    if (ahead < 0) this.leaf(walls, plate(size.x, size.z, 2).translate(0, size.y, -size.z / 2), 0);
+    // Wider than its corner plate on the smallest footprints: over the rest of the floor, not out of it.
+    const over = new Vector3(side * Math.max(0, size.x + THICK - wide) / 2, 0, ahead * Math.max(0, size.z + THICK - long) / 2);
+    this.leaf(o, pallet.translate(over.x, 0, over.z), 0);
+    this.cabin.add(o);
+    const bar = (x: number, y: number, z: number, at = 0) => {
+      const m = this.leaf(this.arms, new BoxGeometry(x, y, z).translate(0, 0, at), 0);
+      m.material = this.steel;
+      return m;
+    };
+    const links = [0, 1].map((l) => Array.from({ length: TUBES }, (_, k) => {
+      const w = 0.085 - 0.017 * k - 0.012 * l;
+      return bar(w, w, TUBE, TUBE / 2);
+    }));
+    const joints = [0.12, 0.1, 0.11].map((w, k) => (k < 2 ? bar(w, w, w) : bar(0.16, 0.035, 0.16)));
+    const start = PART + AFTER * this.blocks.length;
+    // Set down once the floor has come up to its corner: it completes it.
+    this.blocks.push({ o, walls, carry: Math.max(CARRY, ready - start + 0.15), from: new Vector3(c.x, box.min.y, c.z), to: to.sub(over), top: size.y, start, side, ahead, shoulder: new Vector3(side * 0.16, 0.2, SPLIT + ahead * 0.2), links, joints });
+  }
+
+  /** The blocks and their arms `t` seconds in, the hull `dug` into the ground. */
+  private carry(t: number, dug: number): void {
+    for (const b of this.blocks) {
+      const u = MathUtils.clamp((t - b.start) / b.carry, 0, 1), away = ramp(u, 0.12, 0.82);
+      // Out of the others first, up, over to its corner, then straight down on it.
+      b.o.position.lerpVectors(b.from, b.to, away);
+      b.o.position.x += b.side * 0.1 * ramp(u, 0, 0.15) * (1 - away);
+      b.o.position.z += b.ahead * 0.1 * ramp(u, 0, 0.15) * (1 - away);
+      b.o.position.y = MathUtils.lerp(b.from.y, b.to.y, ramp(u, 0.72, 1)) + LIFT * ramp(u, 0.03, 0.4) * (1 - ramp(u, 0.72, 1));
+      b.walls.position.y = -0.24 * (1 - ramp(t, 0.2, 0.9)); // out of the hull
+      const out = ramp(t, b.start - REACH, b.start) * (1 - ramp(t, b.start + b.carry + 0.05, b.start + b.carry + REACH));
+      const show = out > 0;
+      for (const m of [...b.links.flat(), ...b.joints]) m.visible = show;
+      if (!show) continue;
+      // Its hand from the hull to the block's top, its elbow from flat along the hull to high over it.
+      const s = _s.copy(b.shoulder);
+      s.y -= dug;
+      const hand = _h.copy(b.o.position);
+      hand.y += b.top + 0.02;
+      hand.lerpVectors(_e.copy(s).add(_k.set(0, 0, b.ahead * 0.12)), hand, out);
+      const way = _k.subVectors(hand, s), d = way.length(), long = MathUtils.clamp(d * 0.6, TUBE, TUBE * TUBES * 0.94);
+      way.normalize();
+      const up = _u.set(0, out, -b.ahead * (1 - out) * 0.6);
+      up.addScaledVector(way, -up.dot(way)).normalize();
+      const elbow = _e.lerpVectors(s, hand, 0.5).addScaledVector(up, Math.sqrt(Math.max(0, long * long - (d * d) / 4)));
+      [s, elbow, hand].forEach((p, i) => b.joints[i].position.copy(p));
+      b.links.forEach((tubes, l) => {
+        const [p, q] = l ? [elbow, hand] : [s, elbow], dir = _d.subVectors(q, p).normalize();
+        tubes.forEach((o, k) => {
+          o.position.copy(p).addScaledVector(dir, ((long - TUBE) * k) / (TUBES - 1));
+          o.quaternion.setFromUnitVectors(_z, dir);
+        });
+      });
+    }
   }
 
   private leaf(parent: Object3D, g: BufferGeometry, z: number): Mesh {
@@ -232,6 +355,7 @@ export class ZBase {
    * would stick out from under a round building, then vanish. */
   step(t: number, left = Infinity): void {
     this.floor.position.y = -0.1 * (1 - ramp(left, 0.3, 1.1));
+    this.cabin.position.y = -0.5 * (1 - ramp(left, 0.3, 1.5));
     if (this.done) return;
     const arm = ramp(t, ARM[0], ARM[1]);
     this.joints.forEach((j, i) => j.rotation.set(ARM_FOLD[i] * arm, 0, 0));
@@ -242,7 +366,7 @@ export class ZBase {
     const out = ramp(t, this.shut + 0.5, this.length);
     this.doors.forEach((o, i) => o.position.set((i ? -1 : 1) * HX * (1 - out), t < this.shut ? -0.06 : FLOOR - 0.003 - 0.012 * (1 - out), 0));
     for (const o of this.lamps) o.visible = t < this.shut;
-    this.front.rotation.x = (-Math.PI / 2) * ramp(t, OPEN[0], SINK[0]);
+    this.carry(t, dug);
     // Out over the tracks first, then down.
     for (const { o, inside, up, span: [a, b] } of this.packs) {
       const mid = (a + b) / 2;
@@ -256,6 +380,8 @@ export class ZBase {
   private settle(): void {
     this.done = true;
     for (const [o] of this.body) o.visible = false; // under its shutters
+    this.arms.traverse((o) => o instanceof Mesh && o.geometry.dispose());
+    this.arms.clear();
     this.floor.updateWorldMatrix(true, true);
     const inv = this.floor.matrixWorld.clone().invert();
     const parts: BufferGeometry[] = [], old: BufferGeometry[] = [];

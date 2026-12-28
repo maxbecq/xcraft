@@ -64,6 +64,15 @@ describe('the Drone unfolding into a base (681)', () => {
     expect(hit / n / n).toBeGreaterThan(0.9); // the rest: the joints between the plates
     const box = new Box3().setFromObject(d);
     for (const k of [box.max.x, box.max.z, -box.min.x, -box.min.z]) expect(k).toBeCloseTo(half, 1);
-for (const n of ['ztourelle', 'ztracks']) expect(new Box3().setFromObject(d.getObjectByName(n)!).max.y, n).toBeLessThan(0.03); // the machine down its hatch
+    // The user 28/12: « que la cabine se divise en quatre grandes structures avec des bras qui viennent les poser plus loin »: one at each corner.
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      let top = 0;
+      for (let i = 0; i < 25; i++) {
+        ray.set(new Vector3(x * (half - 0.02 - (i % 5) * 0.05), 3, z * (half - 0.02 - Math.floor(i / 5) * 0.09)), new Vector3(0, -1, 0));
+        top = Math.max(top, ray.intersectObject(d, true)[0]?.point.y ?? 0);
+      }
+      expect(top, `corner ${x} ${z}`).toBeGreaterThan(0.2);
+    }
+    for (const n of ['ztourelle', 'ztracks']) expect(new Box3().setFromObject(d.getObjectByName(n)!).max.y, n).toBeLessThan(0.03); // the machine down its hatch
   });
 });
