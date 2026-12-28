@@ -1013,7 +1013,7 @@ const BASE: Record<string, object> = {
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
   lanceflammes: research('Lance-flammes', 'F', 'Jet de flammes pour les socles, choisi à leur construction : brûle les ennemis au sol sur sa ligne et dans une zone autour de sa cible, plus large à chaque niveau de socle.', undefined, 'z'),
   rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
-  rjetsonique: research('Jet sonique', 'J', `Bande de son de ${String(BALANCE.weapons.jetsonique.line).replace('.', ',')} case de large, qui frappe tout ce qu’elle touche au sol jusqu’à sa cible, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.`, { supreme: 1 }, 'z'),
+  rjetsonique: research('Jet sonique', 'J', `Bande de son de ${String(BALANCE.weapons.jetsonique.line).replace('.', ',')} case de large, qui frappe tout ce qu’elle touche au sol jusqu’à sa cible, alliés compris ; sur un socle volant, frappe aussi en l’air ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.`, { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', "Un éclair qui rebondit de sa cible sur l'ennemi le plus proche, trois cibles en tout.", { supreme: 1 }, 'z'),
@@ -1209,6 +1209,8 @@ interface WeaponStats {
   ranges?: number[];
   cooldown: number;
   air?: boolean;
+  /** Reaches flyers from a flying socle only (Adrien 27/12: Jet sonique, Laser lourd), the ground from any. */
+  airAloft?: boolean;
   splash?: number;
   /** Jet sonique: its band's width at level 1. */
   line?: number;
@@ -1237,14 +1239,15 @@ const extend = (table: number[], level: number) => {
   return level <= n ? table[level - 1] : table[n - 1] + (level - n) * (n > 1 ? table[n - 1] - table[n - 2] : 0);
 };
 /** A Z weapon at a level (1 to 5: the socle's), with its damage against each class and its range. Damage grows by the
- * same step every level, the fifth too (équilibreur 06/12). */
-export function weaponAt(key: string, level: number): Attack | undefined {
+ * same step every level, the fifth too (équilibreur 06/12). `aloft`: on a flying socle. */
+export function weaponAt(key: string, level: number, aloft = false): Attack | undefined {
   const w = WEAPON_STATS[key];
   if (!w.vs) return undefined;
   const l = Math.min(5, Math.max(1, level));
   const vs = w.vs.map((d) => socleLevel(d, l));
   const a: Attack = { damage: vs[0], vs, range: w.ranges ? extend(w.ranges, l) : socleRange(w.range, l), cooldown: w.cooldown };
-  if (w.air !== undefined) a.air = w.air;
+  const air = w.airAloft ? aloft : w.air;
+  if (air !== undefined) a.air = air;
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
   if (w.flame) a.flame = true;

@@ -170,7 +170,7 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Its range grows with its level (équilibreur 05/12): a tower's at its weapon level 2 (provisional, as its Réparateur).
   // A socle whose kit strikes nothing (Accumulateur, Réparateur) keeps up with an attack-move as any unarmed unit (Adrien
   // 22/12, backlog 512).
-  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1) ?? (e.def.kind === 'unit' ? ESCORT : undefined);
+  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1, flies(e)) ?? (e.def.kind === 'unit' ? ESCORT : undefined);
   if (level) return undefined;
   if (e.type === 'scarabee') {
     if (this.level(e.owner, 'scarabeassaut')) return BALANCE.rules.upgrades.scarabeAttack;
@@ -1128,7 +1128,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   // Armée des enfers (notice): a ghost vanishes once it has dealt its share of damage (or when its time is up).
   if (e.type === 'fantome' && (e.dealt += dealt) >= U.fantomeDamage) e.hp = 0;
   // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc), and
-  // every building (équilibreur 06/12), not flyers; the band a.line wide (Adrien 22/12, backlog 507: 0.5; +0.2 a socle level, 05/12), a body on it
+  // every building (équilibreur 06/12), flyers only from a flying socle (Adrien 27/12); the band a.line wide (Adrien 22/12, backlog 507: 0.5; +0.2 a socle level, 05/12), a body on it
   // once it overlaps it (a building as the circle in its footprint). On a Tourelle or an Assimilateur it spares its
   // side's buildings, on a socle it does not (équilibreur 06/12, 19 h 52).
   if (a.line) {
@@ -1138,7 +1138,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     const len2 = lx * lx + ly * ly || 1;
     for (const o of [...this.entities.values()]) {
       // The target itself (o === t) took the blow above, whoever it is: only the band's others are sorted here.
-      if (o === e || o === t || (o.def.kind !== 'unit' && o.def.kind !== 'building') || o.hp <= 0 || o.inside || flies(o)) continue;
+      if (o === e || o === t || (o.def.kind !== 'unit' && o.def.kind !== 'building') || o.hp <= 0 || o.inside || !hits(a, o)) continue;
       if (tower && o.def.kind === 'building' && o.owner >= 0 && !this.hostile(e.owner, o.owner)) continue;
       const k = (o.x - e.x) * lx + (o.y - e.y) * ly;
       if (k <= 0 || k >= len2) continue;

@@ -4061,7 +4061,7 @@ export class AI {
   private kitAllowed(def: UnitDef, k: string): boolean {
     const kit = WEAPONS[k];
     // The Déchiqueteur reaches flyers on a flying socle.
-    return !!def.weapons?.includes(k) && !(kit.research && !this.world.level(this.player, kit.research)) && (!this.enemyAir || !kit.attack || reaches(weaponAt(k, 1) ?? kit.attack, true));
+    return !!def.weapons?.includes(k) && !(kit.research && !this.world.level(this.player, kit.research)) && (!this.enemyAir || !kit.attack || reaches(weaponAt(k, 1, def.flying) ?? kit.attack, true));
   }
 
   /** Z: this socle can be paid with one of the weapons it may get (with none of them: the machine gun). */
@@ -4087,7 +4087,7 @@ export class AI {
     // Energy piling up: the weapons that spend it weigh three times as much.
     // And by how it fits the enemy's army as seen (strategy's doctrine): the Z socles all share their weapons, so the
     // table of counters, which weighs unit types, never bent the Z army at all; it weighs their weapons instead.
-    const weighted = kits.map(([k, wgt]): [string, number] => [k, Math.max(1, Math.round((energy >= 300 && WEAPONS[k].cost.energy > 0 ? wgt * 3 : wgt) * (this.doctrine === LEGACY ? 1 : this.kitFit(k))))]);
+    const weighted = kits.map(([k, wgt]): [string, number] => [k, Math.max(1, Math.round((energy >= 300 && WEAPONS[k].cost.energy > 0 ? wgt * 3 : wgt) * (this.doctrine === LEGACY ? 1 : this.kitFit(k, def.flying))))]);
     const total = weighted.reduce((n, [, wgt]) => n + wgt, 0);
     let k = this.trained % Math.max(1, total);
     return weighted.find(([, wgt]) => (k -= wgt) < 0)?.[0];
@@ -4097,8 +4097,8 @@ export class AI {
    * How a Z weapon fits the enemy's army seen (scout): its damage to the classes seen over its best, doubled at most;
    * three times as much against an army mostly of flyers if it reaches them, a third if not. 1 with nothing seen.
    */
-  private kitFit(k: string): number {
-    const a = WEAPONS[k].attack;
+  private kitFit(k: string, aloft?: boolean): number {
+    const a = weaponAt(k, 1, aloft);
     let total = 0;
     let air = 0;
     let fit = 0;

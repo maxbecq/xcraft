@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, type UnitDef, weaponAt } from '../data';
+import { DEFS, reaches, type UnitDef, weaponAt } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
@@ -80,5 +80,21 @@ describe('Lance-flammes: a zone round its target, on top of its line', () => {
     w.hit(socle, house, w.weapon(socle)!);
     expect([house.x - house.radius, house.y]).toEqual([62 * FP, 61 * FP]);
     expect(mason.maxHp - mason.hp).toBe(21);
+  });
+});
+
+describe('Jet sonique', () => {
+  const jet = (type: string) => {
+    const w = field();
+    const socle = at(w, type, 0, 60, 60, { kit: 'jetsonique' });
+    const [flyer, walker] = [at(w, 'dirigeable', 1, 61.5, 60), at(w, 'auxiliaire', 1, 61.5, 60)];
+    w.hit(socle, at(w, 'auxiliaire', 1, 63, 60), w.weapon(socle)!);
+    return [reaches(w.weapon(socle)!, true), reaches(w.weapon(socle)!, false), flyer.hp < flyer.maxHp, walker.hp < walker.maxHp];
+  };
+
+  it('strikes the ground and the air from a flying socle, the ground alone from one that walks or a Tourelle', () => {
+    expect(jet('coleoptere')).toEqual([true, true, true, true]);
+    expect(jet('mastodonte')).toEqual([true, true, true, true]);
+    for (const type of ['quadripode', 'hexapode', 'octopode', 'tourelle']) expect(jet(type), type).toEqual([false, true, false, true]);
   });
 });
