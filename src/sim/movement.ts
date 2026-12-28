@@ -1,6 +1,6 @@
 /** Movement: paths, following them, pace, stepping aside, separation. */
 import { type BuildingDef, DEFS, depthOf, halfOf, isGod, isMelee, KIT, spell, type UnitDef } from '../data';
-import { FP, GAME_SPEED, TICK_RATE, dist, idiv, isqrt, tileOf, toFp } from './fixed';
+import { FP, GAME_SPEED, TICK_RATE, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { airPath, crosses, inside } from './airway';
 import { KEEP_OFF } from './grid';
 import { startSite } from './setup';
@@ -920,6 +920,8 @@ const STALL = 8;
 const GRACE = 60;
 /** Ticks after a detour before the next one (separate); four times as many after one that found no way round. */
 const DETOUR_GAP = 60;
+/** Ticks an order with no way left past allies told to hold is kept before it is dropped (Adrien 28/12, Q118 a) B). */
+const PATIENCE = ticks(2);
 /** Tiles looked at round a detour's goal for its being shut in by the bodies (Grid.enclosed). */
 const POCKET = 64;
 /** Ticks a walker pushes the allies standing in its way once one was found to bar it outright (separate, point 367). */
@@ -1043,7 +1045,14 @@ export function separate(this: World): void {
   // Pressed further into a body not pushed than it stood at the tick's start (two of them in a narrow way, each
   // turning it along itself toward the other, let it through: point 367): back where it stood.
   const depth = (e: Entity, b: Entity, x: number, y: number) => e.radius + b.radius - dist(x, y, b.x, b.y);
-  for (const [e, bodies] of pressed) if (bodies.length > 1 && bodies.some((b) => depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py)))) [e.x, e.y] = [e.px, e.py];
+  for (const [e, bodies] of pressed) {
+    if (bodies.length < 2 || !bodies.some((b) => depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py)))) continue;
+    [e.x, e.y] = [e.px, e.py];
+    // Wedged by a crowd between two told to hold, its step past their middles heading into neither: held there all the
+    // same, its order dropped in its turn (it pressed there for good).
+    const b = rounded.has(e) ? undefined : bodies.find((b) => holds(b) && !atOdds(this, e, b));
+    if (b) rounded.set(e, b);
+  }
   // One its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12). The foe it was pushed
   // the deepest into, past where its tick began (the oldest of equals: the buckets' order turns with the map).
   // One walking may press as deep as short of standing in it (embedded): kept as shallow as one standing, a column past a
@@ -1101,10 +1110,26 @@ export function separate(this: World): void {
         const drops = holds(b) && !atOdds(this, e, b) && told(e);
         const beyond = dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius;
         if (!(beyond || (held && drops)) || !this.planIn(e, () => (found = drops ? this.pastHolders(e, b) : this.detour(e, b)))) return;
-        if (!found && drops) this.setOrder(e, null);
-        else e.detourAt = this.tick + (found ? DETOUR_GAP : 4 * DETOUR_GAP);
+        // Not before 2 s, for the way to open meanwhile (Adrien 28/12, Q118 a) B): pressed there till then (below).
+        if (!found && drops) e.detourAt = e.dropAt ||= this.tick + PATIENCE;
+        else {
+          e.detourAt = this.tick + (found ? DETOUR_GAP : 4 * DETOUR_GAP);
+          if (found) e.dropAt = 0;
+        }
       }
     };
+    if (e.dropAt) {
+      const b = told(e) ? this.holderAt(e) : undefined;
+      // Free of them, or in a fight: nothing bars its order any more.
+      if (!b) e.dropAt = 0;
+      else if (e.goal && this.tick >= e.dropAt) {
+        let found = false;
+        if (!this.planIn(e, () => (found = this.pastHolders(e, b)))) continue;
+        [e.dropAt, e.detourAt] = [0, this.tick + DETOUR_GAP];
+        if (!found) this.setOrder(e, null);
+        continue;
+      }
+    }
     // Its own body, the one it is bound into (Fable review: rounded may hold another, or none).
     if (toward && this.tick >= e.detourAt) {
       detour(toward);
@@ -1357,6 +1382,18 @@ export function detour(this: World, e: Entity, body: Entity): boolean {
   }
   [e.wn, e.still] = [-1, 0];
   return true;
+}
+
+/** The ally told to hold its position that `e` stands against, the nearest one, if any. */
+export function holderAt(this: World, e: Entity): Entity | undefined {
+  let best: Entity | undefined;
+  let least = FP / 2;
+  for (const b of this.entities.values()) {
+    if (b === e || b.def.kind !== 'unit' || b.hp <= 0 || b.inside || soars(b) || !holds(b) || atOdds(this, e, b)) continue;
+    const gap = dist(e.x, e.y, b.x, b.y) - e.radius - b.radius;
+    if (gap < least) [best, least] = [b, gap];
+  }
+  return best;
 }
 
 /**

@@ -113,7 +113,7 @@ describe('pushes (point 367, Q16)', () => {
 
   // Each looks for a way round its earliest: bounded for all of them together (Fable review of 26/12).
   it.each([0, 1, 2, 3])('no way left past allies told to hold: the order is dropped, the next one begun (Q104 B, turn %i)', (q) => {
-    // Dropped 73 ticks after the order, once it met them; pressed there for good before.
+    // Dropped 2 s after it found no way past them (Q118 a) B); pressed there for good before.
     const spots: [number, number][] = [[20, 24.5], [20, 25.5]];
     const twoWays = (x: number, y: number) => corridor(x, y) && (y < 34 || y > 35);
     for (const [high, held] of [[corridor, spots], [twoWays, [...spots, [20, 34.5], [20, 35.5]] as [number, number][]]] as const) {
@@ -162,7 +162,7 @@ describe('pushes (point 367, Q16)', () => {
   });
 
   it('thirty walkers barred for good by two allies told to hold a corridor: few searches, the holders unmoved', () => {
-    // Measured: 51 searches in 30 s, two in a tick at most.
+    // Measured: 48 searches in 30 s.
     const w = new World(ground(0, corridor), 2);
     const two = [24.5, 25.5].map((y) => w.spawn('legionnaire', 0, 20 * FP, y * FP));
     const at = two.map((e) => [e.x, e.y]);
@@ -176,6 +176,8 @@ describe('pushes (point 367, Q16)', () => {
       peak = Math.max(peak, w.grid.searches - b);
     }
     expect(two.map((e) => [e.x, e.y])).toEqual(at);
+    // (one wedged between the two pressed there for good)
+    expect(us.filter((u) => u.order).length).toBe(0);
     expect(peak).toBeLessThanOrEqual(4);
     expect(w.grid.searches - s).toBeLessThanOrEqual(90);
   });
