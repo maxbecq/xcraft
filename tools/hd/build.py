@@ -99,8 +99,10 @@ SOURCES['coleoptere'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/coleoptere-s
 SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-hd-0303/drone-couleur.png'
 SOURCES['zespion'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/zespion-hd-0303/zespion-couleur.png'  # tools/blender/z_espion.sh
 # the player's colour painted into their 2048 px source (backlog 687, sources-3d/couleur-joueur-687/peindre.py): the Mine
-# alchimique's ring and lid, the flat border round the Plate-forme's grid
-for name in ('minealchimique', 'plateforme'):
+# alchimique's ring and lid, the flat border round the Plate-forme's grid, the Mine chimique's crown of stones, the
+# Réservoir's hoops and cart sides, the Bourdon's night blue made plain blue, one more hull plate on the Pod supérieur,
+# the outside of the Drone's bin, one metal band on the Centre d'armement's roof
+for name in ('minealchimique', 'plateforme', 'minechimique', 'cuve', 'bourdon', 'podsup', 'drone', 'armement'):
     SOURCES[name] = f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/couleur-joueur-687/{name}-couleur.png'
 
 
