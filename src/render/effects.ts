@@ -147,8 +147,9 @@ export const UNDERGROUND = new Map<number, number>();
  * just fell (1 on its first frame), and their fire's colours (render/blast.ts). */
 export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean; fling?: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
- * corner, their size, and their fire's colours; `k`: how high it burns, 1 but for a Humains one's first fire (singe). */
-export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; humains: boolean }[] = [];
+ * corner, their size, and their fire's colours; `k`: how high it burns, 1 but for a building's first fire (singe);
+ * `onto`: where its flame `i` stands, brought from its box to the building's own foot (render/foot.ts). */
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; humains: boolean; onto?: (i: number, p: Vector3) => Vector3 }[] = [];
 /** How high a Humains building's fires burn at `hp` of its life (0 to 1) against its middle fire's: 65 % at half its life,
  * 70 % just above SINGE_HP (the user 26/12: the old fires between the two « à remplacer avec les nouvelles »). */
 export const singe = (hp: number): number => (hp > 0.5 ? 0 : hp < SINGE_HP ? 1 : 0.7 - 0.25 * (hp - SINGE_HP));
@@ -2824,7 +2825,7 @@ export class Effects {
         const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
         const last = w.hp < BLAZE_HP;
         if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * (last ? 0.6 : 0.45), 1, 0, dt, true, 0, 0); // its smoke
-        const flame = (i: number, p: Vector3, k: number) => this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density);
+        const flame = (i: number, at: Vector3, k: number, p = w.onto?.(i, at) ?? at) => this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density);
         if (w.k < 1) {
           // its first fire: drawn flames alone at the corner too, as high as its tongues would be: cones this small
           flame(3, w.foot, 1.35);

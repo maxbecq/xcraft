@@ -1,4 +1,5 @@
 import { FACES_US, YAW as CAMERA_YAW } from '../camera';
+import { footOf, ontoFoot } from './foot';
 import { GaiaGrass } from './grass';
 import { glow as glowShell } from './rechargeglow';
 import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
@@ -4441,9 +4442,23 @@ export class EntityRenderer {
     const { size = 2, faction } = DEFS[v.type] as { size?: number; faction?: string };
     if (!w) {
       if (!faction || hp > 0.5 || hp <= 0) return void (v.singed = undefined);
-      if (v.singed?.model !== v.model) v.singed = { model: v.model, ...wreckCorner(v, e) };
+      if (v.singed?.model !== v.model) {
+        const c = wreckCorner(v, e);
+        v.singed = { model: v.model, from: v.root.position.clone(), ...c };
+        // Its fires against the building's own foot: at its box's edges, a round temple's burned in the sand beside it. The
+        // Humains' as the user has them.
+        if (faction !== 'humains') {
+          const under = footOf(v.model, c.ground), spots = new Map<number, Vector3>();
+          v.singed.foot = ontoFoot(under, c.foot);
+          v.singed.onto = (i, p) => spots.get(i) ?? spots.set(i, ontoFoot(under, p.setY(Math.max(p.y, c.ground)))).get(i)!;
+        }
+      }
       const s = v.singed!;
-      return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true });
+      // an uprooted Yggdrasill walks with its fires
+      const off = v.root.position.clone().sub(s.from);
+      const onto = s.onto && ((i: number, p: Vector3) => s.onto!(i, p.clone().sub(off)).clone().add(off));
+      WRECKS.push({ at: s.fire.clone().add(off), foot: s.foot.clone().add(off), size, seed: e.id, box: s.box.clone().translate(off), hp, k: singe(hp), isdaris: false, humains: true, onto });
+      return;
     }
     w.age += dt;
     const c = w.chunk;

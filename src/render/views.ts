@@ -211,7 +211,7 @@ export interface View {
   /** A building badly damaged: a corner broken off, burning there (units.ts wreckStep). */
   wreck?: { model: Object3D; age: number; saved: [Mesh, Material | Material[]][]; mats: Material[]; heap: InstancedMesh; fire: Vector3; foot: Vector3; box: Box3; chunk?: { pivot: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; from: Vector3; vel: Vector3; spin: Vector3; landed: number; rest: number } };
   /** A Humains building damaged, not yet badly: where its fires burn, as they will then (units.ts wreckStep). */
-  singed?: { model: Object3D; box: Box3; fire: Vector3; foot: Vector3 };
+  singed?: { model: Object3D; from: Vector3; box: Box3; fire: Vector3; foot: Vector3; onto?: (i: number, p: Vector3) => Vector3 };
   /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
   laser?: { t: number; old: Object3D; level: { value: number }; glow: { value: number }; rising: Mesh[]; glows: [Object3D, number][]; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
   /** A Drake géant just out of its cocoon: the shell cracked in two, the Drake climbing out (units.ts hatchStep). */
