@@ -1546,11 +1546,12 @@ function portalVortex(scene: Object3D): void {
  * cyan halo round it, a card facing the eye. No light of its own: two cheap draws, hidden while it is built (Fx), gone
  * with the building. In the frame of its model (puitsdivin-meshy.glb: the geode 0.34 to 2.47 up, about 0.9 wide).
  */
-const GEODE: Record<string, { x: number; y: number; z: number; r: number }> = {
+const GEODE: Record<string, { x: number; y: number; z: number; r: number; near?: number }> = {
   puitsdivin: { x: 0, y: 1.4, z: 0, r: 1.5 },
   // the Antre's cave mouth, its back wall the texture's cyan (antre-meshy.glb: about 0.1 to 0.56 up, 0.3 in from the
   // middle towards the entrance), so it still glows at night (the user, 05/12)
-  antre: { x: 0.06, y: 0.35, z: 0.32, r: 0.8 },
+  // its halo at the foot of the mouth, behind the cloth hung there (687): in front, its cyan washed the player's colour out
+  antre: { x: 0, y: 0.25, z: 0.85, r: 0.8, near: 0 },
 };
 const GEODE_BREATH = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.3); }';
 const geodeHalos = new Map<number, ShaderMaterial>();
@@ -1581,7 +1582,7 @@ function geodeGlow(scene: Object3D, at: (typeof GEODE)[string]): void {
       vP = position.xy;
       // A card facing the eye, round the geode's middle.
       vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-      c.z += 0.9; // a little towards the eye: behind the talons it hid
+      c.z += ${(at.near ?? 0.9).toFixed(2)}; // a little towards the eye: behind the talons it hid
       gl_Position = projectionMatrix * (c + vec4(position.xy * ${at.r.toFixed(2)}, 0.0, 0.0)) * built;
     }`, `uniform float veinTime;
     varying vec2 vP;
