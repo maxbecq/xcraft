@@ -1126,7 +1126,10 @@ export function separate(this: World): void {
         let found = false;
         if (!this.planIn(e, () => (found = this.pastHolders(e, b)))) continue;
         [e.dropAt, e.detourAt] = [0, this.tick + DETOUR_GAP];
-        if (!found) this.setOrder(e, null);
+        const o = e.order!;
+        // A patrol turns round, as at its ends (Adrien 28/12, Q118 b) B).
+        if (!found && o.kind === 'attackMove' && o.back) [o.x, o.y, o.back, e.goal] = [o.back[0], o.back[1], [o.x, o.y], null];
+        else if (!found) this.setOrder(e, null);
         continue;
       }
     }

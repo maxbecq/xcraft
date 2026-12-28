@@ -83,4 +83,26 @@ describe('an order barred by allies told to hold (Q118)', () => {
     for (let i = 0; i < 400; i++) w.step([]);
     expect(Math.hypot(m.x - 40 * FP, m.y - 24.5 * FP)).toBeLessThan(FP);
   });
+
+  it('a patrol turns round instead, to and fro on its side of them, and goes through once they leave (Q118 b) B)', () => {
+    const { w, held, m } = barred();
+    w.step([{ player: 0, kind: 'patrol', ids: [m.id], x: 40 * FP, y: 24.5 * FP }]);
+    const patrol = m.order as { x: number; back: [number, number] };
+    const [home, far] = [patrol.back[0], patrol.x];
+    const t = wait(w, m, held, () => patrol.x === home);
+    expect(Math.abs(t.found - ticks(2))).toBeLessThanOrEqual(1);
+    let [near, turns, to] = [Infinity, 0, home];
+    for (let i = 0; i < 600; i++) {
+      w.step([]);
+      if (patrol.x === home) near = Math.min(near, Math.abs(m.x - home));
+      if (patrol.x !== to) [turns, to] = [turns + 1, patrol.x];
+    }
+    expect(m.order).toBe(patrol);
+    expect(near).toBeLessThan(FP);
+    expect(turns).toBeGreaterThanOrEqual(4);
+    for (const h of held) w.remove(h);
+    let most = 0;
+    for (let i = 0; i < 600; i++) (w.step([]), (most = Math.max(most, m.x)));
+    expect(Math.abs(most - far)).toBeLessThan(FP);
+  });
 });
