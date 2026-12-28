@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BuildingDef } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import { Box3, OrthographicCamera, Vector3 } from 'three';
-import { creepOnView, inView, networkKey, offAxis } from './power';
+import type { Entity } from '../sim/world';
+import { Box3, DataTexture, type Mesh, OrthographicCamera, Scene, type ShaderMaterial, Vector3 } from 'three';
+import { creepOnView, inView, networkKey, offAxis, PowerNet } from './power';
 
 describe('creep trace angles', () => {
   it('measures how far a texture direction runs from the screen axes', () => {
@@ -77,5 +78,33 @@ describe("an Obelisk's materialising beams shown while it is on view or near (po
   it('keeps them just past the edge, and hides them far off', () => {
     expect(inView(camera, body(gone + 0.5), 0.25)).toBe(true);
     expect(inView(camera, body(gone + 4), 0.25)).toBe(false);
+  });
+});
+
+describe("the shaft from the sky on an Obélisque called down (Adrien, mail 27/12, backlog 685)", () => {
+  // No page here: a canvas that takes any drawing and keeps nothing.
+  const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
+  beforeAll(() => void vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) }));
+  afterAll(() => void vi.unstubAllGlobals());
+
+  /** How many shafts and pools of light are drawn for `player` (none: a spectator), the site in its sight. */
+  const drawn = (player?: number) => {
+    const w = createMatch(['isdaris', 'isdaris', 'humains'], [0, 0, 1]);
+    const site = w.site('obelisque', 0, 40, 40);
+    if (player === 2) w.spawn('serf', 2, 45 * FP, 42 * FP);
+    for (let i = 0; i < 4; i++) w.step([]); // vision: every 4 ticks
+    const sees = (e: Entity) => player === undefined || w.sees(player, e);
+    expect([sees(site), site.buildLeft > 0]).toEqual([true, true]);
+    const scene = new Scene();
+    const net = new PowerNet(scene, w.map, new DataTexture(new Uint8Array(4), 1, 1), false);
+    net.update(w, sees, () => true, false, (o) => player !== undefined && w.hostile(o, player));
+    let n = 0;
+    scene.traverse((o) => void ((o as Mesh).isMesh && 'uT' in (((o as Mesh).material as ShaderMaterial).uniforms ?? {}) && n++));
+    return n;
+  };
+
+  it('is drawn for its player, an ally and a spectator, not for an enemy who sees the site', () => {
+    expect([drawn(0), drawn(1), drawn()]).toEqual([2, 2, 2]);
+    expect(drawn(2)).toBe(0);
   });
 });

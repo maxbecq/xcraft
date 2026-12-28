@@ -432,6 +432,9 @@ export class PowerNet {
       if (b.type === 'orbe') continue;
       // An Obélisque comes by Projection spatiale, from no other one: its shaft falls from the sky (Adrien 22/12, backlog 547).
       if (b.type === 'obelisque') {
+        // Its side's alone: an enemy sees the site by the usual rules, not the shaft, which gave away the bases being
+        // taken (Adrien, mail 27/12, backlog 685). A spectator or a replay has no enemy: it shows there.
+        if (this.foe(b.owner)) continue;
         const p = at(b, 0);
         const s = this.skies.get(b.id);
         if (s) s.live = true;
