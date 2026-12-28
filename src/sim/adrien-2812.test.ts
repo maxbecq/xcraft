@@ -98,3 +98,23 @@ describe('Jet sonique', () => {
     for (const type of ['quadripode', 'hexapode', 'octopode', 'tourelle']) expect(jet(type), type).toEqual([false, true, false, true]);
   });
 });
+
+describe('Laser lourd', () => {
+  const laser = (type: string) => {
+    const w = field();
+    const socle = at(w, type, 0, 60, 60, { kit: 'laserlourd' });
+    const range = w.weapon(socle)!.range;
+    // On the arcs, 15 or 25 degrees off the target: a foe on the ground and one in the air, an ally and its building.
+    const on = (what: string, owner: number, angle: number) => at(w, what, owner, 60 + range * Math.cos((angle * Math.PI) / 180), 60 + range * Math.sin((angle * Math.PI) / 180));
+    const others = [on('auxiliaire', 1, 15), on('dirigeable', 1, 25), on('auxiliaire', 0, -15), on('dirigeable', 0, -25), on('pod', 0, -20)];
+    const target = at(w, 'auxiliaire', 1, 60 + range, 60);
+    w.index();
+    w.hit(socle, target, w.weapon(socle)!);
+    return [target, ...others].map((e) => e.hp < e.maxHp);
+  };
+
+  it('strikes the air from a flying socle alone, and never its own side\'s units; its buildings still', () => {
+    for (const type of ['coleoptere', 'mastodonte']) expect(laser(type), type).toEqual([true, true, true, false, false, true]);
+    for (const type of ['quadripode', 'octopode', 'tourelle']) expect(laser(type), type).toEqual([true, true, false, false, false, true]);
+  });
+});

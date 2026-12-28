@@ -152,17 +152,17 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     };
     const relative = (type: string, owner: number, range: number, angle: number) =>
       w.spawn(type, owner, ...transform(...offset(range, angle + Math.atan2(3, 4) * 180 / Math.PI)));
-    const shooter = w.spawn('quadripode', 0, ...transform(0, 0));
+    const shooter = w.spawn('coleoptere', 0, ...transform(0, 0)); // air and ground from a flying socle alone (Adrien 27/12)
     shooter.kit = 'laserlourd';
     const target = w.spawn('auxiliaire', 1, ...transform(4 * FP, 3 * FP));
-    const ally = relative('coleoptere', 0, 5, 30);
+    const flyer = relative('coleoptere', 1, 5, 30);
     const enemy = relative('auxiliaire', 1, 5, -30);
     const straddles = relative('auxiliaire', 1, 5, 2);
     const endpoint = relative('auxiliaire', 1, 5, 38);
     const outsideAngle = relative('auxiliaire', 1, 5, -40);
     const outsideRadius = relative('auxiliaire', 1, 6, -30);
     const insideRadius = relative('auxiliaire', 1, 4, 30);
-    const crossed = [target, ally, enemy, straddles, endpoint, outsideAngle, outsideRadius, insideRadius];
+    const crossed = [target, flyer, enemy, straddles, endpoint, outsideAngle, outsideRadius, insideRadius];
     const hp = crossed.map((u) => u.hp);
 
     w.strike(shooter, target);
@@ -171,14 +171,14 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     expect(crossed.map((u, i) => hp[i] - u.hp)).toEqual([62, 31, 31, 31, 31, 0, 0, 0]);
     expect(w.shots.at(-1)).toMatchObject({
       id: shooter.id, beamSweep: 5 * FP,
-      beamImpacts: [ally, enemy, straddles, endpoint].map(({ x, y }, i) => ({ x, y, air: i === 0 })),
+      beamImpacts: [flyer, enemy, straddles, endpoint].map(({ x, y }, i) => ({ x, y, air: i === 0 })),
     });
   });
 
   it('stops secondary hits at an energy wall while the main shot and the other arc land', () => {
     const w = zMatch();
     const [x, y] = [40.5 * FP, 40.5 * FP];
-    const shooter = w.spawn('quadripode', 0, x, y);
+    const shooter = w.spawn('coleoptere', 0, x, y);
     shooter.kit = 'laserlourd';
     const target = w.spawn('coleoptere', 1, x + 5 * FP, y);
     const [dx, dy] = offset(5, 30);
@@ -248,7 +248,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
   it('hits indexed candidates in id order and hits a refiled unit only once', () => {
     const w = zMatch();
     const [x, y] = [39.5 * FP, 40 * FP];
-    const shooter = w.spawn('quadripode', 0, x, y);
+    const shooter = w.spawn('coleoptere', 0, x, y);
     shooter.kit = 'laserlourd';
     const target = w.spawn('auxiliaire', 1, x + 5 * FP, y);
     const [dx, dy] = offset(5, 30);
@@ -289,8 +289,8 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     const target = w.spawn('conseil', 1, 45 * FP, 38 * FP);
     tower.focus = target.id;
     w.vision[0].reveal(46, 40, 4, true);
-    const atRange = w.spawn('auxiliaire', 0, 46 * FP + FP / 8, 40 * FP);
-    const atTargetRadius = w.spawn('auxiliaire', 0, 46 * FP, 37 * FP);
+    const atRange = w.spawn('auxiliaire', 1, 46 * FP + FP / 8, 40 * FP);
+    const atTargetRadius = w.spawn('auxiliaire', 1, 46 * FP, 37 * FP);
     const building = w.spawn('tour', 1, 44 * FP, 42 * FP);
     const resource = w.spawn('minerai', -1, 44 * FP, 36 * FP);
     const targetHp = target.hp;
