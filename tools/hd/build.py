@@ -83,7 +83,7 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-infanter
 # the Auxiliaire and the Légionnaire (point 688): their paint cleaned and its islands put in another place, the team colour's apart from the rest
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-textures-688/{t}-couleur.png' for t in ('auxiliaire', 'legionnaire')})
 # the same for these units, their paint moved and not touched (sources-3d/textures-rangees-688)
-SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/textures-rangees-688/{t}-couleur.png' for t in ('soigneur', 'alchimiste', 'serf', )})
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/textures-rangees-688/{t}-couleur.png' for t in ('archer', 'soigneur', 'alchimiste', 'serf', )})
 # the Soigneur's staff and the Serf's drill made again in Blender (25/12): their 2048 px colour
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-armes-2512/{t}-couleur.png' for t in ('cristal', 'piqueur')})
 # the Phalange (look B, no flask): its 2048 px colour in the shipped UVs
