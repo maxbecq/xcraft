@@ -15,7 +15,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, GRID_MODULE_SIZE, isGod, LOOKS, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, GRID_MODULE_SIZE, isGod, LOOKS, MODULES, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -3521,6 +3521,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if ((DEFS[type] as BuildingDef | undefined)?.moduleOf) gridSeat(g, type);
+  if (RESERVE_SHIFT && type === 'reservepsy') for (const c of g.children) (c.position.x += RESERVE_SHIFT), (c.position.z += RESERVE_SHIFT);
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
   return g;

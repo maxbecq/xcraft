@@ -669,6 +669,23 @@ export const RESERVE_TRIAL: 0 | 3 | 4 = (() => {
   }
 })();
 
+/**
+ * Backlog 692, two trials on the Réserve psy's drawing alone (the user 28/12), '1' to see one, off by default.
+ * `xcraft.essai.reserve-clic`: a click takes it by its base only, not by the vat standing over it (« réduire la zone
+ * cliquable au socle »). `xcraft.essai.reserve-centre`: drawn 0.15 tile further along x and y, down the screen (« décaler
+ * le graphique vers le bas pour mieux le centrer sur l'emprise réelle »): its slab ran from 1.46 up to 1.00 down.
+ */
+const reserveTry = (key: string): boolean => {
+  try {
+    return localStorage.getItem(`xcraft.essai.reserve-${key}`) === '1';
+  } catch {
+    return false;
+  }
+};
+/** How high a click still takes the Réserve psy, over its ground: its base's top is at 0.64, its vat starts there. */
+export const RESERVE_CLICK = reserveTry('clic') ? 0.65 : Infinity;
+export const RESERVE_SHIFT = reserveTry('centre') ? 0.15 : 0;
+
 /** What each thing is; its numbers come from balance.json (merged into DEFS below). */
 /**
  * Point 321 (équilibreur 12/12, « modif générales v3 »): an Orbe de commandement or a Trône stands at 5 of a tic-tac-toe
