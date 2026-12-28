@@ -425,7 +425,7 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
       const ahead = swing ? stride * (1.5 - p) : stride * (0.5 - p);
       const spot = hold(_tc.copy(home).addScaledVector(fwd, ahead));
       if (swing && !ik.swing) ik.lift.copy(ik.at);
-      if (!swing && ik.swing) ik.at.copy(spot); // plants it, as far behind as the stance has already gone
+      if (!swing && ik.swing) target.copy(ik.at.copy(spot)); // plants it, as far behind as the stance has already gone, and draws it there at once
       ik.swing = swing;
       if (swing) {
         ik.at.lerpVectors(ik.lift, spot, smoothstep(p));

@@ -8896,8 +8896,8 @@ export class EntityRenderer {
       }
     });
     const apart = e.type === 'octopode' || e.type === 'hexapode' || e.type === 'dronecombat'; // legs close together: their feet step round where they stand, not gathered in
-    const slower = e.type === 'dronecombat' ? DRONE_WALK[trial('xcraft.essai.marchedrone') ?? ''] : undefined;
-    for (const l of insect ?? []) l.ik = legRig(l, pivot, slower ?? (apart ? 0 : undefined));
+    const drone = e.type === 'dronecombat' ? DRONE_GATHER : undefined;
+    for (const l of insect ?? []) l.ik = legRig(l, pivot, drone ?? (apart ? 0 : undefined));
     const rigged = !!insect?.every((l) => l.ik);
     if (!rigged) for (const l of insect ?? []) l.ik = undefined;
     if (rigged) {
@@ -11026,17 +11026,9 @@ function tilt(o: Object3D | null, angle: number): void {
 }
 const X_AXIS = new Vector3(1, 0, 0);
 
-/** A look on trial, picked by its key in the browser's storage; none by default. */
-const trial = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null; // no storage (tests), or blocked
-  }
-};
-/** The Drone de combat's walk on trial, 15 or 25 % fewer steps at the same ground speed: its feet pulled in this much
- * (legRig's gather) have the reach for longer strides. */
-const DRONE_WALK: Record<string, number | undefined> = { 15: 0.055, 25: 0.105 };
+/** The Drone de combat's feet pulled in this much (legRig's gather): the reach for longer strides, 25 % fewer steps at the
+ * same ground speed (the user, 28/12: « Je prends -25% »). */
+const DRONE_GATHER = 0.105;
 
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;
