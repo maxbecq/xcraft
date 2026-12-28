@@ -444,17 +444,20 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   return (this.fightsWith(e)?.range ?? 0) > 1;
 }
 
-/** A god's next level, its price and seconds. Gaïa's: a tenth off for each Antre her side has standing (Bienfaits de
- * l'expansion, Adrien 26/12); provisional, his to settle: the tenths add up, never past nine. */
+/** A god's next level, its price and seconds. Gaïa's (Bienfaits de l'expansion, Adrien 27/12): the Antres her side has
+ * standing add up, 10 % off for the first, 9 for the second and so on, 1 for each from the tenth, 99 at most; rounded up. */
 export function levelOffer(this: World, g: Entity): { cost: Cost; seconds: number } {
   const lv = (g.def as UnitDef).levels!;
   const [cost, seconds] = [lv.cost[g.lvl - 1], lv.time[g.lvl - 1]];
   if (g.type !== 'gaia') return { cost, seconds };
-  const { percent, max } = BALANCE.rules.upgrades.bienfaits;
+  const { first, least, max } = BALANCE.rules.upgrades.bienfaits;
   let antres = 0;
   for (const b of this.entities.values()) if (b.type === 'antre' && b.owner === g.owner && b.hp > 0 && b.buildLeft === 0) antres++;
-  const left = 100 - Math.min(max, percent * antres);
-  return { cost: { minerals: idiv(cost.minerals * left, 100), energy: idiv(cost.energy * left, 100) }, seconds: (seconds * left) / 100 };
+  let off = 0;
+  for (let i = 0; i < antres; i++) off += Math.max(least, first - i);
+  const left = 100 - Math.min(max, off);
+  const cut = (n: number) => idiv(n * left + 99, 100);
+  return { cost: { minerals: cut(cost.minerals), energy: cut(cost.energy) }, seconds: cut(seconds) };
 }
 
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */

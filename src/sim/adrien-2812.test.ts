@@ -239,3 +239,26 @@ describe("the Accumulateur's attack", () => {
     expect([shield - foe.shield, foe.hp]).toEqual([7, foe.maxHp]);
   });
 });
+
+describe("Bienfaits de l'expansion, his answers", () => {
+  it('10 % off for the first Antre, 9 for the second… 1 from the tenth on, 99 at most, price and time rounded up', () => {
+    const w = createMatch(['dieux', 'humains']);
+    for (const e of [...w.entities.values()]) if (e.type === 'antre') w.remove(e);
+    const gaia = [...w.entities.values()].find((e) => e.type === 'gaia') ?? at(w, 'gaia', 0, 60, 60);
+    const levels = (DEFS.gaia as UnitDef).levels!;
+    const [full, time] = [levels.cost[0].minerals, levels.time[0]];
+    const offers = new Map([[0, w.levelOffer(gaia)]]);
+    for (let n = 1; n <= 56; n++) {
+      at(w, 'antre', 0, 60, 60);
+      offers.set(n, w.levelOffer(gaia));
+    }
+    for (const [n, off] of [[0, 0], [1, 10], [2, 19], [3, 27], [4, 34], [9, 54], [10, 55], [11, 56], [53, 98], [54, 99], [56, 99]]) {
+      expect(offers.get(n), `${n} Antres`).toEqual({ cost: { minerals: Math.ceil((full * (100 - off)) / 100), energy: 0 }, seconds: Math.ceil((time * (100 - off)) / 100) });
+    }
+    expect(offers.get(2)!.seconds).toBe(41); // 40.5
+  });
+
+  it('says no figure on the Antre', () => {
+    expect(ABILITIES.bienfaitsexpansion.effect).toBe("Chaque Antre diminue le coût de l'amélioration de Gaïa.");
+  });
+});

@@ -567,8 +567,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Every god but Gaïa (équilibreur 05/12): held 2 s, then by the Porte d'Asgaard, its energy spent whatever it had. */
   transfusion: { name: 'Transfusion', effect: 'Gaïa verse toute son énergie à une autre divinité, qui reprend autant de PV.', hotkey: 'V', target: 'point', ...BALANCE.abilities.transfusion },
   communion: { name: 'Communion avec les Esprits', effect: 'Effet permanent : vos Esprits autour de Gaïa reprennent +0,5 / +1 / +1,5 PV/s à 8 / 10 / 12 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  /** The Antre's (Adrien 26/12): Gaïa's next level cheaper and sooner; how several add up is provisional (levelOffer). */
-  bienfaitsexpansion: { name: 'Bienfaits de l\'expansion', effect: `Effet permanent : chaque Antre que vous possédez réduit de ${BALANCE.rules.upgrades.bienfaits.percent} % le coût et le temps d'amélioration de Gaïa au niveau supérieur.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  /** The Antre's (Adrien 26/12): Gaïa's next level cheaper and sooner (levelOffer); no figure told, as he asked (27/12). */
+  bienfaitsexpansion: { name: 'Bienfaits de l\'expansion', effect: 'Chaque Antre diminue le coût de l\'amélioration de Gaïa.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   retourasgaard: { name: 'Retour à Asgaard', effect: 'Le dieu se fige 2 s, puis apparaît près de votre Porte d\'Asgaard, son énergie à 0.', hotkey: 'Z', target: 'self', ...BALANCE.abilities.retourasgaard },
   /** Jeune Drake (équilibreur 05/12): 40 s in a cocoon, then a Drake géant; paid from the side's stock. */
   mutationdrake: { name: 'Muter en Drake géant', effect: 'Le Jeune Drake s\'enferme dans un cocon 40 s et en ressort en Drake géant. Son ravitaillement passe de 2 à 3 dès le début.', hotkey: 'G', target: 'self', ...BALANCE.abilities.mutationdrake },

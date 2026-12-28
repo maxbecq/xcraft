@@ -133,7 +133,7 @@ describe("Bienfaits de l'expansion", () => {
   const antre = (w: World, n: number, owner = 0) => w.spawn('antre', owner, (20 + 8 * n) * FP, 50 * FP);
   const levels = (DEFS.gaia as UnitDef).levels!;
 
-  it("takes a tenth off the price and the time of Gaïa's next level for each Antre standing, her side's alone", () => {
+  it("takes 10 % off the price and the time of Gaïa's next level for the first Antre standing, 9 for the second (27/12), her side's alone", () => {
     const w = world();
     const gaia = w.spawn('gaia', 0, 30 * FP, 30 * FP);
     const thor = w.spawn('thor', 0, 40 * FP, 30 * FP);
@@ -146,10 +146,10 @@ describe("Bienfaits de l'expansion", () => {
     expect(w.levelOffer(gaia)).toEqual({ cost: { minerals: 630, energy: 0 }, seconds: 45 });
     antre(w, 3);
     gaia.lvl = 2;
-    expect(w.levelOffer(gaia)).toEqual({ cost: { minerals: 720, energy: 0 }, seconds: 48 });
+    expect(w.levelOffer(gaia)).toEqual({ cost: { minerals: 729, energy: 0 }, seconds: 49 });
     expect(w.levelOffer(thor)).toEqual(plain);
-    for (let i = 0; i < 12; i++) antre(w, 0);
-    expect(w.levelOffer(gaia).cost.minerals).toBe(levels.cost[1].minerals / 10); // provisional: never free
+    for (let i = 0; i < 60; i++) antre(w, 0);
+    expect(w.levelOffer(gaia).cost.minerals).toBe(levels.cost[1].minerals / 100); // never free
   });
 
   it('is paid, timed, and given back as paid when called off', () => {
