@@ -751,13 +751,7 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * too, white or in the team colour; their side reads from their team paint and their ring on the ground). */
 const noRim = (type: string): boolean => NO_RIM.has(type) || DEFS[type]?.kind === 'unit';
 
-/** Trial `xcraft.essai.teamskin` (backlog 687): paint that leans blue but sits under the team mask's threshold is shown grey.
- * At the edge of a painted zone the mask takes the filtered texel by half only, and the blue left under it read violet on a
- * red player (the Bourdon's atlas of tiny islands). `1`: the Bourdon alone; `2`: every model (the gods' blue and violet cloth
- * turns grey with it). Off by default. */
-const TEAM_GREY = (() => { try { return Number(localStorage.getItem('xcraft.essai.teamskin')) || 0; } catch { return 0; } })();
-
-function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number, ownMetal = false, revive = false, grey = TEAM_GREY === 2): MeshStandardMaterial {
+function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number, ownMetal = false, revive = false, grey = false): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
   m.userData.teamColor = team;
@@ -792,6 +786,8 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         float leather = smoothstep(0.04, 0.12, paint.r - paint.b) * (1.0 - smoothstep(0.35, 0.5, lum0)) * (1.0 - teamMask);
         paint = mix(paint, vec3(0.72, 0.74, 0.78), steel * ${revive ? '0.3' : '0.7'}) * (1.0 - ${revive ? '0.0' : clear ? '0.1' : '0.45'} * leather)${clear ? ' * 1.35' : ''};` : ''}
         ${vivid ? `paint = min(mix(vec3(dot(paint, vec3(0.3, 0.59, 0.11))), paint, ${revive ? '1.8' : '1.35'}) * ${revive ? '1.5' : '1.3'} + 0.01, 1.0);` : ''}
+        // grey (the Bourdon, backlog 687): paint that leans blue under the mask's threshold is shown grey. At the edge of a painted
+        // zone the mask takes the filtered texel by half only, and the blue left under it read violet on a red player.
         diffuseColor.rgb = mix(${grey ? 'mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))), smoothstep(0.0, 0.03, paint.b - max(paint.r * 1.5, paint.g)))' : 'paint'}, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${clear ? '2.6 + 0.08' : shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
         ${living ? 'vec4 life = lifeGlow(paint, vLife, vSeed, veinTime);\n        diffuseColor.rgb *= life.a;' : ''}
         `)
@@ -2308,7 +2304,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
-            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : SITE_OF[type] || DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(SITE_OF[type] ?? type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(SITE_OF[type] ?? type), noRim(type) ? 0 : undefined, false, REVIVED.has(type), TEAM_GREY === 2 || (TEAM_GREY === 1 && type === 'bourdon')))));
+            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : SITE_OF[type] || DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(SITE_OF[type] ?? type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(SITE_OF[type] ?? type), noRim(type) ? 0 : undefined, false, REVIVED.has(type), type === 'bourdon'))));
             const part = o instanceof Mesh ? `${type}:${(o.material as Material).name}` : '';
             if (o instanceof Mesh && TEAM_PARTS[type]?.includes((o.material as Material).name) && !partSkins.has(part))
               partSkins.set(part, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, 0))));
