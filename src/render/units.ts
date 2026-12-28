@@ -1643,8 +1643,8 @@ export class EntityRenderer {
   private fallen: Fallen[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
-  /** Z drones merging into the building they raised. */
-  private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
+  /** Z drones merging into the building they raised (`at`: the age at which it came to the centre). */
+  private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3; at?: number }[] = [];
   /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
   private fusing: { v: View; age: number; from: Vector3; to: Vector3; ball: Ball; saved: [Mesh, Material | Material[]][]; r0: number; c0: Vector3; c1: Vector3; r1: number }[] = [];
   private last = performance.now();
@@ -5459,6 +5459,20 @@ export class EntityRenderer {
         this.release(m.v);
         return false;
       }
+      if (m.v.type === 'drone' && !m.v.gait && trial('xcraft.essai.chantierz')) {
+        // Rolled on its tracks to the centre, then flattened there; no silhouette of it through the plates.
+        if (m.at === undefined) {
+          unxray(m.v.model);
+          const { x, z } = m.v.root.position;
+          if (rollTo(m.v, m.to, heightAt(this.map, x, z), dt)) m.at = m.age;
+        } else {
+          // Square to the footprint, turned on the spot as its arm goes down.
+          const square = Math.PI / 2;
+          m.v.model.rotation.y = turnToward(m.v.model.rotation.y, Math.round(m.v.model.rotation.y / square) * square, dt * 3);
+          flatten(m.v, Math.min(1, (m.age - m.at) / DEPLOY_SPREAD), (b.def as BuildingDef).size);
+        }
+        return true;
+      }
       const walk = Math.min(1, m.age / DEPLOY_WALK);
       m.v.root.position.lerpVectors(m.from, m.to, walk * walk * (3 - 2 * walk));
       const legs = m.v.limbs.insect ?? [];
@@ -7213,47 +7227,7 @@ export class EntityRenderer {
       const d = Math.atan2(Math.sin(aim - turret.rotation.y), Math.cos(aim - turret.rotation.y));
       turret.rotation.y += Math.max(-dt * 2.5, Math.min(dt * 2.5, d));
     }
-    // Track links running round their loop as the machine rolls: the bottom run still on the ground, the top one going
-    // forward twice as fast as the body (tools/meshy/scarabparts.py).
-    const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][] } | null => {
-      const holder = v.model.getObjectByName('ztracks');
-      const loop = holder?.userData.zloop as number[] | undefined;
-      if (!holder || !loop) return null;
-      const links: Object3D[][] = [[], []];
-      holder.traverse((o) => {
-        const m = /^ztread_(\d)_(\d+)$/.exec(o.name);
-        if (m) links[Number(m[1])][Number(m[2])] = o;
-      });
-      return { loop, links };
-    });
-    if (tracks) {
-      const [fy, by, az, r, ox] = tracks.loop;
-      const run = by - fy;
-      const perim = 2 * run + 2 * Math.PI * r;
-      const g: { x: number; z: number; d: number } = (v.model.userData.treadAt ??= { x: NaN, z: NaN, d: 0 });
-      const { x, z } = v.root.position;
-      const step = Number.isNaN(g.x) ? 0 : Math.hypot(x - g.x, z - g.z);
-      if (step < 1) g.d += step / ((v.model.children[0]?.scale.x || 1) * (v.root.scale.x || 1));
-      g.x = x;
-      g.z = z;
-      for (const [side, list] of tracks.links.entries()) {
-        list.forEach((o, i) => {
-          let s = (((i / list.length) * perim + g.d) % perim + perim) % perim;
-          let py: number;
-          let pz: number;
-          let a: number;
-          if (s < run) [py, pz, a] = [fy + s, az - r, 0];
-          else if ((s -= run) < Math.PI * r) [py, pz, a] = [by + r * Math.sin(s / r), az - r * Math.cos(s / r), s / r];
-          else if ((s -= Math.PI * r) < run) [py, pz, a] = [by - s, az + r, Math.PI];
-          else {
-            s -= run;
-            [py, pz, a] = [fy - r * Math.sin(s / r), az + r * Math.cos(s / r), Math.PI + s / r];
-          }
-          o.position.set(side ? ox : -ox, pz, -py);
-          o.rotation.x = a;
-        });
-      }
-    }
+    rollTracks(v);
     if (v.cart) {
       // The Réservoir hauled along: its wheels roll the ground covered, its pullers' legs stride with it, the vat
       // rocks on the cart; throwing, the alchemist pumps his lever down as the bomb leaves.
@@ -11032,6 +11006,93 @@ const DRONE_GATHER = 0.2;
 
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;
+
+/** Track links running round their loop as the machine rolls: the bottom run still on the ground, the top one going
+ * forward twice as fast as the body (tools/meshy/scarabparts.py). */
+function rollTracks(v: View): void {
+  const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][] } | null => {
+    const holder = v.model.getObjectByName('ztracks');
+    const loop = holder?.userData.zloop as number[] | undefined;
+    if (!holder || !loop) return null;
+    const links: Object3D[][] = [[], []];
+    holder.traverse((o) => {
+      const m = /^ztread_(\d)_(\d+)$/.exec(o.name);
+      if (m) links[Number(m[1])][Number(m[2])] = o;
+    });
+    return { loop, links };
+  });
+  if (tracks) {
+    const [fy, by, az, r, ox] = tracks.loop;
+    const run = by - fy;
+    const perim = 2 * run + 2 * Math.PI * r;
+    const g: { x: number; z: number; d: number } = (v.model.userData.treadAt ??= { x: NaN, z: NaN, d: 0 });
+    const { x, z } = v.root.position;
+    const step = Number.isNaN(g.x) ? 0 : Math.hypot(x - g.x, z - g.z);
+    if (step < 1) g.d += step / ((v.model.children[0]?.scale.x || 1) * (v.root.scale.x || 1));
+    g.x = x;
+    g.z = z;
+    for (const [side, list] of tracks.links.entries()) {
+      list.forEach((o, i) => {
+        let s = (((i / list.length) * perim + g.d) % perim + perim) % perim;
+        let py: number;
+        let pz: number;
+        let a: number;
+        if (s < run) [py, pz, a] = [fy + s, az - r, 0];
+        else if ((s -= run) < Math.PI * r) [py, pz, a] = [by + r * Math.sin(s / r), az - r * Math.cos(s / r), s / r];
+        else if ((s -= Math.PI * r) < run) [py, pz, a] = [by - s, az + r, Math.PI];
+        else {
+          s -= run;
+          [py, pz, a] = [fy - r * Math.sin(s / r), az + r * Math.cos(s / r), Math.PI + s / r];
+        }
+        o.position.set(side ? ox : -ox, pz, -py);
+        o.rotation.x = a;
+      });
+    }
+  }
+}
+
+/** A look on trial, picked by its key in the browser's storage; none by default. */
+const trial = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // no storage (tests), or blocked
+  }
+};
+
+/** A Drone rolled a frame closer to `to` on its tracks, at its own speed, braking at the end: it turns on the spot to
+ * face it, never slides sideways. Whether it stands there. */
+export function rollTo(v: View, to: Vector3, y: number, dt: number): boolean {
+  const p = v.root.position;
+  const [dx, dz] = [to.x - p.x, to.z - p.z];
+  const left = Math.hypot(dx, dz);
+  if (left < 0.02) return true;
+  const at = Math.atan2(dx, dz);
+  v.heading = v.model.rotation.y = turnToward(v.heading, at, dt * TURN_SPEED);
+  const pace = (DEFS[v.type] as UnitDef).speed * GAME_SPEED * Math.max(0, Math.cos(at - v.heading)) * Math.min(1, 0.15 + left / 0.5);
+  const k = Math.min(1, (pace * dt) / left);
+  p.set(p.x + dx * k, y, p.z + dz * k);
+  rollTracks(v);
+  return false;
+}
+
+/** The Drone flattened into the base of the building it raises (`k` 0 to 1): its arm laid down along the ground, then
+ * its body pressed low and wide between its tracks; a base for a footprint of `size` tiles. */
+function flatten(v: View, k: number, size: number): void {
+  const rest = (v.model.userData.flat ??= v.model.scale.clone()) as Vector3;
+  const arm = smoothstep(k / 0.45);
+  const down = smoothstep((k - 0.3) / 0.7);
+  const wide = size / 3;
+  const s = [1 + (FLAT[0] * wide - 1) * down, 1 + (FLAT[1] - 1) * down, 1 + (FLAT[2] * wide - 1) * down];
+  v.model.scale.set(rest.x * s[0], rest.y * s[1], rest.z * s[2]);
+  // The arm keeps its own proportions on the body pressed under it.
+  v.model.getObjectByName('ztourelle')?.scale.set(1 / s[0], 1 / s[1], 1 / s[2]);
+  ['zepaule', 'zcoude', 'zpoignet'].forEach((n, i) => v.model.getObjectByName(n)?.rotation.set(FLAT_ARM[i] * arm, 0, 0));
+}
+/** How wide, high and long the flattened Drone is against its rest shape, on a footprint of three tiles. */
+const FLAT = [3.4, 0.26, 2];
+/** Its shoulder, elbow and wrist laid down (rad). */
+const FLAT_ARM = [1.05, -0.75, -0.3];
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
  * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */
