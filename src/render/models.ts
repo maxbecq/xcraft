@@ -677,7 +677,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 /** Parts with a material of their own painted in the team's blue, coloured per team as the `meshy` skin (Isis's cloth
  * cape, the user 18/12: « La cape doit prendre la couleur joueur »; its lining too, a dark blue left as it was on the
  * other teams' capes), the Nain's shield (Adrien 26/12: « impossible de distinguer les nains de deux camps adverses ») and shoulders (the user 27/12). */
-const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'], nain: ['blason', 'corps'] };
+const TEAM_PARTS: Record<string, string[]> = { primordial: ['primordial_equipe'], isis: ['cape', 'cape_doublure'], nain: ['blason', 'corps'] };
 /** Their team materials, by type and material name (`isis:cape`), one per seat. */
 const partSkins = new Map<string, MeshStandardMaterial[]>();
 /** The Z modules and kits wearing a band of the player's colour. */
