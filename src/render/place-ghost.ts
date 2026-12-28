@@ -204,6 +204,9 @@ export class PlaceGhost {
       if ((o as { isLight?: boolean; isSprite?: boolean; isPoints?: boolean }).isLight || (o as { isSprite?: boolean }).isSprite || (o as { isPoints?: boolean }).isPoints) o.visible = false;
       if (!m.isMesh) return;
       this.own.push(...[m.material].flat());
+      // The sparks of the Porte d'Asgaard, a mesh of quads placed by its own shader: with no normals the ghost's shader gave
+      // NaN, which the bloom spread over the whole picture, black on the graphics chips that keep it (Adrien 28/12, 704).
+      if (!m.geometry.attributes.normal) o.visible = false;
       m.material = body as Material;
       m.castShadow = m.receiveShadow = false;
       m.renderOrder = 3;
