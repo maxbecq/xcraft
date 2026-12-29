@@ -3058,11 +3058,13 @@ function backBasket(character: Group, clips: AnimationClip[]): void {
   }
   // A small power cell on the outside of its back, a touch of the jackhammer's cyan, not a lantern.
   const cell = new Mesh(new CapsuleGeometry(0.009 * k, 0.045 * k, 3, 8), mat(0x3ccbe8, { emissive: 0x1fa8d8, emissiveIntensity: 0.55, roughness: 0.3 }));
-  cell.position.set(0, 0.1 * k, -0.066 * k); // against the wall, its two caps in it
+  // It lies along the wall (its radius 0.071 + 0.1 y, as flattened as the carrier), its two caps just biting into it.
+  const lay = (m: Mesh, y: number): void => (m.position.set(0, y * k, -((0.071 + 0.1 * y) * 0.72 + 0.0082) * k), void (m.rotation.x = -Math.atan(0.072)));
+  lay(cell, 0.1);
   carrier.add(cell);
   for (const y of [0.07, 0.13]) {
     const cap = new Mesh(new CylinderGeometry(0.012 * k, 0.012 * k, 0.008 * k, 8), brass);
-    cap.position.set(0, y * k, -0.066 * k);
+    lay(cap, y);
     carrier.add(cap);
   }
   // The load: lumps of the field's glowing ore heaped above the rim, high enough to show over the shoulders.
