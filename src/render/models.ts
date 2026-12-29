@@ -8,7 +8,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, Euler, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, CatmullRomCurve3, Quaternion,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, SrcAlphaFactor, SrcColorFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -19,8 +19,8 @@ import { DEFS, isGod, LOOKS, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
-import { findRig, procRig, RIGS } from './godrig';
-import { rooted } from './rootdive';
+import { bakedCopy, bakedTemplate, loadBaked } from './bakedbones';
+import { procRig, RIGS } from './godrig';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { BULKHEAD } from './zfold';
@@ -2425,7 +2425,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // after fableLights, which would light its leaves
           // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)
           if (YGG.includes(type) && !type.startsWith('branche')) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
-          else if (type.startsWith('branche')) ownLeaves(gltf.scene, 'branche_feuilles'); // they grow with the tree (grow.ts)
+          else if (type.startsWith('branche')) {
+            ownLeaves(gltf.scene, 'branche_feuilles'); // they grow with the tree (grow.ts)
+            await loadBaked();
+            bakedTemplate(gltf.scene);
+          }
           if (type.startsWith('furieux')) furieuxEyes(gltf.scene);
           // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
           if (type.startsWith('protecteur')) runeRing(gltf.scene);
@@ -2594,8 +2598,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
 }
 
 /**
- * Buildings drawn as their walking unit's rigged model, its roots struck in the ground (rootdive.ts rooted): the planted
- * Branche of track B, so taking root and pulling up keep one model, one pose, one place (the user 23/12 chose it).
+ * Buildings drawn as their walking unit's model, its roots struck in the ground, its shape at rest (bakedbones.ts): the planted
+ * Branche, so taking root and pulling up keep one model, one pose, one place (the user 23/12 chose it).
  */
 const ROOTED: Record<string, string> = { branche: 'branchemob' };
 
@@ -2611,46 +2615,22 @@ export function sameBody(made: string, from: string): void {
   templates.set(made, g);
 }
 
-/**
- * `planted`'s template: a copy of `walker`'s posed rooted, its skinned meshes baked into still ones in that pose (a
- * building as before: no skeleton to upload, its placement ghost's halo), wearing the walker's skins.
- */
+/** `planted`'s template: `walker`'s, still, in its shape at rest, which is the planted tree (bakedbones.ts; a building as
+ * before: no skeleton to upload, its placement ghost's halo), wearing the walker's skins. */
 function rootedTemplate(planted: string, walker: string): void {
   const g = templates.get(walker)!.clone(true);
-  rigCopy(templates.get(walker)!, g);
-  const rig = findRig(g, 1, 0);
-  if (rig) {
-    rooted(rig);
-    rig.root.updateMatrixWorld(true);
-  }
   const skinned: SkinnedMesh[] = [];
   g.traverse((o) => (o as SkinnedMesh).isSkinnedMesh && skinned.push(o as SkinnedMesh));
   for (const s of skinned) {
-    const geo = s.geometry.clone();
-    const pos = geo.attributes.position, nor = geo.attributes.normal;
-    const p = new Vector3(), n = new Vector4();
-    for (let i = 0; i < pos.count; i++) {
-      s.applyBoneTransform(i, p.fromBufferAttribute(pos, i));
-      pos.setXYZ(i, p.x, p.y, p.z);
-      if (!nor) continue;
-      s.applyBoneTransform(i, n.set(nor.getX(i), nor.getY(i), nor.getZ(i), 0));
-      p.set(n.x, n.y, n.z).normalize();
-      nor.setXYZ(i, p.x, p.y, p.z);
-    }
-    geo.deleteAttribute('skinIndex');
-    geo.deleteAttribute('skinWeight');
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-    const m = new Mesh(geo, s.material);
+    const m = new Mesh(s.geometry, s.material);
     m.name = s.name;
     m.position.copy(s.position), m.quaternion.copy(s.quaternion), m.scale.copy(s.scale);
     m.castShadow = s.castShadow, m.receiveShadow = s.receiveShadow, m.renderOrder = s.renderOrder;
     m.userData = { ...s.userData };
-    delete m.userData.godRig;
+    delete m.userData.baked;
     s.parent!.add(m);
     s.removeFromParent();
   }
-  delete g.userData.rig;
   meshySkins.set(planted, meshySkins.get(walker)!);
   for (const [k, v] of [...partSkins]) if (k.startsWith(`${walker}:`)) partSkins.set(`${planted}:${k.slice(walker.length + 1)}`, v);
   templates.set(planted, g);
@@ -3303,8 +3283,8 @@ const SOBER: Record<string, Sober> = {
   // the Branche of track B (534): its ivory bark, baked full, haloed in the sun's bloom; the blue cloth darker with it
   // planted, a building: its bark's tone is applied twice (its skins, then dimGodGlow), so its square root, to match
   // the walking one's (the vigie 23/12: the wood and hands lightened as the planted tree took the walker's place)
-  branche: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.55, 0.8] } },
-  branchemob: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.82, 0.9], branche_feuilles: [0.55, 0.8] } },
+  branche: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.75, 0.8] } },
+  branchemob: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.82, 0.9], branche_feuilles: [0.75, 0.8] } },
   // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
   fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
@@ -3623,6 +3603,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
   if (templateClips.has(type)) g.userData.clips = templateClips.get(type);
   // The Dieux (godrig): a skeleton of its own, its bones cloned out of the scene as the template's.
   rigCopy(t, g);
+  if (type === 'branchemob') bakedCopy(g);
   // Z machines (rigidSkin): the copy's skins follow the copy's nodes (the skins come last in the traversal).
   if (t.userData.rigid) {
     const nodes: Object3D[] = [];

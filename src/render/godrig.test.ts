@@ -243,8 +243,8 @@ describe('the Minotaures walking (godrig)', () => {
 describe('the uprooted Yggdrasill crawling (godrig)', () => {
   // As it is (a tentacle reaching far, humping as it pulls in), and as in a45b2c13 (short steps, straight roots).
   it.each([
-    ['tentacle', RIGS.branchemob],
-    ['short steps', { ...RIGS.branchemob, stride: 1.2, arch: 0, curl: 0 }],
+    ['tentacle', RIGS.protecteurmob],
+    ['short steps', { ...RIGS.protecteurmob, stride: 1.2, arch: 0, curl: 0 }],
   ])('keeps a root on the ground where it gripped, as a foot, and the trunk still: %s (the user, 04/12)', (_, spec) => {
     const root = new Object3D();
     const hips = new Object3D();

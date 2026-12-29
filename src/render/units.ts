@@ -38,9 +38,10 @@ import { type Entity, type World, flies, soars, type Shot } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentSkins, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, holdShield, showResearched, turnBone, standsFor } from './models';
+import { type BakedBones, bakedOf } from './bakedbones';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { BOW_PACE, BOW_TURN, bowLine, layBow, levelBow, PLESIO_LAID, plesioBow, type PlesioBow, stepBow } from './plesiobow';
-import { diveEnd, diveStart, diveStep } from './rootdive';
+import { diveEnd, diveStart, diveStep, PULL_REST } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
@@ -1474,7 +1475,7 @@ const PART = new Box3();
 const PRECISE_VERTS = 600;
 const VERT = new Vector3();
 /** How far a god's tree's roots go from its middle, in tiles. */
-const ROOTS: Record<string, number | undefined> = { branche: 0.93, protecteur: 0.6, furieux: 0.95 };
+const ROOTS: Record<string, number | undefined> = { branche: 0.7, protecteur: 0.6, furieux: 0.95 };
 /** How high a building's flames burn against the others' (the user 29/12: the Émetteur's family « beaucoup plus grosses », « pas de flamme pour l'orbe »); the modules' (foot.ts BODIES) twice as high (he picked it the same day), three narrow ones two tiles wide no higher than the Totem's (« A pour l'assembleur inférieur, B pour les autres »). */
 const FLAMES: Record<string, number | undefined> = { emetteur: 2.2, pylonesanglant: 2.2, deflecteur: 2.2, orbe: 0, modobservatoire: 1, modpyramide: 1, modautel: 1 };
 /** The modules' fires as they were on 2 by 2 tiles, before the ones they are drawn on (backlog 698). */
@@ -5653,7 +5654,7 @@ export class EntityRenderer {
       let uprootFrom: Object3D | undefined;
       // The Branche taking root or pulling itself up: one movement of its roots, into the ground or out (rootdive).
       const diving = (uprooting && e.type === 'branchemob') || (!!old && !old.ghost && old.owner === e.owner && old.type === 'branchemob' && e.type === 'branche');
-      let diveFrom: { model: Object3D; rig?: Rig; at: Vector3 } | undefined;
+      let diveFrom: { model: Object3D; bones?: BakedBones; at: Vector3 } | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -5702,7 +5703,7 @@ export class EntityRenderer {
           old.dive = undefined;
         }
         if (diving) {
-          diveFrom = { model: old.model, rig: old.rig, at: old.root.position.clone() };
+          diveFrom = { model: old.model, bones: old.baked, at: old.root.position.clone() };
           old.model.removeFromParent();
         } else if (uprooting) {
           uprootFrom = old.model;
@@ -5754,19 +5755,19 @@ export class EntityRenderer {
       if (shell) v.hatch = this.hatchStart(v, shell);
       if (diveFrom) {
         const down = e.type === 'branche';
-        const rig = down ? diveFrom.rig : v.rig;
+        const bones = down ? diveFrom.bones : v.baked;
         const walker = down ? diveFrom.model : v.model;
         const planted = down ? v.model : diveFrom.model;
         if (!down) v.heading = v.target = diveFrom.model.rotation.y;
         // on the picture's layer only, as uprootStart's: drawn whole as a building hiding units it would turn the walker to a silhouette
         if (!down) diveFrom.model.traverse((o) => o.layers.set(0));
         v.root.add(diveFrom.model);
-        if (rig) {
+        if (bones) {
           const tx = Math.min(this.map.width - 1, Math.max(0, Math.floor(e.x / FP)));
           const ty = Math.min(this.map.height - 1, Math.max(0, Math.floor(e.y / FP)));
           // taking root, the walker starts where it stood, off the building's tile centre, and comes over to it
           const slide = down ? new Vector3(diveFrom.at.x - e.x / FP, 0, diveFrom.at.z - e.y / FP) : undefined;
-          v.dive = diveStart(v.root, walker, rig, planted, down, groundAlbedo(this.map, tx, ty), slide);
+          v.dive = diveStart(v.root, walker, bones, planted, down, groundAlbedo(this.map, tx, ty), slide);
         } else diveFrom.model.removeFromParent(), free(diveFrom.model);
       }
       if (uprootFrom) {
@@ -5927,6 +5928,8 @@ export class EntityRenderer {
       if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
       // The Furieux keeps the way it stood while it climbs out of the ground (the user, 09/12: no turn on the spot as soon as it is uprooted).
       else if (v.uproot && e.type === 'furieuxmob' && v.uproot.t < UPROOT_CLEAR) v.target = v.heading;
+      // Nor does the Branche while its roots come out: its one arm would swing round.
+      else if (v.baked && v.dive && v.dive.t < PULL_REST) v.target = v.heading;
       else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (obus?.turn ? obusTurn(off, obus.k) : aiming && prey ? aimTurn(off) : (v.rig?.spec.turn ?? TURN_SPEED)));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
@@ -6029,7 +6032,7 @@ export class EntityRenderer {
       if (v.hatch) this.hatchStep(v, dt);
       if (v.uproot) this.uprootStep(v, dt);
       // pulling up: the walking tree's model loaded since (its first in the match), the new one moved instead
-      if (v.dive && !v.dive.down && v.rig && v.dive.walker !== v.model) (Object.assign(v.dive, { walker: v.model, rig: v.rig }), (v.model.visible = v.dive.swapped));
+      if (v.dive && !v.dive.down && v.baked && v.dive.walker !== v.model) (Object.assign(v.dive, { walker: v.model, bones: v.baked }), (v.model.visible = v.dive.swapped));
       if (v.dive && diveStep(v.dive, dt)) {
         // the other tree, hidden since the swap, let go
         const gone = v.dive.down ? v.dive.walker : v.dive.planted;
@@ -7323,7 +7326,7 @@ export class EntityRenderer {
     // Walkers with knees crouch as they walk, and rise a little on each step.
     const crouch = moving && v.limbs.insect?.[0]?.ik ? -v.gait!.crouch : 0;
     // A made-up skeleton (the Dieux) bobs, sways and leans at its hips, its circle left on the ground.
-    const bob = hover + crouch + (LIFT[e.type] ?? 0) + (hover || v.rig ? 0 : moving ? (rolling ? Math.abs(Math.sin(t * 31 + e.id)) * 0.006 : Math.abs(Math.sin(phase)) * 0.045) : Math.sin(t * 2 + e.id) * 0.008);
+    const bob = hover + crouch + (LIFT[e.type] ?? 0) + (hover || v.rig || v.baked ? 0 : moving ? (rolling ? Math.abs(Math.sin(t * 31 + e.id)) * 0.006 : Math.abs(Math.sin(phase)) * 0.045) : Math.sin(t * 2 + e.id) * 0.008);
     // Tracks jolting over the ground: the hull bucks and rocks as it goes.
     const jolt = moving && TRACKED.has(e.type) && !flying ? Math.abs(Math.sin(t * 9 + e.id)) * 0.018 + Math.abs(Math.sin(t * 23 + e.id * 3)) * 0.007 : 0;
     v.model.position.y += (bob + jolt - v.model.position.y) * 0.4;
@@ -7331,12 +7334,12 @@ export class EntityRenderer {
     const heavy = e.type === 'mastodonte' ? 1 : 0;
     // A walker on knees rides its legs: a slight nose-down, rocking with each step the legs take, not a set lean.
     const legged = !!v.limbs.insect?.[0]?.ik;
-    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !LEVEL.has(e.type) ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee ? 0.06 : 0, mining ? 0.5 : 0.15);
+    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !v.baked && !LEVEL.has(e.type) ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee ? 0.06 : 0, mining ? 0.5 : 0.15);
     if (heavy && flying) body.rotation.x += (Math.sin(t * 0.6 + e.id * 2) * 0.035 - (moving ? 0.06 : 0)) * 0.15; // nose down as it flies off
     if (moving && TRACKED.has(e.type) && !flying) body.rotation.x += Math.sin(t * 4.5 + e.id) * 0.03 * 0.4; // rocking fore and aft
     // Flyers bank into their turns instead of swaying.
     const turn = Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading));
-    ease(body, 'z', LEVEL.has(e.type) ? 0 : flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
+    ease(body, 'z', LEVEL.has(e.type) ? 0 : flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig && !v.baked ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
     // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands. Not the
     // Minotaure either: the whole body turning swung his planted feet round with it (the user, 04/12); his chest turns
     // alone (STRIKES twist).
@@ -7346,6 +7349,7 @@ export class EntityRenderer {
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (WEIGHTY[e.type] && this.inView(v.root.position.x, v.root.position.z)) drift(v, WEIGHTY[e.type], dt);
+    if (v.baked && !v.dive && this.inView(v.root.position.x, v.root.position.z)) v.baked.walk(v.root.position.x, v.root.position.z, dt, moving, v.model.scale.x);
     if (v.rig && !v.dive && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       floatBack(v);
@@ -8665,6 +8669,7 @@ export class EntityRenderer {
     const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, stages, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
+      baked: bakedOf(body),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
     if (e.type === 'jormungandr' && serpentShape) {
       // The Blender coil stays as it is, hidden (it answers clicks only while nothing of the serpent shows); a living serpent in its

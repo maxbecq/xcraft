@@ -541,7 +541,6 @@ export const RIGS: Record<string, RigSpec> = {
   jormungandr: { kind: 'serpent', hip: 0.2 },
   // The uprooted Yggdrasills (tools/meshy/yggmob.py): the roots below the trunk's foot crawl, the trunk and crown stay.
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
-  branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, soft: 1, waist: 1.0, stride: 3, arch: 0.35, curl: 0.5, tentacles: 9 },
   protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
   // The Furieux E3a (tools/blender/dieux/furieux_e3a.py, 09/12): a screaming tree with neither arms nor legs (the user:
   // « on reconnaît trop un corps et puis 2 jambes »), so it crawls like the uprooted Yggdrasills, on the roots its trunk

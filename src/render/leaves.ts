@@ -508,6 +508,15 @@ export function ownLeaves(scene: Object3D, mat: string): void {
   scene.traverse((o) => {
     if (!(o instanceof Mesh) || (o.material as MeshStandardMaterial).name !== mat || !o.geometry.index) return;
     o.name = 'fx_leaves';
+    o.userData.noAo = true; // as the cards': the ambient occlusion draws each card whole, a pale patch round its leaves
+    const m = o.material as MeshStandardMaterial;
+    m.onBeforeCompile = (shader) => {
+      // as the cards' above: both faces lit as the crown's outside, a little light from within
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n      normal *= faceDirection;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * 0.25;');
+    };
+    m.customProgramCacheKey = () => 'ownleaves';
     const pos = o.geometry.getAttribute('position');
     const index = o.geometry.index.array;
     // each leaf is its own island of vertices: joined over its triangles

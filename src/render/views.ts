@@ -1,3 +1,4 @@
+import type { BakedBones } from './bakedbones';
 import type { Climb } from './cliffclimb';
 import type { Reshape } from './reshape';
 import type { ZMorph } from './zmorph';
@@ -57,6 +58,8 @@ export const FLAME_SWING = 10;
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */
   rig?: Rig;
+  /** The uprooted Branche's bones, moved by its movements as made in Blender (render/bakedbones.ts). */
+  baked?: BakedBones;
   /** Jörmungand's living serpent, drawn in place of its model (render/serpent.ts). */
   serpent?: Serpent;
   /** Where a drifting body (RigSpec.inertia) is and how fast it goes, in the world (render only). */

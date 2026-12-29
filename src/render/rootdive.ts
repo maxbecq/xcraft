@@ -1,5 +1,5 @@
 import { Color, DataTexture, LinearFilter, DoubleSide, Euler, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type Object3D } from 'three';
-import type { Rig } from './godrig';
+import type { BakedBones } from './bakedbones';
 
 /**
  * The Branche taking root and pulling itself up, as one movement (the user 23/12: « Abandonnons l'idée qu'elles se
@@ -15,7 +15,7 @@ export interface Dive {
   t: number;
   down: boolean;
   walker: Object3D;
-  rig: Rig;
+  bones: BakedBones;
   planted: Object3D;
   grains: InstancedMesh;
   bits: Bit[];
@@ -31,8 +31,6 @@ export interface Dive {
   /** taking root: where the walker stood, off the planted tree's place (the building's tile), as it began; it comes
    * over to it as its roots grow */
   slide: Vector3;
-  /** each root's three bones' angles as the movement began (about the root's own horizontal axis) */
-  from: number[][];
   swapped: boolean;
   /** taking root: the walker turned from its heading to the way the planted tree stands, as its tips rise */
   yaw: [number, number];
@@ -76,28 +74,20 @@ interface Puff {
   life: number;
 }
 
-/** Taking root: the roots growing, their tips going into the ground from DIVE_GROW, all in by DIVE_STRIKE, the swap
- * under the earth thrown up, the earth back down (s). */
-export const DIVE_GROW = 0.35;
-export const DIVE_STRIKE = 0.95;
-export const DIVE_SWAP = 1.1;
-/** Pulling up: the earth cracking, the swap, the tips out of the ground, then the roots shortened to crawl (s). */
-export const PULL_SWAP = 0.25;
-export const PULL_OUT = 0.85;
+/** Taking root: as long as its movement was made; the planted tree takes its place at the end, in the very same pose (s). */
+export const DIVE_SWAP = 2.8;
+/** Pulling up: the walking tree at once, in the planted one's pose, out and on its roots by PULL_REST (its movement, made
+ * in 1.95 s, played in that). */
+export const PULL_SWAP = 0;
 export const PULL_REST = 1.5;
 /** A root throws all its earth over this long after its tip breaks the ground (s). */
 const DIG = 0.4;
+/** Taking root: how long a root's end grows out over the ground before it bites in, and the tree comes over to its place (s). */
+const BITES = 0.35;
+const COME = 0.5;
 /** The earth lies over the roots, then slumps and melts into the ground; all gone by then (s). */
 export const DIVE_SINK = 1.7;
-export const DIVE_END = 3.4;
-
-/** Each bone's bend about its root's axis (rad, + up), the tips pushed into the ground; never up. */
-const STRUCK = [0, -0.45, -1.1];
-/** How much longer each bone grows, the tips most. */
-const GROW = [0, 0.18, 0.4];
-/** A grown root's snaking, side to side (rad at the tip), and its pace (rad/s). */
-const SNAKE = 0.24;
-const SNAKE_PACE = 7;
+export const DIVE_END = 4.4;
 
 const GRAIN = (() => {
   const g = new IcosahedronGeometry(1, 1);
@@ -144,78 +134,33 @@ const M = new Matrix4();
 const Q = new Quaternion();
 const S3 = new Vector3();
 const P = new Vector3();
-const AX = new Vector3();
-const UP = new Vector3(0, 1, 0);
-const QS = new Quaternion();
 const C = new Color();
 const G = 9.8;
 /** The sky's blue light, taken back off the dust. */
 const SKY_BACK = new Color(1, 1, 0.97);
 /** The camera's turn in the dust's frame, as last drawn. */
 const CAM = new Quaternion();
-/** Per hole: flakes of crust, small crumbly clods of loose earth banked low along the root, puffs of dust; no stone
+/** Per hole, its twenty roots and forks: flakes of crust, small crumbly clods of loose earth banked low along the root, puffs of dust; no stone
  * (the user 23/12: « Il faudrait plus de poussière et de terre (plus que des pierres) lors de ces deux phases »). */
 const CRUST = 8;
-const CLODS = 140;
-const PUFFS = 9;
+const CLODS = 55;
+const PUFFS = 3;
 /** A puff's opacity at its thickest. */
 const PUFF_ALPHA_MAX = 0.85;
 
 const ease = (x: number) => x * x * (3 - 2 * x);
 const span = (t: number, a: number, b: number) => ease(Math.min(1, Math.max(0, (t - a) / (b - a))));
 
-/** A root's bearing in the rig's frame, from its first two bones. */
-const bearing = (chain: Object3D[]) => {
-  const r0 = (chain[0].userData.rest as Vector3 | undefined) ?? chain[0].position;
-  const r1 = (chain[1].userData.rest as Vector3 | undefined) ?? chain[1].position;
-  return Math.atan2(r0.z + r1.z, r0.x + r1.x);
-};
-
-/**
- * The roots posed: each bone turned about its root's horizontal axis by `angles`, its two outer joints moved out to
- * `grown` (0 where they rest, 1 the full GROW), and the root snaking side to side by `snake` (0 to 1) at time `t`.
- */
-function pose(rig: Rig, angles: (i: number, j: number) => number, grown = 0, snake = 0, t = 0): void {
-  rig.tents.forEach((chain, i) => {
-    const a = bearing(chain);
-    AX.set(-Math.sin(a), 0, Math.cos(a));
-    chain.forEach((bone, j) => {
-      bone.userData.rest ??= bone.position.clone();
-      if (j) bone.position.copy(bone.userData.rest as Vector3).multiplyScalar(1 + GROW[j - 1] * grown);
-      bone.quaternion.setFromAxisAngle(AX, angles(i, j));
-      if (snake) bone.quaternion.premultiply(QS.setFromAxisAngle(UP, SNAKE * snake * (j / 2) * Math.sin(SNAKE_PACE * t - 1.8 * j + i * 1.3)));
-    });
-  });
-  rig.root.updateMatrixWorld(true);
-}
-
-/**
- * The roots struck into the ground, grown full: where taking root ends and pulling up begins, and the planted Branche's
- * own pose (the same rigged tree; the user 23/12 chose one model for both, no jump between them).
- */
-export function rooted(rig: Rig): void {
-  pose(rig, (_, j) => STRUCK[j], 1);
-}
-
-/** Where each root goes into the ground, in `into`'s frame: its tip at rest, on the ground. */
-function entries(rig: Rig, walker: Object3D, into: Object3D): Vector3[] {
-  pose(rig, () => 0);
-  walker.updateMatrixWorld(true);
-  return rig.tents.map((chain) => {
-    const r = chain.map((b) => b.userData.rest as Vector3);
-    // the tip one outer joint's length past the last joint, as the crawl takes it
-    const p = new Vector3(r[0].x + r[1].x + 2 * r[2].x, 0, r[0].z + r[1].z + 2 * r[2].z).multiplyScalar(0.92);
-    return into.worldToLocal(walker.localToWorld(p)).setY(0);
-  });
-}
-
 /**
  * Starts the movement in `root` (the view's root, on the ground at the trunk's foot). `walker` is the walking tree with
  * its rig, `planted` the planted one; both stand in `root`, one shown at a time. `earth`: the ground's colour there.
  */
-export function diveStart(root: Object3D, walker: Object3D, rig: Rig, planted: Object3D, down: boolean, earth: Color, slide = new Vector3()): Dive {
-  const from = rig.tents.map((chain) => chain.map((b) => (down ? signedAngle(b, bearing(chain)) : STRUCK[chain.indexOf(b)])));
-  const holes = entries(rig, walker, root);
+export function diveStart(root: Object3D, walker: Object3D, bones: BakedBones, planted: Object3D, down: boolean, earth: Color, slide = new Vector3()): Dive {
+  const { trous, sens } = bones.baked;
+  walker.updateMatrixWorld(true);
+  const into = (v: readonly [number, number, number]) => root.worldToLocal((down ? planted : walker).localToWorld(new Vector3(...v))).setY(0);
+  const holes = trous.map(into);
+  const ways = trous.map((h, i) => into([h[0] + sens[i][0], 0, h[2] + sens[i][2]]).sub(holes[i]).normalize());
   const reach = Math.max(0.3, ...holes.map((h) => Math.hypot(h.x, h.z)));
   const per = CRUST + CLODS;
   const grains = new InstancedMesh(GRAIN, GRAIN_MAT, holes.length * per);
@@ -263,11 +208,11 @@ export function diveStart(root: Object3D, walker: Object3D, rig: Rig, planted: O
       grains.setColorAt(bits.length - 1, bits[bits.length - 1].tint);
     }
     for (let k = 0; k < PUFFS; k++) {
-      puffs.push({ at: new Vector3(), vel: new Vector3(), size: reach * (0.6 + 0.45 * Math.random()), start: Infinity, life: 1 });
+      puffs.push({ at: new Vector3(), vel: new Vector3(), size: reach * (0.45 + 0.3 * Math.random()), start: Infinity, life: 1 });
       // paler than the ground, its hue held against the sky's blue light on its face turned up to the camera
       dust.setColorAt(puffs.length - 1, C.copy(earth).multiplyScalar(pale + 0.3 * Math.random()).multiply(SKY_BACK));
     }
-    return { bits: [i * per, (i + 1) * per], puffs: [i * PUFFS, (i + 1) * PUFFS], thrown: 0, puffed: 0, broke: -1, at: h.clone(), fwd: new Vector3(h.x, 0, h.z).normalize() };
+    return { bits: [i * per, (i + 1) * per], puffs: [i * PUFFS, (i + 1) * PUFFS], thrown: 0, puffed: 0, broke: -1, at: h.clone(), fwd: ways[i] };
   });
   for (let i = 0; i < bits.length; i++) grains.setMatrixAt(i, M.makeScale(0, 0, 0));
   root.add(grains, dust);
@@ -277,18 +222,9 @@ export function diveStart(root: Object3D, walker: Object3D, rig: Rig, planted: O
   // the short way round to the planted tree's facing
   const y0 = walker.rotation.y;
   const y1 = y0 + Math.atan2(Math.sin(planted.rotation.y - y0), Math.cos(planted.rotation.y - y0));
-  if (!down) rooted(rig);
+  if (!down) bones.play([['deracinement', 0, 1]]);
   walker.position.copy(slide);
-  return { t: 0, down, walker, rig, planted, grains, bits, earth, dust, puffs, root, digs, slide: slide.clone(), from, swapped: false, yaw: [y0, y1] };
-}
-
-/** The bone's present bend about its root's axis (its crawl pose, to ease from). */
-function signedAngle(bone: Object3D, a: number): number {
-  AX.set(-Math.sin(a), 0, Math.cos(a));
-  const w = bone.quaternion.w;
-  const s = Math.hypot(bone.quaternion.x, bone.quaternion.y, bone.quaternion.z);
-  const dot = bone.quaternion.x * AX.x + bone.quaternion.y * AX.y + bone.quaternion.z * AX.z;
-  return 2 * Math.atan2(Math.sign(dot || 1) * s, w);
+  return { t: 0, down, walker, bones, planted, grains, bits, earth, dust, puffs, root, digs, slide: slide.clone(), swapped: false, yaw: [y0, y1] };
 }
 
 /** One step; true once done (the grains gone, `walker` or `planted` left shown). `root` as given to diveStart. */
@@ -296,32 +232,26 @@ export function diveStep(d: Dive, dt: number): boolean {
   d.t += dt;
   const t = d.t;
   if (d.down) {
-    // the roots grow and snake, their tips pushing down into the ground; the planted tree there under the earth
-    const grow = span(t, 0, DIVE_STRIKE);
-    const leave = span(t, 0, DIVE_GROW);
-    const dive = span(t, DIVE_GROW * 0.5, DIVE_STRIKE);
-    d.walker.rotation.y = d.yaw[0] + (d.yaw[1] - d.yaw[0]) * leave;
-    d.walker.position.copy(d.slide).multiplyScalar(1 - grow);
-    if (!d.swapped) pose(d.rig, (i, j) => d.from[i][j] * (1 - leave) + STRUCK[j] * dive, grow, Math.sin(Math.PI * Math.min(1, t / DIVE_STRIKE)), t);
+    // its roots grow, bite in and burrow, the trunk pressing them home; the planted tree there once all is still
+    const come = span(t, 0, COME);
+    d.walker.rotation.y = d.yaw[0] + (d.yaw[1] - d.yaw[0]) * come;
+    d.walker.position.copy(d.slide).multiplyScalar(1 - come);
+    if (!d.swapped) d.bones.play([['enracinement', t, 1]]);
     if (!d.swapped && t >= DIVE_SWAP) {
       d.swapped = true;
       d.walker.visible = false;
       d.planted.visible = true;
     }
   } else {
-    // under the cracking earth the walking tree there, its tips in the ground; they come out, the roots shorten to crawl
-    if (!d.swapped && t >= PULL_SWAP) {
+    if (!d.swapped) {
       d.swapped = true;
       d.planted.visible = false;
       d.walker.visible = true;
     }
-    if (t < PULL_REST + 0.05) {
-      const out = span(t, PULL_SWAP, PULL_OUT);
-      const shrink = span(t, PULL_SWAP + 0.2, PULL_REST);
-      pose(d.rig, (_, j) => STRUCK[j] * (1 - out), 1 - shrink, Math.sin(Math.PI * span(t, PULL_SWAP, PULL_REST)), t);
-    }
+    const c = d.bones.baked.at.deracinement!.t;
+    if (t < PULL_REST + 0.05) d.bones.play([['deracinement', (t / PULL_REST) * c[c.length - 1], 1]]);
   }
-  d.digs.forEach((g, i) => dig(d, g, d.rig.tents[i], t));
+  d.digs.forEach((g, i) => dig(d, g, i, t));
   // the earth: heaved up, falling back round the roots, lying there, then slumping and melting into the ground
   d.bits.forEach((b, i) => {
     const age = t - b.start;
@@ -365,46 +295,22 @@ export function diveStep(d: Dive, dt: number): boolean {
   return true;
 }
 
-const JOINTS = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-
-/** Where `chain` goes under the ground in `d.root`'s frame, into `at` (and its heading there into `fwd`); false if its
- * tip is above it. Its tip one outer joint's length past its last joint, as the crawl and `entries` take it. The rig
- * stands on its own, in the walker's frame. */
-function breaks(d: Pick<Dive, 'walker' | 'rig' | 'root'>, chain: Object3D[], depth: number, at: Vector3, fwd: Vector3): boolean {
-  d.walker.updateMatrixWorld(true);
-  const into = (v: Vector3) => d.root.worldToLocal(d.walker.localToWorld(d.rig.root.worldToLocal(v)));
-  chain.forEach((b, j) => into(b.getWorldPosition(JOINTS[j])));
-  into(chain[2].localToWorld(JOINTS[3].copy(chain[2].userData.rest as Vector3)));
-  for (let j = 0; j < 3; j++) {
-    const a = JOINTS[j];
-    const b = JOINTS[j + 1];
-    if (a.y >= -depth && b.y < -depth) {
-      at.lerpVectors(a, b, (a.y + depth) / (a.y - b.y)).setY(0);
-      const f = P.subVectors(b, a).setY(0);
-      if (f.lengthSq() > 1e-8) fwd.copy(f.normalize());
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
  * One root digging at time `t`: taking root, the earth is thrown back and to both sides of its tip from where it breaks
  * the ground, as it breaks it and while it goes on in, to bank either side of its furrow; pulling up, the earth is heaved
  * up by the root coming out and falls off it. Nothing anywhere no root breaks the ground (the user 23/12: « on n'a pas
  * l'impression visuelle que les racines creusent et que ça vient d'elles »).
  */
-function dig(d: Dive, g: Dig, chain: Object3D[], t: number): void {
+function dig(d: Dive, g: Dig, i: number, t: number): void {
   const n = g.bits[1] - g.bits[0];
   const np = g.puffs[1] - g.puffs[0];
   if (g.thrown >= n && g.puffed >= np) return;
-  const under = breaks(d, chain, 0.01, g.at, g.fwd);
-  // taking root: from its tip breaking the ground on; pulling up: once it starts out, all of it by the time it is out
-  // (a root that never broke the ground throws its earth anyway where it went in, at the swap or once all are out)
-  const going = d.down ? under || d.swapped : t >= PULL_OUT || (t >= PULL_SWAP && (under || g.broke >= 0));
-  if (!going) return;
+  // each root's own moment in its movement (s, of the movement as it was made)
+  const { sort, plonge, at } = d.bones.baked;
+  const from = d.down ? plonge![i] + BITES : (sort[i] * PULL_REST) / at.deracinement!.t[at.deracinement!.t.length - 1];
+  if (t < from) return;
   if (g.broke < 0) g.broke = t;
-  const k = d.down || under ? Math.min(1, (t - g.broke) / DIG) : 1;
+  const k = Math.min(1, (t - g.broke) / DIG);
   const side = P.set(-g.fwd.z, 0, g.fwd.x).clone();
   for (; g.thrown < Math.ceil(n * k); g.thrown++) {
     const b = d.bits[g.bits[0] + g.thrown];
@@ -441,5 +347,5 @@ export function diveEnd(d: Dive): void {
   d.dust.removeFromParent();
   d.dust.geometry.dispose();
   (d.dust.material as MeshLambertMaterial).dispose();
-  if (!d.down) pose(d.rig, () => 0);
+  if (!d.down) d.bones.stand();
 }
