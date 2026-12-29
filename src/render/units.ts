@@ -5369,6 +5369,12 @@ export class EntityRenderer {
         this.views.delete(id);
         ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
+        if (v.grow?.body) {
+          // A Branche felled as it grows: broken as a plain shape, not a skinned one, about as tall as it had come.
+          growEnd(v.grow);
+          v.model.scale.multiplyScalar(0.15 + 0.85 * (v.grow.grown ?? 0));
+          v.grow = undefined;
+        }
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
         if (this.holos.delete(id)) setHolo(v.model, 0, 0);
         if (v.ghost) {
@@ -8562,7 +8568,7 @@ export class EntityRenderer {
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (grows(body) || (e.def as { faction?: string }).faction === 'dieux')) {
       // A Dieux tree grows, trunk, branches, then leaves; the other Dieux buildings appear the same way, from the
       // ground up and out (render/grow.ts; backlog 176, the user 04/12).
-      growing = grow(body, root);
+      growing = grow(body, root, e.type === 'branche');
     } else if (e.def.kind === 'building') {
       // Warped in (the Dieux): it rises inside a wireframe while it materialises.
       const size = new Box3().setFromObject(body).getSize(new Vector3());

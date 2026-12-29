@@ -1,4 +1,5 @@
 import { AdditiveBlending, DoubleSide, Vector3, type Material, type Mesh, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { branchGrow, branchGrown } from './branchslap';
 import { owned, standsFor } from './models';
 
 /**
@@ -27,6 +28,10 @@ export interface Growing {
   leafTo: number;
   originals: [Mesh, Material | Material[], boolean, boolean][];
   hidden: Object3D[];
+  /** The Branche, which grows as its own movement has it (branchslap.ts), its materials untouched. */
+  body?: Object3D;
+  /** how far it has grown (0 to 1), told for `body` only */
+  grown?: number;
 }
 
 const REACH = 1.2;
@@ -96,7 +101,7 @@ function leaves(m: Material, g: Growing): Material {
 export const grows = (body: Object3D) => !!body.getObjectByName('fx_leaves');
 
 /** Starts a tree's growth; `root` is the view's root, standing on the ground at the tree's foot. */
-export function grow(body: Object3D, root: Object3D): Growing {
+export function grow(body: Object3D, root: Object3D, ownWay = false): Growing {
   root.updateMatrixWorld(true);
   const g: Growing = { base: { value: root.getWorldPosition(new Vector3()) }, wood: { value: -1e3 }, leaf: { value: -1e3 }, gild: { value: 0 }, sap: { value: 1 }, dither: { value: 0 }, span: 0, leafFrom: Infinity, leafTo: 0, originals: [], hidden: [] };
   const v = new Vector3();
@@ -109,6 +114,7 @@ export function grow(body: Object3D, root: Object3D): Growing {
     } else meshes.push(o as Mesh);
   });
   for (const o of g.hidden) o.visible = false;
+  if (ownWay && branchGrow(body, 0)) return (g.body = body), g;
   for (const mesh of meshes) {
     const card = mesh.name === 'fx_leaves';
     const pos = mesh.geometry.getAttribute(card ? 'aCentre' : 'position');
@@ -132,6 +138,7 @@ export function grow(body: Object3D, root: Object3D): Growing {
 
 /** One frame at build progress p (0..1). */
 export function growStep(g: Growing, p: number, root: Object3D): void {
+  if (g.body) return (g.grown = p), void branchGrow(g.body, p);
   root.getWorldPosition(g.base.value);
   const share = Number.isFinite(g.leafFrom) ? WOOD : 1; // no leaves: the wood takes the whole build
   const w = Math.min(1, p / share);
@@ -144,6 +151,7 @@ export function growStep(g: Growing, p: number, root: Object3D): void {
 
 /** Built: the shared materials, shadows and effects back, the copies freed. */
 export function growEnd(g: Growing): void {
+  if (g.body) branchGrown(g.body);
   for (const [mesh, material, shadow, noAo] of g.originals) {
     const copies = mesh.material;
     mesh.material = material;

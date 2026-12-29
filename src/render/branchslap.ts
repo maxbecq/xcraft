@@ -27,6 +27,7 @@ type Slap = { lunge: object; aim: number; parts: Part[]; bones: BakedBones; at: 
 const SLAPS = new WeakMap<Object3D, Slap>();
 /** Bones no tree uses now, their pictures kept on the graphics chip for the next slap. */
 const SPARE: BakedBones[] = [];
+const GROWING = new WeakMap<Object3D, BakedBones>();
 const Q = new Quaternion(), V = new Vector3();
 
 /** Drawn as skinned from now on, by `bones`. The same meshes, not others in their place: whoever holds one (a hit's
@@ -50,6 +51,33 @@ export function slapEnd(model: Object3D): void {
   for (const { mesh, shadow } of s.parts) Object.assign(mesh, { isSkinnedMesh: false, skeleton: undefined, customDepthMaterial: shadow });
   SPARE.push(s.bones);
   SLAPS.delete(model);
+}
+
+/** Growing while it is built (render/grow.ts), `p` of the way (0 to 1): its movement, on the same bones; false without it. */
+export function branchGrow(model: Object3D, p: number): boolean {
+  if (!BAKED?.at.construction) return false;
+  let bones = GROWING.get(model);
+  if (!bones) {
+    bones = SPARE.pop() ?? new BakedBones(BAKED);
+    GROWING.set(model, bones);
+    skin(model, bones);
+  }
+  bones.play([['construction', p, 1]]);
+  return true;
+}
+
+/** Built, or gone before it was: back to its own still shape. */
+export function branchGrown(model: Object3D): void {
+  const bones = GROWING.get(model);
+  if (!bones) return;
+  model.traverse((o) => {
+    const mesh = o as Part['mesh'];
+    if (mesh.skeleton !== bones) return;
+    Object.assign(mesh, { isSkinnedMesh: false, skeleton: undefined });
+    if (mesh.customDepthMaterial) mesh.customDepthMaterial = depthFor(mesh, mesh.material as Material);
+  });
+  SPARE.push(bones);
+  GROWING.delete(model);
 }
 
 /** The warm-up's (render/prewarm.ts): `model` as while it slaps, its arm at rest, until slapEnd. */

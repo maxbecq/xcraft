@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, type SkinnedMesh, Vector3 } from 'three';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { BAKED, type BakedBones, loadBaked } from './bakedbones';
-import { branchSlap, SLAP_END, SLAP_HIT } from './branchslap';
+import { branchGrow, branchGrown, branchSlap, SLAP_END, SLAP_HIT } from './branchslap';
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async () => new Response(new Uint8Array(readFileSync('public/models/branche-clips.bin'))));
@@ -43,4 +43,18 @@ it('is drawn back first, then the shared still tree again', () => {
 
 it('is at rest before its next blow (cooldown 2.5: 36 ticks, 1.8 s)', () => {
   expect(SLAP_END).toBeLessThanOrEqual(1.8);
+});
+
+it('grows from a shoot to its still shape while it is built, then is the shared tree again, able to slap', () => {
+  const { mesh, model } = tree();
+  const off = () => Math.max(...[...Array(BAKED!.os).keys()].map((i) => at(mesh, i).distanceTo(new Vector3().fromArray(BAKED!.centre, i * 3))));
+  expect(branchGrow(model, 0)).toBe(true);
+  expect(off()).toBeGreaterThan(1);
+  branchGrow(model, 1);
+  expect(off()).toBeLessThan(0.1); // the widest a root's end under the ground, 0.077
+  branchGrown(model);
+  expect(mesh.isSkinnedMesh).toBe(false);
+  branchGrown(model); // twice: nothing left to do
+  branchSlap(model, 7, new Map([[7, { x: 0, z: 1, t: 0 }]]), 0.38);
+  expect(mesh.isSkinnedMesh).toBe(true);
 });
