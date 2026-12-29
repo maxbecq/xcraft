@@ -10950,6 +10950,21 @@ function ease(t: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** An arm's hand to a point (world), its elbow toward pole: each bone turned in the world by turn. */
+function twoBone(arm: Object3D, fore: Object3D, hand: Object3D, target: Vector3, pole: Vector3, turn: (b: Object3D, q: Quaternion) => void): void {
+  const s = arm.getWorldPosition(new Vector3()), el = fore.getWorldPosition(new Vector3()), h = hand.getWorldPosition(new Vector3());
+  const a = s.distanceTo(el), b = el.distanceTo(h);
+  const to = target.clone().sub(s);
+  const d = Math.min(Math.max(to.length(), Math.abs(a - b) + 1e-3), a + b - 1e-3);
+  const dir = to.normalize();
+  const x = (a * a - b * b + d * d) / (2 * d);
+  const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const elbow = s.clone().addScaledVector(dir, x).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - x * x)));
+  turn(arm, new Quaternion().setFromUnitVectors(el.sub(s).normalize(), elbow.clone().sub(s).normalize()));
+  const e2 = fore.getWorldPosition(new Vector3()), h2 = hand.getWorldPosition(new Vector3());
+  turn(fore, new Quaternion().setFromUnitVectors(h2.sub(e2).normalize(), s.addScaledVector(dir, d).sub(e2).normalize()));
+}
+
 /** Apollon's bow (model frame at rest): its nocks (16/12, tools/meshy/apollonb*.py), in his right fist, drawn by his left
  * hand to the left corner of his mouth. */
 const BOW_NOCKS: [number, number, number][] = [[-0.49, 3.19, 0.24], [-0.49, 0.93, 0.24]];
