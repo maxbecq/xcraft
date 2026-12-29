@@ -18,12 +18,12 @@ test('the Canon orbital shows the zone it strikes, no more once it has struck, a
     o.aim(shot, at, R, left, 3.6);
     o.step(0.05);
   }
-  expect(scene.children).toHaveLength(5);
+  expect(scene.children).toHaveLength(8);
   expect(u(scene).uR.value).toBe(R);
   expect(u(scene).uAim.value).toBe(1);
   o.land(at, R);
   o.step(0.05);
-  expect(scene.children).toHaveLength(5); // the same shot, not a second one
+  expect(scene.children).toHaveLength(8); // the same shot, not a second one
   expect(u(scene).uAim.value).toBe(0);
   expect(beam(scene).uK.value).toBe(1);
   for (let t = 0; t < 9.2; t += 0.05) o.step(0.05);

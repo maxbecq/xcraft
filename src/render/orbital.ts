@@ -168,6 +168,69 @@ void main() {
   gl_FragColor = vec4(vec3(0.0, 1.2, 4.0) * k, 1.0);
 }`;
 
+// the strike's own blast: torn tongues of blue plasma bursting out of the foot, faster and sooner gone than the sand; upright, and laid on the ground all round (FLAT)
+const FLARE_FRAG = (flat: boolean): string => /* glsl */ `${flat ? '#define FLAT' : ''}
+uniform float uHit; uniform float uR; uniform float uSeed; uniform float uW;
+#ifdef FLAT
+uniform vec3 uB;
+varying vec2 vP;
+#else
+varying vec2 vUv;
+varying float vLen;
+#endif
+${NOISE}
+void main() {
+  if (uHit < 0.0) discard;
+#ifdef FLAT
+  vec2 p = vP / uR;
+  // drawn over the beam's foot, it leaves the beam itself whole
+  vec2 back = normalize(uB.xz - cameraPosition.xz);
+  float edge = smoothstep(1.0, 0.9, length(p)) * (1.0 - smoothstep(0.22, 0.08, abs(dot(p, vec2(back.y, -back.x)))) * smoothstep(0.0, 0.05, dot(p, back)));
+#else
+  vec2 p = vec2(vUv.x * uW, (1.0 - vUv.y) * vLen + 0.5 * uR * uHit * uHit) / uR;
+  float edge = smoothstep(1.0, 0.86, abs(vUv.x));
+#endif
+  float r = length(p), ang = atan(p.x, p.y);
+  // each tongue wavers on its way out
+  float bent = ang + 0.22 * (dN(p * 3.0 + vec2(uSeed, -uHit * 4.0)) - 0.5);
+  float teeth = dN(vec2(bent * 5.5 + uSeed * 1.7, uSeed + 11.0));
+  float fine = dN(vec2(bent * 21.0 - uSeed, uSeed + 3.0));
+  float reach = (0.78 + 0.6 * smoothstep(0.15, 0.85, teeth) + 0.4 * fine)
+#ifdef FLAT
+    * 0.5;
+#else
+    * (0.5 + 0.5 * cos(ang)) * (0.78 + 0.36 * dN(vec2(ang * 1.4 - uSeed, 2.0)));
+#endif
+  float along = r / max(reach * (1.0 - exp(-uHit * 17.0)), 0.001);
+  float grain = 0.45 * dF(vec2(bent * 9.0 + uSeed, r * 2.6 - uHit * 6.0)) + 0.55 * dF(p * 6.0 - vec2(uSeed, uHit * 5.0));
+  // hot at the root, cooling to the tips, then torn open from within
+  float heat = 1.38 - along - smoothstep(0.2, 0.8, uHit) * (1.35 - 0.4 * along) - (1.0 - grain) * 0.8 + 1.5 * exp(-r * r * 22.0 - uHit * 11.0);
+  float a = smoothstep(0.0, 0.22, heat);
+#ifdef FLAT
+  heat *= 0.7;
+#else
+  a *= smoothstep(0.0, 0.14, (1.0 - vUv.y) * vLen / uR - 0.22 * abs(p.x) * grain);
+#endif
+  // the splinters it throws off, past the tips
+  float bit = smoothstep(0.78, 0.92, dN(vec2(ang * 55.0, r * 11.0 - uHit * 14.0) + uSeed)) * smoothstep(0.7, 0.9, along) * smoothstep(1.4, 1.0, along) * smoothstep(0.55, 0.3, uHit);
+  heat = max(heat, bit * 0.6);
+  a = max(a, bit) * edge;
+  if (a < 0.01) discard;
+  vec3 c = mix(vec3(0.0, 0.02, 0.12), vec3(0.0, 0.16, 0.85), smoothstep(0.0, 0.2, heat));
+  c = mix(c, vec3(0.02, 0.62, 1.25), smoothstep(0.2, 0.5, heat));
+  c = mix(c, vec3(0.45, 1.0, 1.2), smoothstep(0.45, 0.8, heat));
+  c = mix(c, vec3(1.0, 1.4, 1.4), smoothstep(1.0, 1.5, heat));
+  gl_FragColor = vec4(c * a, a);
+}`;
+// its light on all that stands round it, bodies included
+const CAST_FRAG = /* glsl */ `uniform float uHit;
+varying vec2 vUv;
+void main() {
+  if (uHit < 0.0) discard;
+  float k = pow(max(1.0 - length(vec2(vUv.x, vUv.y * 2.0 - 1.0)), 0.0), 1.6) * exp(-uHit * 5.0);
+  gl_FragColor = vec4(vec3(0.0, 0.55, 1.2) * k, 1.0);
+}`;
+
 type Strike = { key: unknown; at: Vector3; meshes: Mesh[]; ground: Mesh; u: Record<string, { value: number }>; beam: Record<string, { value: number }>; thread: Record<string, { value: number }>; age: number; hit: number; left: number; kept: boolean };
 
 export class Orbitals {
@@ -194,14 +257,17 @@ export class Orbitals {
     // one draw each: the dark in the alpha, the light in the colour (premultiplied)
     const mat = (vertexShader: string, fragmentShader: string, uniforms: object) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms: uniforms as ShaderMaterial['uniforms'], transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
     const spray = { uA: { value: at.clone().setY(at.y + R * 1.5) }, uB: beam.uB, uW: { value: R }, uHit: u.uHit, uR: u.uR, uSeed: u.uSeed };
+    const flare = { ...spray, uA: { value: at.clone().setY(at.y + R * 1.6) } };
+    const cast = mat(BEAM_VERT, CAST_FRAG, { uA: { value: at.clone().setY(at.y + R * 1.4) }, uB: { value: at.clone().setY(at.y - R * 1.4) }, uW: { value: R * 1.4 }, uHit: u.uHit });
+    cast.depthTest = false;
     const light = mat(GROUND_VERT, LIGHT_FRAG, u);
-    [light.blendSrc, light.blendDst] = [DstColorFactor, OneFactor];
+    for (const m of [light, cast]) [m.blendSrc, m.blendDst] = [DstColorFactor, OneFactor];
     const ground = new Mesh(geo, mat(GROUND_VERT, GROUND_FRAG, u));
-    const meshes = [new Mesh(geo, light), ground, new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, thread)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, beam)), new Mesh(QUAD, mat(BEAM_VERT, SPRAY_FRAG, spray))];
+    const meshes = [new Mesh(geo, light), ground, new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, thread)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, beam)), new Mesh(QUAD, mat(BEAM_VERT, SPRAY_FRAG, spray)), new Mesh(QUAD, mat(BEAM_VERT, FLARE_FRAG(false), flare)), new Mesh(QUAD, cast), new Mesh(geo, mat(GROUND_VERT, FLARE_FRAG(true), { ...u, uB: beam.uB }))];
     meshes.forEach((m, i) => {
-      if (i < 2) m.position.copy(at);
+      if (i < 2 || i === 7) m.position.copy(at);
       m.frustumCulled = false;
-      m.renderOrder = [-1, 0, 5, 7, 6][i]; // over the smoke (render/blast.ts, 5) the sand blown up, over it the beam
+      m.renderOrder = [-1, 0, 5, 7, 6, 6.5, 4, 7.5][i]; // over the smoke (render/blast.ts, 5) the sand blown up, the blue blast, the beam, and at its foot the blast on the ground
       m.userData.noPick = true;
       this.scene.add(m);
     });
@@ -259,6 +325,7 @@ export class Orbitals {
       s.meshes[0].visible = s.meshes[3].visible = out < 1;
       s.meshes[2].visible = false;
       s.meshes[4].visible = t < 0.9;
+      s.meshes[5].visible = s.meshes[6].visible = s.meshes[7].visible = t < 0.8;
       if (t >= BURN[1]) this.drop(i);
     }
   }
