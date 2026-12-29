@@ -1,6 +1,6 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { type Mesh, Scene, type ShaderMaterial, Vector3 } from 'three';
-import { FORCE, Orbitals, orbitalTrial, WAVE, waveFront } from './orbital';
+import { FORCE, Orbitals, WAVE, waveFront } from './orbital';
 import { ABILITIES } from '../data';
 import { buildMap, DEFAULT_MAP, MAPS } from '../maps';
 import { bumpAt, bumpsAt } from '../terrain';
@@ -9,8 +9,6 @@ const R = ABILITIES.canonorbital.radius!;
 const at = new Vector3(3, 0, 4);
 const u = (scene: Scene) => ((scene.children[1] as Mesh).material as ShaderMaterial).uniforms;
 const beam = (scene: Scene) => ((scene.children[3] as Mesh).material as ShaderMaterial).uniforms;
-
-afterEach(() => vi.unstubAllGlobals());
 
 test('the Canon orbital shows the zone it strikes, no more once it has struck, and leaves nothing behind', () => {
   const scene = new Scene();
@@ -42,13 +40,8 @@ test('an order gone with no shot seen fades away', () => {
   expect(scene.children).toHaveLength(0);
 });
 
-test('its beam stays under half the zone across; the former effect plays without the trial', () => {
+test('its beam stays under half the zone across', () => {
   expect(2 * FORCE.sheath * 2).toBeLessThan(R);
-  const key = (v: string | null) => vi.stubGlobal('localStorage', { getItem: () => v });
-  key(null);
-  expect(orbitalTrial()).toBe(false);
-  key('1');
-  expect(orbitalTrial()).toBe(true);
 });
 
 test('its shock wave runs from the foot past the edge of the zone while still blue, and stays low', () => {

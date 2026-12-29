@@ -315,12 +315,3 @@ export class Orbitals {
     for (const i of [1, 5]) s.meshes[i].geometry.dispose();
   }
 }
-
-/** On trial (backlog 719, localStorage xcraft.essai.canon = 1); without it, the former effect. */
-export const orbitalTrial = (): boolean => {
-  try {
-    return localStorage.getItem('xcraft.essai.canon') === '1';
-  } catch {
-    return false;
-  }
-};

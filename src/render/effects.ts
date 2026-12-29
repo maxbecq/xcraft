@@ -21,7 +21,7 @@ import { FireAuras, type FireTint } from './fireaura';
 import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
 import { DeathBeams } from './deathbeam';
-import { FORCE, Orbitals, orbitalTrial } from './orbital';
+import { FORCE, Orbitals } from './orbital';
 import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
@@ -670,8 +670,8 @@ export class Effects {
   private readonly fans: Fans;
   private readonly shafts: Shafts;
   private readonly deathBeams: DeathBeams;
-  /** The Canon orbital on trial (render/orbital.ts), or none: the former one. */
-  private readonly orbitals?: Orbitals;
+  /** The Canon orbital's shots (render/orbital.ts). */
+  private readonly orbitals: Orbitals;
   private readonly zShots: ZShots;
   private readonly chips: Chips;
   /** A Kit Réparateur's welding sparks: grains of molten metal. */
@@ -978,7 +978,7 @@ export class Effects {
     this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
-    if (orbitalTrial()) this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z), (x, z) => bumpsAt(this.map, x, z));
+    this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z), (x, z) => bumpsAt(this.map, x, z));
     this.zShots = new ZShots(fx);
     this.chips = new Chips(scene);
     this.weldSparks = new KitSparks(scene);
@@ -2271,19 +2271,10 @@ export class Effects {
         break;
       case 'retourasgaard': // the god's gold circle, its rays and its dust, the 2 s it waits (Effects.homeWait)
         break;
-      case 'canonorbitalvise': // the target marked, the beam a few seconds away
-        if (this.orbitals) break; // drawn from the order itself (lasting)
-        this.ring(p, 0xbfe6ff, 2.5, 6);
+      case 'canonorbitalvise': // the target marked, the beam a few seconds away: drawn from the order itself (isSpells)
         break;
-      case 'canonorbital': // a beam from orbit, then the blast
-        if (this.orbitals) {
-          this.orbitalLands(p);
-          break;
-        }
-        this.column(p, true);
-        this.column(p, false);
-        this.explosion(p, 2.5);
-        this.ring(p, 0xbfe6ff, 2.5, 0.8);
+      case 'canonorbital': // a beam from orbit, then its shock wave
+        this.orbitalLands(p);
         break;
       case 'teleport':
       case 'teleportgroupe':
@@ -2652,7 +2643,7 @@ export class Effects {
    * mental holds, a golden sphere round a unit under the Sphère de renvoi, sparkles on a phased unit (its see-through
    * body, with the Double's, the Manteau's and the Assassin's: render/units.ts), a case of glass round a building
    * under the Bouclier de plasma, a dome of cold light with a marked edge over a Silence des ions, lines of field along
-   * a Mur d'énergie, a low prism of energy over a Concentration énergétique, a red target closing in where the Canon orbital aims, sparkles over an Observatoire's zone.
+   * a Mur d'énergie, a low prism of energy over a Concentration énergétique, the zone the Canon orbital aims at (render/orbital.ts), sparkles over an Observatoire's zone.
    * A mound of earth over a buried Créature. Render only.
    */
   private isSpells(world: World, sees: (e: Entity) => boolean, alpha: number, dt: number): void {
@@ -2748,19 +2739,8 @@ export class Effects {
       }
     }
     this.prisms.end();
-    // Canon orbital, aimed: a red target turning and closing in.
-    for (const st of world.strikes) {
-      if (this.orbitals) {
-        this.orbitals.aim(st, this.at(st.x, st.y, 0), ABILITIES.canonorbital.radius!, (st.left - alpha) / TICK_RATE, ticks(BALANCE.rules.canonDelay) / TICK_RATE);
-        continue;
-      }
-      const p = this.at(st.x, st.y, 0.1);
-      for (let i = 0; i < 4; i++) {
-        const a = t * 2 + (i * Math.PI) / 2;
-        const R = 1.5 + 0.5 * Math.sin(t * 4);
-        this.streaks.spawn(0xff3050, p.clone().add(new Vector3(Math.cos(a) * R, 0, Math.sin(a) * R)), p.clone().add(new Vector3(Math.cos(a) * R * 0.4, 0, Math.sin(a) * R * 0.4)), 0, 0.06, 0, 0.22, 1);
-      }
-    }
+    // Canon orbital, aimed.
+    for (const st of world.strikes) this.orbitals.aim(st, this.at(st.x, st.y, 0), ABILITIES.canonorbital.radius!, (st.left - alpha) / TICK_RATE, ticks(BALANCE.rules.canonDelay) / TICK_RATE);
     // Observatoire (an Isdaris scan): a hexagonal grid laid over the whole zone (render/isfx.ts Holos).
     for (const sc of world.scans) {
       if (sc.left <= 0 || world.players[sc.owner]?.faction !== 'isdaris') continue;
@@ -3350,7 +3330,7 @@ export class Effects {
   private orbitalLands(p: Vector3): void {
     const R = ABILITIES.canonorbital.radius!;
     const foot = p.clone().setY(heightAt(this.map, p.x, p.z));
-    this.orbitals!.land(foot, R);
+    this.orbitals.land(foot, R);
     this.blasts.strike(foot, R, 1);
     for (let i = 0; i < FORCE.grains * this.density; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -5855,7 +5835,7 @@ export class Effects {
     this.fans.step(dt);
     this.shafts.step(dt);
     this.deathBeams.step(dt);
-    this.orbitals?.step(dt);
+    this.orbitals.step(dt);
     this.zShots.step(dt);
     this.wakes.step(dt);
     this.chips.step(dt);
