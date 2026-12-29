@@ -137,6 +137,7 @@ export class Minimap {
     let hold = 0;
     let held = false;
     let down = { x: 0, y: 0 };
+    let slid = false;
     const release = () => {
       clearTimeout(hold);
       hold = 0;
@@ -166,7 +167,8 @@ export class Minimap {
       touch = e.pointerType === 'touch';
       const p = point(e);
       if (e.button === 2) return this.onOrder(p.x, p.y);
-      if (e.button !== 0 || this.intercept(p.x, p.y)) return;
+      // A finger may still slide or hold, to move the view: an armed command takes its spot at the lift (717).
+      if (e.button !== 0 || (!touch && this.intercept(p.x, p.y))) return;
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch {
@@ -175,8 +177,9 @@ export class Minimap {
       dragging = true;
       if (touch) aimAt(e);
       else move(e);
-      if (!touch || !this.onHold || !this.relay) return;
       down = { x: e.clientX, y: e.clientY };
+      slid = false;
+      if (!touch || !this.onHold || !this.relay) return;
       hold = window.setTimeout(() => {
         hold = 0;
         held = true;
@@ -185,9 +188,10 @@ export class Minimap {
       }, HOLD_MS);
     });
     this.canvas.addEventListener('pointermove', (e) => {
-      if (hold && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
         clearTimeout(hold); // it moved: a plain drag on this map
         hold = 0;
+        slid = true;
       }
       if (!(dragging && e.buttons & 1)) return;
       if (touch) return aimAt(e);
@@ -201,7 +205,9 @@ export class Minimap {
       // A finger lifted (not called off by the browser): the view goes where it lifted, measured before the big map closes.
       if (touch && dragging && type === 'pointerup') {
         aimAt(e as PointerEvent);
-        if (this.aim) this.rig.lookAt(this.aim.x, this.aim.y);
+        const p = point(e as PointerEvent);
+        // A short tap is an armed command's spot; a slide or a hold only moves the view, the command still armed (717).
+        if (this.aim && (slid || held || !this.intercept(p.x, p.y))) this.rig.lookAt(this.aim.x, this.aim.y);
       }
       dragging = false;
       release();
