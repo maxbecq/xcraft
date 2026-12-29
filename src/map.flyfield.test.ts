@@ -14,9 +14,14 @@ describe('flyField', () => {
           low = Math.min(low, f - heightAt(map, x, y));
           steep = Math.max(steep, Math.abs(flyOver(map, x + 0.25, y, 0) - f) * 4, Math.abs(flyOver(map, x, y + 0.25, 0) - f) * 4);
         }
-      // At most a level's fifth under the ground there (2.35 over it in the trial), and under 0.05 a frame at the
-      // fastest flyer's 3.1 tiles a second, 30 frames a second: a slope under 0.48.
+      // Never more than 0.6 under the ground there (2.35 over it in the trial), and about 0.1 a frame at the fastest
+      // flyer's 3.1 tiles a second, 30 frames a second, at the highest cliffs: a slope under 1.
       expect(low).toBeGreaterThan(-0.6);
-      expect(steep).toBeLessThan(0.48);
+      expect(steep).toBeLessThan(1);
     });
+  it('is at its own height again 4 tiles from a cliff, on either side', () => {
+    const map = buildMap(MAPS['l-anneau-remastered']);
+    for (const y of [30.5, 38, 46, 54.5]) expect(flyOver(map, 31.5, y, 2.35) - heightAt(map, 31.5, y)).toBeCloseTo(2.35, 2);
+    expect(heightAt(map, 31.5, 38) - heightAt(map, 31.5, 46)).toBeCloseTo(1.25, 2);
+  });
 });

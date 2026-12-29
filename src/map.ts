@@ -407,11 +407,11 @@ const fieldCache = new WeakMap<GameMap, Float32Array>();
 
 /**
  * The ground flyers follow in the trial, at the tiles' corners ((width + 1) x (height + 1)): the highest ground
- * within FIELD_REACH tiles, then smoothed twice over FIELD_BLUR, so a cliff is one long slope begun before its foot
- * and a flyer stays over the ground under it.
+ * within FIELD_REACH tiles, then smoothed twice over FIELD_BLUR: a cliff is a slope over its foot, and 4 tiles from it
+ * the flyer is at its own height again (3 and 3 spread it over 9: it never got there on a short way).
  */
-const FIELD_REACH = 3;
-const FIELD_BLUR = 3;
+const FIELD_REACH = 1;
+const FIELD_BLUR = 1;
 export function flyField(map: GameMap): Float32Array {
   let f = fieldCache.get(map);
   if (f) return f;
