@@ -3047,11 +3047,13 @@ function backBasket(character: Group, clips: AnimationClip[]): void {
   const steel = mat(0x9ca2a8, { metalness: 0.6, roughness: 0.45, flatShading: true, side: DoubleSide });
   carrier.add(vessel([[0, 0], [0.068, 0], [0.072, 0.01], [0.09, 0.19], [0.095, 0.2]], k, steel, 8));
   carrier.add(band(0.074, 0.03, 0.009, k, brass), band(0.092, 0.185, 0.01, k, brass));
-  // Rivets along the upper band.
+  // Rivets along the upper band: half balls laid flat on the wall's edges (0.086, its radius at that height, and its slope),
+  // so none floats off it nor shows inside (the user, 29/12).
   for (let n = 0; n < 8; n++) {
-    const a = (n / 8) * Math.PI * 2;
-    const rivet = new Mesh(new SphereGeometry(0.006 * k, 4, 3), brass);
-    rivet.position.set(Math.cos(a) * 0.094 * k * 0.85, 0.15 * k, Math.sin(a) * 0.094 * k * 0.72);
+    const out = new Vector3(Math.cos((n / 8) * Math.PI * 2), -0.08, Math.sin((n / 8) * Math.PI * 2)).normalize();
+    const rivet = new Mesh(new SphereGeometry(0.006 * k, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2), brass);
+    rivet.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), out);
+    rivet.position.set(out.x * 0.086 * 0.85, 0.15, out.z * 0.086 * 0.72).addScaledVector(out, -0.0004).multiplyScalar(k);
     carrier.add(rivet);
   }
   // A small power cell on the outside of its back, a touch of the jackhammer's cyan, not a lantern.
