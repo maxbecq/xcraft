@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, NormalBlending, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 
@@ -12,16 +12,28 @@ const TONGUES: [turn: number, out: number, tall: number][] = [
   [0.55, 0.5, 0.85],
 ];
 
+/**
+ * A damaged building's flames in its side's colour (the user 29/12: « Mettre les feux Isdaris en bleu, les feux Dieux en
+ * vert »): the same drawn flames (tools/fx-flammes-teintes.py), laid over what is behind them and not added to it, as
+ * light added to white marble stays white. `disc`: the glow at their foot, from its heart outwards.
+ */
+export type FireTint = 'bleu' | 'vert';
+const DISC = {
+  orange: ['255,220,120', '255,130,40', '220,50,10', '160,20,0'],
+  bleu: ['90,200,255', '0,125,250', '0,130,225', '0,130,210'],
+  vert: ['170,255,150', '50,225,60', '10,150,40', '0,90,20'],
+};
+
 type Aura = { disc: Mesh; tongues: Sprite[]; phase: number; seen: boolean; lift: number };
 
-/** A soft disc of light, yellow at its heart, red-orange out to nothing: the glow on the ground under it. */
-function discTexture(): CanvasTexture {
+/** A soft disc of light, yellow at its heart, red-orange out to nothing (or a tint's): the glow on the ground under it. */
+function discTexture([heart, near, far, end]: string[]): CanvasTexture {
   const [c, ctx] = canvas2d(128);
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,220,120,1)');
-  g.addColorStop(0.3, 'rgba(255,130,40,0.75)');
-  g.addColorStop(0.65, 'rgba(220,50,10,0.3)');
-  g.addColorStop(1, 'rgba(160,20,0,0)');
+  g.addColorStop(0, `rgba(${heart},1)`);
+  g.addColorStop(0.3, `rgba(${near},0.75)`);
+  g.addColorStop(0.65, `rgba(${far},0.3)`);
+  g.addColorStop(1, `rgba(${end},0)`);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   const t = new KeptTexture(c);
@@ -37,8 +49,8 @@ function discTexture(): CanvasTexture {
  */
 export class FireAuras {
   private readonly auras = new Map<number, Aura>();
-  private sheet: Texture | undefined;
-  private disc: Texture | undefined;
+  private readonly sheets = new Map<string, Texture>();
+  private readonly discs = new Map<string, Texture>();
   private readonly discGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
   constructor(
@@ -46,13 +58,22 @@ export class FireAuras {
     private readonly ground: Scene,
   ) {}
 
+  private sheet(tint?: FireTint): Texture {
+    const name = tint ? `fx-flammes-${tint}.webp` : 'fx-flammes.jpg';
+    let t = this.sheets.get(name);
+    if (!t) {
+      this.sheets.set(name, (t = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`)));
+      t.colorSpace = SRGBColorSpace; // at once: a flame lit before it has loaded copies it
+    }
+    return t;
+  }
+
   /**
    * For the warm-up (render/prewarm.ts): a tongue of flame, whose program the first fire in play compiled (a burning
    * heap's). No fog: the effects' layer it is drawn in has none, so its program is the same.
    */
   sample(): Object3D {
-    this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
-    const s = new Sprite(new SpriteMaterial({ map: this.sheet, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
+    const s = new Sprite(new SpriteMaterial({ map: this.sheet(), blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
     // In the effects' scene, as the flames are: it has no lights, and a program compiled with the world's (in the
     // warm-up's scene) was not the one the flames take; the first fire of a match compiled theirs (render/prewarm.ts).
     // Left shown there (compiling skips what is hidden), so nothing to see.
@@ -68,19 +89,19 @@ export class FireAuras {
    * drawn in the world's scene, tested against its depth, so a body in front hides them (the Minotaure Roi's axe:
    * Adrien 22/12, 524, « la flamme sur la hache se voit par transparence au travers du corps »).
    */
-  step(id: number, body: Vector3, ground: number, heading: number, height: number, radius: number, density: number, hidden = false): void {
+  step(id: number, body: Vector3, ground: number, heading: number, height: number, radius: number, density: number, hidden = false, tint?: FireTint): void {
     let a = this.auras.get(id);
     if (!a) {
-      this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
-      this.disc ??= discTexture();
-      const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ map: this.disc, blending: AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+      const sheet = this.sheet(tint), kind = tint ?? 'orange', blending = tint ? NormalBlending : AdditiveBlending;
+      if (!this.discs.has(kind)) this.discs.set(kind, discTexture(DISC[kind]));
+      const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ map: this.discs.get(kind), blending, depthWrite: false, transparent: true, toneMapped: false }));
       disc.renderOrder = 2;
       this.ground.add(disc);
       const tongues = TONGUES.slice(0, density < 1 ? 1 : TONGUES.length).map(() => {
-        const map = this.sheet!.clone();
+        const map = sheet.clone();
         map.repeat.set(1 / SHEET, 1 / SHEET);
         // No depth test, as the particles: the effects' layer has no depth of the world's to test against.
-        const s = new Sprite(new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false, depthTest: hidden, transparent: true, toneMapped: false }));
+        const s = new Sprite(new SpriteMaterial({ map, blending, depthWrite: false, depthTest: hidden, transparent: true, toneMapped: false }));
         s.center.set(0.5, 0.08); // the flame's foot at the bottom of its cell
         s.renderOrder = 3;
         (hidden ? this.ground : this.fx).add(s);

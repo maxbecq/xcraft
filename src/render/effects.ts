@@ -17,7 +17,7 @@ import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { against, clsOf } from '../sim/combat';
-import { FireAuras } from './fireaura';
+import { FireAuras, type FireTint } from './fireaura';
 import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
 import { DeathBeams } from './deathbeam';
@@ -148,8 +148,8 @@ export const UNDERGROUND = new Map<number, number>();
 export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean; fling?: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours; `k`: how high it burns, 1 but for a building's first fire (singe);
- * `onto`: where its flame `i` stands, brought from its box to the building's own foot (render/foot.ts). */
-export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; humains: boolean; onto?: (i: number, p: Vector3) => Vector3 }[] = [];
+ * `onto`: where its flame `i` stands, brought from its box to the building's own foot (render/foot.ts); `tint`: its flames' colour, orange if none. */
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; humains: boolean; onto?: (i: number, p: Vector3) => Vector3; tint?: FireTint }[] = [];
 /** How high a Humains building's fires burn at `hp` of its life (0 to 1) against its middle fire's: 65 % at half its life,
  * 70 % just above SINGE_HP (the user 26/12: the old fires between the two « à remplacer avec les nouvelles »). */
 export const singe = (hp: number): number => (hp > 0.5 ? 0 : hp < SINGE_HP ? 1 : 0.7 - 0.25 * (hp - SINGE_HP));
@@ -510,6 +510,9 @@ const FIRE = {
   human: { body: [0xff6a10, 0xff8c1a], core: 0xffd27a, tips: 0xc8261a, embers: [0xffb347, 0xff7a2a], smoke: [0x2a2522, 0x3d3631], glow: 0xff6a1f },
   isdaris: { body: [0x2a7cff, 0x4fa8ff], core: 0xd8f4ff, tips: 0x6a40ff, embers: [0x9fdcff, 0x5ab8ff], smoke: [0x4a5260, 0x5d6573], glow: 0x3f8cff },
 };
+
+/** The embers of a building's tinted flames (WRECKS tint). */
+const EMBERS: Record<FireTint, number[]> = { bleu: FIRE.isdaris.embers, vert: [0x9dff8a, 0x3fd84a] };
 
 /** A painted tongue of fire (public/textures/fx-langue.png, Meshy nano-banana-pro, white on black): its light becomes its
  * opacity, so the game's fire colours tint it. The drawn flame stands in until it has loaded; `loaded` then lays the
@@ -2812,7 +2815,7 @@ export class Effects {
     // A building badly damaged: burning where it broke, drawn flames (the user 08/12, fire B), a Humains one its ruin's
     // fire, and a little at the foot of the broken corner, embers and thick smoke
     for (const w of WRECKS.splice(0)) {
-      const c = w.isdaris ? FIRE.isdaris : FIRE.human;
+      const c = w.isdaris ? FIRE.isdaris : FIRE.human, embers = w.tint ? EMBERS[w.tint] : c.embers;
       if (w.humains) {
         // a Humains building burning with its ruin's fire, smaller (the user 20/12, point 392: « réutiliser cet effet de
         // flamme très réussie en remplacement des effets de flamme apparaissant sur les bâtiments endommagés »); seeds of
@@ -2825,7 +2828,7 @@ export class Effects {
         const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
         const last = w.hp < BLAZE_HP;
         if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * (last ? 0.6 : 0.45), 1, 0, dt, true, 0, 0); // its smoke
-        const flame = (i: number, at: Vector3, k: number, p = w.onto?.(i, at) ?? at) => this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density);
+        const flame = (i: number, at: Vector3, k: number, p = w.onto?.(i, at) ?? at) => this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density, false, w.tint);
         if (w.k < 1) {
           // its first fire: drawn flames alone at the corner too, as high as its tongues would be: cones this small
           flame(3, w.foot, 1.35);
@@ -2854,7 +2857,7 @@ export class Effects {
       }
       const more = w.humains && w.hp < BLAZE_HP ? 2.5 : 1;
       if (Math.random() < dt * 6 * more) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
-      if (Math.random() < dt * 6 * w.k * more) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, w.foot.y - 0.15);
+      if (Math.random() < dt * 6 * w.k * more) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, embers[Math.random() < 0.5 ? 0 : 1], 3, 0.5, w.foot.y - 0.15);
     }
     this.blasts.end(dt, this.eye);
     for (const [key, s] of this.sheets) {

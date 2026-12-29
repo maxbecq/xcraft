@@ -1476,6 +1476,8 @@ const PART = new Box3();
 /** Vertices read at most per part for a model's precise top (solidBounds). */
 const PRECISE_VERTS = 600;
 const VERT = new Vector3();
+/** How far a god's tree's roots go from its middle, in tiles. */
+const ROOTS: Record<string, number | undefined> = { branche: 0.93, protecteur: 0.6, furieux: 0.95 };
 /** The corner a building breaks at once badly damaged, fixed per building, and where it burns there. */
 function wreckCorner(v: View, e: Entity) {
   v.root.updateMatrixWorld(true);
@@ -4448,14 +4450,17 @@ export class EntityRenderer {
         // Its fires against the building's own foot: at its box's edges, a round temple's burned in the sand beside it. The
         // Humains' as the user has them.
         if (faction !== 'humains') {
-          // The Branche's two hands hang to the ground 0.94 tile and more from its trunk, past its roots: no fire under them.
-          const under = footOf(v.model, c.ground, v.type === 'branche' ? 0.93 : undefined), spots = new Map<number, Vector3>();
-          v.singed.foot = ontoFoot(under, c.foot);
-          v.singed.onto = (i, p) => spots.get(i) ?? spots.set(i, ontoFoot(under, p.setY(Math.max(p.y, c.ground)))).get(i)!;
+          // A tree burns at its trunk and roots alone: not under the Branche's hands, which hang to the ground, nor at the
+          // edge of the others' stone disc.
+          const reach = ROOTS[v.type], under = footOf(v.model, c.ground, reach), spots = new Map<number, Vector3>();
+          const mid = v.model.getWorldPosition(new Vector3()).setY(0);
+          const at = (p: Vector3) => ontoFoot(under, p.clone().setY(0).sub(mid).clampLength(0, reach ?? Infinity).add(mid).setY(Math.max(p.y, c.ground)));
+          v.singed.foot = at(c.foot);
+          v.singed.onto = (i, p) => spots.get(i) ?? spots.set(i, at(p)).get(i)!;
         }
       }
       const s = v.singed!;
-      return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true, onto: s.onto });
+      return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true, onto: s.onto, tint: faction === 'isdaris' ? 'bleu' : faction === 'dieux' ? 'vert' : undefined });
     }
     w.age += dt;
     const c = w.chunk;
