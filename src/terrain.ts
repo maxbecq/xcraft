@@ -11,7 +11,7 @@ export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES, hasFloor } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { bridgeEdges, bridgeShade } from './render/bridgeslab';
-import { hasLavaRiver, lavaBed, lavaMesh, lavaSlide, RIVER_FADE, RIVER_LAND } from './render/lavariver';
+import { hasLavaRiver, lavaBed, lavaMesh, lavaSlide, lavaTile, RIVER_FADE, RIVER_LAND } from './render/lavariver';
 import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
@@ -760,6 +760,48 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   if (bridgeWalls) bridgeWalls.shakes = true;
   const rockAt = deck ? rootsAt : () => 0;
   const torn = B.ground === 'volcan' ? tornGround(map) : null;
+  // A river of lava's own land in a border (riverLand): the ground the tiles round it have (at a corner, the lowest of them:
+  // no wall stands in it, a step of the map's edge goes on as a slope), cut finer, its bed dug a level down, dark rock lit by the lava at its foot.
+  const inner = innerOf(map);
+  const bankCorners = new Map<number, [Vector3, Color, number]>();
+  const bankCorner = (vx: number, vz: number) => {
+    let v = bankCorners.get(vz * 4096 + vx);
+    if (!v) { const low = Math.min(...levelsAround(map, vx, vz)); bankCorners.set(vz * 4096 + vx, (v = groundVertex(vx, low * LEVEL_HEIGHT, vz, low))); }
+    return v;
+  };
+  const bankTile = (x: number, y: number) => {
+    const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([cx, cy]) => bankCorner(x + cx, y + cy));
+    const at = (u: number, w: number): [Vector3, Color, number] => {
+      const k = [(1 - u) * (1 - w), u * (1 - w), u * w, (1 - u) * w];
+      const [p, c] = [new Vector3(), new Color(0, 0, 0)];
+      let stone = 0;
+      q.forEach(([qp, qc, qs], i) => { p.addScaledVector(qp, k[i]); c.setRGB(c.r + qc.r * k[i], c.g + qc.g * k[i], c.b + qc.b * k[i]); stone += qs * k[i]; });
+      const [deep, near] = lavaBed(inner!.of, p.x - inner!.by, p.z - inner!.by);
+      p.y -= deep * LEVEL_HEIGHT;
+      c.multiplyScalar(1 - 0.62 * Math.min(1, deep * 1.6));
+      return [p, c.setRGB(c.r + near * 1.5, c.g + near * 0.27, c.b), stone];
+    };
+    for (const [i, k] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
+      const v = [at(i, k), at(i + 0.5, k), at(i + 0.5, k + 0.5), at(i, k + 0.5)];
+      ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
+      ground.slide(6, (px, pz) => lavaSlide(inner!.of, px - inner!.by, pz - inner!.by));
+    }
+    // Where a neighbour not the river's stands higher than this land's corners (a step of the map's edge carried out: the border's
+    // own wall along it ends there), that neighbour's side walled, down to this land.
+    EDGES.forEach(({ dx, dy }, e) => {
+      const n = tileAt(map, x + dx, y + dy);
+      if (!n || n.ramp || riverLand(map, x + dx, y + dy)) return;
+      const [p0, p1] = EDGES[(e + 2) % 4].c.map((i) => new Vector2(x + dx + CORNER_POS[i][0], y + dy + CORNER_POS[i][1]));
+      const foot = Math.min(n.level, ...levelsAround(map, p0.x, p0.y), ...levelsAround(map, p1.x, p1.y)) * LEVEL_HEIGHT; // (to the lowest all along: where this land slopes up to the neighbour, it covers the wall)
+      if (foot >= n.level * LEVEL_HEIGHT) return;
+      cliffWall(cliffs, p0, p1, n.level * LEVEL_HEIGHT, n.level * LEVEL_HEIGHT, foot, foot, new Vector2(-dx, -dy), false);
+      // Under the neighbour's edge a sheet of its ground: its points are not a rim's along this line, the wall's top is, and the dark showed between them.
+      const tops = [p0, p1].map((c) => groundVertex(c.x, n.level * LEVEL_HEIGHT, c.y, n.level));
+      const lip = (k: number) => tops.map(([p]) => new Vector3(p.x + dx * k, p.y - 0.05, p.z + dy * k));
+      const [near, far] = [lip(-0.12), lip(0.6)];
+      ground.quad([near[0], near[1], far[1], far[0]], [tops[0][1], tops[1][1], tops[1][1], tops[0][1]], up, false, stony ? [0, 0, 0, 0] : undefined);
+    });
+  };
   for (let y = y0; y < y1; y++) {
     yield;
     for (let x = x0; x < x1; x++) {
@@ -786,6 +828,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
         const v = CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, lowY, y + cy, -1));
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
       }
+      if (riverLand(map, x, y)) { bankTile(x, y); continue; }
       if (torn?.has(x, y)) continue; // drawn broken, below
       // A natural bridge's top is bare rock (bridgeDeck); its roots spread over the rims round it, fading into the ground.
       const onArch = !!deck && !!map.arch?.[y * map.width + x];
@@ -941,6 +984,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
     [wallSegs, wallRows] = [WALL_SEGMENTS, 0]; // (never left coarse over a pause: another map may be cut meanwhile)
     yield;
     for (let x = x0; x < x1; x++) {
+      if (riverLand(map, x, y)) continue; // (its slopes are the river's land's own)
       if (chasm(x, y) && (!pit || under)) continue;
       for (let e = 0; e < 4; e++) {
         const { dx, dy, c } = EDGES[e];
@@ -2535,6 +2579,11 @@ class Builder {
     }
   }
 
+  /** The last `n` points' picture moved, in tiles (a river's banks: laid from above alone, it would be drawn out down the slope). */
+  slide(n: number, by: (x: number, z: number) => [number, number]): void {
+    for (let i = this.pos.length / 3 - n; i < this.pos.length / 3; i++) { const [a, b] = by(this.pos[i * 3], this.pos[i * 3 + 2]); this.uv[i * 2] += a / 5; this.uv[i * 2 + 1] += b / 5; }
+  }
+
   quad(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[], wind?: number, pic?: number[][]): void {
     this.tri([p[0], p[1], p[2]], [c[0], c[1], c[2]], facing, wallUv, f && [f[0], f[1], f[2]], wind, pic && [pic[0], pic[1], pic[2]]);
     this.tri([p[0], p[2], p[3]], [c[0], c[2], c[3]], facing, wallUv, f && [f[0], f[2], f[3]], wind, pic && [pic[0], pic[2], pic[3]]);
@@ -3094,6 +3143,27 @@ export const overVoid = (map: GameMap, x: number, z: number) =>
 const FAR_OUT = 4;
 const bordered = new WeakMap<GameMap, GameMap>();
 
+/** The map a drawing with its border is of, and the border's width (withBorder). */
+const innerOf = (map: GameMap) => (map as { inner?: { of: GameMap; by: number } }).inner;
+const riverLands = new WeakMap<GameMap, Map<number, boolean>>();
+/**
+ * In a map drawn with its border (withBorder), whether a tile beyond the map (in the drawing's tiles; beyond the border too) is a
+ * river of lava's own land: the river borders the map (the user, 29/12: « la lave devient une rivière qui borde la carte »), its
+ * bed dug finer than tiles are, so that land is drawn with it (outskirts) and the border's tiles there are not.
+ */
+export function riverLand(map: GameMap, X: number, Y: number): boolean {
+  const inner = innerOf(map);
+  if (!inner || !lavaFlows(inner.of)) return false;
+  const [x, y] = [X - inner.by, Y - inner.by];
+  if (x >= 0 && y >= 0 && x < inner.of.width && y < inner.of.height) return false;
+  let known = riverLands.get(map);
+  if (!known) riverLands.set(map, (known = new Map()));
+  const key = (Y + 64) * 4096 + X + 64;
+  let is = known.get(key);
+  if (is === undefined) known.set(key, (is = lavaTile(inner.of, x, y)));
+  return is;
+}
+
 /** A map with its border round it (map.ts Border), for drawing alone: the border's tiles, the map's own in the middle. */
 export function withBorder(map: GameMap): GameMap {
   const made = bordered.get(map);
@@ -3152,6 +3222,22 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     cache.set(key, v);
     return v;
   };
+  // Drawn with its border (flat), a river's land: a point of it, on the ground the tiles around have, down in the bed.
+  const inner = innerOf(map);
+  const river = flat && inner && lavaFlows(inner.of) ? inner : null;
+  const banks = new Map<number, [Vector3, Color]>();
+  const bank = (x: number, z: number): [Vector3, Color] => {
+    const key = (z + 64) * 8192 + x + 64;
+    let v = banks.get(key);
+    if (!v) {
+      const [p, c] = vert(Math.min(map.width, Math.max(0, x)), Math.min(map.height, Math.max(0, z)));
+      const [deep, near] = lavaBed(river!.of, x - river!.by, z - river!.by);
+      const lit = c.clone().multiplyScalar(1 - 0.62 * Math.min(1, deep * 1.6)); // (dark rock, the lava's light at its foot alone: as below)
+      [lit.r, lit.g] = [lit.r + near * 1.5, lit.g + near * 0.27];
+      banks.set(key, (v = [new Vector3(x, p.y - deep * LEVEL_HEIGHT, z), lit]));
+    }
+    return v;
+  };
   for (let z = -OUT; z < map.height + OUT; z += STEP) {
     yield;
     for (let x = -OUT; x < map.width + OUT; x += STEP) {
@@ -3173,9 +3259,25 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       const v = [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)];
       b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
     };
-    for (let k = 0; k < W; k++) (piece(k, -FAR_OUT, k + 1, 0), piece(k, H, k + 1, H + FAR_OUT));
-    for (let k = 0; k < H; k++) (piece(-FAR_OUT, k, 0, k + 1), piece(W, k, W + FAR_OUT, k + 1));
-    for (const [x, z] of [[-FAR_OUT, -FAR_OUT], [W, -FAR_OUT], [-FAR_OUT, H], [W, H]]) piece(x, z, x + FAR_OUT, z + FAR_OUT);
+    if (!river) {
+      for (let k = 0; k < W; k++) (piece(k, -FAR_OUT, k + 1, 0), piece(k, H, k + 1, H + FAR_OUT));
+      for (let k = 0; k < H; k++) (piece(-FAR_OUT, k, 0, k + 1), piece(W, k, W + FAR_OUT, k + 1));
+      for (const [x, z] of [[-FAR_OUT, -FAR_OUT], [W, -FAR_OUT], [-FAR_OUT, H], [W, H]]) piece(x, z, x + FAR_OUT, z + FAR_OUT);
+    } else {
+      // Beyond the border, tile by tile: a river of lava's own land there (riverLand) cut finer, its bed dug a level down.
+      for (let z = -FAR_OUT; z < H + FAR_OUT; z++) {
+        yield;
+        for (let x = -FAR_OUT; x < W + FAR_OUT; x++) {
+          const beyond = x < 0 || z < 0 || x >= W || z >= H;
+          if (!beyond) continue; // (in the border: the ground's own, terrainOf)
+          if (!riverLand(map, x, z)) { piece(x, z, x + 1, z + 1); continue; }
+          for (const [i, k] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
+            const v = [bank(x + i, z + k), bank(x + i + 0.5, z + k), bank(x + i + 0.5, z + k + 0.5), bank(x + i, z + k + 0.5)];
+            b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
+          }
+        }
+      }
+    }
   }
   // The ground's own look (see buildTerrain), or the edge would show as a change of grain.
   const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
@@ -3185,6 +3287,10 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   const g = new Group();
   const land = yield* b.mesh(mat);
   land.userData.noPick = true;
+  if (river) {
+    const { position: p, uv } = land.geometry.attributes;
+    for (let i = 0; i < p.count; i++) { const [a, b] = lavaSlide(river.of, p.getX(i) - river.by, p.getZ(i) - river.by); if (a || b) uv.setXY(i, uv.getX(i) + a / 5, uv.getY(i) + b / 5); }
+  }
   if (lavaFlows(map)) {
     const { position: p, uv } = land.geometry.attributes;
     for (let i = 0; i < p.count; i++) if (outDist(map, p.getX(i), p.getZ(i)) > 0) { const [a, b] = lavaSlide(map, p.getX(i), p.getZ(i)); uv.setXY(i, uv.getX(i) + a / 5, uv.getY(i) + b / 5); }
@@ -3202,6 +3308,11 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     const flat = (x: number, z: number) => { const [i, k] = [Math.floor(x / STEP) * STEP, Math.floor(z / STEP) * STEP]; const [u, v] = [(x - i) / STEP, (z - k) / STEP]; const y = (a: number, b: number) => vert(a, b)[0].y; return (y(i, k) * (1 - u) + y(i + STEP, k) * u) * (1 - v) + (y(i, k + STEP) * (1 - u) + y(i + STEP, k + STEP) * u) * v; };
     const lava = lavaMesh(map, flat);
     if (lava) g.add(lava);
+  }
+  if (river) {
+    const on = (x: number, z: number) => { const [i, k] = [Math.floor(x * 2) / 2, Math.floor(z * 2) / 2]; const [u, v] = [(x - i) * 2, (z - k) * 2]; const y = (a: number, b: number) => bank(a + river.by, b + river.by)[0].y; return (y(i, k) * (1 - u) + y(i + 0.5, k) * u) * (1 - v) + (y(i, k + 0.5) * (1 - u) + y(i + 0.5, k + 0.5) * u) * v; };
+    const lava = lavaMesh(river.of, on);
+    if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)
   }
   return g;
 }

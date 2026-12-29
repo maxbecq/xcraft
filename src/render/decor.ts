@@ -11,7 +11,7 @@ import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
 import { lavaBed, lavaLips } from './lavariver';
-import { basaltPicture, currentBiome, lavaFlows, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
+import { basaltPicture, currentBiome, lavaFlows, riverLand, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -453,7 +453,7 @@ export class Decor {
     for (const p of spots) this.lessen(p);
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
     // No strewn small stones in a border: two thirds of its pieces, seen only at the screen's edge (the user 29/12, on its cost: « 2) OK »).
-    if (band) spots.splice(0, spots.length, ...spots.filter((p) => p.type !== SMALL && (p.x < band || p.z < band || p.x >= W - band || p.z >= map.height - band))); // (and nothing inside the map: what grows from a spot, plants, clumps, is sown over the whole of it)
+    if (band) spots.splice(0, spots.length, ...spots.filter((p) => p.type !== SMALL && !riverLand(map, Math.floor(p.x), Math.floor(p.z)) && (p.x < band || p.z < band || p.x >= W - band || p.z >= map.height - band))); // (and nothing inside the map: what grows from a spot, plants, clumps, is sown over the whole of it)
     for (const p of spots) this.placeTurned(p, keepClear);
     if (currentBiome().chasm.jungle && map.chasm) this.jungle();
     this.root.position.set(-band, 0, -band);

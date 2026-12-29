@@ -24,10 +24,16 @@ export const RIVER_FADE = [6.8, 9.2] as const;
  * and back, narrow where it runs, wide in the pools where the great whirls turn (its near bank, a level high, hides some 1.3 of it). Never nearer the edge than its bed and banks.
  */
 type Stage = [along: number, out: number, half: number];
-/** Along the north edge from the start base (a pool by it), round the map's corner (`along` from the width on, four for the bend) and down the east one. */
+/** Along the north edge from the start base (a pool by it), then out into the dark: it does not run all round the map (the user, 29/12:
+ *  « Ne pas lui faire faire le tour complet de la carte. Sur deux côtés, la rivière peut disparaître vers le noir et réapparaître plus loin »). */
 const NORTH: Stage[] = [
   [7, 3.4, 1.05], [14, 4.4, 2.1], [20, 5.6, 1.15], [27, 2.8, 1.05], [34, 4.9, 1.4], [40, 5.4, 1.05], [46, 2.9, 1.05], [53, 4.6, 2.15], [60, 5.7, 1.05],
-  [67, 2.8, 1.05], [74, 5.2, 1.4], [81, 4.6, 1.05], [88, 3, 1.1], [98, 4.4, 2.1], [107, 5.4, 1.05], [113, 2.8, 1.05], [120, 4.5, 2], [127, 5.6, 1.05], [133, 3, 1.05], [139, 4.4, 1.05],
+  [65, 9.5, 1.1], [69, 15, 1.15], [74, 21, 1.15],
+];
+/** Back from the dark further on, round the map's corner (`along` from the width on, four for the bend) and down the east edge. */
+const EAST: Stage[] = [
+  [79, 21, 1.15], [83, 15.5, 1.15], [87, 9, 1.1], [91, 4.8, 1.05],
+  [98, 4.4, 2.1], [107, 5.4, 1.05], [113, 2.8, 1.05], [120, 4.5, 2], [127, 5.6, 1.05], [133, 3, 1.05], [139, 4.4, 1.05],
 ];
 /** Down the west edge past the natural base, a pool by each base. */
 const WEST: Stage[] = [[7, 3.4, 1.05], [14, 4.4, 2.1], [21, 5.6, 1.1], [28, 2.8, 1.05], [35, 5.4, 1.2], [43, 4.5, 2.1], [50, 5.5, 1.05], [57, 3.2, 1.05]];
@@ -42,7 +48,7 @@ export function lavaRivers(map: GameMap): Point[][] {
   if (known) return known;
   const W = map.width, lines: Point[][] = [];
   if (hasLavaRiver(map))
-    for (const stages of [NORTH, WEST]) {
+    for (const stages of [NORTH, EAST, WEST]) {
       const line: Point[] = [], [from, to] = [stages[0][0], stages[stages.length - 1][0]];
       for (let p = from, k = 0; p <= to; p += 0.5) {
         while (k < stages.length - 2 && p > stages[k + 1][0]) k++;
@@ -65,6 +71,10 @@ function nearest(map: GameMap, x: number, z: number): [d: number, at: Point] {
   for (const l of lavaRivers(map)) for (const p of l) { const e = Math.hypot(p[0] - x, p[1] - z) - p[2]; if (e < d) [d, at] = [e, p]; }
   return [d, at];
 }
+
+/** Whether a tile beyond the map's edges is the river's own land (its bed, its banks): drawn with the river, apart from a border's tiles (terrain.ts). */
+export const lavaTile = (map: GameMap, x: number, y: number): boolean =>
+  [0, 0.5, 1].some((b) => [0, 0.5, 1].some((a) => nearest(map, x + a, y + b)[0] < RIM + 0.75));
 
 /** How far the ground's picture slides at a point of a river's bank, in tiles: laid from above alone, it would be drawn out down the slope. */
 export function lavaSlide(map: GameMap, x: number, z: number): [number, number] {
