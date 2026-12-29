@@ -118,7 +118,7 @@ it('says the Canon orbital\'s rest on the Trône\'s sheet, computers and phones,
     trone.spellCd = {};
     expect(sheet(mobile)).not.toContain('Canon');
     trone.spellCd.canonorbital = world.tick + ticks(47);
-    expect(sheet(mobile)).toContain(mobile ? '<span>Canon : 47 s</span>' : '<div class="info">Canon orbital · recharge 47 s</div>');
+    expect(sheet(mobile)).toContain(mobile ? '<span>Canon : 47 s</span>' : '<div class="info">Canon orbital · recharge\u00a047\u00a0s</div>');
     expect(sheet(mobile, 1)).not.toContain('Canon');
   }
 });

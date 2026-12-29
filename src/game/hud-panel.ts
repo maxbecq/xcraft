@@ -124,7 +124,8 @@ export function updatePanel(h: Hud): void {
     // The Trône's Canon orbital at rest: the time left (720), for its side and spectators. Phones: among the figures and
     // short, the sheet cuts what is lower or wider.
     const canon = e.type === 'trone' && (e.owner === h.player || h.spectator) ? cdOf(e, 'canonorbital', h.world.tick) : 0;
-    const rest = canon ? `${h.mobile ? 'Canon :' : `${ABILITIES.canonorbital.name} · recharge`} ${secondsLeft(canon)} s` : '';
+    // On computers its time never breaks (no-break spaces): the narrow alternative sheet left the « s » alone on a line.
+    const rest = canon ? (h.mobile ? `Canon : ${secondsLeft(canon)} s` : `${ABILITIES.canonorbital.name} · recharge\u00a0${secondsLeft(canon)}\u00a0s`) : '';
     html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${v} / ${max} ${k.trim() || 'PV'}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? '' : ' · ')}${rest && h.mobile ? `<span>${rest}</span>` : ''}</div>`;
     if (rest && !h.mobile) html += `<div class="info">${rest}</div>`;
   }
