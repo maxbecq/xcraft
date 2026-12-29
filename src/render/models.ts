@@ -523,7 +523,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'walkyrie',
   // the red Drake of the fiche unités v11, Meshy t2.5 from a three-quarter view drawn by Mistral (the user, 04/12); it
   // keeps its red (teamred.py NORED)
-  'drake'];
+  'drake',
+  // a trial (backlog 695): the Blender Corbeau's supple wingbeat, a flight loop of shape keys as the Drake's
+  // (sources-3d/corbeau-695/battement.py)
+  'corbeau'];
 /**
  * The fire, water, air and base Élémentaires (and the Fantôme, the user, 03/12) see-through (the user, 03/12: more so, with a slight halo), the earth one
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
@@ -2352,7 +2355,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         try {
           const gltf = await loader.loadAsync(meshyFile(type));
           await hdSkin(type, gltf.scene);
-          if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
+          if (type === 'drake' || type === 'corbeau') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
