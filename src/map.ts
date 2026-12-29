@@ -374,39 +374,26 @@ function tileData(map: GameMap): { cut: Int8Array; cutHeight: Float64Array; corn
   return d;
 }
 
-const flyCache = new WeakMap<GameMap, number>();
+const topCache = new WeakMap<GameMap, number>();
 
-/** Flyers' cruising height over the map's highest ground (flyTop). */
-const FLY_CRUISE = 5.7;
-
-/**
- * Flyers' cruising height (world height): one for the whole map, FLY_CRUISE over its highest ground, kept over every
- * level as in SC2 (the user, 12/12: no ups and downs from plateau to plateau), and over all the scenery but the
- * sanctuary's great gateways, which they go round (sim/airway.ts).
- */
+/** The height tall scenery is judged against (world height): 5.7 over the map's highest ground, whatever the level under it (painted.ts, sanctuary.ts). */
 export function flyTop(map: GameMap): number {
-  let y = flyCache.get(map);
-  if (y === undefined) flyCache.set(map, (y = tileData(map).corners.reduce((a, b) => Math.max(a, b), 0) + FLY_CRUISE));
+  let y = topCache.get(map);
+  if (y === undefined) topCache.set(map, (y = tileData(map).corners.reduce((a, b) => Math.max(a, b), 0) + 5.7));
   return y;
 }
 
 /**
- * A trial (backlog 707, `xcraft.essai.altitude`; off: nothing changes): flyers this far over the ground under them,
- * as in SC2 (3.75 over cliffs 2 high, at our LEVEL_HEIGHT), the key's own number when above 1. The drawing only.
+ * Flyers' height over the ground under them, the same on every level, as in SC2 (backlog 707; the user, 29/12:
+ * « garder 6 de hauteur », over the Yggdrasills at least). The drawing only: they still go round the sanctuary's
+ * great gateways (sim/airway.ts).
  */
-const FLY_LOCAL = ((): number => {
-  try {
-    const v = parseFloat(localStorage.getItem('xcraft.essai.altitude') ?? '');
-    return v > 1 ? v : v ? 2.35 : 0;
-  } catch {
-    return 0; // no storage (tests, workers)
-  }
-})();
+export const FLY_HEIGHT = 6;
 
 const fieldCache = new WeakMap<GameMap, Float32Array>();
 
 /**
- * The ground flyers follow in the trial, at the tiles' corners ((width + 1) x (height + 1)): the highest ground
+ * The ground flyers follow, at the tiles' corners ((width + 1) x (height + 1)): the highest ground
  * within FIELD_REACH tiles, then smoothed twice over FIELD_BLUR: a cliff is a slope over its foot, and 4 tiles from it
  * the flyer is at its own height again (3 and 3 spread it over 9: it never got there on a short way).
  */
@@ -447,8 +434,8 @@ export function flyField(map: GameMap): Float32Array {
   return f;
 }
 
-/** The trial's height of a flyer at (x, y) (world height): the smoothed ground there and `over` more. */
-export function flyOver(map: GameMap, x: number, y: number, over: number): number {
+/** A flyer's height at (x, y) (world height): FLY_HEIGHT over the smoothed ground there (flyField). */
+export function flyAt(map: GameMap, x: number, y: number): number {
   const f = flyField(map);
   const w = map.width + 1;
   const cx = Math.min(map.width, Math.max(0, x));
@@ -456,11 +443,8 @@ export function flyOver(map: GameMap, x: number, y: number, over: number): numbe
   const [tx, ty] = [Math.min(map.width - 1, Math.floor(cx)), Math.min(map.height - 1, Math.floor(cy))];
   const [u, v] = [cx - tx, cy - ty];
   const i = ty * w + tx;
-  return (f[i] * (1 - u) + f[i + 1] * u) * (1 - v) + (f[i + w] * (1 - u) + f[i + w + 1] * u) * v + over;
+  return (f[i] * (1 - u) + f[i + 1] * u) * (1 - v) + (f[i + w] * (1 - u) + f[i + w + 1] * u) * v + FLY_HEIGHT;
 }
-
-/** A flyer's height at (x, y) (world height): flyTop, or in the trial the smoothed ground there and FLY_LOCAL more. */
-export const flyAt = (map: GameMap, x: number, y: number): number => (FLY_LOCAL ? flyOver(map, x, y, FLY_LOCAL) : flyTop(map));
 
 /** How far over the ground at (x, y) a flyer cruises: flyAt less the ground there. */
 export const airLift = (map: GameMap, x: number, y: number): number => flyAt(map, x, y) - heightAt(map, x, y);

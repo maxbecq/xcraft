@@ -1,7 +1,7 @@
 import { BoxGeometry, Group, Mesh, OrthographicCamera, Scene, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFS } from '../data';
-import { type GameMap, flyTop } from '../map';
+import { type GameMap, flyAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World } from '../sim/world';
 import { Overlay } from './overlay';
@@ -32,7 +32,7 @@ it.each(units)('%s places both bars above its rendered model', (type, def) => {
   const hull = new Mesh(new BoxGeometry(2, 1, 1));
   hull.position.y = 0.5;
   model.scale.setScalar(2);
-  if (def.kind === 'unit' && def.flying) model.position.y = flyTop(map);
+  if (def.kind === 'unit' && def.flying) model.position.y = flyAt(map, 0, 0);
   model.add(hull);
   root.add(model);
   scene.add(root);
@@ -62,7 +62,7 @@ it.each(units)('%s places both bars above its rendered model', (type, def) => {
     model.position.y -= 1;
     hull.rotation.z = Math.PI / 2;
     overlay.draw(world, camera, new Set(), () => true, 1);
-    expect(fillRect.mock.calls[1][1]).toBeCloseTo(screenY(flyTop(map) + 3.25));
+    expect(fillRect.mock.calls[1][1]).toBeCloseTo(screenY(flyAt(map, 0, 0) + 3.25));
 
     // Seen from above, its bar clears its far rim, as far back as its selection ring.
     camera.position.set(0, 10, 10);
@@ -70,7 +70,7 @@ it.each(units)('%s places both bars above its rendered model', (type, def) => {
     camera.updateMatrixWorld();
     fillRect.mockClear();
     overlay.draw(world, camera, new Set(), () => true, 1);
-    const rim = new Vector3(0, flyTop(map) + 3.25, -ringRadius(e)).project(camera);
+    const rim = new Vector3(0, flyAt(map, 0, 0) + 3.25, -ringRadius(e)).project(camera);
     expect(fillRect.mock.calls[1][1]).toBeCloseTo(((1 - rim.y) / 2) * size);
   }
 });

@@ -7156,7 +7156,7 @@ export class EntityRenderer {
         const idle = v.clips!.get(stance)!;
         idle.time *= Math.max(0, 1 - dt * 6);
       } else play(v, has(CLIP.ready) && (attacking || this.nearsFoe(v, e, def)) ? CLIP.ready : CLIP.idle, attacking ? 1.4 : 0.8); // the Auxiliaire shoulders his rifle to fire
-      // Its circle on the ground, its body at the map's one cruising height (flyTop), whatever the level under it.
+      // Its circle on the ground, its body FLY_HEIGHT over it, on every level (map.ts flyAt).
       v.model.position.y = v.fly ? (flyAt(this.map, v.root.position.x, v.root.position.z) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : 0;
       v.model.children[0].rotation.x = 0;
       // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
