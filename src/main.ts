@@ -64,7 +64,7 @@ import './game/hud-mobile.css';
 // The Dieux' stone and navy (A v5), over the touch layout's frames too.
 import './game/hud-dieux.css';
 import { baseMarks } from './render/basemarks';
-import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateFogTexture } from './terrain';
+import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
@@ -663,6 +663,10 @@ function updateFog(): void {
   if (pools?.mapped) {
     const mine = world.players[PLAYER].team;
     pools.outerFog(scenery, [...world.entities.values()].filter((e) => e.owner >= 0 && 'sight' in e.def && world.players[e.owner].team === mine).map((e) => [e.x / FP, e.y / FP, world.sightRadius(e)]), fogRevealed);
+  }
+  if (map.border) {
+    const mine = world.players[PLAYER].team;
+    updateBorderFog(map, scenery, [...world.entities.values()].filter((e) => e.owner >= 0 && 'sight' in e.def && world.players[e.owner].team === mine).map((e) => [e.x / FP, e.y / FP, world.sightRadius(e)]), fogRevealed);
   }
   minimap.fog(tiles, scenery);
   if (!bigBox.hidden) bigMap.fog(tiles, scenery);

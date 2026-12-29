@@ -3188,6 +3188,39 @@ export const EDGE_FADE = 'gl_FragColor.rgb *= 1.0 - smoothstep(edgeFade.x, edgeF
 /** Where a material reads its fog (a piece in one fog of its own, render/bains.ts afloat(), reads it elsewhere). */
 export const FOG_AT = 'texture2D(fogMap, clamp(vFogUv, fogLo, 1.0 - fogLo)).r';
 
+const borderFogs = new WeakMap<GameMap, DataTexture>();
+/** The fog of a map and its border together, a texel a tile: what fogMaterial() reads on a map with a border. */
+function borderFogOf(map: GameMap): DataTexture {
+  let t = borderFogs.get(map);
+  if (!t) {
+    const w = map.border!.width;
+    t = Object.assign(new DataTexture(new Uint8Array((map.width + 2 * w) * (map.height + 2 * w)), map.width + 2 * w, map.height + 2 * w, RedFormat), { magFilter: LinearFilter, minFilter: LinearFilter, needsUpdate: true });
+    borderFogs.set(map, t);
+  }
+  return t;
+}
+
+/** The fog over a map's border (the user, 28/12: « les bords doivent apparaître comme le reste de la carte en dehors du
+ *  brouillard »): the map's own inside it; beyond its edges, in sight within each eye's reach ([x, z, radius], in tiles),
+ *  explored where it once was. shortcut: no cliff hides the border from an eye below, upgrade if a border gets high ground worth hiding. */
+export function updateBorderFog(map: GameMap, tiles: Uint8Array, eyes: [number, number, number][], all: boolean): void {
+  if (!map.border) return;
+  const fog = borderFogOf(map);
+  const [W, H, P] = [map.width, map.height, map.border.width];
+  const w = W + 2 * P;
+  const d = fog.image.data as Uint8Array;
+  for (let i = 0; i < d.length; i++) d[i] = all ? 255 : d[i] ? 128 : 0; // seen a moment ago: explored now, unless still in reach
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) d[(y + P) * w + x + P] = tiles[y * W + x] === VISIBLE ? 255 : tiles[y * W + x] === EXPLORED ? 128 : 0;
+  for (const [ex, ey, r] of all ? [] : eyes) {
+    for (let y = Math.max(-P, Math.floor(ey - r)); y <= Math.min(H + P - 1, Math.ceil(ey + r)); y++) {
+      for (let x = Math.max(-P, Math.floor(ex - r)); x <= Math.min(W + P - 1, Math.ceil(ex + r)); x++) {
+        if ((x < 0 || y < 0 || x >= W || y >= H) && (x + 0.5 - ex) ** 2 + (y + 0.5 - ey) ** 2 <= r * r) d[(y + P) * w + x + P] = 255;
+      }
+    }
+  }
+  fog.needsUpdate = true;
+}
+
 /** Makes a material darker where the player has no vision (works for instanced meshes too). */
 export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void {
   if (mat.userData.fogged) return;
@@ -3195,7 +3228,8 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     prev?.call(mat, shader, r);
-    shader.uniforms.fogMap = { value: fog };
+    shader.uniforms.fogMap = { value: map.border ? borderFogOf(map) : fog };
+    const pad = map.border?.width ?? 0;
     shader.uniforms.edgeFade = { value: new Vector2(...(map.border ? [map.border.width, map.border.width + FAR_OUT] as const : lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) }; // (a border, and the land beyond it, as lit as the map)
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
@@ -3218,7 +3252,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
         vec2 fogLo = 0.5 / mapSize;
-        ${FOG_GLSL(FOG_AT)}
+        ${FOG_GLSL(pad ? `texture2D(fogMap, (clamp(vFogUv * mapSize, vec2(${(0.5 - pad).toFixed(1)}), mapSize + ${(pad - 0.5).toFixed(1)}) + ${pad.toFixed(1)}) / (mapSize + ${(2 * pad).toFixed(1)})).r` : FOG_AT)}
         ${EDGE_FADE}`,
       );
   };
