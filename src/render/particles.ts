@@ -150,7 +150,8 @@ export class Particles {
       order.push(i);
     }
     // Far first, as three sorted the sprites; the older one first where two stand as far.
-    order.sort((a, b) => depth[b] - depth[a] || a - b);
+    // (whole numbers back: a difference of depths was an object made for each comparison)
+    order.sort((a, b) => (depth[b] > depth[a] ? 1 : depth[b] < depth[a] ? -1 : a - b));
     const [center, color, info] = [this.center.array as Float32Array, this.color.array as Float32Array, this.info.array as Float32Array];
     for (let n = 0; n < order.length; n++) {
       const i = order[n];
