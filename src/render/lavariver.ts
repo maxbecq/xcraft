@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, type BufferGeometry, type Mesh } from 'three';
+import { Float32BufferAttribute, type BufferGeometry, type Mesh, type MeshBasicMaterial } from 'three';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
 import { BED, carved, looked, MATTER_FLOW, type Point, ribbon } from './streams';
 import { fbm } from './textures';
@@ -119,13 +119,18 @@ function falls(g: BufferGeometry, wide: number): void {
   }
 }
 
-/** The lava itself, laid on the land whose height is `ground`. `bare`: where the land has a bed and cliffs of its own, the lava then all over its ribbon and none of its bed's painted walls. */
-export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number, bare?: (x: number, z: number) => boolean): Mesh | null {
+/** The lava itself, laid on the land whose height is `ground`. `bare`: where the land has a bed and cliffs of its own (1; 2 on its banks, the ribbon hidden under them), the lava then all over its ribbon and none of its bed's painted walls. */
+export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number, bare?: (x: number, z: number) => number): Mesh | null {
   const across = Array.from({ length: 9 }, (_, i) => i / 4 - 1);
   const g = ribbon(lavaRivers(map), [-99, -99, 999, 999], (x, z) => ground(x, z) + LEVEL_HEIGHT, 0.05, across, (half) => (half / BED[2]) * (BED[1] / 2), POOL);
   if (g) falls(g, across.length);
-  if (g && bare) { const p = g.attributes.position; g.setAttribute('bare', new Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => +bare(p.getX(i), p.getZ(i))), 1)); }
-  return g && carved(g, bare ? 'lava-river-bare' : 'lava-river', 3, looked(`
+  if (g && bare) {
+    const p = g.attributes.position, on = Array.from({ length: p.count }, (_, i) => bare(p.getX(i), p.getZ(i))), ix = g.getIndex()!;
+    g.setAttribute('bare', new Float32BufferAttribute(on.map((v) => Math.min(1, v)), 1));
+    // None of it all under banks: where it falls a level it stood there, a sheet with straight edges before their cliffs.
+    g.setIndex(Array.from(ix.array).filter((_, k, all) => { const t = k - (k % 3); return !(on[all[t]] === 2 && on[all[t + 1]] === 2 && on[all[t + 2]] === 2); }));
+  }
+  const sheet = g && carved(g, bare ? 'lava-river-bare' : 'lava-river', 3, looked(`
     ${MATTER_FLOW.replaceAll('lavaTime', '(lavaTime * 0.62)').replace('vWhirl.w * 0.75', 'vWhirl.w * 0.45')} // (a whirl's turn: 24 s, 22 at its eye)
     // Its heart shows seldom, and wide: the crust holds over long stretches, whole along the rock, then gives way.
     float gives = texture2D(matterMap, hit * vec2(0.36, 0.13) + vec2(0.31 - lavaTime * 0.003, 0.17)).g;
@@ -146,6 +151,9 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number,
     vec3 stone = vec3(0.105, 0.095, 0.088) * max(0.12, 3.6 * bare.z - 0.1);
     vec3 rock = stone * (0.10 + 0.55 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
     rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * (0.12 + 0.88 * heart) * (1.0 - 0.7 * fall) * exp(-down / 0.2);`, !!bare));
+  // In a bed of the land's own it lies well over the floor: drawn before what stands near it (carved), it ran over the cliffs' feet in the ribbon's straight edges.
+  if (sheet && bare) (sheet.material as MeshBasicMaterial).polygonOffset = false;
+  return sheet;
 }
 
 /** Where broken stones lie on the rivers' lips, on the map's side, which hides their bed from the game's one angle: by handfuls, else its edge is a clean cut. */
