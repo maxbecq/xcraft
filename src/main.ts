@@ -323,7 +323,7 @@ if (painted) {
 }
 // The terrain in squares the view and the shadow box can leave out. Not the sanctuary's merged stonework: spread
 // over the whole map, a square of it would hold a few hundred triangles, cheaper drawn than one more draw call.
-chunkStatic(terrain, CHUNK_TILES);
+chunkStatic(terrain, CHUNK_TILES, undefined, false, map.border && [map.width, map.height]);
 await breathe();
 const decor = new Decor(landed(map), world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
 // A border's scenery, sown as the map's own (on trial with the border): no entity stands there, nothing to keep clear.

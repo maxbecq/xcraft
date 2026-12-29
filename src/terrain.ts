@@ -657,6 +657,7 @@ function inMapTiles(g: Group, w: number, map: GameMap): void {
 
 /** The same, a row of tiles or so at a time (render/slices.ts): done in one go it held the page two seconds. One at a time. */
 export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart = {}): Steps<Group> {
+  quakeOff = map.border?.width ?? 0;
   if (!map.border) return yield* terrainOf(map, roads, part);
   // A map with a border (map.ts Border): the two drawn as one map, numbered from the border's corner and set back by
   // its width, so they meet without a seam (the ground's pictures, its bumps, the cliffs' rims read the tiles around).
@@ -1719,6 +1720,8 @@ float quakeShift(vec2 p) {
 /** Per grid corner, whether a quake lifts the ground there (0 along the walls, which stay put; 1 elsewhere): see quakeFadeAt. */
 export const quakeFade = { value: fadeTexture(new Uint8Array([255]), 1, 1) };
 export const quakeFadeSize = { value: new Vector2(1, 1) };
+/** How far in the map's own corners lie in quakeFade: the border's width of the map last drawn (inMapTiles), 0 without one. */
+let quakeOff = 0;
 function fadeTexture(data: Uint8Array, w: number, h: number): DataTexture {
   const t = new DataTexture(data, w, h, RedFormat);
   t.magFilter = t.minFilter = LinearFilter;
@@ -1729,7 +1732,7 @@ function fadeTexture(data: Uint8Array, w: number, h: number): DataTexture {
 /** What the shaders read from quakeFade at a grid corner (QUAKE_GLSL): the share of a quake's lift there. */
 export function quakeFadeAt(vx: number, vz: number): number {
   const { data, width, height } = quakeFade.value.image as { data: Uint8Array; width: number; height: number };
-  return data[Math.min(height - 1, Math.max(0, vz)) * width + Math.min(width - 1, Math.max(0, vx))] / 255;
+  return data[Math.min(height - 1, Math.max(0, vz + quakeOff)) * width + Math.min(width - 1, Math.max(0, vx + quakeOff))] / 255;
 }
 /**
  * The corners a quake leaves still: along every wall (levels apart, a chasm's rim, the map's edge) and the next ones, as a

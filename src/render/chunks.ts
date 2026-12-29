@@ -10,7 +10,10 @@ import { Box3, BufferAttribute, BufferGeometry, Mesh, Object3D, Sphere, Vector3 
  * of meshes cut. `own`: a mesh without a triangle list gives each square its own copy of its vertices, no list made (the
  * pool rooms' 3.2 M vertices: 13 MB of lists spared); for a mesh nothing else shares its vertices with.
  */
-export function chunkStatic(root: Object3D, size: number, perSquare = 3000, own = false): number {
+/** `inner`: the map's own width and height, of a map drawn with its border round it (terrain.ts withBorder). Each mesh is cut or left whole
+ * as the map alone would have it (by its triangles inside the map), and what lies in the border is cut off in squares either way: left in, it
+ * was drawn wherever the view stood. */
+export function chunkStatic(root: Object3D, size: number, perSquare = 3000, own = false, inner?: [number, number]): number {
   const meshes: Mesh[] = [];
   root.traverse((o) => {
     if (!(o instanceof Mesh) || (o as { isInstancedMesh?: boolean }).isInstancedMesh || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh) return;
@@ -21,7 +24,7 @@ export function chunkStatic(root: Object3D, size: number, perSquare = 3000, own 
   });
   let cut = 0;
   for (const m of meshes) {
-    const squares = split(m.geometry, size, perSquare, own);
+    const squares = split(m.geometry, size, perSquare, own, inner);
     if (!squares) continue;
     const parent = m.parent!;
     const at = parent.children.indexOf(m);
@@ -46,8 +49,11 @@ export function chunkStatic(root: Object3D, size: number, perSquare = 3000, own 
   return cut;
 }
 
+/** Added to the square's number of a triangle in a map's border: squares of their own. */
+const OUT = 2 ** 30;
+
 /** The geometry's triangles by square of `size` (by their centre), or null when not worth it. */
-function split(g: BufferGeometry, size: number, perSquare: number, own = false): BufferGeometry[] | null {
+function split(g: BufferGeometry, size: number, perSquare: number, own = false, inner?: [number, number]): BufferGeometry[] | null {
   const pos = g.attributes.position;
   if (!pos) return null;
   const n = g.index ? g.index.count : pos.count;
@@ -57,12 +63,25 @@ function split(g: BufferGeometry, size: number, perSquare: number, own = false):
     const a = vertex(t), b = vertex(t + 1), c = vertex(t + 2);
     const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-    const key = (Math.floor(x / size) + 4096) * 8192 + Math.floor(z / size) + 4096;
+    const key = (Math.floor(x / size) + 4096) * 8192 + Math.floor(z / size) + 4096 + (inner && (x < 0 || z < 0 || x >= inner[0] || z >= inner[1]) ? OUT : 0);
     let list = cells.get(key);
     if (!list) cells.set(key, (list = []));
     list.push(a, b, c);
   }
+  if (inner) {
+    // The squares inside the map, and the triangles in them: worth cutting or not as on the map alone; if not, they stay one piece.
+    const own_ = [...cells.keys()].filter((key) => key < OUT);
+    if (own_.length === cells.size) return own_.length < 2 || n / 3 / own_.length < perSquare ? null : pieces();
+    if (own_.length < 2 || own_.reduce((t, k) => t + cells.get(k)!.length / 3, 0) / own_.length < perSquare) {
+      const whole = own_.flatMap((k) => cells.get(k)!);
+      for (const k of own_) cells.delete(k);
+      if (whole.length) cells.set(-1, whole);
+    }
+    return pieces();
+  }
   if (cells.size < 2 || n / 3 / cells.size < perSquare) return null;
+  return pieces();
+  function pieces(): BufferGeometry[] {
   return [...cells.values()].map((list) => {
     const part = new BufferGeometry();
     const apart = own && !g.index;
@@ -90,6 +109,7 @@ function split(g: BufferGeometry, size: number, perSquare: number, own = false):
     part.userData = g.userData;
     return part;
   });
+  }
 }
 
 /** The attribute's values at these vertices only, of the same kind. */
