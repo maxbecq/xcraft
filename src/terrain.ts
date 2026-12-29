@@ -3412,7 +3412,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
         if ((bank || map.chasm?.[tz * map.width + tx]) && map.level[b * map.width + a]) {
           // Out as it falls, to the land's height a tile out and on over a corner of the land the chasm turns round (spill), then down.
           const top = map.level[b * map.width + a] * LEVEL_HEIGHT;
-          sheer = true; y = Math.max(y, far < 1 ? 0.3 + top - Math.max(0, far - 0.45) / 0.55 * (top + 0.15) : 0.15 - Math.max(0, far - 1.3) / 0.3 * (0.15 - low)); continue;
+          sheer = true; y = Math.max(y, far < 1 ? 0.3 + top - Math.max(0, far - 0.45) / 0.55 * (top + 0.15) : 0.15 - Math.max(0, far - 1.2) / 0.45 * (0.15 - low)); continue;
         }
         if (!bank) y = Math.max(y, 0.3 + (map.level[b * map.width + a] - far / 1.5) * LEVEL_HEIGHT);
       }
@@ -3424,16 +3424,18 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     // Above 0 where the lava is, 9 where it does not fall.
     const spill = (x: number, z: number) => {
       const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by];
-      let [bank, bed, up, pit, by, beside, out] = [9, 9, 9, 9, -1, 0, 0];
+      let [bank, bed, up, pit, by, beside, out, top, flank] = [9, 9, 9, 9, -1, 0, 0, -1, 9];
       const turned = (j: number) => [1, -1, map.width, -map.width].filter((d) => map.chasm?.[j + d]).length > 1;
       for (let b = Math.max(0, tz - 3); beds && b <= Math.min(map.height - 1, tz + 3); b++) for (let a = Math.max(0, tx - 3); a <= Math.min(map.width - 1, tx + 3); a++) {
         const j = b * map.width + a, far = Math.hypot(Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by)));
-        if (beds[j] === 2 || map.chasm?.[j]) { bed = Math.min(bed, far); if (beds[j] === 2 && map.level[j] && far < up) { const [u, v] = [Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by))]; [up, beside, out] = [far, Math.min(u, v), Math.max(u, v)]; } if (map.chasm?.[j]) pit = Math.min(pit, far); }
-        else if (!map.level[j] && far < bank) [bank, by] = [far, j];
+        if (beds[j] === 2 || map.chasm?.[j]) { bed = Math.min(bed, far); if (beds[j] === 2 && map.level[j] && far < up) { const [u, v] = [Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by))]; [up, beside, out, top] = [far, Math.min(u, v), Math.max(u, v), j]; } if (map.chasm?.[j]) pit = Math.min(pit, far); }
+        else if (!map.level[j]) { if (far < bank) [bank, by] = [far, j]; if (!turned(j)) flank = Math.min(flank, far); }
       }
       if (up > 3 || pit > 1.2 || bank > 1.2) return 9;
-      const side = bed > 0 ? -bed : bank;
-      return turned(by) ? Math.min(0.6, 0.25 + Math.max(0, out - 1.1) * 2) - beside + Math.max(0, up - 1.7) * 3 : side - Math.min(0.6, Math.max(0, 2.3 * (up - 0.61))) + Math.max(0, up - 1) * 3;
+      const side = bed > 0 ? -bed : flank; // (its flank: not a corner of land in the fall's way)
+      const corner = turned(by) && by % map.width !== top % map.width && Math.floor(by / map.width) !== Math.floor(top / map.width);
+      if (bed > 0 && turned(by) && !corner && flank > 0.35) return 0.25; // (over the rim of a corner in its way)
+      return corner ? (beside ? (out < 1.17 ? 0.25 - Math.max(0, out - 1) * 1.45 : Math.min(0.6, (out - 1.17) * 1.3)) - beside : 0.25) + Math.max(0, up - 1.7) * 3 : side - Math.min(0.35, Math.max(0, 1.75 * (up - 0.75))) + Math.max(0, up - 1.4) * 3;
     };
     const lava = lavaMesh(river.of, on, beds && ((x, z) => { const i = (Math.floor(z) + river.by) * map.width + Math.floor(x) + river.by; return !riverWalls(map, Math.floor(x) + river.by, Math.floor(z) + river.by) ? 0 : beds[i] === 2 || map.chasm?.[i] ? 1 : 2; }), beds && spill); // (its bed and cliffs are the land's own there, riverWalls: the lava fills it to them, none painted in front of them)
     if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)

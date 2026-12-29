@@ -132,6 +132,32 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number,
     if (torn) g.setAttribute('spill', new Float32BufferAttribute(torn, 1));
     // (but where it falls sheer: it spreads past its bed's end there, torn)
     g.setIndex(Array.from(ix.array).filter((_, k, all) => { const t = k - (k % 3); return !(on[all[t]] === 2 && on[all[t + 1]] === 2 && on[all[t + 2]] === 2 && !(torn && Math.min(torn[all[t]], torn[all[t + 1]], torn[all[t + 2]]) < 9)); }));
+    // Finer round a sheer fall, each triangle in four, thrice: three vertices down its flank drew its side in steps.
+    const sheer = torn ? on.flatMap((_, i) => (torn[i] < 9 ? [[p.getX(i), p.getZ(i)]] : [])) : [];
+    for (let pass = 0; sheer.length && pass < 3; pass++) {
+      const names = ['position', 'lie', 'wide', 'whirl', 'bare', 'spill'], size = names.map((n) => g.attributes[n].itemSize);
+      const data = names.map((n) => Array.from(g.attributes[n].array)), [at, , , , bared, spilt] = data;
+      const by = (i: number) => sheer.some(([x, z]) => Math.hypot(at[i * 3] - x, at[i * 3 + 2] - z) < 3);
+      const mids = new Map<number, number>(), cut: number[] = [];
+      const mid = (a: number, b: number) => {
+        const key = Math.min(a, b) * 1e6 + Math.max(a, b), i = mids.get(key) ?? at.length / 3;
+        if (mids.has(key)) return i;
+        mids.set(key, i);
+        data.forEach((d, n) => { for (let s = 0; s < size[n]; s++) d.push((d[a * size[n] + s] + d[b * size[n] + s]) / 2); });
+        const [x, z] = [at[i * 3], at[i * 3 + 2]];
+        [at[i * 3 + 1], bared[i], spilt[i]] = [ground(x, z) + 0.05, Math.min(1, bare(x, z)), spill!(x, z)];
+        return i;
+      };
+      const all = g.getIndex()!.array;
+      for (let t = 0; t < all.length; t += 3) {
+        const [a, b, c] = [all[t], all[t + 1], all[t + 2]];
+        if (![a, b, c].some(by)) { cut.push(a, b, c); continue; }
+        const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)];
+        cut.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      }
+      names.forEach((n, k) => g.setAttribute(n, new Float32BufferAttribute(data[k], size[k])));
+      g.setIndex(cut);
+    }
   }
   const sheet = g && carved(g, bare ? 'lava-river-bare' : 'lava-river', 3, looked(`
     ${MATTER_FLOW.replaceAll('lavaTime', '(lavaTime * 0.62)').replace('vWhirl.w * 0.75', 'vWhirl.w * 0.45')} // (a whirl's turn: 24 s, 22 at its eye)
