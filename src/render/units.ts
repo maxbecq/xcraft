@@ -7026,6 +7026,8 @@ export class EntityRenderer {
     if (v.mixer) {
       // The tool goes back in the hand; a Serf still drilling has it put on the ground again below.
       this.letGo(v);
+      // The arms back as the clip left them: the mixer writes a bone only when its value changes (carryTool).
+      letCarry(v.model);
       const kind = e.order?.kind;
       const def = e.def as UnitDef;
       const attacking = e.cooldown > 0 && (kind === 'attack' || kind === 'attackMove' || kind === 'heal');
@@ -7138,6 +7140,7 @@ export class EntityRenderer {
         // A light judder, not a bounce: the sparks show the work.
         v.model.position.y = Math.abs(Math.sin(t * 47 + e.id)) * 0.008;
         v.model.children[0].rotation.x = (bent ? 0 : 0.12) + Math.sin(t * 61 + e.id) * 0.006; // leaning forward, whatever the heading
+        if (e.type === 'serf' && this.inView(v.root.position.x, v.root.position.z)) carryTool(v, false, true, dt); // let down to the ground by degrees
         if (bent) this.holdBit(v);
         return;
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
@@ -7148,8 +7151,9 @@ export class EntityRenderer {
         // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
         // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
         // first pose and held there, under the blow.
-        play(v, CLIP.idle, 0);
-        const idle = v.clips!.get(CLIP.idle)!;
+        const stance = has(CLIP.blow) ? CLIP.blow : CLIP.idle;
+        play(v, stance, 0);
+        const idle = v.clips!.get(stance)!;
         idle.time *= Math.max(0, 1 - dt * 6);
       } else play(v, has(CLIP.ready) && (attacking || this.nearsFoe(v, e, def)) ? CLIP.ready : CLIP.idle, attacking ? 1.4 : 0.8); // the Auxiliaire shoulders his rifle to fire
       // Its circle on the ground, its body at the map's one cruising height (flyTop), whatever the level under it.
@@ -7166,6 +7170,7 @@ export class EntityRenderer {
       else if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
+      if (e.type === 'serf' && this.inView(v.root.position.x, v.root.position.z)) carryTool(v, moving || !attacking, !moving, dt); // at rest as he walks
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
       if (has(CLIP.ready)) this.aimRifle(v, dt);
       return;
@@ -10796,6 +10801,99 @@ export function rollTo(v: View, to: Vector3, y: number, dt: number): boolean {
 function baseHalf(building: Object3D | undefined, size: number): number {
   const box = building && new Box3().setFromObject(building).getSize(new Vector3());
   return Math.min(size * 0.47, box ? (Math.min(box.x, box.z) / 2) * 0.95 : Infinity);
+}
+
+/** The Serf's piqueur as he walks and stands (the user, 28/12: « Il doit le porter droit comme actuellement, mais pas par le haut, par
+ * le milieu, et plus proche du corps »): his right hand round the middle of its barrel (`at`, from the top of his spine: to
+ * his left, up, ahead; `on`, how far along it; `off`, how much wider than the handle it is there), the way its point goes,
+ * and to which side of it his wrist and his elbow stand. */
+const TOOL_CARRY = { at: [-0.25, -0.22, 0.165], on: 0.13, off: 0.07, way: [0, -1, 0.06], side: [-0.6, 0, -0.8], elbow: [-1, -0.1, -0.3] };
+/** How far each bone of his back stoops as he carries it, from his waist up (radians; the user, 28/12: « fais en sorte
+ * qu'au repos et à la marche, le serf soit un peu plus voûté »): he leans 5° more from hips to neck, his head after it. */
+const STOOP: [string, number][] = [['Spine02', 0.05], ['Spine01', 0.075], ['Spine', 0.1]];
+/** Where the fists close along the piqueur's axis, in its own units (tools/meshy/poigne.mjs HAND). */
+const HANDLE = -0.27;
+
+/** The arm and the piqueur back as they were before carryTool. */
+function letCarry(m: Object3D): void {
+  const { toolArms, toolRest, toolRig } = m.userData as { toolArms?: [Object3D, Quaternion][]; toolRest?: [Vector3, Quaternion]; toolRig?: { tool: Object3D } };
+  for (const [bone, q] of toolArms ?? []) bone.quaternion.copy(q);
+  if (toolRest) toolRig!.tool.position.copy(toolRest[0]), toolRig!.tool.quaternion.copy(toolRest[1]);
+  m.userData.toolArms = m.userData.toolRest = undefined;
+}
+
+/** Seconds the piqueur takes from the ground to his side, and back. */
+const TOOL_SHIFT = 0.6;
+/** The piqueur seen from the model, how far his hand has slid from its handle to its barrel, and how far he stoops (0 to 1). */
+interface ToolPose { at: Vector3; turn: Quaternion; slid: number; stoop: number }
+
+/** The piqueur carried as TOOL_CARRY says over the clip's own arm, walking or standing (`still`: a hair closer, his chest is
+ * not turned by the walk). As he starts or stops drilling or striking, it glides from where it was last seen, never from
+ * the clips' own cross-fade, which swings it about. */
+function carryTool(v: View, carried: boolean, still: boolean, dt: number): void {
+  const m = v.model;
+  const state = (m.userData.carry ??= { carried, age: TOOL_SHIFT }) as { carried: boolean; age: number; from?: ToolPose; last?: ToolPose };
+  if (state.carried === carried && !carried && state.age >= TOOL_SHIFT) return; // the clip's own
+  const rig = once(m.userData, 'toolRig', () => {
+    const arm = ['RightArm', 'RightForeArm', 'RightHand'].map((n) => m.getObjectByName(n)!);
+    const tool = m.getObjectByName('held');
+    const spine = m.getObjectByName('Spine');
+    const back = STOOP.map(([n]) => m.getObjectByName(n)!);
+    return tool && spine && arm.every(Boolean) && back.every(Boolean) ? { arm, tool, spine, back } : null;
+  });
+  if (!rig) return;
+  const { tool } = rig;
+  const [upper, fore, hand] = rig.arm;
+  m.updateWorldMatrix(true, true);
+  const turn = m.getWorldQuaternion(new Quaternion());
+  const under = (o: Object3D) => o.parent!.getWorldQuaternion(new Quaternion()).invert();
+  const turnWorld = (b: Object3D, q: Quaternion) => {
+    const p = b.parent!.getWorldQuaternion(new Quaternion());
+    b.quaternion.premultiply(p.clone().invert().multiply(q).multiply(p));
+    b.updateWorldMatrix(false, true);
+  };
+  const how = TOOL_CARRY;
+  const dir = (a: number[]) => new Vector3(...a).applyQuaternion(turn);
+  const size = tool.getWorldScale(new Vector3()).z;
+  // The hand as the tool sees it in the fist, on its handle.
+  const back = tool.matrixWorld.clone().invert().multiply(hand.matrixWorld);
+  const wrist = new Vector3().setFromMatrixPosition(back);
+  const out = new Vector3(wrist.x, wrist.y, 0).normalize();
+  // As the clip has it.
+  const pose: ToolPose = { at: m.worldToLocal(tool.getWorldPosition(new Vector3())), turn: turn.clone().invert().multiply(tool.getWorldQuaternion(new Quaternion())), slid: 0, stoop: 0 };
+  if (state.carried !== carried) Object.assign(state, { carried, age: 0, from: state.last ?? { at: pose.at.clone(), turn: pose.turn.clone(), slid: 0, stoop: 0 } });
+  state.age += dt;
+  const k = state.from ? smoothstep(state.age / TOOL_SHIFT) : 1;
+  pose.stoop = MathUtils.lerp(state.from?.stoop ?? 0, carried ? 1 : 0, k);
+  m.userData.toolArms = [...rig.back, ...rig.arm].map((b): [Object3D, Quaternion] => [b, b.quaternion.clone()]);
+  rig.back.forEach((b, i) => turnWorld(b, new Quaternion().setFromAxisAngle(dir([1, 0, 0]), STOOP[i][1] * pose.stoop)));
+  if (carried) {
+    const grip = dir([how.at[0] + (still ? 0.01 : 0), how.at[1], how.at[2]]).add(rig.spine.getWorldPosition(new Vector3()));
+    const q = turn.clone().multiply(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...how.way).normalize()));
+    const side = dir(how.side).applyQuaternion(q.clone().invert());
+    q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.atan2(side.y, side.x) - Math.atan2(wrist.y, wrist.x)));
+    m.worldToLocal(pose.at.copy(grip.addScaledVector(dir(how.way).normalize(), -how.on * size)));
+    pose.turn.copy(turn).invert().multiply(q);
+    pose.slid = 1;
+  }
+  if (k < 1) {
+    const from = state.from!;
+    pose.at.copy(from.at.clone().lerp(pose.at, k));
+    pose.turn.copy(from.turn.clone().slerp(pose.turn, k));
+    // Taken by its middle before it is up, not carried by its handle.
+    pose.slid = from.slid + (pose.slid - from.slid) * smoothstep((state.age / TOOL_SHIFT) * (carried ? 1.6 : 1));
+  }
+  state.last = carried || k < 1 ? pose : undefined;
+  m.userData.toolRest = [tool.position.clone(), tool.quaternion.clone()];
+  // His hand never lets go of it: slid along from the handle to the barrel and out from it, the arm bent to follow.
+  const q = turn.clone().multiply(pose.turn), at = m.localToWorld(pose.at.clone());
+  wrist.addScaledVector(out, how.off * pose.slid).z += (how.on - HANDLE) * pose.slid;
+  const elbow = fore.getWorldPosition(new Vector3()).sub(upper.getWorldPosition(new Vector3()).lerp(hand.getWorldPosition(new Vector3()), 0.5)).normalize();
+  twoBone(upper, fore, hand, wrist.multiplyScalar(size).applyQuaternion(q).add(at), elbow.lerp(dir(how.elbow).normalize(), pose.slid), turnWorld);
+  hand.quaternion.copy(under(hand).multiply(q).multiply(new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(back))));
+  hand.updateWorldMatrix(false, true);
+  tool.position.copy(tool.parent!.worldToLocal(at));
+  tool.quaternion.copy(under(tool).multiply(q));
 }
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé

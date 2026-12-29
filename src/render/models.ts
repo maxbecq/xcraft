@@ -7,7 +7,7 @@ import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
+  MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, Euler, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, SrcAlphaFactor, SrcColorFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
@@ -2500,6 +2500,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             brace(gltf.scene, gltf.animations, board, STILL[type]);
           }
           if (STILL[type] !== undefined) standStill(gltf.scene, gltf.animations, STILL[type]); // after the weapon, basket and shield, laid on the idle
+          if (type === 'serf') standUpright(gltf.scene, gltf.animations);
           if (skin) {
             // Culling bounds from the rest pose, widened so a lunge or a fall stays inside them; copies inherit them.
             gltf.scene.updateMatrixWorld(true);
@@ -3504,6 +3505,45 @@ export function standStill(character: Object3D, clips: AnimationClip[], at: numb
   clips[clips.indexOf(idle)] = new AnimationClip(CLIP.idle, BREATH.s, tracks);
 }
 
+/** How far the Serf at rest turns each bone from the skeleton's own upright pose (radians, about the model's x and z, its
+ * y): legs a little closer, one foot half a step ahead and turned out, flat on the ground; his back straighter,
+ * its top a little forward under the basket. */
+const UPRIGHT: Record<string, [number, number, number]> = {
+  Spine: [0.2, 0, 0], LeftUpLeg: [-0.06, 0, -0.1], RightUpLeg: [0.05, 0, 0.1], LeftLeg: [0, 0, 0], RightLeg: [0, 0, 0],
+  LeftFoot: [0.06, 0.2, 0.1], RightFoot: [-0.05, -0.1, -0.1], LeftToeBase: [0, 0, 0], RightToeBase: [0, 0, 0],
+  Hips: [0, 0, 0], Spine01: [0, 0, 0], Spine02: [-0.14, 0, 0], neck: [-0.1, 0, 0], Head: [0, 0, 0],
+};
+
+/** The Serf's idle, held in mid-stride by his clip, on his two feet, his back straight; his arms and breath as they were.
+ * The stance he had stays for his blows (CLIP.blow). */
+export function standUpright(character: Object3D, clips: AnimationClip[]): void {
+  const idle = clips.find((c) => c.name === CLIP.idle);
+  if (!idle) return;
+  clips.push(Object.assign(idle.clone(), { name: CLIP.blow }));
+  character.updateMatrixWorld(true);
+  const frame = character.getWorldQuaternion(new Quaternion());
+  const bones = Object.keys(UPRIGHT).map((n) => character.getObjectByName(n)).filter((b) => !!b);
+  const was = bones.map((b) => b.quaternion.clone());
+  // Each turn in the model's axes, whatever the bone's own.
+  for (const b of bones) {
+    const p = b.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(frame);
+    b.quaternion.premultiply(p.clone().multiply(new Quaternion().setFromEuler(new Euler(...UPRIGHT[b.name]))).multiply(p.clone().invert()));
+    b.updateWorldMatrix(false, true);
+  }
+  const hips = character.getObjectByName('Hips');
+  for (const t of idle.tracks) {
+    const [name, path] = t.name.split('.');
+    if (path === 'position' && name === hips?.name) hips.position.toArray(t.values);
+    const b = path === 'quaternion' && bones.find((o) => o.name === name);
+    if (!b) continue;
+    // over each key's first pose: the breath kept
+    const first = new Quaternion().fromArray(t.values).invert();
+    for (let i = 0; i < t.values.length; i += 4) b.quaternion.clone().multiply(first).multiply(new Quaternion().fromArray(t.values, i)).toArray(t.values, i);
+  }
+  bones.forEach((b, i) => b.quaternion.copy(was[i]));
+  character.updateMatrixWorld(true);
+}
+
 /** Frees what a preview copy allocated for itself (its cloned skeletons' bone textures, a placeholder's shapes). */
 export function freePreview(object: Object3D): void {
   free(object);
@@ -4074,4 +4114,4 @@ function liftBeam(scene: Object3D): void {
   GRID_BEAMS.set('modrelais', share(ray)); // its geometry the template's: never freed with a view
 }
 /** Clip roles baked by tools/meshy/pack.py; only idle, walk and die are always there. */
-export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', ready: 'ready', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', sit: 'sit', stand: 'stand', rest: 'rest' };
+export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', ready: 'ready', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', sit: 'sit', stand: 'stand', rest: 'rest', blow: 'blow' };
