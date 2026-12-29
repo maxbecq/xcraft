@@ -1,5 +1,5 @@
 import { FACES_US, YAW as CAMERA_YAW } from '../camera';
-import { footOf, ontoFoot, onAlmond } from './foot';
+import { BODIES, footOf, onAlmond, onBody, ontoFoot } from './foot';
 import { GaiaGrass } from './grass';
 import { glow as glowShell } from './rechargeglow';
 import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
@@ -4457,7 +4457,8 @@ export class EntityRenderer {
           const mid = v.model.getWorldPosition(new Vector3()).setY(0);
           const at = (p: Vector3) => ontoFoot(under, p.clone().setY(0).sub(mid).clampLength(0, reach ?? Infinity).add(mid).setY(Math.max(p.y, c.ground)));
           v.singed.foot = at(c.foot);
-          v.singed.onto = v.type === 'portetemporelle' ? onAlmond(v.model) : (i, p) => spots.get(i) ?? spots.set(i, at(p)).get(i)!;
+          const body = BODIES[v.type];
+          v.singed.onto = v.type === 'portetemporelle' ? onAlmond(v.model) : body ? onBody(v.model, c.ground, body) : (i, p) => spots.get(i) ?? spots.set(i, at(p)).get(i)!;
         }
       }
     }

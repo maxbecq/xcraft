@@ -63,3 +63,54 @@ export function onAlmond(model: Object3D): (i: number, p: Vector3) => Vector3 {
     return slit.localToWorld(new Vector3(c.x + d.x * x, c.y + d.y * y, c.z - d.z * x));
   };
 }
+
+/** Each Isdaris module's body: from the top of its socle, steps and all, up to its roof, in tiles over the ground. A model redone: measure it again. */
+export const BODIES: Record<string, [socle: number, roof: number] | undefined> = {
+  modassembleur: [0.26, 1.08], modbalise: [0.38, 1], modtotem: [0.26, 1.26], modobservatoire: [0.17, 1.42], modpyramide: [0.17, 0.75], modautel: [0.17, 0.98],
+  modconcentrateur: [0.62, 1.5], modporte: [0.17, 1.18], modrelais: [0.42, 1.42], modminiportail: [0.7, 1.98], modcuvegenetique: [0.53, 2.1], modlaboratoire: [0.53, 2.66],
+};
+/** Where a module burns, by flame (effects.ts WRECKS): across it on screen, -1 to 1, and up it from its socle to its roof, 0 to 1: most of them along its roof, where they show against the ground. */
+const BODY: Record<number, [across: number, up: number]> = { 0: [-0.75, 0.3], 1: [0.75, 0.35], 2: [0.6, 0.7], 3: [-0.15, 0.93], 7: [-0.15, 0.95], 8: [-0.6, 0.9], 9: [0.3, 0.93], 10: [0.75, 0.8], 11: [-0.85, 0.6] };
+/**
+ * A module's flames on the face it turns to the camera (looking from +x +z), over its socle and never on it (the user
+ * 29/12: « les flammes doivent être sur l'add on lui-même mais pas son socle »); on a floating part, going with it.
+ */
+export function onBody(model: Object3D, ground: number, [socle, roof]: [number, number]): (i: number, p: Vector3) => Vector3 {
+  const tris: { o: Mesh; v: Vector3[] }[] = [], spots = new Map<number, () => Vector3>();
+  model.traverseVisible((o) => {
+    const m = o as Mesh, pos = m.isMesh && m.geometry?.attributes.position;
+    if (!pos || (Array.isArray(m.material) ? m.material : [m.material]).every((x) => x.transparent)) return;
+    const index = m.geometry.index, n = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const v = [0, 1, 2].map((c) => m.getVertexPosition(index ? index.getX(i + c) : i + c, new Vector3()).applyMatrix4(m.matrixWorld));
+      if (Math.max(v[0].y, v[1].y, v[2].y) > ground + socle) tris.push({ o: m, v });
+    }
+  });
+  const side = (p: Vector3) => p.x - p.z, near = (p: Vector3) => p.x + p.z;
+  const spot = ([across, up]: [number, number]): (() => Vector3) | undefined => {
+    const y = ground + socle + (roof - socle) * up;
+    // the module cut level at that height: the cut's nearest point to the camera, that far across it
+    const cut: { o: Mesh; a: Vector3; b: Vector3 }[] = [];
+    for (const { o, v } of tris) {
+      const ends = [0, 1, 2].flatMap((i) => {
+        const p = v[i], q = v[(i + 1) % 3];
+        return p.y > y === q.y > y ? [] : [p.clone().lerp(q, (y - p.y) / (q.y - p.y))];
+      });
+      if (ends.length === 2) cut.push({ o, a: ends[0], b: ends[1] });
+    }
+    const all = cut.flatMap(({ a, b }) => [side(a), side(b)]);
+    const lo = Math.min(...all), hi = Math.max(...all), at = lo + ((hi - lo) * (across + 1)) / 2;
+    let best: { o: Mesh; p: Vector3; off: number } | undefined;
+    for (const { o, a, b } of cut) {
+      const w = side(b) - side(a), p = a.clone().lerp(b, Math.abs(w) < 1e-6 ? 0 : Math.min(1, Math.max(0, (at - side(a)) / w)));
+      const off = Math.abs(side(p) - at);
+      if (!best || off < best.off - 1e-4 || (off < best.off + 1e-4 && near(p) > near(best.p))) best = { o, p, off };
+    }
+    if (!best) return;
+    let part: Object3D | null = best.o;
+    while (part && !part.name.startsWith('float_')) part = part.parent;
+    const p = part ? part.worldToLocal(best.p.clone()) : best.p;
+    return () => (part ? part.localToWorld(p.clone()) : p.clone());
+  };
+  return (i, p) => (spots.get(i) ?? spots.set(i, spot(BODY[i] ?? BODY[3]) ?? spot(BODY[3]) ?? (() => p.clone())).get(i)!)();
+}
