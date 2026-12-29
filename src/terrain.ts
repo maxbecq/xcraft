@@ -645,7 +645,9 @@ function inMapTiles(g: Group, w: number, map: GameMap): void {
           shader[k] = shader[k]
             .replaceAll('+ 0.5) / (mapSize + 1.0)', `+ ${w}.5) / (mapSize + ${2 * w + 1}.0)`)
             .replace(/([\w.]+) \/ mapSize\)/g, `($1 + ${w}.0) / (mapSize + ${2 * w}.0))`)
-            .replace(/([\w.]+) \/ (rampSize|landSize)\)/g, `($1 + ${w}.0) / $2)`); // (these two are the drawing's own size already)
+            .replace(/([\w.]+) \/ (rampSize|landSize)\)/g, `($1 + ${w}.0) / $2)`) // (these two are the drawing's own size already)
+            .replace('(c + 0.5) / quakeFadeSize', `(c + ${w}.5) / quakeFadeSize`) // (a corner each, as a bridge's roots)
+            .replace('vec2 p = (at + 0.5 + w', `vec2 p = (at + ${w}.5 + w`);
       };
     }
   });

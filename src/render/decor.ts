@@ -747,6 +747,9 @@ export class Decor {
     const deep = (x: number, z: number) => overVoid(m, x, z) && !noFloor(m, at(x, z));
     const grown: [x: number, z: number, r: number][] = [];
     const R = 4; // out there it is dark
+    // A map with a border: the forest past the map's edge is the border's to grow, and the border's own grows none inside the map.
+    const band = this.band;
+    const mine = (x: number, z: number) => (band ? x < band || z < band || x >= m.width - band || z >= m.height - band : !m.border || (x >= 0 && z >= 0 && x < m.width && z < m.height));
     const layers: [types: string[], step: number, close: number, wall: number][] = [
       [['jun_geant', 'jun_geant', 'jun_parasol'], 3.2, 0.95, 1.7],
       [['jun_arbre', 'jun_arbre', 'jun_palmier'], 1.5, 0.8, 1.3],
@@ -758,7 +761,7 @@ export class Decor {
     const room = (x: number, z: number) => { let r = 0; while (r < 3 && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => deep(x + Math.cos(k * 0.785) * (r + 0.25), z + Math.sin(k * 0.785) * (r + 0.25)))) r += 0.25; return r; };
     const sight = (x: number, z: number) => { let r = 0; while (r < 4.5 && deep(x + r * 0.707, z + r * 0.707)) r += 0.25; return r; }; // (4.4: down to its foot)
     const facing = this.turns.filter((t) => t % 2 === 0);
-    for (const [kinds, least, reach] of [[['jun_ruine'], 2.25, 1.7], [STATUES, 1.5, 1.05]] as const) {
+    for (const [kinds, least, reach] of band ? [] : ([[['jun_ruine'], 2.25, 1.7], [STATUES, 1.5, 1.05]] as const)) {
       let best: [x: number, z: number, score: number] | undefined;
       for (let z = 3; z < m.height - 3; z += 0.5) for (let x = 3; x < m.width - 3; x += 0.5) {
         if (!this.first(x, z) || ruins.some(([a, b]) => Math.hypot(a - x, b - z) < 9)) continue;
@@ -790,6 +793,7 @@ export class Decor {
             const [a, b] = this.turned(x, z, q);
             if (!deep(a, b)) continue;
             grown.push([a, b, r]);
+            if (!mine(a, b)) continue;
             const yaw = rand(i, j, 251 + n) * Math.PI * 2 - (q * Math.PI) / 2;
             this.placed.push({ type, tx: Math.floor(a), ty: Math.floor(b), matrix: new Matrix4().compose(new Vector3(a, -JUNGLE_FLOOR, b), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(s, s * (n ? 0.9 + rand(i, j, 261) * 0.15 : 1), s)) });
           }
