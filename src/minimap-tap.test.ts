@@ -3,6 +3,9 @@ import { createMap } from './map';
 import type { CameraRig } from './camera';
 import { Minimap } from './minimap';
 
+(globalThis as { window?: unknown }).window ??= { addEventListener() {} };
+const { Hud } = await import('./game/hud');
+
 afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
 
 /** A minimap on a bare canvas, its map points the screen's pixels; `armed`: a command waits for its spot. */
@@ -27,7 +30,19 @@ function minimap(touch: boolean) {
   m.onHold = () => {};
   m.intercept = (x, y) => state.armed && (aimed.push([x, y]), (state.armed = false), true);
   const at = (t: string, x: number, y: number) => on[t]({ type: t, pointerType: touch ? 'touch' : 'mouse', button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 });
-  return { at, view, aimed, state };
+  return { at, view, aimed, state, use: (f: typeof m.intercept) => (m.intercept = f) };
+}
+
+/** The real HUD's part in it, an order waiting for its spot; `sent`: what it gave. */
+function armed(scanning: boolean, aimed?: string) {
+  const sent: unknown[] = [];
+  const give = (...c: unknown[]) => void sent.push(c);
+  const hud = Object.assign(Object.create(Hud.prototype), {
+    player: 0, targeting: true, scanning, aimed, issue: give, audio: { play() {} },
+    input: { own: () => [{ id: 1 }], rallyAt: give, showMove() {}, showAttack() {} },
+    setTargeting(this: { targeting: boolean }, on: boolean) { this.targeting = on; },
+  }) as InstanceType<typeof Hud>;
+  return { hud, sent };
 }
 
 // Backlog 717 (the user, 29/12): moving about on the minimap lost the armed Rappel.
@@ -55,4 +70,21 @@ it('the mouse gives the order at the press, as before', () => {
   const { at, view, aimed } = minimap(false);
   at('pointerdown', 50, 50), at('pointermove', 90, 50), at('pointerup', 90, 50);
   expect([aimed, view]).toEqual([[[50, 50]], []]);
+});
+
+// The user, 29/12: « quand je clique sur la minimap, cela doit déplacer la vue et ne pas être pris comme un ordre de visée ».
+it.each([['rappel', true], ['rappel', false], ['canonorbital', true], ['canonorbital', false]])('%s armed, a click on the minimap moves the view, no order given, still armed (touch: %s)', (spell, touch) => {
+  const { at, view, use } = minimap(touch as boolean);
+  const { hud, sent } = armed(true, spell as string);
+  use((x, y) => hud.minimapClick(x, y));
+  at('pointerdown', 50, 50), at('pointerup', 50, 50);
+  expect([view, sent, hud.targeting, hud.aimed]).toEqual([[[50, 50]], [], true, spell]);
+});
+
+it.each([[undefined, false], ['move', false], ['patrol', false], ['rally', true], ['atterrissage', true]])('an armed order (%s) still takes its spot there', (order, scan) => {
+  const { at, view, use } = minimap(false);
+  const { hud, sent } = armed(scan as boolean, order as string | undefined);
+  use((x, y) => hud.minimapClick(x, y));
+  at('pointerdown', 50, 50), at('pointerup', 50, 50);
+  expect([view, sent.length, hud.targeting]).toEqual([[], 1, false]);
 });

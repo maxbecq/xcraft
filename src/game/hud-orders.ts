@@ -73,8 +73,9 @@ export function issueAimedAbility(h: Hud, name: string | undefined, x: number, z
   h.issue({ player: h.player, kind: 'ability', ids, x: picked?.x ?? Math.round(x * FP), y: picked?.y ?? Math.round(z * FP), name, target: picked?.id });
 }
 
-/** Aims that are not a spell at a spot: never cast at once under the cursor (a rally point, a patrol, a landing). */
-const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage']);
+/** Aims that are not a spell at a spot: never cast at once under the cursor (a rally point, a patrol, a landing),
+ * and the only ones the minimap takes (hud.ts minimapClick). */
+export const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage']);
 /** Where the last rapid cast went (tiles): a held key casts again only once the cursor has moved off it. */
 let lastCast: { x: number; z: number } | null = null;
 /** Tiles the cursor must move, the key held, before the next caster casts. */
