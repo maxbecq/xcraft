@@ -1479,7 +1479,11 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     float cut = (lNoise(at * 3.1 + 40.0) - 0.5) * 0.3;
     float m1 = smoothstep(0.0, 0.3, bank + cut), m2 = smoothstep(0.0, 0.2, bank + 0.22 - cut * 1.4) * smoothstep(0.0, 0.1, a);
     float lit = mix(mix(1.0, clamp(rocks, 0.35, 1.55), m2), clamp(grit, 0.35, 1.5), m1 * smoothstep(0.45, 0.55, lNoise(at * 0.9 + 23.0)));
-    return ground * lit * (1.0 - 0.12 * m1);
+    // The painted stones' edges and shadows as black as the 3D rocks' (the user, 29/12: « plus noirs comme les vrais rochers et pas
+    // gris clair »): the deep ones only, and without the ground's brown; their pale faces as they were.
+    float deep = smoothstep(0.85, 0.55, lit);
+    vec3 lip = ground * lit * mix(1.0, 0.52, deep) * (1.0 - 0.12 * m1);
+    return mix(lip, vec3(dot(lip, vec3(0.3, 0.59, 0.11))), 0.7 * deep);
   }`}
 `;
 /**
