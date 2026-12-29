@@ -327,16 +327,18 @@ export class Blasts {
       this.shapes.push({ kind, camp: of, p: p.add(at).setY(at.y + y), v, life, span, delay, size, grow, seed: Math.random(), heat });
     // its blue heart, soon out, inside the sand blown up (render/orbital.ts)
     puff(1, camp, new Vector3(), R * 0.3, new Vector3(0, R * 0.2, 0), 0.75, 0, R * 0.75, 0.2, 1, 0.18);
-    // sand rolling out along the ground
-    for (let i = 0; i < 9; i++) {
-      const out = round(i, 9, R * (0.15 + 0.17 * Math.random()));
-      puff(2, DUST, out, R * 0.1, out.clone().multiplyScalar(1.2 + 0.8 * Math.random()).setY(R * 0.2), 0.8 + 0.5 * Math.random(), 0.05 * Math.random(), R * (0.2 + 0.1 * Math.random()), 1.1, 0);
+    // a little sand rolling out along the ground, thin and short so as not to bury the bodies
+    for (let i = 0; i < 6; i++) {
+      const out = round(i, 6, R * (0.15 + 0.17 * Math.random()));
+      puff(2, DUST, out, R * 0.1, out.clone().multiplyScalar(1.4 + 0.6 * Math.random()).setY(R * 0.12), 0.5 + 0.3 * Math.random(), 0.05 * Math.random(), R * (0.17 + 0.08 * Math.random()), 1.1, 0);
     }
-    // the burnt sand's smoke, a neutral dark grey (blue grey reads lilac over sand): a few billows of uneven sizes, all
-    // thinning out together, no scrap left alone in the air
-    for (let i = 0; i < 7; i++) {
-      const delay = 0.25 + 0.17 * i;
-      puff(2, 0, round(i * 3, 7, R * (0.05 + 0.25 * Math.random())), R * 0.16, new Vector3(0.05, R * (0.32 + 0.12 * Math.random()), 0), 3.1 - delay + 0.3 * Math.random(), delay, R * (i % 2 ? 0.3 : 0.52) * (0.9 + 0.3 * Math.random()), 1, 0);
+    // the burnt sand's smoke, a neutral dark grey (blue grey reads lilac over sand): one plume leaning with the wind, its
+    // first billows big and quick, the next ever smaller and slower, so that a thin foot still holds it to the ground;
+    // all thinning out together, no scrap left alone in the air
+    for (let i = 0; i < 9; i++) {
+      const k = i / 8, delay = 0.25 + 1.3 * k;
+      const v = new Vector3(R * (0.13 - 0.1 * k), R * (0.46 - 0.38 * k) * (0.8 + 0.4 * Math.random()), 0);
+      puff(2, 0, round(i * 4, 9, R * (0.22 - 0.14 * k) * Math.random()), R * (0.2 - 0.08 * k), v, 3.1 - delay + 0.3 * Math.random(), delay, R * (0.46 - 0.28 * k) * (0.8 + 0.4 * Math.random()), 1, 0);
     }
   }
 
