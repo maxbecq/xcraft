@@ -951,6 +951,11 @@ body.mobile { --carte: 132px; }
 /* The Machines' wide letters stay close. */
 :root body.z.mobile:not(#a) .console > .hud-panel > .details > .name { font-size: 11px !important; letter-spacing: -0.06em !important; }
 :root body.z.mobile:not(#a) .console > .hud-panel > .details > .face ~ :is(.sub, .hpnum, .stats), :root body.z.mobile:not(#a) .console > .hud-panel > .details > .face ~ .stats * { letter-spacing: -0.06em !important; }
+/* The Isdaris' name in Orbitron (721), far wider than Poiret One: smaller and closer, its lines as high as they were, so
+   the sheet keeps its size; a full one (the Trône and its modules) gives up 2 to 4 px of its empty bottom. */
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details > .name { font-size: 10px !important; line-height: 14px !important; letter-spacing: -0.06em !important; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall > .name { line-height: 11px !important; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel:has(> .details.tall):not(:has(> .details > .info:not(.hpnum))) { padding-bottom: calc(2px + var(--sb)) !important; }
 @media (orientation: portrait) {
   /* Never taller than the map beside it; the margin keeps it off the far edge. */
   :root body.mobile:not(#a) .console > .hud-panel { height: auto !important; max-height: var(--carte) !important; }
@@ -966,6 +971,8 @@ body.mobile { --carte: 132px; }
 }
 @media (orientation: landscape) {
   :root body.mobile:not(#a) .console > .hud-panel { max-width: 190px !important; }
+  :root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall > .name { font-size: 9px !important; }
+  :root body.isdaris.mobile:not(#a) .console > .hud-panel:has(> .details.tall):not(:has(> .details > .info:not(.hpnum))) { padding-bottom: 6px !important; }
   :root body.mobile:not(#a) .console > .hud-panel > .details:not(.tall) > .prod > .queue span { width: 28px !important; height: 28px !important; }
   :root body.mobile:not(#a) .console > .hud-panel > .details:not(.tall) > .prod > .queue :is(img, .ico-weapon) { width: 26px !important; height: 26px !important; }
 }

@@ -376,7 +376,7 @@
 
 /* The sheet and the commands, in light. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel { color: #dffaff; text-shadow: var(--isd-halo); }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .name { font-weight: 300 !important; letter-spacing: 0.12em; color: #eafcff; text-transform: uppercase; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .name { font-family: var(--isd-font); font-weight: 300 !important; letter-spacing: 0.12em; color: #eafcff; text-transform: uppercase; text-shadow: var(--isd-halo); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .portrait { background: radial-gradient(ellipse at 50% 88%, rgba(56, 230, 255, 0.2), transparent 62%); border: 0; box-shadow: none; filter: drop-shadow(0 0 6px rgba(56, 230, 255, 0.35)); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel :is(.tile, .queue span) { background: rgba(56, 230, 255, 0.05); border: 1px solid rgba(207, 239, 255, 0.35); border-radius: 0; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .bar { background: repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.12) 0 18px, transparent 18px 23px) !important; border: 0; border-radius: 0; }
