@@ -613,7 +613,8 @@ function bakeDock(arm: Object3D, key: string): void {
     for (const o of part.children) {
       if (!(o instanceof Mesh) || !o.visible) continue;
       o.updateMatrix();
-      const g = o.geometry.clone().applyMatrix4(_bake.multiplyMatrices(part.matrix, o.matrix));
+      // (not clone(): it builds a whole cylinder of its own first, then copies this one over it)
+      const g = new BufferGeometry().copy(o.geometry).applyMatrix4(_bake.multiplyMatrices(part.matrix, o.matrix));
       (byMaterial.get(o.material) ?? byMaterial.set(o.material, []).get(o.material)!).push(g.index ? g.toNonIndexed() : g);
     }
   }
