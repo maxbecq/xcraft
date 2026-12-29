@@ -778,7 +778,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
     if (!v) { const low = Math.min(...levelsAround(map, vx, vz)); bankCorners.set(vz * 4096 + vx, (v = groundVertex(vx, low * LEVEL_HEIGHT, vz, low))); }
     return v;
   };
-  const riverOwn = (x: number, y: number) => riverLand(map, x, y) && !riverWalls(x - inner!.by, y - inner!.by); // (on trial, 718: there the border's tiles are drawn as any, the bed's a level down)
+  const riverOwn = (x: number, y: number) => riverLand(map, x, y) && !riverWalls(map, x, y); // (718: those are drawn as any tile, the bed's a level down)
   const bankTile = (x: number, y: number) => {
     const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([cx, cy]) => bankCorner(x + cx, y + cy));
     const at = (u: number, w: number): [Vector3, Color, number] => {
@@ -3173,10 +3173,14 @@ const FAR_OUT = 4;
 const bordered = new WeakMap<GameMap, GameMap>();
 
 /** The map a drawing with its border is of, and the border's width (withBorder). */
-/** On trial (backlog 718): where a river of lava's bed is tiles a level down, cliffs round it as round any plateau, in the map's own tiles (the east pool alone). */
-const riverWalls = (x: number, z: number): boolean => x >= 96 && z >= 70 && z < 96;
-/** There, a tile the lava's own floor reaches: one of the bed's. */
-const riverBed = (map: GameMap, x: number, z: number): boolean => riverWalls(x, z) && lavaTile(map, x, z) && [0, 0.5, 1].some((b) => [0, 0.5, 1].some((a) => lavaBed(map, x + a, z + b)[0] >= 0.9));
+/**
+ * In a map drawn with its border, whether a tile of a river of lava's land (in the drawing's tiles) is drawn as any tile is, the
+ * bed's own a level down and cliffs round it as round any plateau (backlog 718: its bank was the plateau's ground dug in a slope, its
+ * picture drawn out down it). Where the border stands a level high or more: lower, the bed stays dug in the land (bankTile).
+ */
+const riverWalls = (map: GameMap, X: number, Y: number): boolean => !!(map as { walled?: Uint8Array }).walled?.[Y * map.width + X];
+/** A tile the lava's own floor reaches, in the map's own tiles: one of the bed's. */
+const riverBed = (map: GameMap, x: number, z: number): boolean => [0, 0.5, 1].some((b) => [0, 0.5, 1].some((a) => lavaBed(map, x + a, z + b)[0] >= 0.9));
 const innerOf = (map: GameMap) => (map as { inner?: { of: GameMap; by: number } }).inner;
 const riverLands = new WeakMap<GameMap, Map<number, boolean>>();
 /**
@@ -3220,10 +3224,16 @@ export function withBorder(map: GameMap): GameMap {
   }
   if (!big.chasm!.includes(1)) delete big.chasm; // (a map with none has no such list: the planet's look reads it)
   if (lavaFlows(map)) {
-    // On trial (718): a river's bed a level down. How far in the upper plateaus' ground lies (inlandOf) read before that:
+    // A river's bed a level down (riverWalls). How far in the upper plateaus' ground lies (inlandOf) read before that:
     // their ground stays as it was; along the bed's cliffs it wears their rubble, as along any (the user, 29/12: « Essai option B »).
     inlandOf(big);
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (riverBed(map, x - w, y - w)) big.level[y * W + x] = Math.max(0, big.level[y * W + x] - 1);
+    const walled = ((big as { walled?: Uint8Array }).walled = new Uint8Array(W * H));
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      if ((x >= w && y >= w && x < W - w && y < H - w) || !big.level[i] || big.chasm?.[i] || !lavaTile(map, x - w, y - w)) continue;
+      walled[i] = 1;
+      if (riverBed(map, x - w, y - w)) big.level[i]--;
+    }
   }
   // What else the ground reads of a map: its arches, in the border's numbers; its base spots (the volcano's cooled ground).
   if (map.arch) {
@@ -3351,8 +3361,9 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   }
   if (river) {
     const laid = (y: (a: number, b: number) => number) => (x: number, z: number) => { const [i, k] = [Math.floor(x * 2) / 2, Math.floor(z * 2) / 2]; const [u, v] = [(x - i) * 2, (z - k) * 2]; return (y(i, k) * (1 - u) + y(i + 0.5, k) * u) * (1 - v) + (y(i, k + 0.5) * (1 - u) + y(i + 0.5, k + 0.5) * u) * v; };
-    const [dug, tiled] = [laid((a, b) => bank(a + river.by, b + river.by)[0].y), laid((a, b) => vert(a + river.by, b + river.by)[0].y)]; // (on trial, 718: on the bed's own tiles there, not dug again)
-    const on = (x: number, z: number) => (riverWalls(Math.floor(x), Math.floor(z)) ? tiled(x, z) : dug(x, z));
+    const dug = laid((a, b) => bank(a + river.by, b + river.by)[0].y);
+    // (on a tile drawn as any, riverWalls: at its own height, the bed's a level down already; it falls at such a tile's end, not before)
+    const on = (x: number, z: number) => { const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by]; return riverWalls(map, tx, tz) ? map.level[tz * map.width + tx] * LEVEL_HEIGHT : dug(x, z); };
     const lava = lavaMesh(river.of, on);
     if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)
   }
