@@ -1,5 +1,6 @@
 import { AddEquation, CircleGeometry, Color, CustomBlending, DstColorFactor, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, type Scene, SrcAlphaFactor } from 'three';
 import { type Entity, flies } from '../sim/world';
+import { sendFirst } from './sendfirst';
 
 /** The uprooted Yggdrasills, walking trees: no light under them (the user 23/12: « Supprime la pour les arbres »). */
 const TREES = new Set(['branchemob', 'protecteurmob', 'furieuxmob']);
@@ -105,11 +106,8 @@ export class GroundGlow {
 
   end(): void {
     glowWeights(this.at, this.n, this.weight.array as Float32Array);
-    this.weight.needsUpdate = true;
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    this.alpha.needsUpdate = true;
+    sendFirst(this.n, this.mesh.instanceMatrix, this.mesh.instanceColor, this.weight, this.alpha);
   }
 
   dispose(): void {

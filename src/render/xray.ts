@@ -1,4 +1,4 @@
-import { type Camera, DepthTexture, MeshBasicMaterial, type Object3D, type Material, type Mesh, type Scene, Vector2, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { type Camera, DepthTexture, type Light, MeshBasicMaterial, type Object3D, type Material, type Mesh, type Scene, Vector2, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { TEAM_COLORS } from './models';
 import { onPalette } from '../access';
@@ -101,6 +101,9 @@ export function drawXray(renderer: WebGLRenderer, scene: Scene, camera: Camera, 
   if ((!used.size && !gates) || stop?.()) return;
   const [mask, override, background, autoClear, autoUpdate] = [camera.layers.mask, scene.overrideMaterial, scene.background, renderer.autoClear, scene.matrixWorldAutoUpdate];
   scene.background = null;
+  // The scene's lights kept on every layer, though these draws use none: left out of them, three counted others twice a
+  // frame, and picked the program of each lit material again (44 MB of objects thrown away a second, backlog 680).
+  for (const o of scene.children) if ((o as Light).isLight) o.layers.enableAll();
   scene.matrixWorldAutoUpdate = false;
   renderer.autoClear = false;
   // The buildings' depth first, at the target's size.

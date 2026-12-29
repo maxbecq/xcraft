@@ -1,6 +1,7 @@
 import { AdditiveBlending, CanvasTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
+import { sendFirst } from './sendfirst';
 
 type Net = { mesh: Mesh<SphereGeometry, MeshStandardMaterial>; from: Vector3; at: Vector3; R: number; H: number; age: number; T: number; seen: boolean; gone: number };
 
@@ -308,6 +309,6 @@ export class Drops {
       this.mesh.setMatrixAt(n++, DM);
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    sendFirst(n, this.mesh.instanceMatrix);
   }
 }

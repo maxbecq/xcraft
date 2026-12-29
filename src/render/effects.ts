@@ -50,6 +50,7 @@ import { BLOOM_S } from './grow';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { SPINDLE_CASTS, SPINDLE_CHARGE } from './views';
+import { sendFirst } from './sendfirst';
 
 const MAX_PARTICLES = 1200;
 /** Aura putride flies drawn at once, all clouds together (each held a frame and a half). */
@@ -2474,10 +2475,9 @@ export class Effects {
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
     this.rocks.count = rocks;
-    this.rocks.instanceMatrix.needsUpdate = true;
+    sendFirst(rocks, this.rocks.instanceMatrix);
     this.pools.count = this.poolN;
-    this.pools.instanceMatrix.needsUpdate = true;
-    if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
+    sendFirst(this.poolN, this.pools.instanceMatrix, this.pools.instanceColor);
     // The Belluaire's net stays on its prey while it holds it.
     for (const e of world.entities.values()) if (e.held > 0 && e.hp > 0 && this.nets.has(e.id) && sees(e)) this.nets.hold(e.id, this.at(e.x, e.y, soars(e) ? this.air(e.x, e.y) : 0));
     for (const r of this.fireRains.values()) this.fireRain(r, world.tick + alpha);
@@ -3128,7 +3128,7 @@ export class Effects {
       }
     }
     this.ice.count = ice;
-    this.ice.instanceMatrix.needsUpdate = true;
+    sendFirst(ice, this.ice.instanceMatrix);
     // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
     const storms: Parameters<SandStorms['step']>[0] = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
     // Tempête de Zeus (the user 06/12, on its mock-up A: « celui là, avec apparition des nuages qui s'amoncellent et le

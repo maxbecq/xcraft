@@ -1,6 +1,7 @@
 import { type BufferGeometry, type Camera, InstancedMesh, Material, type Mesh, Object3D, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { type Program, useOnce } from './firstuse';
 import { depthFor } from './shadowdepth';
+import { sendFirst } from './sendfirst';
 
 /**
  * Identical parts of the views drawn in one call each (instancing): the same geometry in the same material, on the
@@ -204,7 +205,7 @@ export class Batcher {
       const a = g.mesh.instanceMatrix.array as Float32Array;
       for (let k = 0; k < n; k++) a.set(g.members[k].matrixWorld.elements, k * 16);
       g.mesh.count = n;
-      g.mesh.instanceMatrix.needsUpdate = true;
+      sendFirst(n, g.mesh.instanceMatrix);
       this.live.push(g);
     }
   }

@@ -2,6 +2,7 @@ import { type GLTF, GLTFLoader } from './gltf';
 import { AdditiveBlending, AnimationMixer, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3 } from 'three';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
+import { sendFirst } from './sendfirst';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -399,8 +400,7 @@ export class Chips {
       this.mesh.setColorAt(n++, CC.set(c.color));
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    sendFirst(n, this.mesh.instanceMatrix, this.mesh.instanceColor);
   }
 }
 
@@ -584,7 +584,7 @@ export class Crests {
   /** Draws this frame's crests, and starts the next frame's count. */
   step(): void {
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    sendFirst(this.n, this.mesh.instanceMatrix);
     this.n = 0;
   }
 }

@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, type InterleavedBufferAttribute, Matrix4, Mesh, MirroredRepeatWrapping, type Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
+import { sendFirst } from './sendfirst';
 
 /**
  * A destroyed building's explosion and the fire burning on its heap (backlog 203), after the technique studied in
@@ -362,8 +363,7 @@ export class Blasts {
     }
     this.sort(eye);
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.attr.needsUpdate = true;
+    sendFirst(this.n, this.mesh.instanceMatrix, this.attr);
     for (let i = this.grounds.length - 1; i >= 0; i--) {
       const g = this.grounds[i];
       g.t += dt;

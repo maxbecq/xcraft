@@ -8,6 +8,7 @@ import type { View } from './views';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { ZDust } from './zdust';
+import { sendFirst } from './sendfirst';
 
 export const scaffoldMaterial = new LineBasicMaterial({ color: 0xd9a420 });
 const timber = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
@@ -400,7 +401,7 @@ export class ContactShadows {
       this.mesh.setMatrixAt(n++, _disc.copy(d.matrixWorld).multiply(_scale.makeScale(s, s, s)));
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    sendFirst(n, this.mesh.instanceMatrix);
   };
 }
 const _scale = new Matrix4();

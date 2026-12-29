@@ -1,4 +1,5 @@
 import { BoxGeometry, Color, InstancedMesh, MathUtils, Matrix4, MeshBasicMaterial, Quaternion, type Scene, Vector3 } from 'three';
+import { sendFirst } from './sendfirst';
 
 /** A grain of molten metal thrown from a weld. */
 type Grain = { at: Vector3; vel: Vector3; age: number; life: number; size: number; floor: number; heat: number; landed: boolean };
@@ -97,7 +98,6 @@ export class KitSparks {
       this.mesh.setColorAt(n++, cooled(g.heat, C, this.palette));
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    sendFirst(n, this.mesh.instanceMatrix, this.mesh.instanceColor);
   }
 }

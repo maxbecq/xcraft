@@ -1,4 +1,5 @@
 import { Color, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, Vector3 } from 'three';
+import { sendFirst } from './sendfirst';
 
 /**
  * Seth's Tempête de sable (the user 06/12, after a sheet of VFX clouds: « les nuages du fond, avec un aspect tournoyant
@@ -201,7 +202,7 @@ export class SandStorms {
       }
     }
     this.chips.count = this.chipN;
-    this.chips.instanceMatrix.needsUpdate = true;
+    sendFirst(this.chipN, this.chips.instanceMatrix);
   }
 
   /**
