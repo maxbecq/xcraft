@@ -8,7 +8,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, Euler, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, CatmullRomCurve3, Quaternion,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, Plane, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, SrcAlphaFactor, SrcColorFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -3545,10 +3545,24 @@ export function showResearched(object: Object3D, on: boolean): void {
   if (props.shield) props.shield.visible = on;
 }
 
+const GROUND = [new Plane(new Vector3(0, 1, 0), 0)];
+/** The planted Branche's roots run on under the ground, which a portrait has not got: cut there. */
+function cutAtGround(object: Object3D): void {
+  object.traverse((o) => {
+    if (!(o instanceof Mesh) || Array.isArray(o.material) || o.material.name === 'branche_feuilles') return;
+    const m = o.material as Material, c = owned(m.clone());
+    c.onBeforeCompile = m.onBeforeCompile;
+    c.customProgramCacheKey = m.customProgramCacheKey;
+    c.clippingPlanes = GROUND;
+    o.material = c;
+  });
+}
+
 /** A fresh copy of a type's model in a team's colours, with its clips when rigged (HUD portrait). */
 export function preview(type: string, owner: number, researched = false): { object: Group; clips: AnimationClip[] } {
   const object = model(type, teamMaterials[owner] ?? teamMaterials[0]);
   if (researched) showResearched(object, true);
+  if (type === 'branche') cutAtGround(object);
   return { object, clips: (object.userData.clips as AnimationClip[] | undefined) ?? [] };
 }
 

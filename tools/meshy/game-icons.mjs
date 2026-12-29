@@ -20,6 +20,7 @@ const shots = await p.evaluate(async (types) => {
   const canvas = document.createElement('canvas');
   const r = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   r.setSize(512, 512, false);
+  r.localClippingEnabled = true; // the planted Branche's roots, cut at the ground
   const out = {};
   // Jörmungand is drawn by render/serpent.ts, not by its hidden model: coiled at rest, its halos and its hole left out.
   const serpent = () => {
