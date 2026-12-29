@@ -247,7 +247,8 @@ export function parseReplay(text: string): Replay | string {
 // 67: a crowd on a move no longer forces its way between two foes standing with no room between them: it rounds them on
 //     their outer sides (backlog 714, a trial of the rule, Q128 and Q129 put to Adrien).
 // 68: the Psycho-assembleur's and the Orbe de commandement's modules on the tiles they are drawn on, the Portail's (backlog 698).
-export const REPLAY_RULES = 68;
+// 69: the Caserne volante rests 1 s after « Décoller » and after « Atterrir »; an order given meanwhile is ignored (Q133 C).
+export const REPLAY_RULES = 69;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
