@@ -40,6 +40,17 @@ test('an order gone with no shot seen fades away', () => {
   expect(scene.children).toHaveLength(0);
 });
 
+test('the warm-up gets one mesh of each kind it draws, and leaves no shot behind', () => {
+  const scene = new Scene();
+  const o = new Orbitals(scene, () => 0);
+  const samples = o.samples();
+  expect(scene.children).toHaveLength(0);
+  o.aim({}, at, R, 1, 3);
+  const frag = (m: unknown) => ((m as Mesh).material as ShaderMaterial).fragmentShader;
+  expect(samples.map(frag)).toEqual(scene.children.map(frag));
+  expect(samples.every((m) => m.userData.keep)).toBe(true);
+});
+
 test('its beam stays under half the zone across', () => {
   expect(2 * FORCE.sheath * 2).toBeLessThan(R);
 });

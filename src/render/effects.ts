@@ -1014,8 +1014,9 @@ export class Effects {
 
   /** One particle, one streak and the ground stains, as the effects draw them, for the warm-up to compile their programs
    * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. With `humans`
-   * (a Human player in the match), the Observation céleste's sky chart too: its pictures cost the load, not the first cast. */
-  samples(at: Vector3, humans = false): Object3D[] {
+   * (a Human player in the match), the Observation céleste's sky chart too: its pictures cost the load, not the first cast.
+   * With `isdaris`, the Canon orbital. */
+  samples(at: Vector3, humans = false, isdaris = false): Object3D[] {
     // The particles' own geometry and material (kept: the warm-up must not free them).
     const sprite = new Mesh(this.particles.mesh.geometry, this.particles.mesh.material);
     sprite.frustumCulled = false;
@@ -1040,7 +1041,8 @@ export class Effects {
     mark.position.copy(at);
     bit.position.copy(at);
     const charts = humans ? this.charts.samples() : [];
-    for (const c of charts) c.position.copy(at);
+    const orbital = isdaris ? this.orbitals.samples() : [];
+    for (const c of [...charts, ...orbital]) c.position.copy(at);
     // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
     const fire = [...this.blasts.samples(), this.fireAuras.sample(), ...this.zShots.samples()];
     for (const o of fire) o.position.copy(at);
@@ -1048,7 +1050,7 @@ export class Effects {
     const shell = obusMesh();
     shell.userData.keep = true;
     shell.position.copy(at);
-    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...fire];
+    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...orbital, ...fire];
   }
 
   /** Collects the effects of the tick that just ran. */

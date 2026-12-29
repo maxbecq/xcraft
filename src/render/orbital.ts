@@ -253,6 +253,18 @@ export class Orbitals {
     return s;
   }
 
+  /** A shot's meshes, off the scene, for the warm-up to compile their programs (render/prewarm.ts). */
+  samples(): Mesh[] {
+    const { meshes } = this.make(null, new Vector3(), 1);
+    this.live.pop();
+    for (const m of meshes) {
+      this.scene.remove(m);
+      m.geometry = QUAD; // the relief's own is not needed
+      m.userData.keep = true;
+    }
+    return meshes;
+  }
+
   /** A shot on its way this frame: `left` s before it lands of the `whole` wait, over the zone of radius `R` round `at`. */
   aim(key: unknown, at: Vector3, R: number, left: number, whole: number): void {
     const s = this.live.find((o) => o.key === key) ?? this.make(key, at, R);

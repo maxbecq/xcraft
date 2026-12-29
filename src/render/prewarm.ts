@@ -120,7 +120,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   const bursts = burstSamples(new Vector3(map.width / 2, 1, map.height / 2));
   scene.add(...bursts);
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
-  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? dustSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
+  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains'), world.players.some((p) => p.faction === 'isdaris')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? dustSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
   for (const o of fx) if (!o.userData.ownScene) scene.add(o); // one in a scene of its own stays there
   stableShadowDepth(scene, true); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the
