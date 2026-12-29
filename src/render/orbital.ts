@@ -133,6 +133,31 @@ void main() {
   gl_FragColor = vec4(c, min(alpha, 0.95));
 }`;
 
+/** The sand blown up as it strikes, seen from the front: torn opaque jets out of the beam's foot, falling back; lit blue
+ * from their root while it is hot. Drawn on the beam's own upright quad (deathbeam.ts BEAM_VERT). */
+const SPRAY_FRAG = /* glsl */ `uniform float uHit; uniform float uR; uniform float uSeed; uniform float uW;
+varying vec2 vUv;
+varying float vLen;
+${NOISE}
+void main() {
+  if (uHit < 0.0) discard;
+  // the sand's fall, undone: where this bit of it was thrown from
+  vec2 p = vec2(vUv.x * uW, (1.0 - vUv.y) * vLen + 1.1 * uR * uHit * uHit) / uR;
+  float r = length(p), ang = atan(p.x, p.y);
+  // jets of uneven reach, the middle ones the highest
+  float reach = (0.8 + 0.75 * dN(vec2(ang * 3.4 + uSeed, uSeed)) + 0.35 * dN(vec2(ang * 11.0, uSeed + 5.0))) * (0.6 + 0.4 * cos(ang));
+  float front = reach * (1.0 - exp(-uHit * 8.0));
+  float along = r / max(front, 0.001);
+  float grain = 0.6 * dF(vec2(ang * 7.0 + uSeed, r * 3.2 - uHit * 5.0)) + 0.4 * dF(p * 13.0 + uSeed);
+  // thick at the root, torn to nothing at the tips, then eaten away from the root up
+  float body = 1.15 - along * 0.95 - smoothstep(0.18, 0.95, uHit) * (1.25 - 0.5 * along);
+  float a = smoothstep(0.0, 0.16, body - (1.0 - grain) * 0.62) * smoothstep(0.0, 0.07, (1.0 - vUv.y) * vLen / uR + 0.02) * smoothstep(1.0, 0.8, abs(vUv.x));
+  if (a < 0.01) discard;
+  vec3 c = mix(vec3(0.055, 0.032, 0.016), vec3(0.34, 0.19, 0.068), smoothstep(0.3, 0.75, grain + 0.18 * along));
+  c += vec3(0.02, 0.2, 0.5) * exp(-r * 3.2) * exp(-uHit * 6.0) * (0.4 + grain);
+  gl_FragColor = vec4(c * a, a);
+}`;
+
 /** The light it casts: the ground times 1 + this, its texture kept; mostly blue, of which sand has little. */
 const LIGHT_FRAG = /* glsl */ `uniform float uLit; uniform float uR; uniform float uFar;
 varying vec2 vP;
@@ -168,14 +193,15 @@ export class Orbitals {
     thread.uCyan.value = 0.8;
     // one draw each: the dark in the alpha, the light in the colour (premultiplied)
     const mat = (vertexShader: string, fragmentShader: string, uniforms: object) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms: uniforms as ShaderMaterial['uniforms'], transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    const spray = { uA: { value: at.clone().setY(at.y + R * 1.5) }, uB: beam.uB, uW: { value: R }, uHit: u.uHit, uR: u.uR, uSeed: u.uSeed };
     const light = mat(GROUND_VERT, LIGHT_FRAG, u);
     [light.blendSrc, light.blendDst] = [DstColorFactor, OneFactor];
     const ground = new Mesh(geo, mat(GROUND_VERT, GROUND_FRAG, u));
-    const meshes = [new Mesh(geo, light), ground, new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, thread)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, beam))];
+    const meshes = [new Mesh(geo, light), ground, new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, thread)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, beam)), new Mesh(QUAD, mat(BEAM_VERT, SPRAY_FRAG, spray))];
     meshes.forEach((m, i) => {
       if (i < 2) m.position.copy(at);
       m.frustumCulled = false;
-      m.renderOrder = i < 2 ? i - 1 : i + 2;
+      m.renderOrder = [-1, 0, 5, 7, 6][i]; // over the smoke (render/blast.ts, 5) the sand blown up, over it the beam
       m.userData.noPick = true;
       this.scene.add(m);
     });
@@ -232,6 +258,7 @@ export class Orbitals {
       u.uBurn.value = 1 - Math.min(1, Math.max(0, (t - BURN[0]) / (BURN[1] - BURN[0])));
       s.meshes[0].visible = s.meshes[3].visible = out < 1;
       s.meshes[2].visible = false;
+      s.meshes[4].visible = t < 0.9;
       if (t >= BURN[1]) this.drop(i);
     }
   }

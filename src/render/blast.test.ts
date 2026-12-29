@@ -1,6 +1,29 @@
-import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
-import { campOf, shard } from './blast';
+import { describe, expect, it, vi } from 'vitest';
+import { type InstancedMesh, Matrix4, Quaternion, Scene, Texture, TextureLoader, Vector3 } from 'three';
+import { Blasts, campOf, shard } from './blast';
+
+it("the Canon orbital's explosion stays within the zone it strikes; its smoke outlives the beam, gone 4 s after", () => {
+  vi.spyOn(TextureLoader.prototype, 'load').mockReturnValue(new Texture());
+  const scene = new Scene();
+  const b = new Blasts(scene);
+  const mesh = scene.children[0] as InstancedMesh;
+  const R = 2, m = new Matrix4(), p = new Vector3(), s = new Vector3(), q = new Quaternion();
+  b.strike(new Vector3(), R, 1);
+  let far = 0, last = 0;
+  for (let t = 0; t < 5; t += 1 / 30) {
+    b.begin(1 / 30);
+    b.end(1 / 30, null);
+    if (mesh.count) last = t;
+    for (let i = 0; i < mesh.count && t < 0.3; i++) {
+      mesh.getMatrixAt(i, m);
+      m.decompose(p, q, s);
+      far = Math.max(far, Math.hypot(p.x, p.z) + s.x / 2);
+    }
+  }
+  expect(far).toBeLessThanOrEqual(R);
+  expect(last).toBeGreaterThan(1.9); // the beam is gone at 0.9 s
+  expect(last).toBeLessThan(4);
+});
 
 describe('destroyed buildings (blast.ts)', () => {
   it('burn the fire of their camp: normal for Humains and Z, blue for Isdaris, greenish for Dieux', () => {

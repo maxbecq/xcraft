@@ -311,6 +311,35 @@ export class Blasts {
     this.grounds.push({ mesh, t: 0 });
   }
 
+  /**
+   * The Canon orbital biting the ground (backlog 719, the user 29/12: « "enrichir" un peu la fin avec une explosion à
+   * l'impact et de la fumée »), all of it within the zone of radius `R`: a blue heart at the beam's foot, soon out, and sand
+   * rolling out; then smoke climbing off the burnt sand, torn into
+   * wisps, gone within 4 s.
+   */
+  strike(at: Vector3, R: number, camp: Camp): void {
+    const turn = Math.random() * 6.283;
+    const round = (i: number, n: number, out: number) => {
+      const a = turn + (i / n) * 6.283 + (Math.random() - 0.5) * 0.6;
+      return new Vector3(Math.cos(a) * out, 0, Math.sin(a) * out);
+    };
+    const puff = (kind: 1 | 2, of: number, p: Vector3, y: number, v: Vector3, span: number, delay: number, size: number, grow: number, heat: number, life = 0) =>
+      this.shapes.push({ kind, camp: of, p: p.add(at).setY(at.y + y), v, life, span, delay, size, grow, seed: Math.random(), heat });
+    // its blue heart, soon out, inside the sand blown up (render/orbital.ts)
+    puff(1, camp, new Vector3(), R * 0.3, new Vector3(0, R * 0.2, 0), 0.75, 0, R * 0.75, 0.2, 1, 0.18);
+    // sand rolling out along the ground
+    for (let i = 0; i < 9; i++) {
+      const out = round(i, 9, R * (0.15 + 0.17 * Math.random()));
+      puff(2, DUST, out, R * 0.1, out.clone().multiplyScalar(1.2 + 0.8 * Math.random()).setY(R * 0.2), 0.8 + 0.5 * Math.random(), 0.05 * Math.random(), R * (0.2 + 0.1 * Math.random()), 1.1, 0);
+    }
+    // the burnt sand's smoke, a neutral dark grey (blue grey reads lilac over sand): a few billows of uneven sizes, all
+    // thinning out together, no scrap left alone in the air
+    for (let i = 0; i < 7; i++) {
+      const delay = 0.25 + 0.17 * i;
+      puff(2, 0, round(i * 3, 7, R * (0.05 + 0.25 * Math.random())), R * 0.16, new Vector3(0.05, R * (0.32 + 0.12 * Math.random()), 0), 3.1 - delay + 0.3 * Math.random(), delay, R * (i % 2 ? 0.3 : 0.52) * (0.9 + 0.3 * Math.random()), 1, 0);
+    }
+  }
+
   /** A destroyed building's heap burning this frame: its foot, size, heat (0-1) and camp; no `tongues` nor `glows`: its smoke alone. */
   ruin(seed: number, at: Vector3, size: number, heat: number, camp: Camp, dt: number, early = false, glows = 3, tongues = 8): void {
     let g = this.heaps.get(seed);
