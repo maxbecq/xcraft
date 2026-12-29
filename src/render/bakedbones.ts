@@ -6,7 +6,7 @@ import { type Bone, BufferAttribute, type BufferGeometry, DataTexture, FloatType
  * picture, and played as they are. At rest its shape is the planted tree; `branche-clips.bin` holds, for each movement,
  * each bone's turn and place.
  */
-export type Clip = 'marche' | 'deracinement' | 'enracinement' | 'claque';
+export type Clip = 'marche' | 'deracinement' | 'enracinement' | 'claque' | 'construction';
 interface Head {
   os: number;
   /** ground covered in one cycle of its walk, tiles */
@@ -17,6 +17,10 @@ interface Head {
   sens: [number, number, number][];
   sort: number[];
   plonge?: number[];
+  /** taking root: where each root goes into the ground (x, z), picture by picture */
+  entree?: [number, number][][];
+  /** how high each bone counts as the trunk twists (`aim`): a creeper as high as what it hangs from, or it came off the arm */
+  haut?: number[];
 }
 export interface Baked extends Head {
   centre: Float32Array;
@@ -87,7 +91,7 @@ export class BakedBones extends Skeleton {
   }
   /** `aim`: its trunk twisted that much more (rad), from its foot up, on its still roots. */
   play(layers: Layer[], aim = 0): void {
-    const { data, centre, os, at } = this.baked, { m, sum } = this;
+    const { data, centre, os, at, haut } = this.baked, { m, sum } = this;
     const reads: [number, number][] = [];
     for (const [clip, t, w] of layers) {
       const c = at[clip];
@@ -110,7 +114,7 @@ export class BakedBones extends Skeleton {
       for (const [from, w] of reads) for (let k = 0, o = from + i * 12; k < 12; k++) sum[k] += (data[o + k] * w) / (k < 9 ? 8192 : 4096);
       const x = centre[i * 3], y = centre[i * 3 + 1], z = centre[i * 3 + 2], o = i * 16;
       if (aim) {
-        const turn = aim * smooth(0.35, 1.35, y), c = Math.cos(turn), s = Math.sin(turn);
+        const turn = aim * smooth(0.35, 1.35, haut?.[i] ?? y), c = Math.cos(turn), s = Math.sin(turn);
         for (let k = 0; k < 12; k += 3) {
           const u = sum[k], v = sum[k + 2];
           sum[k] = u * c + v * s, sum[k + 2] = v * c - u * s;

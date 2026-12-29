@@ -4967,9 +4967,9 @@ export class Effects {
         this.decal(ground, 1, 0x1a1410, 12);
         break;
       }
-      case 'gifle': // the Branche's hand lands: bark and splinters, a little dust
-        this.grains(p, 0x7a5230, 9, 1.8, 2, 0.05, 0.4, 1);
-        this.vapour(p.clone().setY(p.y - 0.3), 0xa8987c, 5, 0.6, 0.6, 0.3, 0.4, 0.4);
+      case 'gifle': // the Branche's hand lands, hard (the user 26/12: « encore un peu plus violente »): bark and splinters, dust beaten up
+        this.grains(p, 0x7a5230, 18, 2.8, 2.6, 0.055, 0.4, 1);
+        this.vapour(p.clone().setY(p.y - 0.3), 0xa8987c, 10, 1.1, 0.7, 0.35, 0.6, 0.5);
         break;
       case 'epine': // a thorn bites: a puff of green and bark
         for (let i = 0; i < 4; i++) this.spawn(this.tex.glow, i % 2 ? 0x9ad060 : 0xd8e0a0, p.clone(), rnd(1.5).setY(0.8), 0.25, 0.08, 0.02, 1, 9, true);

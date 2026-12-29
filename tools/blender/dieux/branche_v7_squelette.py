@@ -78,10 +78,36 @@ arr = np.concatenate([np.clip(np.round(M[:, :3].transpose(2, 0, 1, 3).reshape(F,
 extra = {}
 if 'deracinement' in D: extra = dict(trous=(game(D['deracinement']['trou'])).round(4).tolist(), sens=(lambda a: a / np.linalg.norm(a, axis=1)[:, None])(game(D['deracinement']['sens'])).round(3).tolist(), sort=D['deracinement']['quand'].round(3).tolist())
 if 'enracinement' in D: extra['plonge'] = D['enracinement']['quand'].round(3).tolist()
+def entries():
+    """where each root goes into the ground, picture by picture: its earth is thrown from there"""
+    Y = game(D['enracinement']['bois'].astype(float)); way = []
+    for g in range(racine.max() + 1):
+        i_ = np.where(racine == g)[0]; i_ = i_[np.argsort(long_[i_])]; c = np.stack([Y[:, q].mean(1) for q in np.array_split(i_, max(4, round(np.ptp(long_[i_]) / .05)))], 1); row = []
+        for p in c:
+            up = np.where(p[:, 1] > 0)[0]
+            if not len(up): row.append(row[-1]); continue
+            a = up[-1]; at_ = p[a] if a + 1 == len(p) else p[a] + (p[a + 1] - p[a]) * p[a, 1] / (p[a, 1] - p[a + 1, 1]); row.append([round(float(at_[0]), 3), round(float(at_[2]), 3)])
+        way.append(row)
+    return way
+if 'enracinement' in D: extra['entree'] = entries()
+def heights():
+    """how high each bone counts as the trunk twists (branchslap.ts): its own, but a creeper's that of what it hangs from, or it would come off it"""
+    top = cen[:, 1].copy(); wood_ = np.where([n.startswith('bois') for n in nom])[0]; q = np.zeros(B); h = np.zeros(B)
+    ls = [n for n in sorted(set(nom[hang])) if n.startswith('liane')]; at_ = [np.where(nom == n)[0] for n in ls]
+    own = np.array([np.argmin([((P0[m] - P0[i]) ** 2).sum(1).min() for m in at_]) for i in hang])   # a bead: the creeper it is on
+    for k, m in enumerate(at_):
+        up = P0[m[P0[m, 1].argmax()]]; near = wood_[np.argsort(((P0[wood_] - up) ** 2).sum(1))[:6]]; y = (cen[J[near], 1] * W[near]).sum() / W[near].sum(); i = hang[own == k]
+        for a in range(4): np.add.at(q, J[i, a], W[i, a]); np.add.at(h, J[i, a], W[i, a] * y)
+    tot = np.zeros(B)
+    for a in range(4): np.add.at(tot, J[:NW, a], W[:NW, a])
+    m = q > .5 * np.maximum(tot, 1e-9); top[m] = h[m] / q[m]; print('LIANES', int(m.sum()), 'os', top[m].round(2)); return top.round(3).tolist()
+extra['haut'] = heights()
 head = json.dumps(dict(os=B, clips=info, cycle=round(.60 / .54 * S, 5), **extra)).encode(); head += b' ' * (-len(head) % 4)
 open(out, 'wb').write(np.uint32(len(head)).tobytes() + head + cen.astype('<f4').tobytes() + arr.tobytes())
 # the normals, planted: v7's stand on the last picture of deracinement
 A = M[:, :3, k + len(D['deracinement']['t']) - 1]; nn = np.concatenate([pt['normale'], pt['normcarte']]); nn = np.stack([nn[:, 0], nn[:, 2], -nn[:, 1]], 1); j, w = J[unit_of], W[unit_of]; L = np.einsum('na,naij->nij', w, A[j]); nn = np.einsum('nij,nj->ni', L, nn); nn /= np.linalg.norm(nn, axis=1)[:, None]
+# the head of this root, hidden under the sash, came through it four pictures of each step (the user 29/12: « un léger éclat qui traverse l'écharpe »): sunk a little into the trunk
+m = np.where(nom == 'bois.171')[0]; q = P0[m]; w = np.clip((q[:, 1] - .25) / .11, 0, 1); w = (w * w * (3 - 2 * w))[:, None]; P0[m] = q - w * .06 * q * [1, 0, 1] / np.hypot(q[:, 0], q[:, 2])[:, None]
 import os
 np.savez(outw, os=J[unit_of], poids=q8[unit_of], place=P0, normale=nn, bois=NW)
 for n, a, t in (('os', J[unit_of], 'u1'), ('poids', q8[unit_of], 'u1'), ('place', P0, '<f4'), ('normale', nn, '<f4')): a.astype(t).tofile(f'{outw[:-4]}-{n}.raw')
