@@ -505,6 +505,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
       return true;
     }
     this.transmute(e, 'casernevolante', tx, ty);
+    e.abilityCd = recharge(name, ab); // before it may take off again (Adrien 29/12, Q133)
     return true;
   }
   if (name === 'filet') {
@@ -1121,6 +1122,7 @@ export function takeOff(this: World, b: Entity): void {
   if (b.queue.length) return void this.say(b.owner, 'Production en cours.');
   // The Serfs sheltered by its Refuge stay aboard (Adrien 21/12, Q39): carried, then out where it lands, or on again.
   this.transmute(b, 'casernevol');
+  b.abilityCd = recharge('envol', ABILITIES.envol); // before it may land (Adrien 29/12, Q133)
 }
 
 /** Déracinement: an Yggdrasill (any form) becomes a walking tree, which cannot fight; Redéploiement, the same for an Orbe plasma. */

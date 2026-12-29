@@ -58,10 +58,11 @@ export const flies = (e: Entity): boolean => !!(e.def as UnitDef).flying || e.ai
 export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).hover;
 /**
  * A building ability's cooldown left, in ticks: the Canon IEM and the Bouclier de plasma keep their own, apart from the
- * building's other ability; the Trône's powers each their own too (équilibreur 28/11), till the tick in `spellCd`.
+ * building's other ability; the Trône's powers each their own too (équilibreur 28/11), till the tick in `spellCd`. The
+ * Refuge never rests, whatever the Caserne volante's landing sets.
  */
 export const cdOf = (b: Entity, name: string, tick: number): number =>
-  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'lierportail' ? (b.portalLink ? 1 : 0) : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
+  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'lierportail' ? (b.portalLink ? 1 : 0) : name === 'transfertgroupe' || name === 'refuge' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
 /** Workers that repair, by type: hp a second, share of the worth a full repair costs, machines as well as buildings. */
 /** `only`: the types it repairs (équilibreur 05/12: the Robots moissonneurs mend each other; the Transporteur too, Adrien 21/12, Q62). */
 export const REPAIR: Record<string, { hp: number; percent: number; units: boolean; only?: string[] }> = { ...BALANCE.rules.repair, moissonneur: BALANCE.rules.repairMoissonneur };

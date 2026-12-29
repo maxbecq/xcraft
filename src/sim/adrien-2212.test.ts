@@ -113,6 +113,7 @@ describe('Adrien 21/12, Humains', () => {
     w.step([{ player: 0, kind: 'ability', ids: [k.id], name: 'envol' }]);
     expect(k.type).toBe('casernevol');
     expect(serfs.map((s) => s.inside)).toEqual([k.id, k.id]);
+    for (let i = 0; i < ticks(1); i++) w.step([]); // its rest (Adrien 29/12, Q133)
     w.step([{ player: 0, kind: 'ability', ids: [k.id], name: 'atterrissage', x: 34 * FP + FP / 2, y: 20 * FP + FP / 2 }]);
     for (let i = 0; i < 40; i++) w.step([]);
     expect(serfs.every((s) => s.inside === k.id && s.x === k.x && s.y === k.y)).toBe(true);

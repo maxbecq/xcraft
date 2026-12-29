@@ -15,11 +15,47 @@ describe('Caserne volante', () => {
     w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'envol' }]);
     expect(c.type).toBe('casernevol');
     expect(w.grid.blocked[tile]).toBe(0);
+    for (let i = 0; i < ticks(1); i++) w.step([]); // its rest (Adrien 29/12, Q133)
     w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'atterrissage', x: 34 * FP + FP / 2, y: 20 * FP + FP / 2 }]);
     for (let i = 0; i < ticks(15) && c.type !== 'casernevolante'; i++) w.step([]);
     expect(c.type).toBe('casernevolante');
     expect([c.tx, c.ty]).toEqual([33, 19]);
     expect(w.grid.blocked[c.ty * w.grid.width + c.tx]).toBe(1);
+  });
+
+  // Adrien 29/12, Q133: « 1s de recharge sur chaque ». Both land and take off on the spot, so that only the rest holds them.
+  const [x, y] = [30 * FP + FP / 2, 30 * FP + FP / 2];
+  it.each([
+    ['casernevol', 'casernevolante', 'envol', 'atterrissage'],
+    ['casernevolante', 'casernevol', 'atterrissage', 'envol'],
+  ])('becomes %s, then %s only 1 s later', (first, second, one, other) => {
+    const w = createMatch(['humains', 'humains']);
+    const c = w.spawn(second, 0, x, y);
+    const order = (name: string) => w.step([{ player: 0, kind: 'ability', ids: [c.id], name, x, y }]);
+    const until = (type: string) => { for (let i = 0; i < ticks(3) && c.type !== type; i++) w.step([]); };
+    order(one);
+    until(first);
+    expect(c.type).toBe(first);
+    const from = w.tick;
+    while (w.tick < from + ticks(1) - 1) {
+      order(other);
+      expect(c.type, `${w.tick - from} ticks after`).toBe(first);
+    }
+    w.step([]);
+    order(other);
+    until(second);
+    expect(c.type).toBe(second);
+  });
+
+  it('its Refuge opens as soon as it has landed', () => {
+    const w = createMatch(['humains', 'humains']);
+    const c = w.spawn('casernevol', 0, x, y);
+    const serf = w.spawn('serf', 0, x, y + 3 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'atterrissage', x, y }]);
+    for (let i = 0; i < ticks(3) && c.type !== 'casernevolante'; i++) w.step([]);
+    expect(c.abilityCd).toBeGreaterThan(0);
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'refuge' }]);
+    expect(serf.order).toMatchObject({ kind: 'enter', target: c.id });
   });
 });
 
