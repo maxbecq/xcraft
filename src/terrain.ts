@@ -269,6 +269,11 @@ export const UNDER_DECK = -6;
 /** City map: thickness of the playable deck's slab, seen at the edge of the chasms. */
 export const DECK_SLAB = 0.45;
 const WALL_SEGMENTS = 7;
+/** A wall's columns and rows as it is being cut: fewer far out in a map's border (farOut), seen only at the screen's edge. */
+let [wallSegs, wallRows] = [WALL_SEGMENTS, 0];
+/** A border's tile not next to the map (a map drawn with its border, noiseOff): its walls cut about twice as coarse
+ *  (the user 29/12, on the border's cost: « 2) OK »). shortcut: where such a wall meets a fine one their points differ by a hair, cut the two alike if a slit ever shows. */
+const farOut = (map: GameMap, x: number, y: number): boolean => noiseOff > 0 && (x < noiseOff - 1 || y < noiseOff - 1 || x > map.width - noiseOff || y > map.height - noiseOff);
 /** Each level a little brighter than the one below, the hue unchanged: which way is up reads at a glance (StarCraft II). */
 const LEVEL_LIGHT = [0.9, 1, 1.1, 1.18];
 /** Natural ground: tile edges along walls are moved off the grid, the walls with them (edgeJag); built ground keeps its lines. */
@@ -801,7 +806,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
       };
       if (jags.some(Boolean) || (broken && cut < 0)) {
         const sided = jags.map((j, e) => j && rampSide(map, x, y, e)), talls = sided.map((j, e) => (j ? wallHeights(map, x, y, e) : [0, 0])), tops = sided.map((j, e) => j && talls[e][0] + talls[e][1] > 0);
-        const n = WALL_SEGMENTS; // the wall's columns, so its top meets these points
+        const n = farOut(map, x, y) ? 4 : WALL_SEGMENTS; // the wall's columns, so its top meets these points
         const at = (u: number, w: number): [Vector3, Color, number] => {
           const k = [(1 - u) * (1 - w), u * (1 - w), u * w, (1 - u) * w];
           const p = new Vector3();
@@ -856,7 +861,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
       if (!broken) gb.tri(high.map((i) => v[i][0]), high.map((i) => v[i][1]), up, high.map((i) => v[i][2]));
       else {
         // Cut as fine as its wall's columns, so the two meet along the broken crest.
-        const n = WALL_SEGMENTS;
+        const n = farOut(map, x, y) ? 4 : WALL_SEGMENTS;
         const at = (i: number, j: number): [Vector3, Color, number] => {
           const k = [0, 0, 0, 0];
           [k[high[0]], k[high[1]], k[high[2]]] = [(n - i - j) / n, i / n, j / n];
@@ -895,11 +900,13 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   // wings would show them, side on, as black threads hanging in front of them.
   const wings = !!bridges?.wings.length;
   for (let y = y0; y < y1; y++) {
+    [wallSegs, wallRows] = [WALL_SEGMENTS, 0]; // (never left coarse over a pause: another map may be cut meanwhile)
     yield;
     for (let x = x0; x < x1; x++) {
       if (chasm(x, y) && (!pit || under)) continue;
       for (let e = 0; e < 4; e++) {
         const { dx, dy, c } = EDGES[e];
+        [wallSegs, wallRows] = farOut(map, x, y) && farOut(map, x + dx, y + dy) ? [4, 3] : [WALL_SEGMENTS, 0];
         const [ta, tb] = chasm(x, y) ? [floorY, floorY] : drawnEdge(map, x, y, e);
         // Under a bridge the chasm's wall goes on from one of its corners to the other: its wing's legs stand in from its
         // edges, and the void showed between them and the rims (the user, 22/12).
@@ -943,6 +950,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
       }
     }
   }
+  [wallSegs, wallRows] = [WALL_SEGMENTS, 0];
 
   cliffs.pictured = !!bridges?.crags;
   if (bridgeWalls) bridgeWalls.pictured = cliffs.pictured;
@@ -2164,7 +2172,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const [thin0, thin1] = sandy ? [thinLip(c0), thinLip(c1)] : [0, 0];
   const ledges = soft ? B.wall?.ledges : undefined;
   const worn = ledges ? 1.15 : 2.2; // how the rows gather under a rounded edge; a wall in ledges needs them all the way down
-  const rows = soft || (B.space && B.wall) ? 12 : WALL_ROWS; // a rounded edge needs more of them, an asteroid's flank is four levels high
+  const rows = wallRows || (soft || (B.space && B.wall) ? 12 : WALL_ROWS); // a rounded edge needs more of them, an asteroid's flank is four levels high
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
   const deep = !!voidOf(leanMap) && Math.min(b0, b1) < (B.chasm.land ? -1.5 : -0.5) * LEVEL_HEIGHT;
@@ -2183,9 +2191,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // wall along a staircase of tiles leans as one slope instead of a saw's teeth (StarCraft II: no ruled lines).
   const endDir = (c: Vector2) => (Number.isInteger(c.x) && Number.isInteger(c.y) ? downhill(c.x, c.y, out) : out);
   const [d0, d1] = B.style === 'city' || plumb ? [out, out] : [endDir(c0), endDir(c1)];
-  for (let i = 0; i <= WALL_SEGMENTS; i++) {
-    const t = i / WALL_SEGMENTS;
-    const ends = i === 0 || i === WALL_SEGMENTS;
+  for (let i = 0; i <= wallSegs; i++) {
+    const t = i / wallSegs;
+    const ends = i === 0 || i === wallSegs;
     const sh = s0.clone().lerp(s1, t);
     // Moved across its edge as the ground on both sides is (edgeJag), the whole column.
     const [gx, gz] = [c0.x + (c1.x - c0.x) * t, c0.y + (c1.y - c0.y) * t];
@@ -2355,7 +2363,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // culled from above they left dark slits (19/12). Along × down, against the way the wall faces.
   // (Pictured walls too: a face turning at a corner was turned round in the same way, a slit in the cliff.)
   const wind = deep || (B.wall && !plumb) ? ((c1.y - c0.y) * out.x - (c1.x - c0.x) * out.y >= 0 ? 1 : -1) : undefined;
-  for (let i = 0; i < WALL_SEGMENTS; i++) {
+  for (let i = 0; i < wallSegs; i++) {
     for (let j = 0; j < rows + more; j++) {
       // A flank's rows below the chasm's floor where its own foot is no lower: no height, nothing to draw.
       if (grid[i][j].equals(grid[i][j + 1]) && grid[i + 1][j].equals(grid[i + 1][j + 1])) continue;
@@ -2366,7 +2374,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // (dark slits): each end closed back to the corner's plumb line, which they share. Darker: a hollow, and so never welded
   // to the wall, whose normals stay as they are.
   if (B.style === 'city' || plumb || B.space || w.shakes) return;
-  for (const [i, c, o] of [[0, c0, c1], [WALL_SEGMENTS, c1, c0]] as const) {
+  for (const [i, c, o] of [[0, c0, c1], [wallSegs, c1, c0]] as const) {
     if (!Number.isInteger(c.x) || !Number.isInteger(c.y) || !partedWalls(c)) continue;
     const away = new Vector3(c.x - o.x, 0, c.y - o.y);
     const back = grid[i].map((p) => new Vector3(axes[i].x, p.y, axes[i].y));

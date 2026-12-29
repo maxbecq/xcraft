@@ -452,6 +452,8 @@ export class Decor {
     if (!this.rocks && !currentBiome().mixed) for (const p of spots) this.facet(p); // (the violet gardens' boulders are their mock-ups')
     for (const p of spots) this.lessen(p);
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
+    // No strewn small stones in a border: two thirds of its pieces, seen only at the screen's edge (the user 29/12, on its cost: « 2) OK »).
+    if (band) spots.splice(0, spots.length, ...spots.filter((p) => p.type !== SMALL));
     for (const p of spots) this.placeTurned(p, keepClear);
     if (currentBiome().chasm.jungle && map.chasm) this.jungle();
     this.root.position.set(-band, 0, -band);
