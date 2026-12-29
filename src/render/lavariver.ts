@@ -28,11 +28,11 @@ type Stage = [along: number, out: number, half: number];
  *  « Ne pas lui faire faire le tour complet de la carte. Sur deux côtés, la rivière peut disparaître vers le noir et réapparaître plus loin »). */
 const NORTH: Stage[] = [
   [7, 3.4, 1.05], [14, 4.4, 2.1], [20, 5.6, 1.15], [27, 2.8, 1.05], [34, 4.9, 1.4], [40, 5.4, 1.05], [46, 2.9, 1.05], [53, 4.6, 2.15], [60, 5.7, 1.05],
-  [65, 9.5, 1.1], [69, 15, 1.15], [74, 21, 1.15],
+  [65, 9.5, 1.1], [69, 15, 1.15], [73, 21, 1.15], [78, 28, 1.15], // (its end thins out there, in the dark)
 ];
 /** Back from the dark further on, round the map's corner (`along` from the width on, four for the bend) and down the east edge. */
 const EAST: Stage[] = [
-  [79, 21, 1.15], [83, 15.5, 1.15], [87, 9, 1.1], [91, 4.8, 1.05],
+  [75, 28, 1.15], [80, 21, 1.15], [83, 15.5, 1.15], [87, 9, 1.1], [91, 4.8, 1.05],
   [98, 4.4, 2.1], [107, 5.4, 1.05], [113, 2.8, 1.05], [120, 4.5, 2], [127, 5.6, 1.05], [133, 3, 1.05], [139, 4.4, 1.05],
 ];
 /** Down the west edge past the natural base, a pool by each base. */
