@@ -1,5 +1,5 @@
 import { FACES_US, YAW as CAMERA_YAW } from '../camera';
-import { footOf, ontoFoot } from './foot';
+import { footOf, ontoFoot, onAlmond } from './foot';
 import { GaiaGrass } from './grass';
 import { glow as glowShell } from './rechargeglow';
 import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
@@ -1478,6 +1478,8 @@ const PRECISE_VERTS = 600;
 const VERT = new Vector3();
 /** How far a god's tree's roots go from its middle, in tiles. */
 const ROOTS: Record<string, number | undefined> = { branche: 0.93, protecteur: 0.6, furieux: 0.95 };
+/** How high a building's flames burn against the others' (the user 29/12: the Émetteur's family « beaucoup plus grosses », « pas de flamme pour l'orbe »). */
+const FLAMES: Record<string, number | undefined> = { emetteur: 2.2, pylonesanglant: 2.2, deflecteur: 2.2, orbe: 0 };
 /** The corner a building breaks at once badly damaged, fixed per building, and where it burns there. */
 function wreckCorner(v: View, e: Entity) {
   v.root.updateMatrixWorld(true);
@@ -4439,11 +4441,10 @@ export class EntityRenderer {
     const busy = e.buildLeft > 0 || !!(v.laser || v.assembly || v.bloom || v.ghost);
     if (v.wreck && (busy || hp > WRECK_MEND || v.wreck.model !== v.model)) this.unwreck(v);
     if (busy) return;
-    if (!v.wreck && hp < WRECK_HP && hp > 0) v.wreck = this.wreckStart(v, e);
-    const w = v.wreck;
     const { size = 2, faction } = DEFS[v.type] as { size?: number; faction?: string };
-    if (!w) {
-      if (!faction || hp > 0.5 || hp <= 0) return void (v.singed = undefined);
+    // Every side's but the Humains' burns with these same flames down to its end (the user 29/12), broken or not.
+    if (!faction || hp > 0.5 || hp <= 0) v.singed = undefined;
+    else if (!v.wreck || faction !== 'humains') {
       if (v.singed?.model !== v.model) {
         const c = wreckCorner(v, e);
         v.singed = { model: v.model, ...c };
@@ -4456,12 +4457,18 @@ export class EntityRenderer {
           const mid = v.model.getWorldPosition(new Vector3()).setY(0);
           const at = (p: Vector3) => ontoFoot(under, p.clone().setY(0).sub(mid).clampLength(0, reach ?? Infinity).add(mid).setY(Math.max(p.y, c.ground)));
           v.singed.foot = at(c.foot);
-          v.singed.onto = (i, p) => spots.get(i) ?? spots.set(i, at(p)).get(i)!;
+          v.singed.onto = v.type === 'portetemporelle' ? onAlmond(v.model) : (i, p) => spots.get(i) ?? spots.set(i, at(p)).get(i)!;
         }
       }
-      const s = v.singed!;
-      return void WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp, k: singe(hp), isdaris: false, humains: true, onto: s.onto, tint: faction === 'isdaris' ? 'bleu' : faction === 'dieux' ? 'vert' : undefined });
     }
+    if (!v.wreck && hp < WRECK_HP && hp > 0) v.wreck = this.wreckStart(v, e);
+    const w = v.wreck, s = v.singed;
+    if (s && (!w || faction !== 'humains')) {
+      // never its last fire, spread over its roof: the Humains' alone
+      const h = faction === 'humains' ? hp : Math.max(hp, WRECK_HP);
+      WRECKS.push({ at: s.fire.clone(), foot: s.foot.clone(), size, seed: e.id, box: s.box, hp: h, k: singe(h), isdaris: !!w && faction === 'isdaris', onto: s.onto, tint: faction === 'isdaris' ? 'bleu' : faction === 'dieux' ? 'vert' : undefined, tall: FLAMES[v.type] });
+    }
+    if (!w) return;
     w.age += dt;
     const c = w.chunk;
     if (c) {
@@ -4494,7 +4501,7 @@ export class EntityRenderer {
       // the stones at its foot come down with it
       w.heap.visible = !w.chunk || c.landed >= 0;
     }
-    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size, seed: e.id, box: w.box, hp, k: 1, isdaris: faction === 'isdaris', humains: faction === 'humains', tint: faction === 'dieux' ? 'vert' : undefined });
+    if (!s || faction === 'humains') WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size, seed: e.id, box: w.box, hp, k: 1, isdaris: false });
   }
 
   private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {

@@ -1,6 +1,6 @@
-import { BoxGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { footOf, ontoFoot } from './foot';
+import { footOf, onAlmond, ontoFoot } from './foot';
 
 it("a fire at the corner of a round building's box is brought to its wall, one on its foot stays", () => {
   const round = new Mesh(new CylinderGeometry(1, 1, 1, 48));
@@ -26,4 +26,18 @@ it("a fire at the corner of a round building's box is brought to its wall, one o
   expect(ontoFoot(footOf(round, 0), new Vector3(2, 0, 0)).x).toBeGreaterThan(1.75);
   expect(ontoFoot(footOf(round, 0, 1.2), new Vector3(2, 0, 0)).x).toBeCloseTo(0.9, 1);
   expect(ontoFoot([], new Vector3(3, 0, 3))).toEqual(new Vector3(3, 0, 3));
+});
+
+it("the Porte temporelle's flames stand on its almond and go with it as it floats", () => {
+  const model = new Group(), slit = new Mesh(new BoxGeometry(2, 4, 2));
+  slit.name = 'float_porte';
+  slit.position.y = 3;
+  model.add(slit);
+  model.updateMatrixWorld(true);
+  const on = onAlmond(model), p = on(3, new Vector3(9, 0, 9));
+  expect(p.x).toBeCloseTo(-0.16);
+  expect(p.y).toBeCloseTo(3 + 2 * 0.78);
+  expect(p.z).toBeCloseTo(0.16);
+  slit.position.y = 3.5;
+  expect(on(3, new Vector3()).y).toBeCloseTo(p.y + 0.5);
 });

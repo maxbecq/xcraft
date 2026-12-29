@@ -29,7 +29,6 @@ void main() {
 const FRAG = /* glsl */ `
 uniform float uTime;
 uniform float uK;
-uniform float uGreen;
 varying vec2 vUv;
 varying float vSeed;
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -57,10 +56,6 @@ void main() {
   vec3 col = mix(vec3(0.5, 0.06, 0.01), vec3(0.95, 0.32, 0.03), smoothstep(0.05, 0.4, heat));
   col = mix(col, vec3(1.0, 0.62, 0.12), smoothstep(0.45, 0.8, heat));
   col = mix(col, vec3(1.0, 0.9, 0.6), smoothstep(0.9, 1.0, heat) * 0.7);
-  // the Dieux' green: their drawn flames' recipe (tools/fx-flammes-teintes.py), set to give the same hue on screen
-  float l = max(col.r, max(col.g, col.b));
-  vec3 n = col / l;
-  col = mix(col, l * pow(vec3(0.2 * n.g + 0.6 * n.b, 0.62 + 0.3 * n.g, 0.17 + 0.6 * n.b), vec3(1.4)), uGreen);
   float alpha = f * f * (3.0 - 2.0 * f) * uK;
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(col * 0.92, alpha);
@@ -78,8 +73,8 @@ export class FireSheets {
   /** Each tongue's place in the fire: bearing, distance (0-1 of the fire's radius), height and width (parts of its height). */
   private readonly tongues: { a: number; d: number; h: number; w: number }[] = [];
 
-  constructor(scene: Scene, n: number, green = false) {
-    const mat = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: this.time, uK: this.k, uGreen: { value: green ? 1 : 0 } }, transparent: true, depthWrite: false, toneMapped: false });
+  constructor(scene: Scene, n: number) {
+    const mat = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: this.time, uK: this.k }, transparent: true, depthWrite: false, toneMapped: false });
     this.mesh = new InstancedMesh(GEO, mat, n);
     const seeds = new Float32Array(n);
     for (let i = 0; i < n; i++) {

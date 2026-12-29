@@ -148,8 +148,9 @@ export const UNDERGROUND = new Map<number, number>();
 export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean; fling?: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours; `k`: how high it burns, 1 but for a building's first fire (singe);
- * `onto`: where its flame `i` stands, brought from its box to the building's own foot (render/foot.ts); `tint`: its flames' colour, orange if none. */
-export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; humains: boolean; onto?: (i: number, p: Vector3) => Vector3; tint?: FireTint }[] = [];
+ * `onto`: where its flame `i` stands, brought from its box to the building's own foot (render/foot.ts); `tint`: its flames' colour, orange if none;
+ * `tall`: how high they burn against the others', 1 if none, no flame at all at 0. */
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; k: number; isdaris: boolean; onto?: (i: number, p: Vector3) => Vector3; tint?: FireTint; tall?: number }[] = [];
 /** How high a Humains building's fires burn at `hp` of its life (0 to 1) against its middle fire's: 65 % at half its life,
  * 70 % just above SINGE_HP (the user 26/12: the old fires between the two « à remplacer avec les nouvelles »). */
 export const singe = (hp: number): number => (hp > 0.5 ? 0 : hp < SINGE_HP ? 1 : 0.7 - 0.25 * (hp - SINGE_HP));
@@ -2816,46 +2817,40 @@ export class Effects {
     // fire, and a little at the foot of the broken corner, embers and thick smoke
     for (const w of WRECKS.splice(0)) {
       const c = w.isdaris ? FIRE.isdaris : FIRE.human, embers = w.tint ? EMBERS[w.tint] : c.embers;
-      if (w.humains) {
-        // a Humains building burning with its ruin's fire, smaller (the user 20/12, point 392: « réutiliser cet effet de
-        // flamme très réussie en remplacement des effets de flamme apparaissant sur les bâtiments endommagés »); seeds of
-        // its own, far from its ruin's and from the napalm's fire ids
-        // spread over it (the user 20/12: « le feu sur bâtiment endommagé peut être réparti, avoir également une flamme
-        // sur le toit dans le stade avancé de destruction »): drawn flames (FireAuras, three draws each; the ruin's own
-        // tongues, this small, look like stiff white cones), the main fire a clump of them at the foot of its broken corner
-        // (where it broke is inside it, its building not cut, PLAIN_WRECKS), then two spots of its front walls; nearly gone
-        // (BLAZE_HP), those higher, more of them up its walls and on its roof
-        const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
-        const last = w.hp < BLAZE_HP;
-        if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * (last ? 0.6 : 0.45), 1, 0, dt, true, 0, 0); // its smoke
-        const flame = (i: number, at: Vector3, k: number, p = w.onto?.(i, at) ?? at) => this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k, w.size * 0.07 * k * w.k, this.density, false, w.tint);
-        if (w.k < 1) {
-          // its first fire: drawn flames alone at the corner too, as high as its tongues would be: cones this small
-          flame(3, w.foot, 1.35);
-          flame(2, w.foot.clone().add(new Vector3(0.16 * w.size, 0, -0.06 * w.size)), 0.9);
-        } else {
-          // along the screen (the camera looks from +x +z), uneven, the highest in the middle
-          // (wider apart in its last fire: these add up, and burnt out to a white mass there)
-          const wide = w.size * (last ? 1.6 : 1);
-          CLUMP.forEach(([side, near, k], i) => flame(7 + i, w.foot.clone().add(new Vector3((side + near) * wide, 0, (near - side) * wide)), k * (last ? 1.33 : 1)));
-        }
-        const wall = new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z);
-        if (!last || wall.distanceTo(w.foot) > w.size * 0.35) flame(0, wall, last ? 2 : 1); // not over its main fire
-        flame(1, new Vector3(b.max.x, y, MathUtils.lerp(b.min.z, b.max.z, 0.55)), last ? 1.8 : 0.85);
-        if (last) {
-          const at = (x: number, h: number, z: number) => new Vector3(MathUtils.lerp(b.min.x, b.max.x, x), y + hgt * h, MathUtils.lerp(b.min.z, b.max.z, z));
-          flame(2, at(0.5, 0.72, 0.5), 2);
-          flame(3, at(0.25, 0.72, 0.7), 1.5);
-          flame(4, at(0.75, 0.72, 0.3), 1.6);
-          flame(5, at(0.68, 0, 1), 1.6);
-          flame(6, at(1, 0, 0.18), 1.5);
-        }
+      // a building burning with its ruin's fire, smaller (the user 20/12, point 392: « réutiliser cet effet de
+      // flamme très réussie en remplacement des effets de flamme apparaissant sur les bâtiments endommagés »); seeds of
+      // its own, far from its ruin's and from the napalm's fire ids
+      // spread over it (the user 20/12: « le feu sur bâtiment endommagé peut être réparti, avoir également une flamme
+      // sur le toit dans le stade avancé de destruction »): drawn flames (FireAuras, three draws each; the ruin's own
+      // tongues, this small, look like stiff white cones), the main fire a clump of them at the foot of its broken corner
+      // (where it broke is inside it, its building not cut, PLAIN_WRECKS), then two spots of its front walls; nearly gone
+      // (BLAZE_HP), those higher, more of them up its walls and on its roof
+      const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
+      const last = w.hp < BLAZE_HP, tall = w.tall ?? 1;
+      if (w.k === 1) this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * (last ? 0.6 : 0.45), 1, 0, dt, true, 0, 0); // its smoke
+      const flame = (i: number, at: Vector3, k: number, p = w.onto?.(i, at) ?? at) => tall && this.fireAuras.step(-3_000_000 - 12 * w.seed - i, p, p.y, 0, w.size * 0.45 * k * w.k * tall, w.size * 0.07 * k * w.k, this.density, false, w.tint);
+      if (w.k < 1) {
+        // its first fire: drawn flames alone at the corner too, as high as its tongues would be: cones this small
+        flame(3, w.foot, 1.35);
+        flame(2, w.foot.clone().add(new Vector3(0.16 * w.size, 0, -0.06 * w.size)), 0.9);
       } else {
-        const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
-        this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt, w.tint === 'vert');
-        this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt, w.tint === 'vert');
+        // along the screen (the camera looks from +x +z), uneven, the highest in the middle
+        // (wider apart in its last fire: these add up, and burnt out to a white mass there)
+        const wide = w.size * (last ? 1.6 : 1);
+        CLUMP.forEach(([side, near, k], i) => flame(7 + i, w.foot.clone().add(new Vector3((side + near) * wide, 0, (near - side) * wide)), k * (last ? 1.33 : 1)));
       }
-      const more = w.humains && w.hp < BLAZE_HP ? 2.5 : 1;
+      const wall = new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z);
+      if (!last || wall.distanceTo(w.foot) > w.size * 0.35) flame(0, wall, last ? 2 : 1); // not over its main fire
+      flame(1, new Vector3(b.max.x, y, MathUtils.lerp(b.min.z, b.max.z, 0.55)), last ? 1.8 : 0.85);
+      if (last) {
+        const at = (x: number, h: number, z: number) => new Vector3(MathUtils.lerp(b.min.x, b.max.x, x), y + hgt * h, MathUtils.lerp(b.min.z, b.max.z, z));
+        flame(2, at(0.5, 0.72, 0.5), 2);
+        flame(3, at(0.25, 0.72, 0.7), 1.5);
+        flame(4, at(0.75, 0.72, 0.3), 1.6);
+        flame(5, at(0.68, 0, 1), 1.6);
+        flame(6, at(1, 0, 0.18), 1.5);
+      }
+      const more = w.hp < BLAZE_HP ? 2.5 : 1;
       if (Math.random() < dt * 6 * more) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
       if (Math.random() < dt * 6 * w.k * more) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, embers[Math.random() < 0.5 ? 0 : 1], 3, 0.5, w.foot.y - 0.15);
     }
@@ -5550,9 +5545,9 @@ export class Effects {
   }
 
   /** A drawn fire (render/firesheet.ts) kept burning this frame, under `key`; made the first time. */
-  private sheet(key: string, n: number, at: Vector3, r: number, h: number, k: number, dt: number, green = false): void {
+  private sheet(key: string, n: number, at: Vector3, r: number, h: number, k: number, dt: number): void {
     let s = this.sheets.get(key);
-    if (!s) this.sheets.set(key, (s = { f: new FireSheets(this.scene, n, green), seen: true }));
+    if (!s) this.sheets.set(key, (s = { f: new FireSheets(this.scene, n), seen: true }));
     s.seen = true;
     s.f.place(at, r, h, k, dt);
   }

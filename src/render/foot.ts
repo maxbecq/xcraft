@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, Mesh, type Object3D, Triangle, Vector3 } from 'three';
+import { Box3, type BufferAttribute, InstancedMesh, Matrix4, Mesh, type Object3D, Triangle, Vector3 } from 'three';
 
 /** How high over the ground a building's parts still count as its foot, in tiles. */
 const LOW = 0.12;
@@ -45,4 +45,21 @@ export function ontoFoot(foot: number[], p: Vector3): Vector3 {
   }
   if (d < 1e-3 || d === Infinity) return p.clone();
   return best.lerp(flat, -IN / d).setY(p.y);
+}
+
+/** Where the Porte temporelle burns, by flame (effects.ts WRECKS): across its almond and up it, -1 to 1 (it floats: the user 29/12, « mettre les flammes sur le bâtiment et pas au pied »). */
+const ALMOND: Record<number, [across: number, up: number]> = { 0: [-0.8, -0.22], 1: [0.74, 0.28], 2: [0.42, 0.62], 3: [-0.16, 0.78], 7: [-0.16, 0.78], 8: [-0.5, 0.54], 9: [0.2, 0.76], 10: [0.46, 0.58], 11: [0.1, -0.86] };
+/** The Porte temporelle's flames on its marble, going with it as it floats. The almond is modelled across +x, -z (units.ts foldStart). */
+export function onAlmond(model: Object3D): (i: number, p: Vector3) => Vector3 {
+  const slit = model.getObjectByName('float_porte') ?? model;
+  const box = new Box3(), inv = slit.matrixWorld.clone().invert();
+  slit.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh) box.union(new Box3().setFromBufferAttribute(m.geometry.attributes.position as BufferAttribute).applyMatrix4(m.matrixWorld.clone().premultiply(inv)));
+  });
+  const c = box.getCenter(new Vector3()), d = box.getSize(new Vector3()).multiplyScalar(0.5);
+  return (i) => {
+    const [x, y] = ALMOND[i] ?? ALMOND[3];
+    return slit.localToWorld(new Vector3(c.x + d.x * x, c.y + d.y * y, c.z - d.z * x));
+  };
 }
