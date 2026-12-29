@@ -8,7 +8,7 @@ import type { Button } from './hud-card';
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonHtml, buttonsFor, showTip, turnDials, updateCard, zDial } = await import('./hud-card');
+const { buttonHtml, buttonsFor, dieuxDial, showTip, turnDials, updateCard, zDial } = await import('./hud-card');
 
 type Card = { key: string; label: string }[];
 
@@ -247,7 +247,7 @@ it.each(RESTING_POWERS.flatMap(([type, power]) => [[type, power, 'tipPinned'], [
 
 // Backlog 720 (the user, 29/12: « Il faut le même code visuel pour tous les camps »): the building's powers at rest carry
 // their dial, drawn round the button as the time runs.
-const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']]] as const;
+const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']], ['artefacterie', dieuxDial, ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance']]] as const;
 it.each(DRAWN_DIALS)('the dial of a resting power is on each of its buttons, lit in proportion, and gone once ready (%s)', (type, draw, powers) => {
   const w = createMatch([(DEFS[type] as BuildingDef).faction as Faction, 'humains']);
   const b = w.spawn(type, 0, 40 * FP, 60 * FP);

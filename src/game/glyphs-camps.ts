@@ -1,6 +1,9 @@
 /** Stroke pictograms (24 px box, the button's colour) for the commands that have no picture of their own, by camp:
  * looked up by research or ability key, a research line's level digits dropped. The full name is in the tooltip. */
 
+/** The small « + » the Artefacterie's eight artefacts share, at the bottom right. */
+export const ART_PLUS = 'M19 14v6M16 17h6';
+
 /** Humains: the Forge, Caserne, Atelier and Observatoire researches, and the soldiers' and machines' abilities. */
 export const HUMAINS_GLYPHS: Record<string, string> = {
   // Scientisme: an open book of learning, a spark of mana over it.
@@ -166,12 +169,12 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   // Forme de statue (équilibreur 01/12, Peau de roc renamed): the research shows the statue it unlocks.
   peauroc: 'M9.5 5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0M8 16v-4a4 4 0 0 1 8 0v4M5 16h14v3H5zM3 21h18',
   prescience: 'M12 21v-6M5 10a7 7 0 0 1 14 0c0 3-3 5-7 5s-7-2-7-5zM10 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
-  artforce: 'M3 19L13 9l3-5-5 3L1 17zM19 14v6M16 17h6',
-  artresistance: 'M10 3l6 2.5v5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8v-5zM19 14v6M16 17h6',
-  artagilite: 'M2 6h9M2 10h7M2 14h9M13 4l5 5-5 5M19 14v6M16 17h6',
-  artvitesse: 'M3 15h11l3-3c-5 0-9-2-12-7L3 6zM19 14v6M16 17h6',
-  artintelligence: 'M9 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM6 20h6M19 14v6M16 17h6',
-  artendurance: 'M9 18s-7-4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5-7 9-7 9zM19 14v6M16 17h6',
-  artperception: 'M1 10s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM10 10m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M19 14v6M16 17h6',
-  artpuissance: 'M10 1v4M10 15v4M1 10h4M15 10h4M4 4l3 3M13 13l3 3M10 10m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M19 14v6M16 17h6',
+  artforce: `M3 19L13 9l3-5-5 3L1 17z${ART_PLUS}`,
+  artresistance: `M10 3l6 2.5v5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8v-5z${ART_PLUS}`,
+  artagilite: `M2 6h9M2 10h7M2 14h9M13 4l5 5-5 5${ART_PLUS}`,
+  artvitesse: `M3 15h11l3-3c-5 0-9-2-12-7L3 6z${ART_PLUS}`,
+  artintelligence: `M9 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM6 20h6${ART_PLUS}`,
+  artendurance: `M9 18s-7-4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5-7 9-7 9z${ART_PLUS}`,
+  artperception: `M1 10s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM10 10m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0${ART_PLUS}`,
+  artpuissance: `M10 1v4M10 15v4M1 10h4M15 10h4M4 4l3 3M13 13l3 3M10 10m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0${ART_PLUS}`,
 };

@@ -63,6 +63,24 @@
   top: auto; bottom: 2px; left: 3px; transform: none; z-index: 1; padding: 0 3px; border-radius: 2px;
   font: 700 11px/13px var(--ui); color: #fff3cf; background: rgba(6, 10, 22, 0.75);
 }
+/* A building's power at rest (720, the board's option A): the edge's beads gilded one by one, clockwise from noon
+   (hud-card.ts dieuxDial), the seconds left at the bottom right; only the picture dims, a little smaller on computers so
+   as to clear the beads. */
+:root body.dieux.dieux.dieux .cmd.off:has(> .cd-dial) { opacity: 1; background: var(--navy-key); border-color: rgba(216, 180, 90, 0.55); }
+:root body.dieux.dieux .cmd:has(> .cd-dial) > :is(img, svg) { opacity: 0.6; }
+:root body.dieux.dieux:not(.mobile) .cmd:has(> .cd-dial) > svg { scale: 0.8; }
+:root body.dieux.dieux .cmd:has(> .cd-dial) kbd { left: 8px; bottom: 7px; }
+:root body.dieux.dieux .cmd > .cd-dial { position: absolute; inset: 0; z-index: 2; overflow: hidden; border-radius: inherit; pointer-events: none; font-style: normal; }
+:root body.dieux.dieux .cmd > .cd-dial > svg { position: absolute; inset: 0; overflow: visible; }
+:root body.dieux.dieux .cd-dial circle { fill: #5b6480; }
+:root body.dieux.dieux .cd-dial circle.on { fill: #ffdf8a; filter: drop-shadow(0 0 1.5px #e9b64a); }
+:root body.dieux.dieux .cmd > .cd-dial > b {
+  position: absolute; right: 8px; bottom: 8px; padding: 1px 3px 0; border-radius: 3px; font: 700 19px/1 var(--antique); font-variant-numeric: lining-nums; letter-spacing: 0;
+  color: var(--ivory); background: rgba(8, 15, 36, 0.92); -webkit-text-stroke: 0.5px var(--ivory); text-shadow: 0 0 5px rgba(216, 180, 90, 0.6);
+}
+:root body.dieux.dieux .cmd > .cd-dial > b.n3 { font-size: 14px; padding-inline: 2px; }
+:root body.dieux.dieux.mobile .cmd > .cd-dial > b { right: 7px; bottom: 7px; padding: 0 1px; font-size: 14px; }
+:root body.dieux.dieux.mobile .cmd > .cd-dial > b.n3 { font-size: 12px; }
 :root body.dieux.dieux .help kbd { font: 700 12px var(--ui); }
 /* Desktop: the gods' pictures fill the keys a little more than the other camps' (user, 12/12); the key clips the overflow. */
 @media (min-height: 561px) and (min-width: 821px) {

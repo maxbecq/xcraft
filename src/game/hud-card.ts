@@ -5,6 +5,7 @@ import { baseBuildingType, type Command, cdOf, type Entity, REPAIR, type World }
 import { recharge as rechargeTicks } from '../sim/abilities';
 import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
 import { commandPicture, img, weaponIcon } from './glyphs';
+import { ART_PLUS } from './glyphs-camps';
 import type { Hud } from './hud';
 import { aboardTiles, CLASS_NAMES, insideLabel, restShare, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
@@ -384,7 +385,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // Its own switch, as the Soin's (équilibreur 24/11: Recharge de bouclier on by default).
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
     // Its rest as a clock (the user, 09/12, for the Obélisque's Rappel; 29/12, the Canon orbital: every Isdaris building's
-    // power that rests, then the Z's, 720), its length as the sim sets it (commands.ts).
+    // power that rests, then the Z's and the Dieux's, 720), its length as the sim sets it (commands.ts).
     const cooldown = a.cooldown - (name === 'rappel' ? RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') : 0);
     const dial = !ready && auto === undefined && a.cooldown && DIALS.has((b.def as BuildingDef).faction) ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown }) : undefined;
     const dialSec = dial === undefined ? undefined : secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))));
@@ -676,16 +677,17 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
   const p = h.world.players[h.player];
   const cost = b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
   const off = b.passive ? ' passive' : b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
-  const pic = picture(h, b);
+  // At rest the seconds take the « + »'s place (720); hidden, not dropped: recentreGlyphs would move the drawing.
+  const pic = b.dial ? picture(h, b).replace(`${ART_PLUS}"/>`, `"/><path d="${ART_PLUS}" visibility="hidden"/>`) : picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';
-  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}"${whatOf(b) ? ` data-what="${whatOf(b)}"` : ''} aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}>${kbdHtml(h, b)}${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}">${b.dialSec ? `<b>${b.dialSec}</b>` : ''}</i>` : ''}</button>`;
+  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}"${whatOf(b) ? ` data-what="${whatOf(b)}"` : ''} aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}>${kbdHtml(h, b)}${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}">${b.dialSec ? `<b${b.dialSec > 99 ? ' class="n3"' : ''}>${b.dialSec}</b>` : ''}</i>` : ''}</button>`;
 }
 
 const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;
 
 /** The sides whose buildings' powers show their rest (720). */
-const DIALS = new Set<string | undefined>(['isdaris', 'z']);
+const DIALS = new Set<string | undefined>(['isdaris', 'z', 'dieux']);
 
 /** A Z dial's 28 LCD blocks along the edge of a `w` × `h` button, clockwise from noon, the first `done` of them lit (720). */
 export function zDial(done: number, w: number, h: number): string {
@@ -707,8 +709,29 @@ export function zDial(done: number, w: number, h: number): string {
   return round.map(([x, y, rw, rh], i) => `<rect${i < on ? ' class="on"' : ''} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}"/>`).join('');
 }
 
+/** A Dieux dial's beads along the edge, one at noon and one in each corner, gilded clockwise from noon (720). */
+export function dieuxDial(done: number, w: number, h: number): string {
+  const m = 4.4;
+  const small = w < 50; // the phone's keys
+  const [iw, ih] = [w - 2 * m, h - 2 * m];
+  const gap = small ? 5.6 : 6.6;
+  const a = 2 * Math.round(iw / gap / 2);
+  const b = Math.round(ih / gap);
+  const n = 2 * (a + b);
+  const on = Math.round(done * n);
+  const at = (i: number) =>
+    i < a ? [m + (i * iw) / a, m]
+    : i < a + b ? [m + iw, m + ((i - a) * ih) / b]
+    : i < 2 * a + b ? [m + iw - ((i - a - b) * iw) / a, m + ih]
+    : [m, m + ih - ((i - 2 * a - b) * ih) / b];
+  return Array.from({ length: n }, (_, i) => {
+    const [x, y] = at((i + a / 2) % n);
+    return `<circle${i < on ? ' class="on"' : ''} cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${small ? 1.8 : 2.15}"/>`;
+  }).join('');
+}
+
 /** What is drawn round the button, by side; the Isdaris' ring is all CSS (hud-isdaris.css). */
-const DRAWN: Record<string, typeof zDial | undefined> = { z: zDial };
+const DRAWN: Record<string, typeof zDial | undefined> = { z: zDial, dieux: dieuxDial };
 
 /** The dials turn in place, the card not rebuilt for them (a rebuild under the pointer loses a click). */
 export function turnDials(h: Hud, root: HTMLElement = h.card): void {
