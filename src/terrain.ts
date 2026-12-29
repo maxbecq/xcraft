@@ -3364,20 +3364,21 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     const laid = (y: (a: number, b: number) => number) => (x: number, z: number) => { const [i, k] = [Math.floor(x * 2) / 2, Math.floor(z * 2) / 2]; const [u, v] = [(x - i) * 2, (z - k) * 2]; return (y(i, k) * (1 - u) + y(i + 0.5, k) * u) * (1 - v) + (y(i, k + 0.5) * (1 - u) + y(i + 0.5, k + 0.5) * u) * v; };
     const dug = laid((a, b) => bank(a + river.by, b + river.by)[0].y);
     // (on a tile drawn as any, riverWalls: at its own height, the bed's a level down already; it falls at such a tile's end, not before)
-    const flat = (x: number, z: number) => { const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by]; return map.chasm?.[tz * map.width + tx] ? -depthOf(map) * LEVEL_HEIGHT : riverWalls(map, tx, tz) ? map.level[tz * map.width + tx] * LEVEL_HEIGHT : dug(x, z); };
-    // Past the end of a bed a level up it runs down three tiles, before that bed's last cliff: a fall, not a sheet cut by a wall.
     const beds = (map as { walled?: Uint8Array }).walled;
+    const flat = (x: number, z: number) => { const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by]; const i = tz * map.width + tx; return map.chasm?.[i] ? 0.3 - depthOf(map) * LEVEL_HEIGHT : riverWalls(map, tx, tz) ? 0.3 + (map.level[i] - (beds![i] === 1 ? 1 : 0)) * LEVEL_HEIGHT : dug(x, z); }; // (0.3 deep in its bed: over the broken top of a cliff across it, where the bed steps down) // (under a bank's own ground, at its bed's height: the lava runs on under it, hidden)
+    // Past the end of a bed a level up it runs down in its bed, a level every tile and a half, before that bed's last cliff: a fall, not a sheet cut by a wall.
     const on = (x: number, z: number) => {
       let y = flat(x, z);
       const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by];
+      if (beds?.[tz * map.width + tx] === 1 && !map.chasm?.[tz * map.width + tx]) return y; // (never over a bank)
       for (let b = tz - 3; beds && b <= tz + 3; b++) for (let a = tx - 3; a <= tx + 3; a++) {
         if (beds[b * map.width + a] !== 2) continue;
         const far = Math.hypot(Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by)));
-        y = Math.max(y, (map.level[b * map.width + a] - far / 3) * LEVEL_HEIGHT);
+        y = Math.max(y, 0.3 + (map.level[b * map.width + a] - far / 1.5) * LEVEL_HEIGHT);
       }
       return y;
     };
-    const lava = lavaMesh(river.of, on, !!beds); // (its bed's cliffs are the land's own there, riverWalls: none painted in front of them)
+    const lava = lavaMesh(river.of, on, beds && ((x, z) => riverWalls(map, Math.floor(x) + river.by, Math.floor(z) + river.by))); // (its bed and cliffs are the land's own there, riverWalls: the lava fills it to them, none painted in front of them)
     if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)
   }
   return g;
