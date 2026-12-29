@@ -21,6 +21,8 @@ interface Head {
   entree?: [number, number][][];
   /** how high each bone counts as the trunk twists (`aim`): a creeper as high as what it hangs from, or it came off the arm */
   haut?: number[];
+  /** where its creepers' points stand at rest: they come out last as it grows (branchslap.ts) */
+  tard?: [number, number, number][];
 }
 export interface Baked extends Head {
   centre: Float32Array;

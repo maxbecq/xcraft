@@ -28,7 +28,7 @@ export interface Growing {
   leafTo: number;
   originals: [Mesh, Material | Material[], boolean, boolean][];
   hidden: Object3D[];
-  /** The Branche, which grows as its own movement has it (branchslap.ts), its materials untouched. */
+  /** The Branche, which grows as its own movement has it (branchslap.ts), only its leaves' cards opened here. */
   body?: Object3D;
   /** how far it has grown (0 to 1), told for `body` only */
   grown?: number;
@@ -37,6 +37,8 @@ export interface Growing {
 const REACH = 1.2;
 /** Share of the build the wood takes; the leaves start as soon as the wood reaches the nearest clump (no pause, the user 04/12) and are all out at the end. */
 const WOOD = 0.55;
+/** The Branche's own movement opens its leaves between these; shut till then, or they stood as specks round its arm. */
+const LEAFS = [0.4, 0.92];
 /** Along-the-tree length over which a clump opens. */
 export const OPEN = 0.6;
 
@@ -114,9 +116,10 @@ export function grow(body: Object3D, root: Object3D, ownWay = false): Growing {
     } else meshes.push(o as Mesh);
   });
   for (const o of g.hidden) o.visible = false;
-  if (ownWay && branchGrow(body, 0)) return (g.body = body), g;
+  if (ownWay && branchGrow(body, 0)) g.body = body;
   for (const mesh of meshes) {
     const card = mesh.name === 'fx_leaves';
+    if (g.body && !card) continue;
     const pos = mesh.geometry.getAttribute(card ? 'aCentre' : 'position');
     for (let i = 0; i < pos.count; i++) {
       const d = along(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
@@ -129,6 +132,7 @@ export function grow(body: Object3D, root: Object3D, ownWay = false): Growing {
     g.originals.push([mesh, mesh.material, mesh.castShadow, !!mesh.userData.noAo]);
     const copy = (m: Material) => (card ? leaves(m, g) : wood(m, g));
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
+    if (g.body) continue;
     // The shadow and ambient-occlusion passes would draw the whole tree, grown or not.
     mesh.castShadow = false;
     mesh.userData.noAo = true;
@@ -138,8 +142,12 @@ export function grow(body: Object3D, root: Object3D, ownWay = false): Growing {
 
 /** One frame at build progress p (0..1). */
 export function growStep(g: Growing, p: number, root: Object3D): void {
-  if (g.body) return (g.grown = p), void branchGrow(g.body, p);
   root.getWorldPosition(g.base.value);
+  if (g.body) {
+    g.grown = p;
+    g.leaf.value = p < LEAFS[0] ? -1e3 : g.leafFrom + ((g.leafTo + OPEN - g.leafFrom) * (p - LEAFS[0])) / (LEAFS[1] - LEAFS[0]);
+    return void branchGrow(g.body, p);
+  }
   const share = Number.isFinite(g.leafFrom) ? WOOD : 1; // no leaves: the wood takes the whole build
   const w = Math.min(1, p / share);
   g.wood.value = (g.span + 0.05) * (1 - (1 - w) * (1 - w)); // fast out of the ground, slower as it spreads

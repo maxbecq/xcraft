@@ -58,3 +58,16 @@ it('grows from a shoot to its still shape while it is built, then is the shared 
   branchSlap(model, 7, new Map([[7, { x: 0, z: 1, t: 0 }]]), 0.38);
   expect(mesh.isSkinnedMesh).toBe(true);
 });
+
+it('grows without its creepers, out near the end, its own geometry back once built', () => {
+  const [x, y, z] = BAKED!.tard![0], g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([x, y, z, x, y, z, x, y, z, 9, 9, 9, 9, 8, 9, 8, 9, 9]), 3)).setAttribute('skinIndex', new BufferAttribute(new Uint8Array(24), 4)).setIndex([0, 1, 2, 3, 4, 5]);
+  const mesh = new Mesh(g, new MeshStandardMaterial()), model = new Group().add(mesh);
+  branchGrow(model, 0.5);
+  expect([...mesh.geometry.index!.array]).toEqual([3, 4, 5]);
+  branchGrow(model, 0.95);
+  expect(mesh.geometry).toBe(g);
+  branchGrow(model, 0.5);
+  branchGrown(model);
+  expect(mesh.geometry).toBe(g);
+});

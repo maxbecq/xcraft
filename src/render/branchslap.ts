@@ -1,4 +1,4 @@
-import { type Material, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three';
+import { BufferGeometry, type Material, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three';
 import { BAKED, BakedBones, type Layer } from './bakedbones';
 import type { LUNGES } from './effects';
 import { depthFor } from './shadowdepth';
@@ -28,6 +28,38 @@ const SLAPS = new WeakMap<Object3D, Slap>();
 /** Bones no tree uses now, their pictures kept on the graphics chip for the next slap. */
 const SPARE: BakedBones[] = [];
 const GROWING = new WeakMap<Object3D, BakedBones>();
+/** Growing, its creepers show from here on: before, they stood as specks in the air round its arm. */
+const CREEPERS = 0.9;
+/** A geometry without its creepers, its points the same ones. */
+const BARE = new WeakMap<BufferGeometry, BufferGeometry>();
+const WHOLE = new WeakMap<BufferGeometry, BufferGeometry>();
+function bare(g: BufferGeometry): BufferGeometry {
+  let to = BARE.get(g);
+  if (to) return to;
+  const late = BAKED?.tard ?? [], pos = g.getAttribute('position'), index = g.index;
+  if (!index || !late.length) return g;
+  const is = (i: number) => late.some((p) => Math.abs(p[0] - pos.getX(i)) + Math.abs(p[1] - pos.getY(i)) + Math.abs(p[2] - pos.getZ(i)) < 0.004);
+  const out = Uint8Array.from({ length: pos.count }, (_, i) => +is(i));
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (!t.every((v) => out[v])) kept.push(...t);
+  }
+  to = new BufferGeometry();
+  for (const name in g.attributes) to.setAttribute(name, g.attributes[name]);
+  to.setIndex(kept);
+  to.boundingBox = g.boundingBox, to.boundingSphere = g.boundingSphere;
+  BARE.set(g, to);
+  WHOLE.set(to, g);
+  return to;
+}
+/** The creepers of a growing tree put away, or out. */
+function creepers(model: Object3D, bones: BakedBones, out: boolean): void {
+  model.traverse((o) => {
+    const mesh = o as Part['mesh'];
+    if (mesh.skeleton === bones && mesh.name !== 'fx_leaves') mesh.geometry = out ? (WHOLE.get(mesh.geometry) ?? mesh.geometry) : WHOLE.has(mesh.geometry) ? mesh.geometry : bare(mesh.geometry);
+  });
+}
 const Q = new Quaternion(), V = new Vector3();
 
 /** Drawn as skinned from now on, by `bones`. The same meshes, not others in their place: whoever holds one (a hit's
@@ -62,6 +94,7 @@ export function branchGrow(model: Object3D, p: number): boolean {
     GROWING.set(model, bones);
     skin(model, bones);
   }
+  creepers(model, bones, p >= CREEPERS);
   bones.play([['construction', p, 1]]);
   return true;
 }
@@ -70,6 +103,7 @@ export function branchGrow(model: Object3D, p: number): boolean {
 export function branchGrown(model: Object3D): void {
   const bones = GROWING.get(model);
   if (!bones) return;
+  creepers(model, bones, true);
   model.traverse((o) => {
     const mesh = o as Part['mesh'];
     if (mesh.skeleton !== bones) return;
