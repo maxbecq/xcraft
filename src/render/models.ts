@@ -9,7 +9,7 @@ import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, CatmullRomCurve3, Quaternion,
-  CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
+  CustomBlending, OneFactor, ZeroFactor, SrcAlphaFactor, SrcColorFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -391,7 +391,12 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 // Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
 const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
-const meshyFile = (type: string) => `${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`;
+/** Models on trial: `<type>-<suffix>.glb` in place of `<type>-meshy.glb` once localStorage has `xcraft.essai.<suffix>-<type>`.
+ * The Pylône sanglant in the player's colour, its shaft's lines and the light at its foot red (the user, 28/12, point 687). */
+const TRIAL_MODEL: Record<string, string> = { pylonesanglant: 'joueur' };
+const meshyFile = (type: string) => `${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : TRIAL_MODEL[type] && localStorage.getItem(`xcraft.essai.${TRIAL_MODEL[type]}-${type}`) ? TRIAL_MODEL[type] : 'meshy'}.glb`;
+/** Seconds the Pylône sanglant's red lights take to swell and fade. */
+const BLOOD_BEAT = 3.2;
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
@@ -1737,6 +1742,28 @@ export function fableLights(scene: Object3D, building = false): void {
         );
       };
       m.customProgramCacheKey = () => 'porte_faille';
+    } else if (m.name.startsWith('pylone_pouls')) {
+      // The Pylône sanglant's lines and the light between its shaft and its base: one slow beat for all of them (the
+      // user, 28/12: « Ces lueurs rouges pulsent de manière synchrone, lentement »).
+      o.userData.noShadow = true;
+      if (m.userData.vein) return;
+      m.userData.vein = true;
+      m.depthWrite = false;
+      Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      // The light tints what it falls on, the marble and its veins still read under it: picture x (1, 1-k, 1-k) + a little red.
+      const light = m.name.startsWith('pylone_pouls_marbre');
+      if (light) Object.assign(m, { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.veinTime = veinTime;
+        const beat = `float beat = 0.5 - 0.5 * cos(veinTime * 6.2831853 / ${BLOOD_BEAT.toFixed(1)});`;
+        shader.fragmentShader = `uniform float veinTime;\n${shader.fragmentShader}`.replace(light ? '#include <dithering_fragment>' : '#include <color_fragment>', light ? `
+          ${beat}
+          float k = diffuseColor.a * beat;
+          gl_FragColor = vec4(1.0, vec2(pow(1.0 - 0.86 * k, 2.0)), 0.3 * k);` : `#include <color_fragment>
+          ${beat}
+          diffuseColor.rgb = diffuseColor.rgb * (0.16 + 1.04 * beat);`);
+      };
+      m.customProgramCacheKey = () => (light ? 'pylone_lueur' : 'pylone_pouls');
     } else if (m.name.endsWith('_lueur') && !m.userData.vein) {
       m.userData.vein = true;
       // The Portail's was 4: it whitened the lintel. The new Portail's slit and rings, a deep blue, stay as bright as on
