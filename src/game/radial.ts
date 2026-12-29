@@ -6,7 +6,7 @@ import type { Entity } from '../sim/world';
 import { fan } from './fan';
 import { el } from './glyphs';
 import type { Hud } from './hud';
-import { type Button, buttonHtml, buttonsFor, pressButton, pressMenu, showTip } from './hud-card';
+import { type Button, buttonHtml, buttonsFor, pressButton, pressMenu, showTip, turnDials } from './hud-card';
 import { unqueueLast } from './hud-orders';
 
 /** How close the finger must come to a button to pick it (px). */
@@ -156,6 +156,7 @@ export class Marking {
       return { b, node, x: this.cx + dx, y: this.cy + dy };
     });
     this.root.hidden = false;
+    turnDials(h, this.root);
     h.ringOpen = true;
     return true;
   }

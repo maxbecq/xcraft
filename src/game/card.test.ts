@@ -3,11 +3,12 @@ import { type BuildingDef, DEFS, FACTIONS, type Faction, type UnitDef } from '..
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
+import type { Button } from './hud-card';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonsFor, showTip, updateCard } = await import('./hud-card');
+const { buttonHtml, buttonsFor, showTip, turnDials, updateCard, zDial } = await import('./hud-card');
 
 type Card = { key: string; label: string }[];
 
@@ -242,4 +243,28 @@ it.each(RESTING_POWERS.flatMap(([type, power]) => [[type, power, 'tipPinned'], [
   expect(label()).not.toBe(first);
   expect(hud.tip.innerHTML).toContain(label());
   vi.unstubAllGlobals();
+});
+
+// Backlog 720 (the user, 29/12: « Il faut le même code visuel pour tous les camps »): the building's powers at rest carry
+// their dial, drawn round the button as the time runs.
+const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']]] as const;
+it.each(DRAWN_DIALS)('the dial of a resting power is on each of its buttons, lit in proportion, and gone once ready (%s)', (type, draw, powers) => {
+  const w = createMatch([(DEFS[type] as BuildingDef).faction as Faction, 'humains']);
+  const b = w.spawn(type, 0, 40 * FP, 60 * FP);
+  for (const [k, d] of Object.entries(DEFS)) if (d.kind === 'upgrade') w.players[0].upgrades[k] = 1;
+  const hud = Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => [b] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, pressed: { key: '', at: 0, anim: '' }, issue: () => {}, alt: false });
+  const dialled = () => ((hud.buttons = buttonsFor(hud)) as Button[]).filter((x) => buttonHtml(hud, x).includes('cd-dial')).map((x) => x.ability);
+  expect(dialled()).toEqual([]);
+  for (const left of [9, 5, 1]) {
+    b.abilityCd = ticks(left);
+    expect(dialled().sort()).toEqual([...powers].sort());
+    const el = { dataset: {} as Record<string, string>, clientWidth: 60, clientHeight: 50, html: '', style: { setProperty() {} }, querySelector: () => null, insertAdjacentHTML: (_: string, html: string) => (el.html = html) };
+    turnDials(hud, { querySelector: () => el } as unknown as HTMLElement);
+    const all = el.html.match(/<(rect|circle)/g)!.length;
+    expect(el.html.match(/class="on"/g)!.length).toBe(Math.round(all * (1 - left / 10)));
+  }
+  b.abilityCd = 0;
+  expect(dialled()).toEqual([]);
+  // Lit from noon, clockwise: the first one is on the top edge, at or past the middle.
+  expect(draw(0.04, 60, 50)).toMatch(/^<\w+ class="on" c?x="(2[4-9]|3\d)/);
 });

@@ -384,9 +384,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // Its own switch, as the Soin's (équilibreur 24/11: Recharge de bouclier on by default).
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
     // Its rest as a clock (the user, 09/12, for the Obélisque's Rappel; 29/12, the Canon orbital: every Isdaris building's
-    // power that rests), its length as the sim sets it (commands.ts).
+    // power that rests, then the Z's, 720), its length as the sim sets it (commands.ts).
     const cooldown = a.cooldown - (name === 'rappel' ? RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') : 0);
-    const dial = !ready && auto === undefined && a.cooldown && (b.def as BuildingDef).faction === 'isdaris' ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown }) : undefined;
+    const dial = !ready && auto === undefined && a.cooldown && DIALS.has((b.def as BuildingDef).faction) ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown }) : undefined;
     const dialSec = dial === undefined ? undefined : secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))));
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, reason: ready || auto !== undefined ? undefined : RESTING, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial, dialSec });
   }
@@ -562,6 +562,7 @@ export function updateCard(h: Hud): void {
   if (!tree) h.card.classList.remove('more');
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
+  turnDials(h);
   placeMenu(h);
   // A help panel opened by a long press stays over the rebuilt card, on the same command if it is still there.
   const again = pinned && (samePlace(h, pinned) ?? sameCommand(h, pinned));
@@ -683,14 +684,48 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
 
 const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;
 
+/** The sides whose buildings' powers show their rest (720). */
+const DIALS = new Set<string | undefined>(['isdaris', 'z']);
+
+/** A Z dial's 28 LCD blocks along the edge of a `w` × `h` button, clockwise from noon, the first `done` of them lit (720). */
+export function zDial(done: number, w: number, h: number): string {
+  const n = 7;
+  const t = Math.max(3, w * 0.065);
+  const gap = 1.5;
+  const lx = (w - 2 - t) / n;
+  const ly = (h - 2 - t) / n;
+  const side = (f: (i: number) => number[]) => Array.from({ length: n }, (_, i) => f(i));
+  const top = side((i) => [1 + i * lx, 1, lx - gap, t]);
+  const round = [
+    ...top.slice(3),
+    ...side((i) => [w - 1 - t, 1 + i * ly, t, ly - gap]),
+    ...side((i) => [w - 1 - (i + 1) * lx + gap, h - 1 - t, lx - gap, t]),
+    ...side((i) => [1, h - 1 - (i + 1) * ly + gap, t, ly - gap]),
+    ...top.slice(0, 3),
+  ];
+  const on = Math.round(done * round.length);
+  return round.map(([x, y, rw, rh], i) => `<rect${i < on ? ' class="on"' : ''} x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}"/>`).join('');
+}
+
+/** What is drawn round the button, by side; the Isdaris' ring is all CSS (hud-isdaris.css). */
+const DRAWN: Record<string, typeof zDial | undefined> = { z: zDial };
+
 /** The dials turn in place, the card not rebuilt for them (a rebuild under the pointer loses a click). */
-function turnDials(h: Hud): void {
+export function turnDials(h: Hud, root: HTMLElement = h.card): void {
+  const draw = DRAWN[h.world.players[h.player].faction];
   for (const b of h.buttons) {
     if (!b.dial) continue;
-    const d = h.card.querySelector<HTMLElement>(`.cd-dial[data-dial="${b.ability ?? b.cmd ?? b.icon}"]`);
+    const d = root.querySelector<HTMLElement>(`.cd-dial[data-dial="${b.ability ?? b.cmd ?? b.icon}"]`);
     d?.style.setProperty('--dial', dialPct(b.dial));
     const sec = d?.querySelector('b');
     if (sec && b.dialSec && sec.textContent !== String(b.dialSec)) sec.textContent = String(b.dialSec);
+    if (!d || !draw) continue;
+    const { clientWidth: w, clientHeight: ht } = d;
+    const marks = draw(1 - Math.min(1, b.dial), w, ht);
+    if (d.dataset.marks === marks) continue;
+    d.dataset.marks = marks;
+    d.querySelector('svg')?.remove();
+    d.insertAdjacentHTML('afterbegin', `<svg width="${w}" height="${ht}" aria-hidden="true">${marks}</svg>`);
   }
 }
 

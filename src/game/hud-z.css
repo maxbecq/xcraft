@@ -310,6 +310,18 @@
 :root body.z.z .cmd.off img, :root body.z.z .cmd.off img.ico-cmd { filter: grayscale(1) brightness(1.1) contrast(1.2) sepia(1) hue-rotate(58deg) saturate(1.2) opacity(0.38) !important; } /* unlit, still legible */
 :root body.z.z .cmd.off svg { color: var(--zlock); filter: none; }
 :root body.z.z .cmd.off :is(kbd, small) { color: var(--zlock); text-shadow: none; }
+/* A building's power at rest (720, the board's option A): the edge lights up block by block, clockwise from noon
+   (hud-card.ts zDial), the seconds left at the bottom right; the key's letter clear of the blocks. */
+:root body.z.z .cmd > .cd-dial { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; font-style: normal; }
+:root body.z.z.z .cmd > .cd-dial > svg { position: absolute; inset: 0; filter: none; }
+:root body.z.z .cd-dial rect { fill: var(--gdim); }
+:root body.z.z .cd-dial rect.on { fill: var(--g); filter: drop-shadow(0 0 2px var(--g)); }
+:root body.z.z .cmd > .cd-dial > b {
+  position: absolute; right: 8px; bottom: 7px; padding: 1px 1px 0 3px; font: 800 19px/1 'Doto LCD', 'Doto', monospace; letter-spacing: 0;
+  color: var(--g2); background: #020b03; -webkit-text-stroke: 0.5px var(--g2); text-shadow: 0 0 4px var(--g);
+}
+:root body.z.z.mobile .cmd > .cd-dial > b { right: 6px; bottom: 6px; font-size: 16px; }
+:root body.z.z .cmd:has(> .cd-dial) kbd { left: 8px; bottom: 6px; }
 :root body.z.z .cmd.open { outline: 1px solid var(--g2); box-shadow: 0 0 10px rgba(77, 255, 126, 0.6); }
 :root body.z.z .hud-card.tree > .node.have { border-color: var(--g); }
 
