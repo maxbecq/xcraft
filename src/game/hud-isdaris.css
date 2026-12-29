@@ -14,7 +14,7 @@
    tools/hud/isdaris-marbre.mjs), the minimap's graduated crown turns, the command grid breathes, a ruler scrolls, a
    light sweeps the resources. A command hovered stays sharp, the others go slightly out of focus. A new selection's
    sheet writes itself in (hud-panel.ts restarts `.details.ecrit`).
-   The alternative interface (`alt`) and the title screen (`attract`) keep theirs.
+   The alternative interface (`alt`; its sheet in Orbitron too, 721) and the title screen (`attract`) keep theirs.
    Every animation is transform or opacity (composited), and stops under prefers-reduced-motion.
    Computer rules start `:root body.isdaris.isdaris:not(.mobile, .alt, .attract)`, phone rules
    `:root body.isdaris.isdaris.mobile.mobile:not(.attract)` with !important, over style.css and hud-mobile.css. */
@@ -613,6 +613,9 @@
 /* The experimental interface: the figures and the buttons on the smoked glass, unreadable straight over sand or snow. */
 :root body.isdaris.isdaris.alt:not(.mobile, .attract) :is(.hud-bar, .tools .tool) { background: var(--isd-fume); }
 :root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-bar { padding-inline: 16px; }
+/* Its sheet in Orbitron (721, the user 29/12: « Toute la fiche »): its letters smaller, being wider, on lines as high as before. */
+:root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-panel { font: 600 13px/18px var(--isd-font); }
+:root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-panel .name { font: 400 15px/19px var(--isd-font); letter-spacing: 0.04em; }
 
 /* The production panel, computers: the same smoked glass, its cells edged in light. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .prod-panel { background: var(--isd-fume); border: 1px solid rgba(120, 225, 245, 0.45); border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); color: #dffaff; font: 400 13px/1.2 var(--isd-font); scrollbar-color: #38e6ff transparent; }
