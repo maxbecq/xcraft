@@ -387,7 +387,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // Its rest as a clock (the user, 09/12, for the Obélisque's Rappel; 29/12, the Canon orbital: every Isdaris building's
     // power that rests, then the Z's and the Dieux's, 720), its length as the sim sets it (commands.ts).
     const cooldown = a.cooldown - (name === 'rappel' ? RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') : 0);
-    const dial = !ready && auto === undefined && a.cooldown && DIALS.has((b.def as BuildingDef).faction) ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown }) : undefined;
+    // A tree rests from its rooting, not from its uprooting (abilities.ts, enraciner).
+    const rest = name === 'deraciner' ? rechargeTicks('enraciner', ABILITIES.enraciner) : rechargeTicks(name, { ...a, cooldown });
+    const dial = !ready && auto === undefined && a.cooldown && DIALS.has((b.def as BuildingDef).faction) ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rest : undefined;
     const dialSec = dial === undefined ? undefined : secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))));
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, reason: ready || auto !== undefined ? undefined : RESTING, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial, dialSec });
   }

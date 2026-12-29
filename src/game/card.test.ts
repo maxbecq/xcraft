@@ -268,3 +268,21 @@ it.each(DRAWN_DIALS)('the dial of a resting power is on each of its buttons, lit
   // Lit from noon, clockwise: the first one is on the top edge, at or past the middle.
   expect(draw(0.04, 60, 50)).toMatch(/^<\w+ class="on" c?x="(2[4-9]|3\d)/);
 });
+
+// Its rest is set by the rooting, longer than its own (720): a dial on the wrong length stayed dark half the time.
+it.each(['branche', 'protecteur', 'furieux'])('the dial of a tree just rooted again starts empty and fills to the end (%s)', (type) => {
+  const w = createMatch(['dieux', 'humains']);
+  w.players[0].upgrades.deracinement = 1;
+  const b = w.spawn(`${type}mob`, 0, 40 * FP, 60 * FP);
+  const { tx, ty } = [...Array(900).keys()].map((i) => ({ tx: 5 + 2 * (i % 30), ty: 5 + 2 * Math.floor(i / 30) })).find((t) => w.canPlace(type, t.tx, t.ty, 0, undefined, true))!;
+  Object.assign(b, { x: (tx + 1) * FP, y: (ty + 1) * FP });
+  for (let i = 0; i < 100 && b.def.kind !== 'building'; i++) w.step(i ? [] : [{ player: 0, kind: 'ability', ids: [b.id], name: 'enraciner', x: (tx + 1) * FP, y: (ty + 1) * FP }]);
+  const dial = () => (card(w, [b]) as { ability?: string; dial?: number }[]).find((x) => x.ability === 'deraciner')!.dial;
+  expect(b.type).toBe(type);
+  const full = b.abilityCd;
+  expect(dial()).toBeGreaterThan(0.95);
+  b.abilityCd = full / 2;
+  expect(dial()).toBeCloseTo(0.5, 1);
+  b.abilityCd = 0;
+  expect(dial()).toBeUndefined();
+});
