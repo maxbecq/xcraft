@@ -15,7 +15,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, depthOf, isGod, LOOKS, MODULES, RESERVE_SHIFT } from '../data';
+import { DEFS, isGod, LOOKS, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -398,7 +398,7 @@ const BLOOD_BEAT = 3.2;
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
 export const hasModel = (type: string): boolean => templates.has(type) || rigged.has(type);
-const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'modminiportail', 'modcuvegenetique', 'modlaboratoire', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
+const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'modobservatoire', 'modpyramide', 'modautel', 'modminiportail', 'modcuvegenetique', 'modlaboratoire', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
   // the Minotaure Roi « couronne labyrinthe » (board C, the user 07/12): Meshy 7.1 from its face, side and back views
@@ -3593,7 +3593,6 @@ function onceAFrame(s: Skeleton): Skeleton {
 /** A unit's or building's model; a god gets the trial's own light (render/godshine.ts, `?lueur=`). */
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
-  if ((DEFS[type] as BuildingDef | undefined)?.moduleOf) gridSeat(g, type);
   if (type === 'reservepsy') for (const c of g.children) (c.position.x += RESERVE_SHIFT), (c.position.z += RESERVE_SHIFT);
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
@@ -3920,28 +3919,6 @@ function placeholder(type: string, team: Material): Group {
       }
       break;
     }
-    case 'modpyramide':
-    case 'modobservatoire':
-    case 'modautel': {
-      // Point 321, provisional till their models are validated: a marble slab on the module's 2 tiles, a cyan line round
-      // it, and the shape the piece is known by (its Sculta model: tools/blender/isdaris/sculta/<name>.sculta).
-      const w = (DEFS[type] as BuildingDef).size * 0.9;
-      const line = slabTeamLine(w, team);
-      if (line) g.add(line);
-      add(new BoxGeometry(w, 0.18, w), gridMarble, 0, 0.09, 0);
-      add(new BoxGeometry(w * 0.92, 0.03, w * 0.92), gridLine, 0, 0.17, 0);
-      add(new BoxGeometry(w * 0.86, 0.06, w * 0.86), gridMarble, 0, 0.2, 0);
-      if (type === 'modpyramide') add(new ConeGeometry(w * 0.52, 1.1, 4), gridMarble, 0, 0.78, 0).rotation.y = Math.PI / 4;
-      if (type === 'modobservatoire') {
-        add(new CylinderGeometry(0.22, 0.38, 1.5, 6), gridMarble, 0, 0.98, 0);
-        add(new SphereGeometry(0.22, 16, 10), gridLine, 0, 1.86, 0.06);
-      }
-      if (type === 'modautel') {
-        for (const x of [-1, 1]) add(new BoxGeometry(0.16, 1.2, 0.5), gridMarble, x * w * 0.34, 0.83, 0).rotation.z = x * 0.22;
-        add(new TorusGeometry(0.34, 0.035, 8, 32), gridLine, 0, 0.95, 0);
-      }
-      break;
-    }
     default: {
       // New buildings without a model: a block of their footprint, team-coloured on top.
       const d = DEFS[type];
@@ -3954,105 +3931,6 @@ function placeholder(type: string, team: Material): Group {
     }
   }
   return g;
-}
-/**
- * Point 321, a grid module drawn as part of its building (the user 14/12). Round the Orbe: « une liaison entre les
- * socles et le socle du bâtiment. Cette liaison appartiendra aux extensions »: a marble slab from the module to the
- * Orbe's, in its model, so it rises and falls with it. The others' bring their own.
- */
-/** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
-const GRID_SCALE = 0.7;
-const slabLines = new Map<number, BufferGeometry>();
-/** The player's line round a placeholder slab `w` wide: the Totem's (sources-3d/isdaris-liseres-687, validated 28/12), as
- * thick and as little haloed on screen, GRID_SCALE undone. A plain box: only its rim comes out of the slab's walls. */
-function slabTeamLine(w: number, team: Material): Mesh | null {
-  const ti = teamMaterials.indexOf(team as MeshStandardMaterial);
-  if (!teamGlow[ti]) return null;
-  const k = 0.2 / GRID_SCALE; // the halo swells in the node's own units
-  let geo = slabLines.get(w);
-  if (!geo) {
-    const side = (w + 0.008 / GRID_SCALE) / k;
-    slabLines.set(w, (geo = new BoxGeometry(side, 0.2, side)));
-    SHARED.add(geo);
-  }
-  const line = new Mesh(geo, teamGlow[ti]);
-  line.scale.setScalar(k);
-  line.position.y = 0.115;
-  const halo = new Mesh(haloShape(geo), veinHalo[ti]);
-  halo.userData.noPick = true;
-  line.add(halo);
-  return line;
-}
-function gridSeat(g: Group, type: string): void {
-  const [host, at] = Object.entries(MODULES).flatMap(([h, list]) => list.filter(([, m]) => m === type).map(([, , a]) => [h, a] as const))[0] ?? [];
-  if (!host || !at) return;
-  // The others' modules, made in tiles round it, their platforms set into its socle (backlog 459, 698): drawn as they are.
-  if (host !== 'orbecommandement') return;
-  const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
-  // The building's middle seen from the module's, in tiles (x, then y as the world's z).
-  const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + depthOf(DEFS[type] as BuildingDef) / 2)];
-  const seat = new Group();
-  seat.name = 'grid_seat';
-  seat.add(...g.children);
-  seat.scale.setScalar(GRID_SCALE);
-  g.add(seat);
-  g.add(gridLink(ms, hx, hz, GRID_SCALE));
-}
-/**
- * A module's slab carried on, its whole width, from its side facing its building in under the building (`hx`, `hz`: the
- * building's middle from the module's, in tiles; `k`: the module's drawn scale); a cyan line along each edge, as round
- * the slab, `top` high. Every module's own, and so its place's too (module-places.ts).
- */
-function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
-  // At a corner (the Portail's 3, 7 and 9: square socles touching by a corner), a slab along the diagonal, half as wide,
-  // from under the module to under the building: only the bit across the corners shows.
-  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) {
-    const link = gridLink(ms / 2, Math.hypot(hx, hz) + (ms * 0.9 * k) / 4, 0, k, top);
-    link.rotation.y = Math.atan2(-hz, hx);
-    return link;
-  }
-  const alongX = Math.abs(hx) > Math.abs(hz);
-  const [h, half] = [alongX ? hx : hz, (ms * 0.9 * k) / 2];
-  const len = Math.abs(h) - half - 0.6;
-  const link = new Group();
-  const box = (w: number, y: number, d: number) => (alongX ? new BoxGeometry(d, y, w) : new BoxGeometry(w, y, d));
-  const mid = Math.sign(h) * (half + len / 2);
-  const parts: [BoxGeometry, Material, number, number][] = [
-    [box(half * 2, top, len), gridMarble, 0, top / 2],
-    ...[-1, 1].map((n): [BoxGeometry, Material, number, number] => [box(0.05, 0.03, len), gridLine, n * half * 0.92, top]),
-  ];
-  for (const [geo, m, side, y] of parts) {
-    const o = new Mesh(geo, m);
-    o.position.set(alongX ? mid : side, y, alongX ? side : mid);
-    o.castShadow = o.receiveShadow = true;
-    link.add(o);
-  }
-  link.name = 'grid_liaison';
-  return link;
-}
-const SEATS = new Map<string, Matrix4>();
-/** Where a module is drawn in its own frame (its tiles' middle): gridSeat's turn, pull and scale, or none. Once its
- * model is loaded; the ground marks of the places not yet raised follow it (module-places.ts). */
-export function moduleSeat(type: string): Matrix4 {
-  const known = SEATS.get(type);
-  if (known) return known;
-  const g = model(type, teamMaterials[0]);
-  const seat = g.getObjectByName('grid_seat');
-  seat?.updateMatrix();
-  const m = seat ? seat.matrix.clone() : new Matrix4();
-  free(g); // only measured: its own link and placeholder parts go
-  // Kept once its own model is in, measured on it; until then (or if its load is given up) the placeholder's, asked again.
-  if (templates.has(type)) SEATS.set(type, m);
-  return m;
-}
-/** A module's link to its building (gridSeat's `grid_liaison`, the Orbe's), its own geometry; none for the others. */
-export function moduleLink(type: string): Object3D | null {
-  const g = model(type, teamMaterials[0]);
-  const link = g.getObjectByName('grid_liaison');
-  if (!link) return null;
-  link.removeFromParent();
-  free(g); // the rest only measured: its placeholder parts go
-  return link;
 }
 /**
  * The Relais de canon orbital's beam to the sky (`fx_rayon`, some 40 high), taken out of its model: measured with it, the

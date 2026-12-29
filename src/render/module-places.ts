@@ -1,8 +1,8 @@
 /**
  * The places of a building's modules not yet raised, marked on the ground once it stands (Adrien, Discord 14/12: « une
  * fois le bâtiment principal construit, la zone de déploiement des futurs addons est graphiquement visible au sol même
- * si les addons ne sont pas encore construits »): an empty platform where the module will be drawn (turned and pulled
- * in with it, models.ts moduleSeat), the future extension's sign on it in cyan. Drawing only.
+ * si les addons ne sont pas encore construits »): an empty platform where the module will be drawn, the future
+ * extension's sign on it in cyan. Drawing only.
  */
 import { BoxGeometry, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Shape, SRGBColorSpace, Vector2 } from 'three';
 import { type BuildingDef, DEFS, depthOf, MODULES } from '../data';
@@ -12,7 +12,7 @@ import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { type Materialising, materialise, materialiseEnd, materialiseStep } from './materialise';
-import { gridLine, gridMarble, moduleLink, moduleSeat, templates } from './models';
+import { gridLine, gridMarble } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -112,30 +112,6 @@ export function sign(ext: string, cyan = false): MeshBasicMaterial {
   return m;
 }
 
-/** One place's mark, its slab `side` wide, in its own frame (the module's tiles' middle, on the ground): an empty
- * platform of low marble as the modules' own slab, a cyan line round its top, the extension's sign on it. */
-function mark(side: number, ext: string): Group {
-  const g = new Group();
-  const add = (geo: BoxGeometry | PlaneGeometry, m: Material, y: number) => {
-    const o = new Mesh(geo, m);
-    o.position.y = y;
-    o.castShadow = o.receiveShadow = m !== gridLine;
-    g.add(o);
-    return o;
-  };
-  add(new BoxGeometry(side, 0.12, side), gridMarble, 0.06);
-  add(new BoxGeometry(side * 0.92, 0.025, side * 0.92), gridLine, 0.115);
-  add(new BoxGeometry(side * 0.86, 0.03, side * 0.86), gridMarble, 0.13);
-  const glyph = add(new PlaneGeometry(side * 0.64, side * 0.64).rotateX(-Math.PI / 2), sign(ext), 0.15);
-  glyph.castShadow = glyph.receiveShadow = false;
-  glyph.userData.glyph = true;
-  glyph.name = 'glyph';
-  g.traverse((o) => {
-    o.userData.noPick = true;
-  });
-  return g;
-}
-
 /**
  * The Portail's places (backlog 459, the user 22/12: its board alone, « OK »): each module's hexagonal platform, empty.
  * Its contour's corners (x, z) from the module's tiles' middle, as sources-3d/isdaris-portail-459/portail_hex.py lays the
@@ -153,10 +129,13 @@ export const HEXES: Record<string, [number, number][]> = {
   modporte: hex(0.135, -0.05, small),
   modrelais: hex(-0.135, -0.05, small),
   modlaboratoire: hex(0, 0.3, tall),
-  // The Psycho-assembleur's, the Portail's own (backlog 698, sources-3d/isdaris-psycho-hex-698/psycho_hex.py).
+  // The Psycho-assembleur's and the Orbe de commandement's, the Portail's own (backlog 698, psycho_hex.py and hex.py).
   modbalise: hex(-0.424, 0.2, regular),
   modassembleur: hex(0.424, 0.2, regular),
   modtotem: hex(0, 0.3, tall),
+  modautel: hex(-0.424, 0.2, regular),
+  modpyramide: hex(0.424, 0.2, regular),
+  modobservatoire: hex(0, 0.3, tall),
 };
 /** An empty platform of that contour: a low slab, a cyan line just in from its edge, a raised top and the sign on it;
  * `to`: linked in marble to its building's middle there, as the module will be (hex.py `pont`). */
@@ -222,14 +201,13 @@ export const PLACE_MARKS = new Map<number, Group[]>();
 /**
  * Points 425 and 428 (the user, Discord 21/12, way B of each picked 22/12).
  * 425: the places marked while their building rises, their skeleton with its skeleton, their marble just after its foot.
- * 428: a place's slab kept while its module rises on it (the module's own link hidden till then, units.ts), its glyph
+ * 428: a place's slab kept while its module rises on it, its glyph
  * fading as the module's skeleton grows.
  */
 interface Placed {
   g: Group;
   host: number;
   ext: string;
-  link: Object3D | null;
   /** Materialising with its building (425). */
   rise?: Materialising;
   /** Its own glyph, once given its own material (428). */
@@ -269,25 +247,17 @@ export class ModulePlaces {
         // refused; a module that outlived the building there, 425).
         const m = world.moduleOf(b, ext);
         if (m ? m.buildLeft === 0 : !world.moduleRoom(b, ext)) continue;
-        // Laid out again once the module's model is in: until then its seat and link are the placeholder's.
-        const key = `${b.id}|${type}|${templates.has(type)}`;
+        const key = `${b.id}|${type}`;
         live.add(key);
         if (this.marks.has(key)) continue;
         const size = (DEFS[type] as BuildingDef).size;
         const [x, z] = [b.tx + dx + size / 2, b.ty + dy + depthOf(DEFS[type] as BuildingDef) / 2];
         const g = new Group();
         g.position.set(x, heightAt(this.map, x, z), z);
-        const seat = new Group();
-        seat.applyMatrix4(moduleSeat(type));
-        seat.position.y = 0; // on the ground, whatever the model's own lift
-        seat.add(HEXES[type] ? hexMark(HEXES[type], ext, b.type === 'trone' ? [b.tx + (b.def as BuildingDef).size / 2 - x, b.ty + (b.def as BuildingDef).size / 2 - z] : undefined) : mark(size * 0.9, ext));
-        g.add(seat);
-        // Linked to the building from the start, as the module will be, by the module's own link (the user 15/12:
-        // « Les plates-formes doivent déjà être reliées au bâtiment principal », then « reliées en marbre »).
-        const link = moduleLink(type);
-        if (link) g.add(link);
+        const middle = (b.def as BuildingDef).size / 2;
+        g.add(hexMark(HEXES[type], ext, b.type === 'trone' ? [b.tx + middle - x, b.ty + middle - z] : undefined));
         this.scene.add(g);
-        const placed: Placed = { g, host: b.id, ext, link };
+        const placed: Placed = { g, host: b.id, ext };
         // Its glyph out of the cut (a basic material, which the cut's shader does not fit): lit once its slab stands.
         if (b.buildLeft > 0) placed.rise = materialise(g, g, 'glyph');
         this.marks.set(key, placed);
@@ -330,7 +300,6 @@ export class ModulePlaces {
       }
       const m = b.buildLeft === 0 ? world.moduleOf(b, placed.ext) : undefined;
       if (!m || m.buildLeft === 0) continue;
-      // The module's own link hidden while it rises (units.ts): this one stands for it.
       if (!placed.glyph) {
         let glyph: Mesh | undefined;
         placed.g.traverse((o) => {

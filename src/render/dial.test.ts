@@ -123,8 +123,8 @@ describe("the Portail's empty platforms", () => {
     if (type !== 'modcuvegenetique') expect(b.max.x).toBeCloseTo(Math.max(...xs), 1);
     expect(b.max.z).toBeCloseTo(Math.max(...zs), 1);
   });
-  // The Trône's and the Psycho-assembleur's (backlog 698): each module's sides away from its building (the Trône's links run the other way).
-  it.each([['modconcentrateur', 1, -1], ['modporte', -1, 1], ['modrelais', 1, 1], ['modassembleur', -1, 1], ['modbalise', 1, 1], ['modtotem', 1, -1]] as const)('lies where %s stands', (type, x, z) => {
+  // The Trône's, the Psycho-assembleur's and the Orbe's (backlog 698): each module's sides away from its building (the Trône's links run the other way).
+  it.each([['modconcentrateur', 1, -1], ['modporte', -1, 1], ['modrelais', 1, 1], ['modassembleur', -1, 1], ['modbalise', 1, 1], ['modtotem', 1, -1], ['modpyramide', -1, 1], ['modautel', 1, 1], ['modobservatoire', 1, -1]] as const)('lies where %s stands', (type, x, z) => {
     const b = bounds(`public/models/${type}-meshy.glb`);
     const far = (axis: 0 | 1, sign: number) => sign * Math.max(...HEXES[type].map((p) => p[axis] * sign));
     expect(x > 0 ? b.max.x : b.min.x).toBeCloseTo(far(0, x), 1);

@@ -101,7 +101,7 @@ function cutDepth(front: { value: number }): MeshDepthMaterial {
 }
 
 /** Starts a view's materialisation; `root` is the view's root, the frame the sparks live in; `hide`: a part's name, kept
- * out of sight till the end (a module's link, its place's slab standing for it: module-places.ts, point 428). */
+ * out of sight till the end (an empty place's glyph: module-places.ts, point 428). */
 export function materialise(body: Object3D, root: Object3D, hide?: string): Materialising {
   root.updateMatrixWorld(true);
   const box = new Box3().setFromObject(body);

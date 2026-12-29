@@ -160,9 +160,9 @@ const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, dro
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
+const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
 /** A ring off its building's centre: the modules' platforms, set in towards their building (portail_hex.py, hex.py, psycho_hex.py). */
-const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
+const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
 
 /** How far a Trône's module is drawn pulled in to it, in tiles: its bars go with it (the user, 28/12); none for the others. */
 const seatShift = (type: string): [number, number] => (MODULES.trone.some(([, m]) => m === type) ? RING_OFFSET[type] : [0, 0]);
@@ -1478,7 +1478,7 @@ const ROOTS: Record<string, number | undefined> = { branche: 0.93, protecteur: 0
 /** How high a building's flames burn against the others' (the user 29/12: the Émetteur's family « beaucoup plus grosses », « pas de flamme pour l'orbe »); the modules' (foot.ts BODIES) twice as high (he picked it the same day), three narrow ones two tiles wide no higher than the Totem's (« A pour l'assembleur inférieur, B pour les autres »). */
 const FLAMES: Record<string, number | undefined> = { emetteur: 2.2, pylonesanglant: 2.2, deflecteur: 2.2, orbe: 0, modobservatoire: 1, modpyramide: 1, modautel: 1 };
 /** The modules' fires as they were on 2 by 2 tiles, before the ones they are drawn on (backlog 698). */
-const FIRE_SIZE: Record<string, number | undefined> = { modassembleur: 2 };
+const FIRE_SIZE: Record<string, number | undefined> = { modassembleur: 2, modobservatoire: 2, modpyramide: 2, modautel: 2 };
 /** The corner a building breaks at once badly damaged, fixed per building, and where it burns there. */
 function wreckCorner(v: View, e: Entity) {
   v.root.updateMatrixWorld(true);
@@ -8549,8 +8549,7 @@ export class EntityRenderer {
       if (made) root.add(made.footing, ...made.storeys);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
-      // A module rising on its place's slab: its own link hidden, the slab's stands for it (module-places.ts, 428).
-      mat = materialise(body, root, (e.def as BuildingDef).moduleOf ? 'grid_liaison' : undefined);
+      mat = materialise(body, root);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && e.type === 'antre') {
       // The Antre: a mound of the local earth swells, then the rock pierces it (render/swell.ts; the user, 05/12).
       const b = currentBiome();
@@ -9542,6 +9541,7 @@ const RUIN_TUNE: Record<string, { basalt?: true; round?: number; spray?: true; d
   deflecteur: { narrow: true },
   portail: { places: true },
   nanoassembleur: { places: true },
+  orbecommandement: { places: true },
   modconcentrateur: { centre: true },
   modporte: { centre: true },
   modrelais: { centre: true },
