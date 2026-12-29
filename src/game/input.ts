@@ -14,11 +14,11 @@ const DRAG_PX = 5;
 /** The lowest ground's level, that of a chasm's lips. */
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 /** A unit is caught this far outside the box its model fills on screen, so a click need not land on a thin limb. */
-const PICK_MARGIN_PX = 10;
+export const PICK_MARGIN_PX = 10;
 /** A tap this far off our building's footprint (tiles) still picks it. */
 const TAP_BUILDING_MARGIN = 0.3;
 /** Its catch is never smaller than this, however far the camera: a small unit stays easy to click. */
-const PICK_MIN_PX = 34;
+export const PICK_MIN_PX = 34;
 /** Flesh round a rigged character's bones, in world units: its posed skeleton is what is measured. */
 const BONE_PAD = 0.14;
 /** Shape-keyed meshes are measured on one vertex in this many (the Drake: some 3 300, a dozen picks a tap). */
@@ -26,9 +26,9 @@ const MORPH_STRIDE = 3;
 const DOUBLE_TAP_MS = 350;
 /** A god's catch zone on the ground, as a share of its selection circle's radius: its feet, its trunk (UnitDef.pickFeet
  * for one god apart). */
-const GOD_FEET = 0.6;
+export const GOD_FEET = 0.6;
 /** That zone is never narrower on screen than this, however far the camera (selection study R8, 05/12). */
-const GOD_MIN_PX = 48;
+export const GOD_MIN_PX = 48;
 const scratch = new Box3();
 /** Whether anything a click may take shows in `o`: not its hidden pieces, its effects, nor a box of hidden material. */
 const drawn = (o: Object3D): boolean =>
@@ -1308,7 +1308,7 @@ function once<T>(f: () => T): () => T {
   return () => (v ??= { t: f() }).t;
 }
 
-const god = (e: Entity) => e.def.kind === 'unit' && !!(e.def as UnitDef).unique && (e.def as UnitDef).faction === 'dieux';
+export const god = (e: Entity) => e.def.kind === 'unit' && !!(e.def as UnitDef).unique && (e.def as UnitDef).faction === 'dieux';
 
 /** Pointer capture, when there is one: a held pointer (Pointer Lock) refuses it, and game/pointerlock.ts then keeps the
  * events of a press on the element pressed. */

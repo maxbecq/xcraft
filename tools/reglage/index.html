@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Réglage des modèles</title>
+<meta name="claude:search" content="Atelier de réglage des modèles du jeu Xcraft : on choisit un bâtiment ou une unité des quatre camps, on voit son modèle 3D à l'angle du jeu avec sa zone cliquable, son emprise, son cercle de sélection et ses barres, et on les ajuste à la souris, au clavier ou automatiquement, puis on exporte les différences en JSON. Éditeur de hitbox, d'emprise et de barres de vie.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./page.css">
+</head>
+<body>
+<canvas id="vue"></canvas>
+<canvas id="calques" tabindex="0" aria-label="Le modèle et ses calques. Flèches : déplacer. Majuscule et flèches : redimensionner. Alt : pas fin."></canvas>
+
+<aside id="liste" class="panneau">
+  <header>
+    <h1>Réglage des modèles</h1>
+    <input id="cherche" type="search" placeholder="Chercher un modèle" aria-label="Chercher un modèle" autocomplete="off">
+    <div id="camps" class="puces" role="group" aria-label="Filtrer par camp"></div>
+    <p id="compte" class="note"></p>
+  </header>
+  <ul id="modeles"></ul>
+</aside>
+
+<div id="titre">
+  <button id="avant" class="rond" aria-label="Modèle précédent">‹</button>
+  <div><strong id="nom"></strong><span id="sorte"></span></div>
+  <button id="apres" class="rond" aria-label="Modèle suivant">›</button>
+</div>
+<p id="attente" role="status"></p>
+
+<div id="outils">
+  <button id="annuler" title="Ctrl + Z">Annuler</button>
+  <button id="retablir" title="Ctrl + Maj + Z">Rétablir</button>
+  <button id="libre" aria-pressed="false">Vue libre</button>
+  <button id="bouge" aria-pressed="false">Animer</button>
+  <button id="cadrer">Recadrer</button>
+</div>
+<p id="mode" class="note" hidden>Vue libre : glissez pour tourner. La zone cliquable et les barres n'existent qu'à l'angle du jeu.</p>
+
+<aside id="reglages" class="panneau">
+  <div class="actions">
+    <button id="auto" class="plein">Ajustement automatique</button>
+    <button id="jeu">Revenir aux valeurs du jeu</button>
+  </div>
+  <div id="couches"></div>
+  <p class="note"><b class="neuf">nouveau</b> : le jeu n'a pas encore de chiffre pour ce réglage, il faudra l'ajouter au code. Sans cette marque, le réglage remplace un chiffre qui existe déjà.</p>
+  <details id="regles"><summary>Les règles de l'ajustement automatique</summary><dl></dl></details>
+  <details><summary>Clavier et souris</summary>
+    <p>Flèches : déplacer le calque choisi. Maj + flèches : le redimensionner. Alt : pas fin. Page haut et page bas : changer de modèle. Molette ou deux doigts : zoom. Glisser le fond : déplacer la vue. Un clic choisit une grande zone, le glisser suivant la déplace.</p>
+  </details>
+  <div class="actions bas">
+    <button id="exporter" class="plein">Exporter</button>
+    <button id="importer">Importer</button>
+    <p id="garde" class="note"></p>
+  </div>
+</aside>
+
+<nav id="onglets"><button data-p="liste">Modèles</button><button data-p="reglages">Réglages</button></nav>
+
+<dialog id="fichier">
+  <h2></h2>
+  <p class="note"></p>
+  <textarea spellcheck="false" aria-label="Le fichier JSON"></textarea>
+  <p class="erreur" role="alert"></p>
+  <div class="actions"></div>
+</dialog>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

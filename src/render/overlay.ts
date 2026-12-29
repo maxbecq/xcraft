@@ -18,7 +18,7 @@ const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
  * and width. The height a little over the model at rest facing the camera, the width about nine tenths of its drawn one, between
  * its front and its side (the user, 28/12: across the Légionnaire, then « trop hautes » and « pas à la taille de l'unité en
  * largeur »). A weapon or a tail may cross it as the unit turns. */
-const SMALL_BAR: Record<string, [number, number]> = {
+export const SMALL_BAR: Record<string, [number, number]> = {
   drone: [1.15, 0.77], dronecombat: [1.4, 1.1], quadripode: [1.7, 1.5], coleoptere: [2.42, 2.1], zespion: [0.93, 0.87],
   serf: [1.6, 0.77], auxiliaire: [1.34, 0.75], legionnaire: [1.72, 0.65], soigneur: [1.7, 0.6], phalangiste: [1.67, 0.7], bourdon: [2.45, 1.5],
   alchimiste: [1.6, 0.6], minechimique: [0.68, 0.88], minealchimique: [1.13, 0.88], cadavre: [1.43, 0.58], belluaire: [2.84, 1.6],

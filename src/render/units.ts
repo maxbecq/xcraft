@@ -160,9 +160,9 @@ const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, dro
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
+export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
 /** A ring off its building's centre: the modules' platforms, set in towards their building (portail_hex.py, hex.py, psycho_hex.py). */
-const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
+export const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
 
 /** How far a Trône's module is drawn pulled in to it, in tiles: its bars go with it (the user, 28/12); none for the others. */
 const seatShift = (type: string): [number, number] => (MODULES.trone.some(([, m]) => m === type) ? RING_OFFSET[type] : [0, 0]);
@@ -874,10 +874,10 @@ function weaponModule(e: Entity): string {
 // The Branche d'Yggdrasill's a touch lower than a building's 0.3 (the user, 06/12: « baisser un chouilla vers le bas »).
 // The Émetteur's (and its two morphs', same slab) flat on the ground: at 0.3 it crossed its slab (about 0.5 high) halfway up and seemed to float (the user, 09/12).
 /** How much higher than usual a flyer's ring rides (tiles): the Chimère's hoop and the Voyageur's dome are well above their model's origin (the user, 19/12, point 383). */
-const AIR_RING_RISE: Record<string, number> = { chimere: 0.3, voyageur: 0.3 };
+export const AIR_RING_RISE: Record<string, number> = { chimere: 0.3, voyageur: 0.3 };
 /** A ring moved ahead of its unit, along its heading (tiles): the Créature's body leans forward over its legs (the user, 19/12, point 383). */
-const RING_AHEAD: Record<string, number> = { creature: 0.15 };
-const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05, portail: 0.55 };
+export const RING_AHEAD: Record<string, number> = { creature: 0.15 };
+export const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05, portail: 0.55 };
 /** Where a building's modules stand (their tiles' middles from its own, data.ts at): its ring clears their platforms on
  * the ground each of them is laid at, higher than its own on a rough one (the user, 22/12: « qu'il passe au dessus des plateformes »). */
 export const RING_OVER: Record<string, [number, number][]> = { portail: [[0, -2], [2, 0.5], [-2, 0.5]] };
