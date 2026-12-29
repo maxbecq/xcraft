@@ -271,6 +271,8 @@ export const DECK_SLAB = 0.45;
 const WALL_SEGMENTS = 7;
 /** A wall's columns and rows as it is being cut: fewer far out in a map's border (farOut), seen only at the screen's edge. */
 let [wallSegs, wallRows] = [WALL_SEGMENTS, 0];
+/** The top of the wall last built (cliffWall), a point a column: ground laid to a wall no tile's rim follows starts from it. */
+let lastCrest: Vector3[] = [];
 /** A border's tile not next to the map (a map drawn with its border, noiseOff): its walls cut about twice as coarse
  *  (the user 29/12, on the border's cost: « 2) OK »). shortcut: where such a wall meets a fine one their points differ by a hair, cut the two alike if a slit ever shows. */
 const farOut = (map: GameMap, x: number, y: number): boolean => noiseOff > 0 && (x < noiseOff - 1 || y < noiseOff - 1 || x > map.width - noiseOff || y > map.height - noiseOff);
@@ -795,11 +797,13 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
       const foot = Math.min(n.level, ...levelsAround(map, p0.x, p0.y), ...levelsAround(map, p1.x, p1.y)) * LEVEL_HEIGHT; // (to the lowest all along: where this land slopes up to the neighbour, it covers the wall)
       if (foot >= n.level * LEVEL_HEIGHT) return;
       cliffWall(cliffs, p0, p1, n.level * LEVEL_HEIGHT, n.level * LEVEL_HEIGHT, foot, foot, new Vector2(-dx, -dy), false);
-      // Under the neighbour's edge a sheet of its ground: its points are not a rim's along this line, the wall's top is, and the dark showed between them.
+      // From the wall's top in under the neighbour's edge, a sheet of its ground: its points are not a rim's along this line, the
+      // wall's top is (broken, worn), and the dark showed between them; laid from the top's own points, none left off the ground.
       const tops = [p0, p1].map((c) => groundVertex(c.x, n.level * LEVEL_HEIGHT, c.y, n.level));
-      const lip = (k: number) => tops.map(([p]) => new Vector3(p.x + dx * k, p.y - 0.05, p.z + dy * k));
-      const [near, far] = [lip(-0.12), lip(0.6)];
-      ground.quad([near[0], near[1], far[1], far[0]], [tops[0][1], tops[1][1], tops[1][1], tops[0][1]], up, false, stony ? [0, 0, 0, 0] : undefined);
+      const crest = lastCrest;
+      const tint = (i: number) => tops[0][1].clone().lerp(tops[1][1], i / (crest.length - 1));
+      const under = (q: Vector3) => new Vector3(q.x + dx * 0.6, q.y - 0.05, q.z + dy * 0.6);
+      for (let i = 0; i + 1 < crest.length; i++) ground.quad([crest[i], crest[i + 1], under(crest[i + 1]), under(crest[i])], [tint(i), tint(i + 1), tint(i + 1), tint(i)], up, false, stony ? [0, 0, 0, 0] : undefined);
     });
   };
   for (let y = y0; y < y1; y++) {
@@ -2454,6 +2458,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     fuses.push(frow);
     if (w.crags) pics.push(row.map((p) => (pictured ? w.crags!.at(pictured, p.x, p.y, p.z) : [0, 0, 0])));
   }
+  lastCrest = grid.map((col) => col[0]);
   const facing = new Vector3(out.x, 0.4, out.y);
   // A deep wall's faces keep the grid's turn: its ledges' undersides would otherwise be turned round to face out, and
   // culled from above they left dark slits (19/12). Along × down, against the way the wall faces.
