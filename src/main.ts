@@ -64,7 +64,7 @@ import './game/hud-mobile.css';
 // The Dieux' stone and navy (A v5), over the touch layout's frames too.
 import './game/hud-dieux.css';
 import { baseMarks } from './render/basemarks';
-import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture } from './terrain';
+import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture, withBorder } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
@@ -328,6 +328,8 @@ if (painted) {
 chunkStatic(terrain, CHUNK_TILES);
 await breathe();
 const decor = new Decor(landed(map), world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
+// A border's scenery, sown as the map's own (on trial with the border): no entity stands there, nothing to keep clear.
+const borderDecor = map.border ? new Decor(withBorder(map), { entities: new Map() } as unknown as typeof world, biome.decorTint, !!biome.greyStones, undefined, false, biome.decorSkip, biome.decorAdd, map.border.width) : null;
 // The pool rooms' floor, basins, arches and waterfall (render/bains.ts), over the map's middle.
 const pools = biome.id === 'bains' ? new PoolRooms(map, (m) => fogMaterial(m, fog, map)) : null;
 if (pools) scene.add(pools.root);
@@ -981,6 +983,7 @@ const loaded = VIDEO ? Promise.resolve([]) : Promise.all([
     perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
   told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
+  ...(borderDecor ? [borderDecor.load(scene, (m) => fogMaterial(m, fog, map))] : []),
   painted && told('Ville de nuit', painted.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`)))),
 ]);
 void loaded.finally(doneHd).catch(() => {}); // the HD transcoder is not needed once everything is in
@@ -1471,7 +1474,7 @@ function start(): void {
       rig.camera.position.add(SHAKE_V);
       rig.camera.updateMatrixWorld();
     }
-    decor.cull(rig.camera);
+    decor.cull(rig.camera), borderDecor?.cull(rig.camera);
     firstDraw.hide([scene, fxScene], rig.camera, post.sceneTarget);
     post.render();
     firstDraw.show();
@@ -1530,7 +1533,7 @@ function start(): void {
     // Paused: the world, units and effects stand still; the picture is still drawn under the menu.
     // A network game never pauses: the other player is still playing.
     if (paused && !net) {
-      decor.cull(rig.camera);
+      decor.cull(rig.camera), borderDecor?.cull(rig.camera);
       post.render();
       rec.idle();
     }

@@ -3047,7 +3047,7 @@ const FAR_OUT = 4;
 const bordered = new WeakMap<GameMap, GameMap>();
 
 /** A map with its border round it (map.ts Border), for drawing alone: the border's tiles, the map's own in the middle. */
-function withBorder(map: GameMap): GameMap {
+export function withBorder(map: GameMap): GameMap {
   const made = bordered.get(map);
   if (made) return made;
   const { width: w, tiles } = map.border!;

@@ -336,8 +336,9 @@ export class Decor {
   /** The quarter turns that copy player 0's part of the map for the others ([0]: none). */
   private turns: number[] = [0];
 
-  /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number; flora?: string } = {}) {
+  /** `band`: `map` is a map with its border round it (terrain.ts withBorder), that wide: the border's scenery alone, set back in the map's own tiles.
+   *  `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number; flora?: string } = {}, private readonly band = 0) {
     this.rocks = add.rocks;
     this.flora = add.flora;
     this.palms = add.palms ?? 0;
@@ -386,6 +387,7 @@ export class Decor {
     const lv = (x: number, y: number) => tileAt(map, x, y)?.level;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < W; x++) {
+        if (band && x >= band && y >= band && x < W - band && y < map.height - band) continue;
         if (!this.first(x + 0.5, y + 0.5)) continue;
         if (keepClear.has(y * W + x) || cutCorner(map, x, y) >= 0 || map.chasm?.[y * W + x] || map.ramp[y * W + x]) continue;
         const level = lv(x, y)!;
@@ -410,7 +412,7 @@ export class Decor {
         const ring = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy])).filter(([dx, dy]) => dx || dy);
         const cliff = ring.some(([dx, dy]) => { const l = lv(x + dx, y + dy); return l !== undefined && l !== level && !map.ramp[(y + dy) * W + x + dx]; });
         const lip = ring.some(([dx, dy]) => !!map.chasm?.[(y + dy) * W + x + dx]);
-        const border = x < 3 || y < 3 || x >= W - 3 || y >= map.height - 3;
+        const border = !band && (x < 3 || y < 3 || x >= W - 3 || y >= map.height - 3);
         if (cliff || lip || border) {
           // In runs (SC2: three pieces in four in clusters of thirteen or more, the nearest a cell away): the noise
           // picks where a run lies along the edge, and in a run each tile bears one or two pieces.
@@ -435,8 +437,11 @@ export class Decor {
         at(0, 0, 95, pick(open, rand(x, y, 97)), 0.7);
       }
     }
+    // A border has more cliffs to the tile than the map (its edges carried on): thinned to the map's own share of scenery
+    // by its edges (L'Anneau: 0.25 pieces a tile for 0.19 in the map's outer 16 tiles).
+    if (band) spots.splice(0, spots.length, ...spots.filter((p) => rand(p.seed[0], p.seed[1], 211) < 0.76));
     if (!currentBiome().sanctuary) this.rampCorners(rampClear, spots); // the sanctuary's ramps are stairs between walls
-    if (!clearOfVoid && !map.border) this.outskirts(spots); // beyond the edges is space: they would float; a map's border is drawn as it is written, nothing scattered on it
+    if (!clearOfVoid && !map.border && !band) this.outskirts(spots); // beyond the edges is space: they would float; a map's border is drawn as it is written, nothing scattered on it
     if (add.fallen) this.fallen(spots, keepClear, add.fallen);
     if (add.rocks) {
       this.heap(spots, keepClear);
@@ -449,6 +454,8 @@ export class Decor {
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
     for (const p of spots) this.placeTurned(p, keepClear);
     if (currentBiome().chasm.jungle && map.chasm) this.jungle();
+    this.root.position.set(-band, 0, -band);
+    if (band) return; // (the ground under a heap, the gardens' paving: the map's own, in its own tiles)
     dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
     // placed, so a later load() of an older Decor (the editor) cannot lay its map's islands over this one's.
@@ -1263,6 +1270,8 @@ export class Decor {
       CULL_P.addScaledVector(CULL_D, -CULL_P.y / CULL_D.y);
       x0 = Math.min(x0, CULL_P.x), x1 = Math.max(x1, CULL_P.x), z0 = Math.min(z0, CULL_P.z), z1 = Math.max(z1, CULL_P.z);
     }
+    const off = this.band || 0; // a border's scenery: its blocks are in its own map's tiles
+    x0 += off, x1 += off, z0 += off, z1 += off;
     const bw = Math.ceil(this.map.width / BLOCK), bh = Math.ceil(this.map.height / BLOCK);
     const bx0 = Math.max(0, Math.floor((x0 - MARGIN) / BLOCK)), bx1 = Math.min(bw - 1, Math.floor((x1 + MARGIN) / BLOCK));
     const by0 = Math.max(0, Math.floor((z0 - MARGIN) / BLOCK)), by1 = Math.min(bh - 1, Math.floor((z1 + MARGIN) / BLOCK));
