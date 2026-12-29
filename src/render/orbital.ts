@@ -3,7 +3,7 @@ import { BEAM_VERT, NOISE, QUAD } from './deathbeam';
 
 /**
  * The Canon orbital (backlog 719, the user 29/12 on three boards: « plutôt A : un rayon unique, mais moins
- * "flamboyant" »). Aimed: the very zone it will strike in a dark see-through disc, a sharp cyan rim, bands of light
+ * "flamboyant" »). Aimed: the very zone it will strike under a faint veil, a sharp cyan rim, bands of light
  * turning in it ever faster, a thread of light down from the sky. Fired: a single narrow beam from above the screen, a
  * thin white heart, blue matter streaming down it, its light on the ground; no white burst over the bodies. Then the
  * sand burnt, its cyan cracks cooling. Rendering only.
@@ -89,10 +89,11 @@ void main() {
   if (uAim > 0.0) {
     float in1 = smoothstep(uR, uR - 0.05, r);
     float mist = dF(vec2(ang * 1.2 + uSpin * 0.6, r * 1.6 - uT * 0.5) + uSeed);
-    float dark = in1 * (0.66 + 0.22 * mist + 0.12 * smoothstep(0.4 * uR, uR, r));
+    // a faint veil (the user, 29/12: « le cercle d'attente sombre au sol manque de discrétion »)
+    float dark = 0.25 * in1 * (0.66 + 0.22 * mist + 0.12 * smoothstep(0.4 * uR, uR, r));
     float rim = smoothstep(uR, uR - 0.02, r) * smoothstep(uR - 0.06, uR - 0.035, r);
     float glow = in1 * exp(-(uR - r) * 6.5);
-    vec3 l = vec3(0.0, 0.6, 0.8) * rim * (0.8 + 0.4 * uProg) + vec3(0.0, 0.13, 0.24) * glow * (0.35 + 0.5 * uProg);
+    vec3 l = vec3(0.0, 0.6, 0.8) * rim * (0.8 + 0.4 * uProg) + vec3(0.0, 0.0325, 0.06) * glow * (0.35 + 0.5 * uProg);
     for (int i = 0; i < 4; i++) {
       float fi = float(i);
       float at = uR * (0.84 - 0.2 * fi) + 0.05 * sin(ang * 2.0 + fi * 2.0 + uSpin * 0.4);
