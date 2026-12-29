@@ -286,3 +286,39 @@ it.each(['branche', 'protecteur', 'furieux'])('the dial of a tree just rooted ag
   b.abilityCd = 0;
   expect(dial()).toBeUndefined();
 });
+
+// The rest runs longer than the figure written when the power lasts (Rappel 104 s for 100): the dial must count what the
+// sim counts, cast for real, or it sticks at the start (720).
+const REAL_RESTS: [string, string, number, string[]?][] = [
+  ['obelisque', 'rappel', 104], ['obelisque', 'rappel', 84, ['cercle']], ['obelisque', 'bouclierplasma', 110], ['orbecommandement', 'observatoire', 59],
+  ['trone', 'canonorbital', 300], ['trone', 'portedephasage', 310], ['trone', 'murenergie', 165],
+  ...['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'].map((k): [string, string, number] => ['centrek', k, 10]),
+  ...['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance'].map((k): [string, string, number] => ['artefacterie', k, 10]),
+];
+it.each(REAL_RESTS)('the dial and its seconds follow the sim’s own rest from the cast to the end (%s, %s, %i s)', (type, power, seconds, done = []) => {
+  const camp = (DEFS[type] as BuildingDef).faction as Faction;
+  const w = createMatch([camp, 'humains']);
+  Object.assign(w.players[0], { minerals: 9999, energy: 9999 });
+  for (const u of done) w.players[0].upgrades[u] = 1;
+  const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
+  const [x, y] = [hq.x + 5 * FP, hq.y + 5 * FP];
+  if (type === 'obelisque') w.spawn('orbecommandement', 0, hq.x - 8 * FP, hq.y);
+  const b = Object.assign(w.spawn(type, 0, x, y), { exts: ['relais', 'porte', 'concentrateur', 'observatoire'] });
+  const target = { isdaris: 'archer', z: 'quadripode', dieux: 'thor', humains: '' }[camp];
+  w.spawn(target, 0, x + 3 * FP, y);
+  w.step([]);
+  const read = () => (card(w, [b]) as { ability?: string; dial?: number; dialSec?: number }[]).find((c) => c.ability === power)!;
+  expect(read().dial).toBeUndefined();
+  w.step([{ player: 0, kind: 'ability', ids: [b.id], name: power, x: power === 'bouclierplasma' ? b.x : x + 3 * FP, y }]);
+  const at = w.tick;
+  expect(read().dial, 'cast').toBeGreaterThan(0.99);
+  expect(read().dial, 'over 1, drawn empty until it comes under').toBeLessThanOrEqual(1);
+  expect(read().dialSec).toBe(seconds);
+  let last = 1.001;
+  for (let c = read(); c.dial !== undefined; w.step([]), c = read()) {
+    expect(c.dial).toBeLessThan(last); // moves at every tick, from the first
+    last = c.dial;
+  }
+  expect(last).toBeLessThan(0.01);
+  expect(Math.abs(w.tick - at - ticks(seconds))).toBeLessThanOrEqual(2);
+});
