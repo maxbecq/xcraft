@@ -956,6 +956,18 @@ body.mobile { --carte: 132px; }
 :root body.isdaris.mobile:not(#a) .console > .hud-panel > .details > .name { font-size: 10px !important; line-height: 14px !important; letter-spacing: -0.06em !important; }
 :root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall > .name { line-height: 11px !important; }
 :root body.isdaris.mobile:not(#a) .console > .hud-panel:has(> .details.tall):not(:has(> .details > .info:not(.hpnum))) { padding-bottom: calc(2px + var(--sb)) !important; }
+/* A full sheet with modules (the Trône's three and its Canon at rest, the user 29/12: « Corrige »): the name and the type
+   beside the picture, the rest under it over the whole width, the Canon and the armour on one line where they fit. */
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) { display: block; font-size: 11px; line-height: 11.5px; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > .face { float: left; margin: 0 8px 0 0 !important; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > .name { display: flow-root !important; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > :is(.hpnum, .stats) { display: inline !important; line-height: inherit !important; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > .hpnum > span { clear: left; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > .hpnum > span:nth-child(3), :root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > .stats > span { display: inline-block; margin-right: 8px; white-space: nowrap; line-height: inherit !important; }
+:root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) > .stats > [title^="Extensions"] { display: block; margin-right: 0; white-space: normal; }
+@media (orientation: portrait) {
+  :root body.isdaris.mobile:not(#a) .console > .hud-panel > .details.tall:has(> .stats > [title^="Extensions"]) { line-height: 11px; }
+}
 @media (orientation: portrait) {
   /* Never taller than the map beside it; the margin keeps it off the far edge. */
   :root body.mobile:not(#a) .console > .hud-panel { height: auto !important; max-height: var(--carte) !important; }
