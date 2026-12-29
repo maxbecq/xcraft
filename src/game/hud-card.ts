@@ -708,7 +708,7 @@ function rappelRest(w: World, o: Entity, left: number): number {
 }
 
 /** The sides whose buildings' powers show their rest (720). */
-const DIALS = new Set<string | undefined>(['isdaris', 'z', 'dieux']);
+const DIALS = new Set<string | undefined>(['isdaris', 'z', 'dieux', 'humains']);
 
 /** A Z dial's 28 LCD blocks along the edge of a `w` × `h` button, clockwise from noon, the first `done` of them lit (720). */
 export function zDial(done: number, w: number, h: number): string {
@@ -751,8 +751,27 @@ export function dieuxDial(done: number, w: number, h: number): string {
   }).join('');
 }
 
+/** A Humains dial's copper rivets along the frame's cut corners, heated one by one clockwise from noon (720). */
+export function humainsDial(done: number, w: number, h: number): string {
+  const m = 4.6;
+  const k = Math.min(w, h) * 0.13;
+  const [x1, y1] = [w - m, h - m];
+  const p = [[w / 2, m], [x1 - k, m], [x1, m + k], [x1, y1 - k], [x1 - k, y1], [m + k, y1], [m, y1 - k], [m, m + k], [m + k, m], [w / 2, m]];
+  const len = p.slice(1).map(([x, y], i) => Math.hypot(x - p[i][0], y - p[i][1]));
+  const round = len.reduce((a, b) => a + b);
+  const n = 4 * Math.round(round / 6.8 / 4);
+  const on = Math.round(done * n);
+  return Array.from({ length: n }, (_, i) => {
+    let [d, s] = [(i * round) / n, 0];
+    while (s < len.length - 1 && d > len[s]) d -= len[s++];
+    const [x, y] = [0, 1].map((c) => p[s][c] + ((p[s + 1][c] - p[s][c]) * d) / len[s]);
+    const dot = (cx: number, cy: number, r: number) => `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r}"/>`;
+    return `<g${i < on ? ' class="on"' : ''}>${dot(x, y, 2.1)}${dot(x - 0.6, y - 0.7, 0.6)}</g>`; // the rivet, its glint
+  }).join('');
+}
+
 /** What is drawn round the button, by side; the Isdaris' ring is all CSS (hud-isdaris.css). */
-const DRAWN: Record<string, typeof zDial | undefined> = { z: zDial, dieux: dieuxDial };
+const DRAWN: Record<string, typeof zDial | undefined> = { z: zDial, dieux: dieuxDial, humains: humainsDial };
 
 /** The dials turn in place, the card not rebuilt for them (a rebuild under the pointer loses a click). */
 export function turnDials(h: Hud, root: HTMLElement = h.card): void {

@@ -29,6 +29,24 @@
 :root body.humains.humains:not(.mobile) .hud-card:not(.tree) .cmd > kbd.lock { bottom: 6px; left: 9px; opacity: 0.45; } /* dimmed as its picture: full white, it looked larger than the other sides' */
 :root body.humains.humains:not(.mobile) .hud-card:not(.tree) .cmd:has(> kbd.wide) > :is(img, svg) { transform: translateY(-7px) scale(0.78); }
 :root body.humains.humains .cmd img { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+/* A building's power at rest (720, the board's option A): the rivets along the frame heated one by one, clockwise from noon
+   (hud-card.ts humainsDial), the seconds left at the bottom right; the picture clear of the rivets on the phone and in the
+   alternative interface too, where it fills the key. */
+:root body.humains.humains .cmd > .cd-dial { position: absolute; inset: 0; z-index: 2; pointer-events: none; font-style: normal; }
+:root body.humains.humains .cmd > .cd-dial > svg { position: absolute; inset: 0; z-index: 1; overflow: visible; } /* over the figures' dark edge */
+:root body.humains.humains .cd-dial circle { fill: #4a3a33; }
+:root body.humains.humains .cd-dial circle + circle { fill: #7a6355; }
+:root body.humains.humains .cd-dial .on circle { fill: #ff9d5c; filter: drop-shadow(0 0 1.5px #ff8a3d); }
+:root body.humains.humains .cd-dial .on circle + circle { fill: #ffe6cf; filter: none; }
+:root body.humains.humains .cmd > .cd-dial > b {
+  position: absolute; right: 8px; bottom: 7px; padding: 1px 2px 0; font: 700 18px/1 var(--carve); letter-spacing: 0;
+  color: #f3eee3; -webkit-text-stroke: 4px #0a1216; paint-order: stroke fill; text-shadow: 0 0 3px #0a1216;
+}
+:root body.humains.humains .cmd > .cd-dial > b.n3 { font-size: 14px; letter-spacing: -0.03em; }
+:root body.humains.humains.mobile .cmd > .cd-dial > b { right: 7px; bottom: 6px; font-size: 15px; }
+:root body.humains.humains.mobile .cmd > .cd-dial > b.n3 { font-size: 12px; }
+:root body.humains.humains.humains .hud-card:not(.tree) .cmd:has(> .cd-dial) > kbd { left: 9px; bottom: 7px; }
+:root body.humains.humains:is(.mobile, .alt) .cmd:has(> .cd-dial) > :is(img, svg) { scale: 0.76 !important; }
 
 :root body.humains.humains .hud-panel :is(.tile, .queue span) {
   background: none; border: 0 solid transparent; border-radius: 0; clip-path: none;

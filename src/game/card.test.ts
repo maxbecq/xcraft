@@ -8,7 +8,7 @@ import type { Button } from './hud-card';
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonHtml, buttonsFor, dieuxDial, showTip, turnDials, updateCard, zDial } = await import('./hud-card');
+const { buttonHtml, buttonsFor, dieuxDial, humainsDial, showTip, turnDials, updateCard, zDial } = await import('./hud-card');
 
 type Card = { key: string; label: string }[];
 
@@ -247,26 +247,27 @@ it.each(RESTING_POWERS.flatMap(([type, power]) => [[type, power, 'tipPinned'], [
 
 // Backlog 720 (the user, 29/12: « Il faut le même code visuel pour tous les camps »): the building's powers at rest carry
 // their dial, drawn round the button as the time runs.
-const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']], ['artefacterie', dieuxDial, ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance']]] as const;
+const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']], ['artefacterie', dieuxDial, ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance']], ['forge', humainsDial, ['observation']]] as const;
 it.each(DRAWN_DIALS)('the dial of a resting power is on each of its buttons, lit in proportion, and gone once ready (%s)', (type, draw, powers) => {
   const w = createMatch([(DEFS[type] as BuildingDef).faction as Faction, 'humains']);
-  const b = w.spawn(type, 0, 40 * FP, 60 * FP);
+  const b = Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { exts: ['observation'] }); // the Forge's telescope
   for (const [k, d] of Object.entries(DEFS)) if (d.kind === 'upgrade') w.players[0].upgrades[k] = 1;
   const hud = Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => [b] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, pressed: { key: '', at: 0, anim: '' }, issue: () => {}, alt: false });
   const dialled = () => ((hud.buttons = buttonsFor(hud)) as Button[]).filter((x) => buttonHtml(hud, x).includes('cd-dial')).map((x) => x.ability);
   expect(dialled()).toEqual([]);
-  for (const left of [9, 5, 1]) {
+  const full = type === 'forge' ? 35 : 10;
+  for (const left of [0.9, 0.5, 0.1].map((f) => f * full)) {
     b.abilityCd = ticks(left);
     expect(dialled().sort()).toEqual([...powers].sort());
     const el = { dataset: {} as Record<string, string>, clientWidth: 60, clientHeight: 50, html: '', style: { setProperty() {} }, querySelector: () => null, insertAdjacentHTML: (_: string, html: string) => (el.html = html) };
     turnDials(hud, { querySelector: () => el } as unknown as HTMLElement);
-    const all = el.html.match(/<(rect|circle)/g)!.length;
-    expect(el.html.match(/class="on"/g)!.length).toBe(Math.round(all * (1 - left / 10)));
+    const all = el.html.match(el.html.includes('<g') ? /<g/g : /<(rect|circle)/g)!.length;
+    expect(el.html.match(/class="on"/g)!.length).toBe(Math.round(all * (1 - left / full)));
   }
   b.abilityCd = 0;
   expect(dialled()).toEqual([]);
   // Lit from noon, clockwise: the first one is on the top edge, at or past the middle.
-  expect(draw(0.04, 60, 50)).toMatch(/^<\w+ class="on" c?x="(2[4-9]|3\d)/);
+  expect(draw(0.04, 60, 50)).toMatch(/^<\w+ class="on"(?:><circle)? c?x="(2[4-9]|3\d)/);
 });
 
 // Its rest is set by the rooting, longer than its own (720): a dial on the wrong length stayed dark half the time.
@@ -291,6 +292,7 @@ it.each(['branche', 'protecteur', 'furieux'])('the dial of a tree just rooted ag
 // sim counts, cast for real, or it sticks at the start (720).
 const REAL_RESTS: [string, string, number, string[]?][] = [
   ['obelisque', 'rappel', 104], ['obelisque', 'rappel', 84, ['cercle']], ['obelisque', 'bouclierplasma', 110], ['orbecommandement', 'observatoire', 59],
+  ['forge', 'observation', 35, ['observation']],
   ['trone', 'canonorbital', 300], ['trone', 'portedephasage', 310], ['trone', 'murenergie', 165],
   ...['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'].map((k): [string, string, number] => ['centrek', k, 10]),
   ...['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance'].map((k): [string, string, number] => ['artefacterie', k, 10]),
@@ -303,8 +305,8 @@ it.each(REAL_RESTS)('the dial and its seconds follow the sim’s own rest from t
   const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
   const [x, y] = [hq.x + 5 * FP, hq.y + 5 * FP];
   if (type === 'obelisque') w.spawn('orbecommandement', 0, hq.x - 8 * FP, hq.y);
-  const b = Object.assign(w.spawn(type, 0, x, y), { exts: ['relais', 'porte', 'concentrateur', 'observatoire'] });
-  const target = { isdaris: 'archer', z: 'quadripode', dieux: 'thor', humains: '' }[camp];
+  const b = Object.assign(w.spawn(type, 0, x, y), { exts: ['relais', 'porte', 'concentrateur', 'observatoire', 'observation'] });
+  const target = { isdaris: 'archer', z: 'quadripode', dieux: 'thor', humains: 'serf' }[camp];
   w.spawn(target, 0, x + 3 * FP, y);
   w.step([]);
   const read = () => (card(w, [b]) as { ability?: string; dial?: number; dialSec?: number }[]).find((c) => c.ability === power)!;
@@ -321,6 +323,21 @@ it.each(REAL_RESTS)('the dial and its seconds follow the sim’s own rest from t
   }
   expect(last).toBeLessThan(0.01);
   expect(Math.abs(w.tick - at - ticks(seconds))).toBeLessThanOrEqual(2);
+});
+
+// Adrien 29/12, Q133: 1 s before it may take off again, on that button alone; in the air it is a unit, with no dial.
+it('a Caserne volante just landed shows the dial on its take-off for a second, its Refuge ready', () => {
+  const w = createMatch(['humains', 'z']);
+  const [x, y] = [40 * FP + FP / 2, 60 * FP + FP / 2];
+  const b = w.spawn('casernevol', 0, x, y);
+  const dials = () => (card(w, [b]) as { ability?: string; dialSec?: number }[]).filter((c) => c.dialSec !== undefined).map((c) => [c.ability, c.dialSec]);
+  b.abilityCd = ticks(1);
+  expect(dials()).toEqual([]);
+  b.abilityCd = 0;
+  for (let i = 0; i < ticks(3) && b.def.kind === 'unit'; i++) w.step(i ? [] : [{ player: 0, kind: 'ability', ids: [b.id], name: 'atterrissage', x, y }]);
+  expect(dials()).toEqual([['envol', 1]]);
+  for (let i = 0; i < ticks(1); i++) w.step([]);
+  expect(dials()).toEqual([]);
 });
 
 // The Cercle d'énergie shortens the Rappels to come, not the one under way: its dial went back to nothing (720).
