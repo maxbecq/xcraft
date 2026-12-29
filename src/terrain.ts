@@ -3041,8 +3041,9 @@ export const overVoid = (map: GameMap, x: number, z: number) =>
   !!map.chasm?.[Math.min(map.height - 1, Math.max(0, Math.floor(z))) * map.width + Math.min(map.width - 1, Math.max(0, Math.floor(x)))];
 
 /** A short band of land beyond the map's edges, under the edge's fog, fading to black (see fogMaterial). Not playable. */
-/** How far the land beyond a map and its border (withBorder) is carried on flat, its last row's: out of any view. */
-const FAR_OUT = 240;
+/** How far the low ground runs past a border, going dark: the border is as far as a unit at the map's edge sees, nothing is drawn
+ *  for its own sake beyond (the user, 29/12: « Pas besoin d'aller aussi loin. La limite nécessaire : ce qu'une unité collée au bord peut voir. »). */
+const FAR_OUT = 4;
 const bordered = new WeakMap<GameMap, GameMap>();
 
 /** A map with its border round it (map.ts Border), for drawing alone: the border's tiles, the map's own in the middle. */
@@ -3195,7 +3196,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
   mat.onBeforeCompile = (shader, r) => {
     prev?.call(mat, shader, r);
     shader.uniforms.fogMap = { value: fog };
-    shader.uniforms.edgeFade = { value: new Vector2(...(map.border ? [FAR_OUT - 40, FAR_OUT] as const : lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) }; // (a border, and the land beyond it, as lit as the map)
+    shader.uniforms.edgeFade = { value: new Vector2(...(map.border ? [map.border.width, map.border.width + FAR_OUT] as const : lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) }; // (a border, and the land beyond it, as lit as the map)
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')
