@@ -166,7 +166,7 @@ export function moduleRoom(this: World, b: Entity, ext: string): boolean {
 export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, free?: FreeTiles): boolean {
   const m = (DEFS[ext] as UpgradeDef).module;
   if (!m) return true;
-  const at = m.at!; // set for every module once DEFS is built (data.ts, MODULES)
+  const at = m.at;
   const [g, def] = [this.grid, DEFS[m.type] as BuildingDef];
   const level = g.flatLevel(tx, ty);
   for (let y = ty + at[1]; y < ty + at[1] + depthOf(def); y++) for (let x = tx + at[0]; x < tx + at[0] + def.size; x++) if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y))) || g.flatLevel(x, y) !== level) return false;
@@ -187,7 +187,7 @@ export function moduleShut(this: World, b: Entity, ext: string): string {
 /** An extension's research begun: its module's site beside the building, rising as the research goes (operate). */
 export function raiseModule(this: World, b: Entity, ext: string): void {
   const m = (DEFS[ext] as UpgradeDef).module;
-  if (m && this.moduleRoom(b, ext)) this.site(m.type, b.owner, b.tx + m.at![0], b.ty + m.at![1]).host = b.id;
+  if (m && this.moduleRoom(b, ext)) this.site(m.type, b.owner, b.tx + m.at[0], b.ty + m.at[1]).host = b.id;
 }
 
 /** Whether a mineral field lies within HQ_MINERAL_GAP tiles of this footprint (counted tile to tile, 1 next to it);

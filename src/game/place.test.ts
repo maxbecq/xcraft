@@ -63,15 +63,15 @@ describe('a ghost module place taken, as the player knows it (point 370)', () =>
     look();
     const type = 'orbecommandement';
     const [ext, , [dx, dy]] = MODULES[type][0];
-    // A spot out of the player's sight whose first module place is open.
+    // A spot out of the player's sight whose first module place is open, with room for the enemy's building on it.
     let at: [number, number] | undefined;
     for (let ty = w.map.height - 30; !at && ty > 20; ty--) for (let tx = w.map.width - 30; !at && tx > 20; tx--) {
-      if (w.vision[0].tiles[(ty + dy) * w.map.width + tx + dx] !== 0 || !w.moduleRoomAt(tx, ty, ext)) continue;
+      if (w.vision[0].tiles[(ty + dy) * w.map.width + tx + dx] !== 0 || !w.moduleRoomAt(tx, ty, ext) || !w.canPlace('emetteur', tx + dx, ty + dy)) continue;
       at = [tx, ty];
     }
     expect(at).toBeDefined();
     const [tx, ty] = at!;
-    const enemy = w.spawn('emetteur', 1, (tx + dx + 1) * FP, (ty + dy + 1) * FP);
+    const enemy = w.spawn('emetteur', 1, (tx + dx) * FP, (ty + dy) * FP);
     look();
     const known = () => w.moduleRoomAt(tx, ty, ext, (x, y) => unseenTiles(hud as never).has(y * w.map.width + x));
     expect(w.sees(0, enemy)).toBe(false);

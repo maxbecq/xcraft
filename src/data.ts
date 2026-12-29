@@ -294,9 +294,8 @@ export interface UpgradeDef {
    * lost with it; what it unlocks there (units, research, a power) is that building's only.
    */
   host?: string;
-  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES); or, on
-   * the grid of point 321, at a `place` of it, the tiles worked out from the host's size. */
-  module?: { type: string; at?: [number, number]; place?: 2 | 3 | 4 | 6 | 7 | 8 | 9 };
+  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES). */
+  module?: { type: string; at: [number, number] };
 }
 
 /**
@@ -666,34 +665,21 @@ export const RESERVE_SHIFT = 0.15;
 
 /** What each thing is; its numbers come from balance.json (merged into DEFS below). */
 /**
- * Point 321 (équilibreur 12/12, « modif générales v3 »): an Orbe de commandement or a Trône stands at 5 of a tic-tac-toe
- * grid, its extensions' modules always at 3, 7 or 9. Provisional (the user has not settled them, 14/12): modules 2 by 2
- * tiles, 1-2-3 to the north (smaller y), 7-8-9 to the south, each module at its corner touching the building's. Change
- * them here. The Portail's sit on tiles of their own instead, on its hexagonal platforms (backlog 459, the user 22/12):
- * its Laboratoire on 1 tile to the north, its Miniportail on 1 by 2 at the south of its east side, its Cuve génétique the
- * same to the west: 14 tiles in all; a departure from the mail's 3, 7 and 9. The Trône's keep 3, 7 and 9 on 1 tile each,
- * its own corner tiles, under their drawing (backlog 702, Adrien 28/12, Q123 A): it blocks those three no longer (leavesTile). The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
- * emplacements 2, 6 et 8 »; a departure from the mail, as the Psycho-assembleur's); on a side longer than the module,
- * the half tile left over goes round the building the same way (north eastward, east southward, south westward, west northward).
+ * Point 321 (équilibreur 12/12, « modif générales v3 »): the extensions of the Orbe de commandement, the Trône and the
+ * Portail are modules at fixed places round their building, each on the tiles it is drawn on. The Portail's (backlog 459,
+ * the user 22/12), the Psycho-assembleur's and the Orbe's (backlog 698, the user 29/12) stand alike round 3 by 3 tiles: one
+ * on 1 tile to the north, one on 1 by 2 at the south of the east side, one the same to the west: 14 tiles in all; a
+ * departure from the mail's 3, 7 and 9. The Trône's keep 3, 7 and 9 on 1 tile each, its own corner tiles (backlog 702,
+ * Adrien 28/12, Q123 A): it blocks those three no longer (leavesTile).
  */
-export const GRID_MODULE_SIZE = 2;
-/** The hosts whose extensions sit on that grid: their modules outlive them, idle, and hook onto the same type rebuilt
+/** The hosts of point 321: their modules outlive them, idle, and hook onto the same type rebuilt
  * in the same place (point 321); a Bouclier de plasma on one of the group covers all of it. */
 export const GRID_HOSTS = ['orbecommandement', 'trone', 'portail'];
 /** The hosts whose finished modules outlive them, idle, and hook onto the same type rebuilt in the same place: the grid's,
  * and the Psycho-assembleur's (backlog 385, Adrien 19/12, Q21: its Totem keeps its research queue, paused). */
 export const REHOOK_HOSTS = [...GRID_HOSTS, 'nanoassembleur'];
-/** A grid place's module, from the host's first tile, for a host `hostSize` tiles wide. */
-function gridAt(place: 2 | 3 | 4 | 6 | 7 | 8 | 9, hostSize: number): [number, number] {
-  const [lo, hi] = [Math.floor((hostSize - GRID_MODULE_SIZE) / 2), Math.ceil((hostSize - GRID_MODULE_SIZE) / 2)];
-  if (place === 2) return [hi, -GRID_MODULE_SIZE];
-  if (place === 6) return [hostSize, hi];
-  if (place === 8) return [lo, hostSize];
-  if (place === 4) return [-GRID_MODULE_SIZE, lo];
-  return [place === 7 ? -GRID_MODULE_SIZE : hostSize, place === 3 ? -GRID_MODULE_SIZE : hostSize];
-}
-/** A grid module (point 321): a building of its own at its place beside its host, raised by its extension. */
-function gridModule(name: string, ext: string, size = GRID_MODULE_SIZE, depth?: number): object {
+/** A module of theirs: a building of its own at its place beside its host, raised by its extension. */
+function gridModule(name: string, ext: string, size: number, depth?: number): object {
   return { kind: 'building', name, size, ...(depth && { depth }), warp: true, morphOnly: true, moduleOf: ext, faction: 'isdaris', hotkey: '' };
 }
 
@@ -854,9 +840,9 @@ const BASE: Record<string, object> = {
     researches: ['assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'obusenergetique', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
   },
   // The Orbe de commandement's and the Trône's extensions as modules on their grid (point 321, GRID_HOSTS).
-  modobservatoire: gridModule('Observatoire', 'observatoire'),
-  modpyramide: gridModule('Pyramide', 'pyramide'),
-  modautel: gridModule('Autel', 'autel'),
+  modobservatoire: gridModule('Observatoire', 'observatoire', 1),
+  modpyramide: gridModule('Pyramide', 'pyramide', 1, 2),
+  modautel: gridModule('Autel', 'autel', 1, 2),
   modconcentrateur: gridModule('Concentrateur énergétique', 'concentrateur', 1),
   modporte: gridModule('Porte de déphasage', 'porte', 1),
   modrelais: gridModule('Relais de canon orbital', 'relais', 1),
@@ -928,9 +914,9 @@ const BASE: Record<string, object> = {
   feucirculaire: isd('Feu circulaire', 'F', `Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
   obusenergetique: isd('Obus énergétique', 'B', 'La Baliste plasma gagne le Tir d\u2019obus énergétique.', { totem: 1 }),
   couloir: isd('Couloir temporel', 'C', 'Les Observateurs ouvrent des Portes temporelles, qui partagent une soute de 8 de ravitaillement.', { totem: 1 }),
-  autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', place: 6 }),
-  pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, Béhémoth (avec la Balise et le Trône), et recherches avancées.', 'orbecommandement', { type: 'modpyramide', place: 8 }),
-  observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', place: 2 }),
+  autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', at: [3, 1] }),
+  pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, Béhémoth (avec la Balise et le Trône), et recherches avancées.', 'orbecommandement', { type: 'modpyramide', at: [-1, 1] }),
+  observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', at: [1, -1] }),
   ...upgrades('bouclier', 'Bouclier psychique', 'B', undefined, 'isdaris'),
   robots: isd('Robots améliorés', 'R', `Robots moissonneurs : +${BALANCE.rules.upgrades.robots} attaque, +${BALANCE.rules.upgrades.robots} armure.`),
   cercle: isd("Cercle d'énergie", 'K', `Obélisques : +${BALANCE.rules.upgrades.cercleShield} de bouclier, et leur Rappel se recharge ${BALANCE.rules.rappel.cercleCooldown} s plus vite.`),
@@ -1316,7 +1302,7 @@ for (const [ext, d] of Object.entries(DEFS)) {
   if (d.kind !== 'upgrade' || !up.module || !up.host) continue;
   const host = DEFS[up.host] as BuildingDef;
   Object.assign(DEFS[up.module.type], { cls: host.cls, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
-  (MODULES[up.host] ??= []).push([ext, up.module.type, (up.module.at ??= gridAt(up.module.place!, host.size))]);
+  (MODULES[up.host] ??= []).push([ext, up.module.type, up.module.at]);
 }
 /** Whether a building leaves the tile (dx, dy) of its square to one of its modules (the Trône's three corners, Adrien 28/12,
  * Q123 A): open ground until that module rises. */

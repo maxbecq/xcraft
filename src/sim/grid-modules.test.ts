@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, depthOf, GRID_MODULE_SIZE, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, MODULES } from '../data';
 import { whyNot } from '../game/ergo';
 import { FP } from './fixed';
 import { createMatch } from './setup';
 import type { Entity, World } from './world';
 
-// Point 321 (équilibreur 12/12): the Orbe de commandement's and the Trône's extensions as modules at 3, 7 and 9 of a
-// tic-tac-toe grid round them (1-2-3 north, modules 2 by 2: provisional, data.ts GRID_MODULE_SIZE).
+// Point 321 (équilibreur 12/12): the Orbe de commandement's, the Trône's and the Portail's extensions as modules at fixed
+// places round them, on the tiles they are drawn on (data.ts, MODULES).
 // `round`: so many tiles of open ground all round it too.
 const setup = (type = 'orbecommandement', round = 0) => {
   const w = createMatch(['isdaris', 'humains']);
@@ -40,13 +40,12 @@ const raise = (w: World, b: Entity, ext: string) => {
   research(w, b.id, ext);
   step(w, w.trainTime(b, ext) + 2);
 };
-const S = GRID_MODULE_SIZE;
 
 describe('the Orbe de commandement and the Trône: extensions on the grid (point 321)', () => {
   it.each([
-    // The Orbe's at 2, 6 and 8 (the user 14/12), the half tile left over round the building the same way.
-    ['orbecommandement', 'observatoire', 'modobservatoire', 1, -S, 600],
-    ['orbecommandement', 'pyramide', 'modpyramide', 0, 3, 800],
+    // The Orbe's as the Portail's, on its hexagonal platforms (backlog 698, the user 29/12).
+    ['orbecommandement', 'observatoire', 'modobservatoire', 1, -1, 600],
+    ['orbecommandement', 'pyramide', 'modpyramide', -1, 1, 800],
     ['orbecommandement', 'autel', 'modautel', 3, 1, 800],
     ['trone', 'concentrateur', 'modconcentrateur', 3, 0, 700],
     ['trone', 'porte', 'modporte', 0, 3, 700],
@@ -109,7 +108,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     const [tx, ty] = [b.tx + 10, b.ty];
     const free = MODULES[type].map(([, , [dx, dy]]) => w.canPlace('emetteur', tx + dx, ty + dy));
     // (An Émetteur, 2 by 2, over a place of 1 tile may not fit beforehand: the ground about there, a cliff's foot, minerals.)
-    expect(type === 'orbecommandement' ? free.every(Boolean) : free.some(Boolean)).toBe(true);
+    expect(free.some(Boolean)).toBe(true);
     const site = w.site(type, 0, tx, ty);
     expect(site.buildLeft).toBeGreaterThan(0);
     for (const [, , [dx, dy]] of MODULES[type]) expect(w.canPlace('emetteur', tx + dx, ty + dy)).toBe(false);
@@ -244,6 +243,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
   it.each([
     ['portail', ['miniportail', 'cuvegenetique'], 'phalangiste'],
     ['nanoassembleur', ['balise', 'assembleur'], 'discobole'], // backlog 698: 6 tiles kept before
+    ['orbecommandement', ['autel', 'pyramide'], 'phalangiste'], // backlog 698: 12 tiles kept before
   ] as const)('the %s and the places of its three modules: 14 tiles, no more shut to walkers (backlog 459), two raised at most (708)', (host, exts, unit) => {
     const { w, b } = setup(host);
     const before = w.grid.blocked.slice();
@@ -267,6 +267,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
   it.each([
     ['portail', 'miniportail', 'modminiportail'],
     ['nanoassembleur', 'balise', 'modbalise'],
+    ['orbecommandement', 'autel', 'modautel'],
   ] as const)('%s, a module 1 tile by 2: walked round, reached and struck by its own footprint (backlog 459, 698)', (host, ext, type) => {
     const { w, b } = setup(host);
     raise(w, b, ext);
@@ -291,6 +292,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
   it.each([
     ['portail', ['cuvegenetique', 'laboratoire']],
     ['nanoassembleur', ['assembleur', 'totem']],
+    ['orbecommandement', ['observatoire', 'pyramide']],
   ] as const)('the %s rebuilt in its place takes back its modules of 1 tile and 1 by 2 (backlog 459, 698)', (host, exts) => {
     const { w, b } = setup(host);
     for (const ext of exts) raise(w, b, ext);
