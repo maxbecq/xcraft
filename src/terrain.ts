@@ -1029,6 +1029,18 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
         cliffs.crags = cliffs.short !== undefined ? bridges!.crags : null;
         if (bridgeWalls) bridgeWalls.crags = bridges!.crags;
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin && !spans, basin, jaggy() && walled(map, x, y, e), rampSide(map, x, y, e));
+        // A border's last tile by a chasm run on into the dark: its wall carried on beyond the border as far as its land is
+        // (outskirts: FAR_OUT), the same wall, or the land out there stood over a black gap where the wall stopped
+        // (the user, 29/12: « Il faut le relief sculpté de la falaise. »).
+        if ((map as { flat?: true }).flat && !chasm(x, y) && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy)) {
+          for (const [ox, oy] of [[x === 0 ? -1 : x === map.width - 1 ? 1 : 0, 0], [0, y === 0 ? -1 : y === map.height - 1 ? 1 : 0]]) {
+            if (!(ox || oy) || ox * dx + oy * dy) continue;
+            const top = (v0[0] - v1[0]) * ox + (v0[1] - v1[1]) * oy > 0 ? ta : tb; // (the land out there: as high as the border's end)
+            for (let k = 1; k <= FAR_OUT; k++) {
+              cliffWall(cliffs, new Vector2(p0.x + ox * k, p0.y + oy * k), new Vector2(p1.x + ox * k, p1.y + oy * k), top, top, floorY, floorY, new Vector2(dx, dy), !basin && !spans, basin, jaggy() && walled(map, x, y, e), rampSide(map, x, y, e));
+            }
+          }
+        }
       }
     }
   }
@@ -3264,22 +3276,6 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       for (let k = 0; k < W; k++) (piece(k, -FAR_OUT, k + 1, 0), piece(k, H, k + 1, H + FAR_OUT));
       for (let k = 0; k < H; k++) (piece(-FAR_OUT, k, 0, k + 1), piece(W, k, W + FAR_OUT, k + 1));
       for (const [x, z] of [[-FAR_OUT, -FAR_OUT], [W, -FAR_OUT], [-FAR_OUT, H], [W, H]]) piece(x, z, x + FAR_OUT, z + FAR_OUT);
-      // By a chasm run on into the dark (no piece), a piece's side: rock going down into it, or the land stood on nothing, cut straight where the border's own wall ends
-      // (leaning out: the ground's picture is laid from above, a plumb side would be one smear; begun under the wall's end, no gap behind it).
-      const side = (x0: number, z0: number, x1: number, z1: number, to: Vector3) => {
-        const v = [at(x0, z0), at(x1, z1)];
-        b.quad([v[0][0], v[1][0], ...[v[1], v[0]].map(([q]) => new Vector3(q.x + to.x * 1.6, q.y - JUNGLE_FLOOR - 2, q.z + to.z * 1.6))], [...v.map(([, c]) => c.clone().multiplyScalar(to.x + to.z > 0 ? 2.6 : 1.5)), ...v.map(([, c]) => c.clone().multiplyScalar(to.x + to.z > 0 ? 1.4 : 0.8))], to, true);
-      };
-      for (let k = 0; k < W; k++) for (const [z0, z1, z] of [[-FAR_OUT, 1, 0], [H - 1, H + FAR_OUT, H - 1]]) {
-        if (overVoid(map, k, z)) continue;
-        if (k > 0 && overVoid(map, k - 1, z)) side(k, z0, k, z1, new Vector3(-1, 0, 0));
-        if (k < W - 1 && overVoid(map, k + 1, z)) side(k + 1, z0, k + 1, z1, new Vector3(1, 0, 0));
-      }
-      for (let k = 0; k < H; k++) for (const [x0, x1, x] of [[-FAR_OUT, 1, 0], [W - 1, W + FAR_OUT, W - 1]]) {
-        if (overVoid(map, x, k)) continue;
-        if (k > 0 && overVoid(map, x, k - 1)) side(x0, k, x1, k, new Vector3(0, 0, -1));
-        if (k < H - 1 && overVoid(map, x, k + 1)) side(x0, k + 1, x1, k + 1, new Vector3(0, 0, 1));
-      }
     } else {
       // Beyond the border, tile by tile: a river of lava's own land there (riverLand) cut finer, its bed dug a level down.
       for (let z = -FAR_OUT; z < H + FAR_OUT; z++) {
