@@ -107,6 +107,8 @@ export function pressButton(h: Hud, b: Button): void {
     h.audio.play('error', 0.4);
     anim('denied');
     if (el) showTip(h, el);
+    // A finger's tap on a command at rest: its tooltip stays as a long press's does, not gone at the countdown's next second (716).
+    if (el && h.mobile && (b.reason === RESTING || b.reason === MAT_RESTING) && !h.tip.hidden) h.tipPinned = el;
     return;
   }
   h.audio.play('click');
@@ -560,7 +562,7 @@ export function updateCard(h: Hud): void {
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
   placeMenu(h);
   // A help panel opened by a long press stays over the rebuilt card, on the same command if it is still there.
-  const again = pinned && samePlace(h, pinned);
+  const again = pinned && (samePlace(h, pinned) ?? sameCommand(h, pinned));
   if (again) {
     h.tipPinned = again;
     showTip(h, again);
@@ -578,6 +580,12 @@ export function updateCard(h: Hud): void {
 export function samePlace(h: Pick<Hud, 'card' | 'menu'>, old: HTMLElement): HTMLElement | undefined {
   const same = (e: HTMLElement) => e.dataset.key === old.dataset.key && e.dataset.wkey === old.dataset.wkey && e.getAttribute('aria-label') === old.getAttribute('aria-label');
   return [...h.card.querySelectorAll<HTMLElement>('[data-key]'), ...h.menu.querySelectorAll<HTMLElement>('[data-wkey]')].find(same);
+}
+
+/** The button of the same command though its label changed: a recharge's seconds, or its end (716). */
+export function sameCommand(h: Pick<Hud, 'card'>, old: HTMLElement): HTMLElement | undefined {
+  const what = old.dataset.what;
+  return what ? [...h.card.querySelectorAll<HTMLElement>('[data-what]')].find((e) => e.dataset.what === what && e.dataset.key === old.dataset.key) : undefined;
 }
 
 /** The alternative interface: the building whose commands float in a bubble above it (only buildings of ours picked). */
@@ -657,6 +665,9 @@ function kbdHtml(h: Hud, b: Button): string {
   return (b.icon || b.type) && b.reason?.startsWith('Requiert') ? `<kbd class="lock">${PADLOCK}</kbd>` : `<kbd${label.length > 2 ? ' class="wide"' : ''}>${label}</kbd>`;
 }
 
+/** The command behind a button, whatever its label says at the moment. */
+const whatOf = (b: Button): string => b.ability ?? b.cmd ?? b.type ?? b.icon ?? '';
+
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {
   if (b.blank) return '<div class="cmd-blank" aria-hidden="true"></div>';
   const p = h.world.players[h.player];
@@ -665,7 +676,7 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
   const pic = picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';
-  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}>${kbdHtml(h, b)}${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}">${b.dialSec ? `<b>${b.dialSec}</b>` : ''}</i>` : ''}</button>`;
+  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}"${whatOf(b) ? ` data-what="${whatOf(b)}"` : ''} aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}>${kbdHtml(h, b)}${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}">${b.dialSec ? `<b>${b.dialSec}</b>` : ''}</i>` : ''}</button>`;
 }
 
 const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;

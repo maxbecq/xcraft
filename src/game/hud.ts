@@ -24,7 +24,7 @@ import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
 import { updateGods } from './hud-gods';
 import { AimPreview } from './aim-preview';
 import { uiScale } from '../access';
-import { type Button, buttonOf, buttonsFor, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
+import { type Button, buttonOf, buttonsFor, GRID_CODES, pressButton, pressMenu, sameCommand, samePlace, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
 const TUCK_MS = 2800;
@@ -290,8 +290,11 @@ export class Hud {
       const h: { press: () => void; long: boolean; timer: number } = (held = { press, long: false, timer: 0 });
       h.timer = window.setTimeout(() => {
         h.long = true;
-        this.tipPinned = el;
-        showTip(this, el);
+        // The card may have been rebuilt under the finger (a recharge's countdown): the button as it is now, not the one gone (716).
+        const now = el.isConnected ? el : (samePlace(this, el) ?? sameCommand(this, el));
+        if (!now) return;
+        this.tipPinned = now;
+        showTip(this, now);
         if (this.tip.hidden) this.tipPinned = null;
       }, 300); // short: Safari's own long press on a picture (save / share) comes later
     };

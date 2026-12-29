@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type BuildingDef, DEFS, FACTIONS, type Faction, type UnitDef } from '../data';
-import { FP } from '../sim/fixed';
+import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonsFor, updateCard } = await import('./hud-card');
+const { buttonsFor, showTip, updateCard } = await import('./hud-card');
 
 type Card = { key: string; label: string }[];
 
@@ -189,4 +189,55 @@ it('the forms that walk and the Fusion are greyed for an Élémentaire in the ai
   const mate = w.spawn('elemair', 0, x + FP, y);
   const why = (spell: string) => (card(w, [air, mate]) as { ability?: string; reason?: string }[]).find((b) => b.ability === spell)!.reason;
   expect(['formefeu', 'formeterre', 'fusion', 'formeeau'].map(why)).toEqual([...Array(3).fill('Terrain impraticable'), undefined]);
+});
+
+// Backlog 716 (the user, 29/12): the countdown in the label rebuilt the card each second and the tooltip lost its button.
+it.each([['obelisque', 'rappel'], ['trone', 'canonorbital'], ['artefacterie', 'artendurance'], ['centrek', 'kitdetection']])('phones: the tooltip of a resting power stays open and in place through the countdown (%s)', (type, power) => {
+  vi.stubGlobal('document', { body: { classList: { contains: () => false } } });
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('innerWidth', 844);
+  vi.stubGlobal('innerHeight', 390);
+  Object.assign(globalThis.window, { innerWidth: 844, innerHeight: 390 });
+  const w = createMatch([(DEFS[type] as BuildingDef).faction as Faction, 'humains']);
+  const b = Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { exts: ['relais'], abilityCd: ticks(20) });
+  b.spellCd.canonorbital = w.tick + ticks(20);
+  for (const d of Object.values(DEFS)) if (d.kind === 'upgrade') w.players[0].upgrades[Object.keys(DEFS).find((k) => DEFS[k] === d)!] = 1;
+  for (const need of ['orbecommandement', 'frigg']) w.spawn(need, 0, 80 * FP, 60 * FP);
+  // The card's buttons as the browser makes them of its HTML: new ones at each rebuild, the old ones off the page.
+  const list = { html: '', els: [] as object[] };
+  const net = () => ({ hidden: true, innerHTML: '', style: {} as Record<string, string>, dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false }, querySelector: () => null, querySelectorAll: (): object[] => [], getBoundingClientRect: () => ({ width: 200, height: 60 }) });
+  const cardEl = Object.assign(net(), {
+    querySelectorAll: (sel: string) => {
+      if (list.html !== cardEl.innerHTML) {
+        list.html = cardEl.innerHTML;
+        list.els.forEach((e) => Object.assign(e, { box: { left: 0, top: 0, bottom: 0, width: 0 } }));
+        list.els = [...list.html.matchAll(/<button [^>]*>/g)].map(([tag], i) => {
+          const at = (n: string) => tag.match(new RegExp(` ${n}="([^"]*)"`))?.[1] ?? null;
+          const el = { box: { left: 100 + 50 * i, top: 300, bottom: 340, width: 40 }, dataset: { key: at('data-key') ?? undefined, what: at('data-what') ?? undefined }, getAttribute: at, closest: () => null, getBoundingClientRect: () => el.box };
+          return el;
+        });
+      }
+      return sel === '[data-what]' ? list.els.filter((e) => (e as { dataset: { what?: string } }).dataset.what) : list.els;
+    },
+  });
+  const hud = Object.assign(Object.create(Hud.prototype), {
+    world: w, player: 0, input: { own: () => [b] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, mobile: true, alt: false,
+    selKey: `${b.id}`, menuItems: [], buttons: [], card: cardEl, menu: net(), tip: net(), tipPinned: null, tipHover: null, pressed: { key: '', at: 0, anim: '' }, issue: () => {},
+  });
+  updateCard(hud);
+  const label = () => hud.buttons.find((x: { ability?: string }) => x.ability === power).label as string;
+  const first = label();
+  expect(first).toMatch(/recharge \d+ s/);
+  hud.tipPinned = cardEl.querySelectorAll('[data-key]').find((e) => (e as HTMLElement).getAttribute('aria-label') === first);
+  showTip(hud, hud.tipPinned);
+  const place = { ...hud.tip.style };
+  for (let i = 0; i < ticks(5); i++) {
+    w.tick++;
+    b.abilityCd--;
+    updateCard(hud);
+    expect([hud.tip.hidden, hud.tip.style]).toEqual([false, place]);
+  }
+  expect(label()).not.toBe(first);
+  expect(hud.tip.innerHTML).toContain(label());
+  vi.unstubAllGlobals();
 });
