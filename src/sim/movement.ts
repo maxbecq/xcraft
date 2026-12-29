@@ -1648,7 +1648,11 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   // (the two abreast of its way: one behind the other along it, either side does)
   const abreast = !!c && Math.abs(hx * (c.y - body.y) - hy * (c.x - body.x)) > Math.abs(hx * (c.x - body.x) + hy * (c.y - body.y));
   const away = abreast ? Math.sign(rx * (body.y - c.y) - ry * (body.x - c.x)) : 0;
-  if (away && m.side !== away) [m.side, m.sideStall] = [away, Math.max(0, m.sideStall)];
+  if (away && m.side !== away) {
+    // (that side just found shut, shove: no way past the two there, one round them sought or the order dropped, separate)
+    if (m.sideStall < 0) aimed.set(m, body);
+    [m.side, m.sideStall] = [away, Math.max(0, m.sideStall)];
+  }
   // No room on the other side (or a little held on both): this one is the only way, on along it whatever the cliffs'
   // hold there, never turned to and fro at one spot (shove). Not where the cliffs hold it off by more than its radius,
   // nor on a side with a building or another level (no way, as ever).

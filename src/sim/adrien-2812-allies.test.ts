@@ -237,3 +237,28 @@ describe('a crowd before allies told to hold a corridor (Q121 A)', () => {
     }
   });
 });
+
+describe('two foes standing with no room between them (Q127 a) B), review of 0.9.308', () => {
+  /** `who` sent past foes standing abreast at x = 24, y = `ys`; steps till its move ends, 1 000 ticks at most. */
+  const past = (who: string, y: number, foes: string, ys: number[], map = ground(), set: (w: World, m: Entity) => void = () => {}) => {
+    const w = new World(map, 2);
+    const held = ys.map((v) => tough(w.spawn(foes, 1, 24 * FP, Math.round(v * FP))));
+    const m = tough(w.spawn(who, 0, 15 * FP, Math.round(y * FP)));
+    set(w, m);
+    w.step([{ player: 1, kind: 'hold', ids: held.map((e) => e.id) }, { player: 0, kind: 'move', ids: [m.id], x: 36 * FP, y: Math.round(y * FP) }]);
+    let least = m.y;
+    for (let i = 0; i < 1000 && m.order?.kind === 'move'; i++) (w.step([]), (least = Math.min(least, m.y)));
+    return { m, least };
+  };
+
+  it('one shut on its outer side by a building is gone round on the other foe\'s, never pressed there for good', () => {
+    for (const y of [20, 20.3, 20.5, 20.7]) {
+      const { m } = past('legionnaire', y, 'legionnaire', [20.45, 21.37], ground(), (w) => {
+        for (let x = 18; x <= 30; x++) for (let v = 0; v < 20; v++) w.grid.blocked[v * N + x]++;
+        w.grid.changes++;
+      });
+      expect(m.order).toBeNull();
+      expect(m.x).toBeGreaterThan(34 * FP);
+    }
+  });
+});
