@@ -3881,6 +3881,8 @@ function placeholder(type: string, team: Material): Group {
       // Point 321, provisional till their models are validated: a marble slab on the module's 2 tiles, a cyan line round
       // it, and the shape the piece is known by (its Sculta model: tools/blender/isdaris/sculta/<name>.sculta).
       const w = moduleWidth(type) * 0.9;
+      const line = slabTeamLine(w, team);
+      if (line) g.add(line);
       add(new BoxGeometry(w, 0.18, w), gridMarble, 0, 0.09, 0);
       add(new BoxGeometry(w * 0.92, 0.03, w * 0.92), gridLine, 0, 0.17, 0);
       add(new BoxGeometry(w * 0.86, 0.06, w * 0.86), gridMarble, 0, 0.2, 0);
@@ -3936,6 +3938,27 @@ function socleReach(host: string): number {
   const r = (box.max.x - box.min.x) / 2;
   SOCLE.set(host, r);
   return r;
+}
+const slabLines = new Map<number, BufferGeometry>();
+/** The player's line round a placeholder slab `w` wide: the Totem's (sources-3d/isdaris-liseres-687, validated 28/12), as
+ * thick and as little haloed on screen, GRID_SCALE undone. A plain box: only its rim comes out of the slab's walls. */
+function slabTeamLine(w: number, team: Material): Mesh | null {
+  const ti = teamMaterials.indexOf(team as MeshStandardMaterial);
+  if (!teamGlow[ti]) return null;
+  const k = 0.2 / GRID_SCALE; // the halo swells in the node's own units
+  let geo = slabLines.get(w);
+  if (!geo) {
+    const side = (w + 0.008 / GRID_SCALE) / k;
+    slabLines.set(w, (geo = new BoxGeometry(side, 0.2, side)));
+    SHARED.add(geo);
+  }
+  const line = new Mesh(geo, teamGlow[ti]);
+  line.scale.setScalar(k);
+  line.position.y = 0.115;
+  const halo = new Mesh(haloShape(geo), veinHalo[ti]);
+  halo.userData.noPick = true;
+  line.add(halo);
+  return line;
 }
 function gridSeat(g: Group, type: string): void {
   const [host, at] = Object.entries(MODULES).flatMap(([h, list]) => list.filter(([, m]) => m === type).map(([, , a]) => [h, a] as const))[0] ?? [];
