@@ -123,6 +123,13 @@ describe("the Portail's empty platforms", () => {
     if (type !== 'modcuvegenetique') expect(b.max.x).toBeCloseTo(Math.max(...xs), 1);
     expect(b.max.z).toBeCloseTo(Math.max(...zs), 1);
   });
+  // The Trône's (backlog 698): each module's sides away from the Trône; its link runs the other way.
+  it.each([['modconcentrateur', 1, -1], ['modporte', -1, 1], ['modrelais', 1, 1]] as const)('lies where %s stands', (type, x, z) => {
+    const b = bounds(`public/models/${type}-meshy.glb`);
+    const far = (axis: 0 | 1, sign: number) => sign * Math.max(...HEXES[type].map((p) => p[axis] * sign));
+    expect(x > 0 ? b.max.x : b.min.x).toBeCloseTo(far(0, x), 1);
+    expect(z > 0 ? b.max.z : b.min.z).toBeCloseTo(far(1, z), 1);
+  });
 });
 
 describe('the selection ring of a Z unit on the ground', () => {

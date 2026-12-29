@@ -10,6 +10,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 // footprint: the widest side, in tiles; sunk: how deep its foundation goes under the ground, in tiles; yaw: degrees about +Y to bring the façade to +Z.
 const MODELS = {
   // The Portail and its three modules come from sources-3d/isdaris-portail-459/portail_hex.py since backlog 459: already in tiles, only compressed.
+  // The Trône and its three since backlog 698: sources-3d/isdaris-orbe-trone-hex-698/hex.py cuts the models below, then jeu.mjs names their materials.
   trone: { footprint: 3.9, yaw: -45 }, // modelled turned 45° for its board's three-quarter view; size 4
   obelisque: { footprint: 3.9, sunk: 0.42 }, // its terrace narrowed (605, the user, 27/12), the needle at the size it had at 4.7; size 4
   orbe: { footprint: 1.6 }, // the Orbe plasma, a unit now (orbemob, drawn with orbe's model); 2.0 high, the old one 1.73

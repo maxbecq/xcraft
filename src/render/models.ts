@@ -15,7 +15,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, GRID_MODULE_SIZE, isGod, LOOKS, MODULES, RESERVE_SHIFT } from '../data';
+import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, isGod, LOOKS, MODULES, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -505,9 +505,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'transporteur',
   // the Porte temporelle, point 415 piste 3 (the user, 21/12): tools/blender/isdaris/portetemporelle.py; its shards orbit (life.ts)
   'portetemporelle',
-  // the Trône's grid modules validated by the user (point 321, 14/12): DA Isdaris's Sculta models (tools/meshy/extgrid.sh);
-  // the Orbe's and the Porte de déphasage wait for theirs (placeholder below)
-  'modrelais', 'modconcentrateur',
+  // the Trône's modules on hexagons set into its socle (point 698, the user 29/12: « Tout OK pour le trône. »):
+  // sources-3d/isdaris-orbe-trone-hex-698/hex.py; the Orbe's wait for theirs (placeholder below)
+  'modrelais', 'modconcentrateur', 'modporte',
   // and the Isdaris units cut in Sculta from their boards and validated by the user (14/12: Baliste, Dragon, Observateur,
   // Voyageur, Chimère; claude/isdaris-sculta-1412), lightened for the game by tools/blender/isdaris/sculta-jeu.py: their
   // marble, team blue and cyan lines named for fableLights, the old Blender ones kept as <type>.glb
@@ -3921,23 +3921,17 @@ function placeholder(type: string, team: Material): Group {
       break;
     }
     case 'modpyramide':
-    case 'modporte':
     case 'modobservatoire':
     case 'modautel': {
       // Point 321, provisional till their models are validated: a marble slab on the module's 2 tiles, a cyan line round
       // it, and the shape the piece is known by (its Sculta model: tools/blender/isdaris/sculta/<name>.sculta).
-      const w = moduleWidth(type) * 0.9;
+      const w = (DEFS[type] as BuildingDef).size * 0.9;
       const line = slabTeamLine(w, team);
       if (line) g.add(line);
       add(new BoxGeometry(w, 0.18, w), gridMarble, 0, 0.09, 0);
       add(new BoxGeometry(w * 0.92, 0.03, w * 0.92), gridLine, 0, 0.17, 0);
       add(new BoxGeometry(w * 0.86, 0.06, w * 0.86), gridMarble, 0, 0.2, 0);
       if (type === 'modpyramide') add(new ConeGeometry(w * 0.52, 1.1, 4), gridMarble, 0, 0.78, 0).rotation.y = Math.PI / 4;
-      if (type === 'modporte') {
-        for (const x of [-0.42, 0.42]) add(new BoxGeometry(0.26, 1.3, 0.3), gridMarble, x * w * 0.6, 0.88, 0);
-        add(new BoxGeometry(w * 0.72, 0.18, 0.34), gridMarble, 0, 1.6, 0);
-        add(new BoxGeometry(w * 0.42, 1.2, 0.04), gridLine, 0, 0.84, 0);
-      }
       if (type === 'modobservatoire') {
         add(new CylinderGeometry(0.22, 0.38, 1.5, 6), gridMarble, 0, 0.98, 0);
         add(new SphereGeometry(0.22, 16, 10), gridLine, 0, 1.86, 0.06);
@@ -3962,29 +3956,12 @@ function placeholder(type: string, team: Material): Group {
   return g;
 }
 /**
- * Point 321, a grid module drawn as part of its building (the user 14/12). Round the Trône, whose socle is turned an
- * eighth to the tiles: « les orienter dans le même sens que le socle du bâtiment […] le socle des extensions colle le
- * socle du bâtiment principal »; turned as it, and pulled in from its corner till the two socles touch (the corner's
- * tiles stay the module's: the building's own corner, between them, is empty ground). Round the Orbe: « une liaison
- * entre les socles et le socle du bâtiment. Cette liaison appartiendra aux extensions »: a marble slab from the module
- * to the Orbe's, in its model, so it rises and falls with it.
+ * Point 321, a grid module drawn as part of its building (the user 14/12). Round the Orbe: « une liaison entre les
+ * socles et le socle du bâtiment. Cette liaison appartiendra aux extensions »: a marble slab from the module to the
+ * Orbe's, in its model, so it rises and falls with it. The Portail's and the Trône's bring their own.
  */
-const SOCLE = new Map<string, number>();
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
-/** The tiles across a module's slab is drawn for: its own; the Trône's, on one tile each (backlog 527), as on two. */
-export const moduleWidth = (type: string): number => (MODULES.trone.some(([, m]) => m === type) ? GRID_MODULE_SIZE : (DEFS[type] as BuildingDef).size);
-/** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
-function socleReach(host: string): number {
-  const known = SOCLE.get(host);
-  if (known !== undefined) return known;
-  const t = templates.get(host);
-  const box = t && new Box3().setFromObject(t);
-  if (!box || box.isEmpty()) return (DEFS[host] as BuildingDef).size / 2;
-  const r = (box.max.x - box.min.x) / 2;
-  SOCLE.set(host, r);
-  return r;
-}
 const slabLines = new Map<number, BufferGeometry>();
 /** The player's line round a placeholder slab `w` wide: the Totem's (sources-3d/isdaris-liseres-687, validated 28/12), as
  * thick and as little haloed on screen, GRID_SCALE undone. A plain box: only its rim comes out of the slab's walls. */
@@ -4009,8 +3986,8 @@ function slabTeamLine(w: number, team: Material): Mesh | null {
 function gridSeat(g: Group, type: string): void {
   const [host, at] = Object.entries(MODULES).flatMap(([h, list]) => list.filter(([, m]) => m === type).map(([, , a]) => [h, a] as const))[0] ?? [];
   if (!host || !at) return;
-  // The Portail's modules, made in tiles round it, their platforms set into its socle (backlog 459): drawn as they are.
-  if (host === 'portail') return;
+  // The Portail's and the Trône's modules, made in tiles round it, their platforms set into its socle (backlog 459, 698): drawn as they are.
+  if (host === 'portail' || host === 'trone') return;
   const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
   // The building's middle seen from the module's, in tiles (x, then y as the world's z).
   const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + depthOf(DEFS[type] as BuildingDef) / 2)];
@@ -4024,20 +4001,6 @@ function gridSeat(g: Group, type: string): void {
   seat.add(...g.children);
   seat.scale.setScalar(GRID_SCALE);
   g.add(seat);
-  const reach = socleReach(host);
-  if (host === 'trone') {
-    seat.rotation.y = Math.PI / 4;
-    seat.updateMatrixWorld(true);
-    const box = new Box3().setFromObject(seat);
-    // Both socles diamonds on the tiles: touching when the middles are their two reaches apart, counted along x then y.
-    const d = (reach + (box.max.x - box.min.x) / 2) / 2;
-    seat.position.set(hx - Math.sign(hx) * d, 0, hz - Math.sign(hz) * d);
-    // Linked to the socle in marble as round the Orbe (the user 15/12: a thread of sand stayed between them): in the
-    // seat's turned, scaled frame, where the building's middle lies along one of its axes.
-    const [wx, wz, c] = [Math.sign(hx) * d, Math.sign(hz) * d, Math.SQRT1_2];
-    seat.add(gridLink(moduleWidth(type), ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
-    return;
-  }
   g.add(gridLink(ms, hx, hz, GRID_SCALE));
 }
 /**
@@ -4092,9 +4055,6 @@ export function moduleLink(type: string): Object3D | null {
   const g = model(type, teamMaterials[0]);
   const link = g.getObjectByName('grid_liaison');
   if (!link) return null;
-  // Out of the seat it may sit in (the Trône's), into the model's own frame.
-  g.updateMatrixWorld(true);
-  link.matrixWorld.decompose(link.position, link.quaternion, link.scale);
   link.removeFromParent();
   free(g); // the rest only measured: its placeholder parts go
   return link;

@@ -12,7 +12,7 @@ import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { type Materialising, materialise, materialiseEnd, materialiseStep } from './materialise';
-import { gridLine, gridMarble, moduleLink, moduleSeat, moduleWidth, templates } from './models';
+import { gridLine, gridMarble, moduleLink, moduleSeat, templates } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -142,14 +142,20 @@ function mark(side: number, ext: string): Group {
  * module's own.
  */
 const hex = (cx: number, cz: number, corner: (k: number) => [number, number]) => [0, 1, 2, 3, 4, 5].map((k): [number, number] => [cx + corner(k)[0], cz + corner(k)[1]]);
-const regular = (k: number): [number, number] => [(1.6 / Math.sqrt(3)) * Math.cos((k * Math.PI) / 3), (1.6 / Math.sqrt(3)) * Math.sin((k * Math.PI) / 3)];
+const regular = (k: number, inner = 0.8): [number, number] => [((2 * inner) / Math.sqrt(3)) * Math.cos((k * Math.PI) / 3), ((2 * inner) / Math.sqrt(3)) * Math.sin((k * Math.PI) / 3)];
+const small = (k: number) => regular(k, 0.55);
 export const HEXES: Record<string, [number, number][]> = {
   modminiportail: hex(-0.424, 0.2, regular),
   modcuvegenetique: hex(0.424, 0.2, regular),
+  // The Trône's (backlog 698, sources-3d/isdaris-orbe-trone-hex-698/hex.py).
+  modconcentrateur: hex(-0.135, 0.05, small),
+  modporte: hex(0.135, -0.05, small),
+  modrelais: hex(-0.135, -0.05, small),
   modlaboratoire: hex(0, 0.3, (k) => ([[0, 0.8], [0.5, 0.4], [0.5, -0.4], [0, -0.8], [-0.5, -0.4], [-0.5, 0.4]] as [number, number][])[k]),
 };
-/** An empty platform of that contour: a low slab, a cyan line just in from its edge, a raised top and the sign on it. */
-function hexMark(poly: [number, number][], ext: string): Group {
+/** An empty platform of that contour: a low slab, a cyan line just in from its edge, a raised top and the sign on it;
+ * `to`: linked in marble to its building's middle there, as the module will be (hex.py `pont`). */
+function hexMark(poly: [number, number][], ext: string, to?: [number, number]): Group {
   const g = new Group();
   const [cx, cz] = [0, 1].map((i) => poly.reduce((s, p) => s + p[i], 0) / 6);
   const reach = Math.hypot(poly[0][0] - cx, poly[0][1] - cz) * (Math.sqrt(3) / 2);
@@ -158,6 +164,9 @@ function hexMark(poly: [number, number][], ext: string): Group {
   const prism = (inset: number, y0: number, y1: number, m: Material, hole?: number) => {
     const shape = outline(inset);
     if (hole) shape.holes.push(outline(hole));
+    raise(shape, y0, y1, m);
+  };
+  const raise = (shape: Shape, y0: number, y1: number, m: Material) => {
     const o = new Mesh(new ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false }).rotateX(-Math.PI / 2), m);
     o.position.y = y0;
     o.castShadow = o.receiveShadow = m !== gridLine;
@@ -167,7 +176,21 @@ function hexMark(poly: [number, number][], ext: string): Group {
   prism(0.01, 0, 0.14, gridMarble);
   prism(0.02, 0.14, 0.17, gridLine, 0.07);
   prism(0.12, 0.14, 0.26, gridMarble);
-  const glyph = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), sign(ext));
+  if (to) {
+    const far = Math.hypot(to[0] - cx, to[1] - cz), [ux, uz] = [(to[0] - cx) / far, (to[1] - cz) / far];
+    // Where the line `w` across comes to the Trône's own cyan line (its socle's contour, half 1.4 each way): the bridge's stops there.
+    const edge = (w: number) => Math.max(0, ...[[0, 1], [1, 0.5], [1, -0.5]].flatMap(([nx, nz]) => [1, -1].map((s) => {
+      const [out, toward] = [s * (nx * (cx - uz * w - to[0]) + nz * (cz + ux * w - to[1])) - 1.38, -s * (nx * ux + nz * uz)];
+      return out > 0 && toward > 0 ? out / toward : 0;
+    })));
+    // From the platform's middle to under the building's socle, from `a` to `b` across; a hair under the levels it meets.
+    const strip = (a: number, b: number, la = 1, lb = 1) => new Shape().setFromPoints([[0, a], [la, a], [lb, b], [0, b]].map(([l, w]) => new Vector2(cx + ux * l - uz * w, -(cz + uz * l + ux * w))));
+    raise(strip(-0.26, 0.26), 0, 0.138, gridMarble);
+    for (const s of [-1, 1]) raise(strip(s * 0.2, s * 0.25, edge(s * 0.2), edge(s * 0.25)), 0.138, 0.16, gridLine);
+    raise(strip(-0.18, 0.18), 0.138, 0.255, gridMarble);
+  }
+  const across = to ? 0.68 : 1; // the Trône's platforms, 0.55 from middle to side against the Portail's 0.8
+  const glyph = new Mesh(new PlaneGeometry(across, across).rotateX(-Math.PI / 2), sign(ext));
   glyph.position.set(cx, 0.27, cz);
   glyph.userData.glyph = true;
   glyph.name = 'glyph';
@@ -252,7 +275,7 @@ export class ModulePlaces {
         const seat = new Group();
         seat.applyMatrix4(moduleSeat(type));
         seat.position.y = 0; // on the ground, whatever the model's own lift
-        seat.add(HEXES[type] ? hexMark(HEXES[type], ext) : mark(moduleWidth(type) * 0.9, ext));
+        seat.add(HEXES[type] ? hexMark(HEXES[type], ext, b.type === 'trone' ? [b.tx + (b.def as BuildingDef).size / 2 - x, b.ty + (b.def as BuildingDef).size / 2 - z] : undefined) : mark(size * 0.9, ext));
         g.add(seat);
         // Linked to the building from the start, as the module will be, by the module's own link (the user 15/12:
         // « Les plates-formes doivent déjà être reliées au bâtiment principal », then « reliées en marbre »).
