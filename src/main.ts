@@ -89,6 +89,8 @@ import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MUL
 import { askPersist, registerWorker } from './storage';
 import { doneHd, fetchHd, initHd } from './render/hd';
 import { keepPicks } from './render/picks';
+import { thinShadowMap } from './render/shadowdepth';
+import { castDepth } from './render/unit-shade';
 import { offerHd } from './game/hdoffer';
 
 /** The game just played has been kept as the last game. */
@@ -376,6 +378,7 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
 // The shadow box follows the camera, so shadows stay crisp.
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
+if (GFX.shadows && castDepth(biome) === undefined) thinShadowMap(sun.shadow);
 scene.add(sun, sun.target);
 if (pools) pools.sunShadow = sun.shadow;
 await breathe();

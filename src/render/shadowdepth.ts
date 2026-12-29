@@ -1,4 +1,4 @@
-import { type InstancedMesh, type Material, type Mesh, MeshDepthMaterial, type Object3D, type SkinnedMesh } from 'three';
+import { DepthTexture, type DirectionalLightShadow, type InstancedMesh, LessEqualCompare, LinearFilter, type Material, type Mesh, MeshDepthMaterial, type Object3D, RedFormat, type SkinnedMesh, UnsignedIntType, WebGLRenderTarget } from 'three';
 import { signCast } from './unit-shade';
 
 type Shown = Material & { map?: unknown; alphaMap?: unknown; displacementMap?: unknown; wireframe?: boolean };
@@ -18,6 +18,17 @@ const kindOf = (o: Mesh) =>
 /** Whether the units sign their shadows (the Thermes, unit-shade.ts): their depth materials are then theirs alone. */
 let signed = false;
 export const signUnitCasts = () => void (signed = true);
+
+/** The shadow map as three makes it (PCFShadowMap), but for its colour, filled and never read: one byte a point, not four
+ * (48 MB less at 4096, backlog 680). Not where the units sign their shadows in that colour (unit-shade.ts castDepth). */
+export function thinShadowMap(shadow: DirectionalLightShadow): void {
+  const { x, y } = shadow.mapSize;
+  const depthTexture = new DepthTexture(x, y, UnsignedIntType);
+  depthTexture.compareFunction = LessEqualCompare;
+  depthTexture.minFilter = depthTexture.magFilter = LinearFilter;
+  shadow.map = new WebGLRenderTarget(x, y, { format: RedFormat, depthTexture });
+  shadow.camera.updateProjectionMatrix(); // as three does when it makes the map
+}
 
 export function depthFor(o: Mesh, m: Shown, scenery = false): MeshDepthMaterial {
   const sign = signed && !scenery, kind = kindOf(o) + (sign ? 16 : 0);

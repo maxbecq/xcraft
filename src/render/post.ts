@@ -189,7 +189,11 @@ export class Post {
     }
     composer.addPass(new OutputPass());
     if (bloom instanceof LightBloom) bloom.addTo((composer.passes[composer.passes.indexOf(bloom) + 1] as ShaderPass).material);
-    if (!light) composer.addPass(new SMAAPass());
+    if (!light) {
+      const smaa = new SMAAPass();
+      shareScratch(this.ao, smaa);
+      composer.addPass(smaa);
+    }
     this.composer = composer;
   }
 
@@ -280,6 +284,16 @@ export class Post {
     }
     keepPrograms(this.renderer);
   }
+}
+
+/** The smoothing works in the occlusion's two work pictures, of the same size and kind: the occlusion is laid over the
+ * frame long before, and nothing reads them after (64 MB less on a big screen, backlog 680). */
+export function shareScratch(ao: GTAOPass, smaa: SMAAPass): void {
+  const { gtaoRenderTarget: a, pdRenderTarget: b } = ao as unknown as Record<string, WebGLRenderTarget>;
+  const s = smaa as unknown as Record<'_edgesRT' | '_weightsRT', WebGLRenderTarget> & Record<'_uniformsWeights' | '_uniformsBlend', Record<string, { value: unknown }>>;
+  [s._edgesRT, s._weightsRT] = [a, b];
+  s._uniformsWeights.tDiffuse.value = a.texture;
+  s._uniformsBlend.tDiffuse.value = b.texture;
 }
 
 /** Draws `mesh` cut by its own material's clipping planes when the override material `normal` stands in for it (the

@@ -1,4 +1,4 @@
-import { type Camera, DepthTexture, type Light, MeshBasicMaterial, type Object3D, type Material, type Mesh, type Scene, Vector2, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { type Camera, DepthTexture, type Light, MeshBasicMaterial, type Object3D, type Material, type Mesh, RedFormat, type Scene, Vector2, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { TEAM_COLORS } from './models';
 import { onPalette } from '../access';
@@ -16,15 +16,15 @@ const used = new Set<number>();
 /** Past the sides' layers (1 to 8) and below models.ts MEASURED_ONLY (31). */
 const BUILDINGS = 30;
 
-/** The buildings' depth, sized to the target drawn into. */
-const depth = new WebGLRenderTarget(1, 1, { depthBuffer: true, depthTexture: new DepthTexture(1, 1) });
+/** The buildings' depth, sized to the target drawn into (its colour, never read, the lightest there is). */
+const depth = new WebGLRenderTarget(1, 1, { format: RedFormat, depthTexture: new DepthTexture(1, 1) });
 const behind = { tBuild: { value: depth.depthTexture }, uSize: { value: new Vector2(1, 1) } };
 const depthOnly = new MeshBasicMaterial({ colorWrite: false });
 
 /** Scenery that hides units and buildings both (the Sanctuary's round arch): its own depth, the buildings cut by it. */
 const GATES = 29;
 let gates = false;
-const gateDepth = new WebGLRenderTarget(1, 1, { depthBuffer: true, depthTexture: new DepthTexture(1, 1) });
+const gateDepth = new WebGLRenderTarget(1, 1, { format: RedFormat, depthTexture: new DepthTexture(1, 1) });
 const throughGate = { tBuild: { value: gateDepth.depthTexture }, uSize: behind.uSize };
 /** Each side's buildings again, on a layer of their own (21 to 28), drawn in its colour where a gate hides them. */
 const builtLayer = (owner: number) => 20 + layerOf(owner);
