@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KIT } from '../data';
 import type { Dir, GameMap } from '../map';
 import { FP, ticks } from './fixed';
 import { type Entity, World } from './world';
@@ -272,5 +273,22 @@ describe('two foes standing with no room between them (Q127 a) B), review of 0.9
       };
       expect(sent(24)).toBe(sent(34));
     }
+  });
+
+  it('a socle with the Patte ultramécanique goes round them as any other, or drops its move where they shut the way', () => {
+    const patte = (_: World, m: Entity) => void (m.support |= KIT.patte);
+    for (const n of [2, 3, 5, 9])
+      for (const y of [24, 24.13]) {
+        const { m } = past('quadripode', y, 'legionnaire', Array.from({ length: n }, (_, i) => 24 + (i - (n - 1) / 2) * 0.77), ground(), patte);
+        expect([n, y, m.order, m.x > 34 * FP]).toEqual([n, y, null, true]);
+      }
+    // Four across a way between buildings: no way past.
+    const { m } = past('quadripode', 24.1, 'legionnaire', [23.36, 24.12, 24.88, 25.64], ground(), (w, m) => {
+      for (let x = 20; x <= 28; x++) for (let v = 0; v < N; v++) if (v < 23 || v > 25) w.grid.blocked[v * N + x]++;
+      w.grid.changes++;
+      patte(w, m);
+    });
+    expect(m.order).not.toMatchObject({ kind: 'move' });
+    expect(m.x).toBeLessThan(24 * FP);
   });
 });

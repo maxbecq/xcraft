@@ -1141,9 +1141,11 @@ export function separate(this: World): void {
       // None: pushed at once (a melee queue on a ramp a tile wide lost its assault, waiting to).
       if (found) return;
       if (yields) e.barredUntil = this.tick + BARRED;
-      else if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt) {
+      else if (e.goal && !soars(e) && this.tick >= e.detourAt) {
         // None past one told to hold: past every such ally, or the order is dropped (Adrien 27/12, Q104 B).
         const drops = told(e) && bars(this, e, b, posts);
+        // (a climber's way over the cliffs is its own: none but past these)
+        if (climbs(e) && !drops) return;
         const beyond = dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius;
         if (!(beyond || (held && drops)) || !this.planIn(e, () => (found = drops ? this.pastHolders(e, b, posts) : this.detour(e, b)))) return;
         // Not before 2 s, for the way to open meanwhile (Adrien 28/12, Q118 a) B): pressed there till then (below).
@@ -1221,7 +1223,7 @@ const aloft = (e: Entity) => soars(e) || (e.type === 'transporteur' && e.boost >
 /** Told to hold its position, and there. Not a Drone de protection, set so of itself (posedrone) and without legs. */
 const holds = (e: Entity) => e.stand && !walks(e) && (e.def as UnitDef).speed > 0;
 /** On an order its player gave, not a fight it picked itself (attack-moving included) nor work out of the pushes. */
-const told = (e: Entity) => !!e.order && !(e.order.kind === 'build' && (DEFS[e.order.type] as BuildingDef).warp) && !(e.order.kind === 'attack' && e.order.auto) && !(e.order.kind === 'attackMove' && e.order.target) && !(e.order.kind === 'heal' && e.order.auto) && !soars(e) && !climbs(e);
+const told = (e: Entity) => !!e.order && !(e.order.kind === 'build' && (DEFS[e.order.type] as BuildingDef).warp) && !(e.order.kind === 'attack' && e.order.auto) && !(e.order.kind === 'attackMove' && e.order.target) && !(e.order.kind === 'heal' && e.order.auto) && !soars(e);
 /** Sent to strike `b`. */
 const strikes = (a: Entity, b: Entity) => a.order?.kind === 'attack' && a.order.target === b.id;
 /** In a fight: sent to strike, or a foe met on an attack-move. */
@@ -1542,7 +1544,7 @@ export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[
   const holders = foes.length ? [...held.filter((b) => !atOdds(this, e, b)), ...foes] : held;
   // A crowd: no way found for one of them, none for the next from beside it to a point beside the first's, the same
   // ones holding on the same ground: known without the search.
-  const point = !t && !rect && !range && !back && holders.some((c) => c !== body && narrow(this, e, body, c));
+  const point = !t && !rect && !range && !back && !climbs(e) && holders.some((c) => c !== body && narrow(this, e, body, c));
   const stood = holders.reduce((h, b) => (Math.imul(h, 31) + b.id * 7 + b.x * 3 + b.y) | 0, g.changes);
   if (this.noWay.stood !== stood) this.noWay = { stood, from: [] };
   const open = (ax: number, ay: number, bx: number, by: number) => g.lineWalkable(ax, ay, bx, by) && !between(this, e, holders, ax, ay, bx, by);
@@ -1554,7 +1556,7 @@ export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[
   // To a point these shut in, with every tile round it (a way ending beside it will do, below): known without the search,
   // which went over the whole map to find none (18 ms on 256 tiles), as detour.
   const round = (x: number, y: number) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [tileOf(x) + dx, tileOf(y) + dy])).flatMap(([x, y]) => (g.inside(x, y) ? [y * g.width + x] : []));
-  const lost = !t && !rect && !range && g.enclosed(own, [...new Set([...round(goal.x, goal.y), ...round(ox, oy)])], POCKET);
+  const lost = !t && !rect && !range && !climbs(e) && g.enclosed(own, [...new Set([...round(goal.x, goal.y), ...round(ox, oy)])], POCKET);
   try {
     if (lost) g.spared();
     else g.apart(() => {
