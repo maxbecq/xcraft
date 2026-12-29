@@ -391,10 +391,7 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 // Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
 const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
-/** Models on trial: `<type>-<suffix>.glb` in place of `<type>-meshy.glb` once localStorage has `xcraft.essai.<suffix>-<type>`.
- * The Pylône sanglant in the player's colour, its shaft's lines and the light at its foot red (the user, 28/12, point 687). */
-const TRIAL_MODEL: Record<string, string> = { pylonesanglant: 'joueur' };
-const meshyFile = (type: string) => `${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : TRIAL_MODEL[type] && localStorage.getItem(`xcraft.essai.${TRIAL_MODEL[type]}-${type}`) ? TRIAL_MODEL[type] : 'meshy'}.glb`;
+const meshyFile = (type: string) => `${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`;
 /** Seconds the Pylône sanglant's red lights take to swell and fade. */
 const BLOOD_BEAT = 3.2;
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
