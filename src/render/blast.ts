@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, type InterleavedBufferAttribute, Matrix4, Mesh, MirroredRepeatWrapping, type Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
+import { WAVE } from './orbital';
 import { sendFirst } from './sendfirst';
 
 /**
@@ -178,7 +179,7 @@ const Q = new Quaternion();
 const S = new Vector3();
 
 /** A fireball or a puff in the air: where, how fast it rises, its life 0-1 over `span` s, size and growth. */
-type Shape = { kind: 1 | 2; camp: number; p: Vector3; v: Vector3; life: number; span: number; delay: number; size: number; grow: number; seed: number; heat: number };
+type Shape = { kind: 1 | 2; camp: number; p: Vector3; v: Vector3; life: number; span: number; delay: number; size: number; grow: number; seed: number; heat: number; drag?: number };
 type Ground = { mesh: Mesh; t: number };
 
 const hash = (n: number) => {
@@ -332,6 +333,13 @@ export class Blasts {
       const out = round(i, 6, R * (0.15 + 0.17 * Math.random()));
       puff(2, DUST, out, R * 0.1, out.clone().multiplyScalar(1.4 + 0.6 * Math.random()).setY(R * 0.12), 0.5 + 0.3 * Math.random(), 0.05 * Math.random(), R * (0.17 + 0.08 * Math.random()), 1.1, 0);
     }
+    // the wall of dust its shock wave (render/orbital.ts WAVE) rolls out just behind its front, low, slowing as the wave
+    // does; every third billow lit blue by it, soon out
+    for (let i = 0; i < 140; i++) {
+      const blue = i % 3 === 0;
+      const out = round(i, 140, 1), run = R * WAVE.reach * (blue ? 0.88 : 0.87 - 0.2 * Math.random() ** 1.5);
+      this.shapes.push({ kind: 2, camp: blue ? camp : DUST, p: out.clone().multiplyScalar(R * 0.06).add(at).setY(at.y + R * 0.05), v: out.multiplyScalar(run * WAVE.slow), drag: WAVE.slow, life: 0, span: blue ? 0.68 : 1.1 + 0.6 * Math.random(), delay: 0.02, size: R * (0.11 + 0.04 * Math.random()), grow: 0.55, seed: Math.random(), heat: blue ? 2.2 : 0 });
+    }
     // the burnt sand's smoke, a neutral dark grey (blue grey reads lilac over sand): one plume leaning with the wind, its
     // first billows big and quick, the next ever smaller and slower, so that a thin foot still holds it to the ground;
     // all thinning out together, no scrap left alone in the air
@@ -387,7 +395,7 @@ export class Blasts {
       }
       // rising, slowing; the smoke drifting with the wind
       f.p.addScaledVector(f.v, dt);
-      f.v.multiplyScalar(1 - dt * (f.kind === 1 ? 1.2 : f.camp === DUST ? 1.4 : 0.35));
+      f.v.multiplyScalar(1 - dt * (f.drag ?? (f.kind === 1 ? 1.2 : f.camp === DUST ? 1.4 : 0.35)));
       if (f.kind === 2) f.p.x += 0.12 * dt;
       const s = f.size * (1 + f.grow * Math.sqrt(f.life));
       this.quad(f.p, s, s, f.seed, f.life, f.kind, f.camp, f.heat);

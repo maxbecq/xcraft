@@ -1450,7 +1450,7 @@ export class Effects {
     const R = r + 0.35;
     this.groundFx.burst('bind', g, R * 2, 0x5aff6a, exact ? life : life * 1.2);
     this.shafts.add(g, R * 0.95, R * 0.85, 3.4, life, 0x2a9a30, 0xb8ffa0, 0.5);
-    for (let i = 0; i < 40 * this.density; i++) {
+    for (let i = 0; i < 26 * this.density; i++) {
       const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * R;
       const at = g.clone().add(new Vector3(Math.cos(a) * d, 1.4 + Math.random() * 1.8, Math.sin(a) * d));
       this.chips.spawn(at, rnd(0.5).setY(-0.3), life + 1 + Math.random(), 0.06 + Math.random() * 0.04, LEAF_GREENS[i % LEAF_GREENS.length], 1.2, 0.15, g.y, 1.6);
@@ -3360,11 +3360,11 @@ export class Effects {
       const floor = heightAt(this.map, at.x, at.z) + 0.02;
       this.chips.spawn(at.setY(floor + 0.02), new Vector3(Math.cos(a) * v, 1 + Math.random() * 2.2, Math.sin(a) * v), 0.8 + Math.random() * 0.8, 0.02 + Math.random() * 0.035, i % 3 ? 0xb58a4a : 0x4a3a2a, 9, 0.6, floor, 0.8);
     }
-    // its explosion's grains, half of them still hot, thrown up and falling back within the zone
+    // grains its shock wave sweeps out along the ground, half of them still hot
     for (let i = 0; i < 30 * this.density; i++) {
       const a = Math.random() * Math.PI * 2;
-      const v = 0.6 + Math.random() * 1.8;
-      this.chips.spawn(foot.clone().setY(foot.y + 0.3), new Vector3(Math.cos(a) * v, 2 + Math.random() * 2.6, Math.sin(a) * v), 0.6 + Math.random() * 0.4, 0.02 + Math.random() * 0.03, i % 2 ? 0x7a5630 : SPARKS[1][1], 9, 0.5, foot.y);
+      const v = 3 + Math.random() * 3;
+      this.chips.spawn(foot.clone().setY(foot.y + 0.1), new Vector3(Math.cos(a) * v, 0.6 + Math.random() * 0.9, Math.sin(a) * v), 0.6 + Math.random() * 0.4, 0.02 + Math.random() * 0.03, i % 2 ? 0x7a5630 : SPARKS[1][1], 9, 0.5, foot.y);
     }
   }
 
