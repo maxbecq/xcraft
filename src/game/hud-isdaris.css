@@ -613,8 +613,9 @@
 /* The experimental interface: the figures and the buttons on the smoked glass, unreadable straight over sand or snow. */
 :root body.isdaris.isdaris.alt:not(.mobile, .attract) :is(.hud-bar, .tools .tool) { background: var(--isd-fume); }
 :root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-bar { padding-inline: 16px; }
-/* Its sheet in Orbitron (721, the user 29/12: « Toute la fiche »): its letters smaller, being wider, on lines as high as before. */
-:root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-panel { font: 600 13px/18px var(--isd-font); }
+/* Its sheet in Orbitron (721, the user 29/12: « Toute la fiche »): its letters smaller, being wider, on lines as high as before;
+   not bold under the name, so that it reads first (« expérimental A »). */
+:root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-panel { font: 400 13px/18px var(--isd-font); }
 :root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-panel .name { font: 400 15px/19px var(--isd-font); letter-spacing: 0.04em; }
 
 /* The production panel, computers: the same smoked glass, its cells edged in light. */
