@@ -909,6 +909,8 @@ const rounded = new Map<Entity, Entity>();
 const aimed = new Map<Entity, Entity>();
 /** Walkers round a body that is not pushed with no room on the other side this tick (roundBody): kept on theirs (shove). */
 const squeezing = new Set<Entity>();
+/** The units on the ground, standing, this tick (separate). */
+let standing: Entity[] = [];
 /** Walkers sent back from bodies not pushed this tick (pushApart), with those bodies. */
 const pressed = new Map<Entity, Entity[]>();
 /** Walkers sent back from foes this tick (pushApart), with how far in all: no further than their own step (Adrien 25/12). */
@@ -992,6 +994,7 @@ export function separate(this: World): void {
   // Pairs (i, j) in id order whatever the buckets they lie in: bucket by bucket, the order turned with the map, and a
   // scene and its mirror pushed their units apart in different orders, so not to mirror positions.
   const near: number[] = [];
+  const posts = (standing = units.filter((e, i) => !air[i] && !walks(e)));
   // The bodies after `after` (indices) that may touch e, in id order.
   const gather = (e: Entity, i: number, after: number) => {
     const bx = tileOf(e.x) >> 1;
@@ -1050,7 +1053,6 @@ export function separate(this: World): void {
     const len2 = sx * sx + sy * sy;
     if (len2 && back < 0) this.tryMove(e, e.x - idiv(back * sx, len2), e.y - idiv(back * sy, len2));
   }
-  const posts = units.filter((e, i) => !air[i] && !walks(e));
   // Pressed further into a body not pushed than it stood at the tick's start (two of them in a narrow way, each
   // turning it along itself toward the other, let it through: point 367): back where it stood.
   const depth = (e: Entity, b: Entity, x: number, y: number) => e.radius + b.radius - dist(x, y, b.x, b.y);
@@ -1198,6 +1200,7 @@ export function separate(this: World): void {
   squeezing.clear();
   pressed.clear();
   repelled.clear();
+  standing = [];
 }
 
 // A god paused (by an order, or waiting for room in the supply) is not summoning: it is pushed as any unit.
@@ -1472,7 +1475,9 @@ const between = (w: World, e: Entity, holders: Entity[], px = e.px, py = e.py, q
       const to = lx * (qy - b.y) - ly * (qx - b.x);
       if (!from || Math.sign(from) === Math.sign(to)) continue;
       const [x, y] = [px + idiv(mx * from, from - to), py + idiv(my * from, from - to)];
-      if ((x - b.x) * (x - c.x) + (y - b.y) * (y - c.y) <= 0 || dist(x, y, b.x, b.y) < touch(e, b) || dist(x, y, c.x, c.y) < touch(e, c)) return [b, c];
+      // (past the end of two foes, one brushing by is going round them: only into the body; a column jammed there for good)
+      const past = (h: Entity) => dist(x, y, h.x, h.y) < (atOdds(w, e, h) ? h.radius + e.radius - Math.min(h.radius, e.radius) : touch(e, h));
+      if ((x - b.x) * (x - c.x) + (y - b.y) * (y - c.y) <= 0 || past(b) || past(c)) return [b, c];
     }
   return undefined;
 };
@@ -1636,6 +1641,12 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
     const [near, far] = [room(lean), room(-lean)];
     m.side = near <= ROOM || far >= near ? lean : -lean;
   }
+  // One of two foes with no room between them: round it on the side away from the other, never back between the two.
+  const c = stopped(this, m) && atOdds(this, m, body) && blocks(this, m, body) ? standing.find((c) => c !== body && narrow(this, m, body, c) && blocks(this, m, c)) : undefined;
+  // (the two abreast of its way: one behind the other along it, either side does)
+  const abreast = !!c && Math.abs(hx * (c.y - body.y) - hy * (c.x - body.x)) > Math.abs(hx * (c.x - body.x) + hy * (c.y - body.y));
+  const away = abreast ? Math.sign(rx * (body.y - c.y) - ry * (body.x - c.x)) : 0;
+  if (away && m.side !== away) [m.side, m.sideStall] = [away, Math.max(0, m.sideStall)];
   // No room on the other side (or a little held on both): this one is the only way, on along it whatever the cliffs'
   // hold there, never turned to and fro at one spot (shove). Not where the cliffs hold it off by more than its radius,
   // nor on a side with a building or another level (no way, as ever).
@@ -1647,10 +1658,12 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   }
   if (m.squeeze === body.id) squeezing.add(m);
   rounded.set(m, body);
-  // Sent the way its heading does not lean for want of room the other (not by the crowd): its own step along the body
-  // against that side undone too, else it walked back round as far as it was turned, pressed at one spot for good
-  // (backlog 189).
+  // Sent the way its heading does not lean for want of room the other or out from between two foes (not by the crowd):
+  // its own step along the body against that side undone too, else it walked back round as far as it was turned, pressed
+  // at one spot for good (backlog 189).
   const against = idiv((-ry * hx + rx * hy) * m.side, d);
-  const more = against < 0 && squeezing.has(m) ? idiv(-against * m.speed, hd) : 0;
+  // (between two foes, only while against both: back out of the notch)
+  const notch = !!away && dist(m.x, m.y, c!.x, c!.y) < m.radius + c!.radius;
+  const more = against < 0 && (notch || squeezing.has(m)) ? idiv(-against * m.speed, hd) : 0;
   return [idiv(-ry * m.side * (push + more), d), idiv(rx * m.side * (push + more), d)];
 }

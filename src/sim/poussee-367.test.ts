@@ -250,7 +250,7 @@ describe('a column past a foe standing in a pass', () => {
   });
 
   // The same with two of them side by side, where 0.9.303 let all thirty through (it jammed in others, as this does).
-  it.each([['legionnaire', 'legionnaire', 'along', 5, 129], ['creature', 'sphinx', 'along', 3, 108], ['legionnaire', 'legionnaire', 'across', 5, 186], ['nain', 'legionnaire', 'across', 5, 142]] as const)('%s past two %ss %s the pass, %i abreast: no more than a tenth longer than %i ticks', (type, stand, two, abreast, before) => {
+  it.each([['legionnaire', 'legionnaire', 'along', 5, 129], ['creature', 'sphinx', 'along', 3, 108], ['legionnaire', 'legionnaire', 'across', 5, 186], ['nain', 'legionnaire', 'across', 5, 142], ['serf', 'sphinx', 'across', 5, 161]] as const)('%s past two %ss %s the pass, %i abreast: no more than a tenth longer than %i ticks', (type, stand, two, abreast, before) => {
     for (const q of [0, 1, 2, 3]) expect(column(q, type, stand, abreast, two), `turn ${q}`).toBeLessThanOrEqual(before * 1.1);
   });
 
