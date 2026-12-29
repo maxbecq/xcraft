@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
-  type Object3D, RedFormat, RGFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
+  type Object3D, RedFormat, RGBAFormat, RGFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
   Uint32BufferAttribute,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
@@ -1078,7 +1078,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   if (B.ground === 'volcan') {
     basalt(groundMat, map);
     rampFloor(groundMat, map, B.id);
-    if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble); // over the columns' heads, which stopped dead at the brink
+    if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble, map); // over the columns' heads, which stopped dead at the brink
   }
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.ground === 'etrange') { strangeGround(groundMat, map, true); highGround(groundMat, B.id, LEVEL_HEIGHT); rampFloor(groundMat, map, B.id); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
@@ -1246,15 +1246,18 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   const snow = !!wall.ledges && B.id === 'glace', slate = !!wall.ledges && !snow; // what lies on the ledges: the ice planet's snow, or the ground's dust
   // The strange world: a ramp's low sides lay under the ground's own dust, no wall to be seen (the user, 27/12: « il manque des parois latérales bien visibles »).
   const bays = upper ? notchTexture(map) : null;
+  const low = upper ? lowCrest(map) : null;
+  if (low) m.addEventListener('dispose', () => low.dispose());
   if (bays) m.addEventListener('dispose', () => bays.dispose());
   const flanks = B.ground === 'etrange' && map.ramp.some(Boolean) ? rampSides(map, true) : null;
   if (flanks) m.addEventListener('dispose', () => flanks.dispose());
   if (tone) wornBy(m, tone);
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${flanks ? 'flancs' : ''}${upper ? 'hautes' : ''}${key()}`;
+  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${flanks ? 'flancs' : ''}${upper ? 'hautes' : ''}${low ? 'basses' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
+    if (low) shader.uniforms.crestMap = { value: low };
     shader.uniforms.groundMap = { value: ground };
     shader.uniforms.groundTint = { value: tints };
     if (wall.rubble) shader.uniforms.rubbleMap = { value: wallPicture(wall.rubble) };
@@ -1273,7 +1276,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0)${wall.follow && !B.space ? ' * (fuse > 0.0 ? min(1.0, (1.0 - fuse) * 3.0) : 1.0)' : ''} * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${bays ? 'uniform sampler2D notchMap;\n' : ''}${flanks ? `uniform sampler2D rampSides;\n${sideTall('mapSize')}` : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
+      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${low ? 'uniform sampler2D crestMap;\n' : ''}${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${bays ? 'uniform sampler2D notchMap;\n' : ''}${flanks ? `uniform sampler2D rampSides;\n${sideTall('mapSize')}` : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>${wall.follow ? lipGlsl('map') : ''}`)
       .replace(
         '#include <map_fragment>',
@@ -1324,7 +1327,10 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${wall.facets || wall.ledges ? '' : '// Its rounded shoulder from above: from the side the picture was drawn out in streaks across it.\n          rock = mix(rock, texture2D(map, vWall.xz / size.x).rgb * 0.7, smoothstep(0.5, 0.8, wn.y));'}
           ${upper ? `float tall = vWall.y / ${LEVEL_HEIGHT.toFixed(2)};
           gUp = smoothstep(1.3, 1.7, tall);
-          gMatte = smoothstep(1.0, 1.3, tall);` : ''}
+          gMatte = smoothstep(1.0, 1.3, tall);${low ? `
+          float lowUp = texture2D(crestMap, vWall.xz / mapSize).r; // a low chasm's wall: as one two levels up
+          gUp = max(gUp, lowUp * smoothstep(-0.7, -0.3, tall));
+          gMatte = max(gMatte, lowUp * smoothstep(-1.0, -0.7, tall));` : ''}` : ''}
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
@@ -1502,6 +1508,16 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
  * picture (tools/biomes/volcan_haut.py): the ground's shader has no room for one more.
  */
 const brokenCrest = (): boolean => B.ground === 'volcan';
+/** Where a low chasm's brink wears the heights' broken crest (withBorder: round a river of lava's bed, in the map's border), a value by tile; null on a map with none. */
+function lowCrest(map: GameMap): DataTexture | null {
+  const crest = (map as { crest?: Uint8Array }).crest;
+  if (!crest) return null;
+  const t = new DataTexture(crest.map((v) => v * 255), map.width, map.height, RedFormat);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
 /** That rock's colour, its lit planes a little warm, its shaded ones cold. */
 const PAINTED = `
   vec3 painted(float alpha) {
@@ -1519,12 +1535,13 @@ export function dirtyGround(spots: [number, number, number][]): void {
   heapSpots.value.forEach((v, i) => v.set(...(spots[i] ?? ([0, 0, 0] as const))));
 }
 /** The rubble along the cliffs' tops and feet, on the ground (its `fuse`: stoneAt). Chained after untile. */
-function rubbleEdge(m: MeshStandardMaterial, name: string): void {
+function rubbleEdge(m: MeshStandardMaterial, name: string, map?: GameMap): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   const id = B.id;
   const upper = brokenCrest();
-  m.customProgramCacheKey = () => `rubble-${id}-${upper ? 'hautes-' : ''}${key()}`;
+  const low = upper && !!(map as { crest?: Uint8Array } | undefined)?.crest; // (read in the columns' own map, basalt: the ground has no picture to spare)
+  m.customProgramCacheKey = () => `rubble-${id}-${upper ? 'hautes-' : ''}${low ? 'basses-' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.rubbleMap = { value: wallPicture(name) };
@@ -1539,7 +1556,7 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
       .replace('float slab = ', `${B.wall?.follow ? 'n -= smoothstep(0.35, 0.9, vStone) * 0.3;\n        ' : ''}float slab = `)
       .replace('diffuseColor *= texelColor;', `float heap = 0.0;
         for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
-        ${upper ? 'gUp = smoothstep(1.3, 1.7, vLevel);\n        gMatte = gUp * smoothstep(0.0, 0.35, max(vStone, gBank));\n        ' : ''}${B.wall?.follow ? `if (max(gLip, ${B.high ? 'max(vStone, gBank)' : 'vStone'}) > 0.0) texelColor.rgb = mix(texelColor.rgb, lipOver(texelColor.rgb, vGround, max(gLip, ${B.high ? `max(pow(max(vStone, 0.0), ${upper ? 'mix(' : ''}mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))${upper ? ', 1.2, gUp)' : ''}), gBank * 0.72)` : 'vStone'})), max(gLipK, smoothstep(0.0, 0.2, ${B.high ? 'max(vStone, gBank)' : 'vStone'}))); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(max(abs(vStone), ${B.wall?.follow ? 'gScree' : 'max(gScree, gLip)'}), heap * 0.62)) * (1.0 - 0.5 * heap);
+        ${upper ? `gUp = smoothstep(1.3, 1.7, vLevel);\n        ${low ? 'gUp = max(gUp, texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).b);\n        ' : ''}gMatte = gUp * smoothstep(0.0, 0.35, max(vStone, gBank));\n        ` : ''}${B.wall?.follow ? `if (max(gLip, ${B.high ? 'max(vStone, gBank)' : 'vStone'}) > 0.0) texelColor.rgb = mix(texelColor.rgb, lipOver(texelColor.rgb, vGround, max(gLip, ${B.high ? `max(pow(max(vStone, 0.0), ${upper ? 'mix(' : ''}mix(5.0, 1.8, smoothstep(0.2, 0.5, abs(vLevel - 1.0)))${upper ? ', 1.2, gUp)' : ''}), gBank * 0.72)` : 'vStone'})), max(gLipK, smoothstep(0.0, 0.2, ${B.high ? 'max(vStone, gBank)' : 'vStone'}))); else ` : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(max(abs(vStone), ${B.wall?.follow ? 'gScree' : 'max(gScree, gLip)'}), heap * 0.62)) * (1.0 - 0.5 * heap);
         // Up a high ramp, before the plateau's own dark ground: ash and stones as dark as they are, no pale hole between the two.
         // (Less and less to a brink, whose own rock shows.)
         gApron *= 1.0 - smoothstep(0.05, 0.75, max(vStone, gLip) + (gNoise(vGround * 2.7 + 9.0) - 0.5) * 0.4);
@@ -2693,7 +2710,12 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
   const [pic, near] = [basaltPicture(), rimTexture(map)];
   const walls = near.image.data as Uint8Array, inland = inlandOf(map);
   near.dispose();
-  const rim = new DataTexture(Uint8Array.from({ length: walls.length * 2 }, (_, i) => (i % 2 ? inland : walls)[i >> 1]), map.width + 1, map.height + 1, RGFormat);
+  // (With a low chasm's broken crest, lowCrest: a third value, 1 at a point with it on all sides.)
+  const crest = (map as { crest?: Uint8Array }).crest, W = map.width + 1;
+  const low = (i: number) => ([0, 1, W, W + 1].every((d) => { const [x, y] = [(i % W) - (d % W), Math.floor(i / W) - (d >= W ? 1 : 0)]; return x >= 0 && y >= 0 && x < map.width && y < map.height && crest![y * map.width + x]; }) ? 255 : 0);
+  const rim = crest
+    ? new DataTexture(Uint8Array.from({ length: walls.length * 4 }, (_, i) => [walls[i >> 2], inland[i >> 2], low(i >> 2), 255][i % 4]), W, map.height + 1, RGBAFormat)
+    : new DataTexture(Uint8Array.from({ length: walls.length * 2 }, (_, i) => (i % 2 ? inland : walls)[i >> 1]), W, map.height + 1, RGFormat);
   rim.magFilter = rim.minFilter = LinearFilter;
   rim.unpackAlignment = 1;
   rim.needsUpdate = true;
@@ -3234,6 +3256,14 @@ export function withBorder(map: GameMap): GameMap {
       if (!big.level[i]) { walled[i] = 1; if (riverBed(map, x - w, y - w)) (big.chasm ??= new Uint8Array(W * H))[i] = 1; continue; }
       walled[i] = 1;
       if (riverBed(map, x - w, y - w)) { walled[i] = 2; big.level[i]--; }
+    }
+    // Round its low chasm the brinks wear the heights' broken crest (lowCrest): the ground's rounded lip was drawn out down
+    // them (the user, 29/12). Never a tile next to the playable land, whose look stays.
+    const crest = ((big as { crest?: Uint8Array }).crest = new Uint8Array(W * H));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (walled[y * W + x] !== 1 || !big.chasm?.[y * W + x]) continue;
+      for (let Y = Math.max(0, y - 2); Y <= Math.min(H - 1, y + 2); Y++) for (let X = Math.max(0, x - 2); X <= Math.min(W - 1, x + 2); X++)
+        if (!(X >= w - 1 && Y >= w - 1 && X <= W - w && Y <= H - w)) crest[Y * W + X] = 1;
     }
   }
   // What else the ground reads of a map: its arches, in the border's numbers; its base spots (the volcano's cooled ground).
