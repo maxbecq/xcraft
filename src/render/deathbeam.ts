@@ -9,7 +9,7 @@ import { AdditiveBlending, BufferAttribute, Color, DoubleSide, MathUtils, Mesh, 
  * marks (godfx.ts). Render only.
  */
 
-const BEAM_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW;
+export const BEAM_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW;
 varying vec2 vUv;
 varying float vLen;
 void main() {
@@ -24,7 +24,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 float dH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float dN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(dH(i), dH(i + vec2(1, 0)), f.x), mix(dH(i + vec2(0, 1)), dH(i + vec2(1, 1)), f.x), f.y); }
@@ -353,7 +353,7 @@ type Shaft = { mesh: Mesh; age: number; life: number };
 type Ribbon = { meshes: Mesh[]; age: number; life: number };
 type Shard = { mesh: Mesh; age: number; life: number; from: Vector3; dir: Vector3; reach: number; length: number };
 
-const QUAD = new PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
+export const QUAD = new PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
 const SHELL = new SphereGeometry(1, 32, 16);
 
 export class DeathBeams {

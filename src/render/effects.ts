@@ -21,6 +21,7 @@ import { FireAuras, type FireTint } from './fireaura';
 import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
 import { DeathBeams } from './deathbeam';
+import { FORCE, Orbitals, orbitalTrial } from './orbital';
 import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
@@ -669,6 +670,8 @@ export class Effects {
   private readonly fans: Fans;
   private readonly shafts: Shafts;
   private readonly deathBeams: DeathBeams;
+  /** The Canon orbital on trial (render/orbital.ts), or none: the former one. */
+  private readonly orbitals?: Orbitals;
   private readonly zShots: ZShots;
   private readonly chips: Chips;
   /** A Kit Réparateur's welding sparks: grains of molten metal. */
@@ -975,6 +978,8 @@ export class Effects {
     this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
+    const canon = orbitalTrial();
+    if (canon) this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z), canon);
     this.zShots = new ZShots(fx);
     this.chips = new Chips(scene);
     this.weldSparks = new KitSparks(scene);
@@ -2268,9 +2273,14 @@ export class Effects {
       case 'retourasgaard': // the god's gold circle, its rays and its dust, the 2 s it waits (Effects.homeWait)
         break;
       case 'canonorbitalvise': // the target marked, the beam a few seconds away
+        if (this.orbitals) break; // drawn from the order itself (lasting)
         this.ring(p, 0xbfe6ff, 2.5, 6);
         break;
       case 'canonorbital': // a beam from orbit, then the blast
+        if (this.orbitals) {
+          this.orbitalLands(p);
+          break;
+        }
         this.column(p, true);
         this.column(p, false);
         this.explosion(p, 2.5);
@@ -2741,6 +2751,10 @@ export class Effects {
     this.prisms.end();
     // Canon orbital, aimed: a red target turning and closing in.
     for (const st of world.strikes) {
+      if (this.orbitals) {
+        this.orbitals.aim(st, this.at(st.x, st.y, 0), ABILITIES.canonorbital.radius!, (st.left - alpha) / TICK_RATE, ticks(BALANCE.rules.canonDelay) / TICK_RATE);
+        continue;
+      }
       const p = this.at(st.x, st.y, 0.1);
       for (let i = 0; i < 4; i++) {
         const a = t * 2 + (i * Math.PI) / 2;
@@ -3331,6 +3345,22 @@ export class Effects {
     this.ring(p.clone().setY(p.y + 0.05), 0xff8a30, 0.7 * m.size, 0.3);
     this.decal(p.clone().setY(p.y + 0.03), 1.3 * m.size, 0x1a0e08, 10, this.stain);
     return false;
+  }
+
+  /** The Canon orbital's shot lands: its beam (render/orbital.ts), sand thrown low round its foot, a little dust left hanging. */
+  private orbitalLands(p: Vector3): void {
+    const R = ABILITIES.canonorbital.radius!;
+    const F = FORCE[this.orbitals!.force];
+    const foot = p.clone().setY(heightAt(this.map, p.x, p.z));
+    this.orbitals!.land(foot, R);
+    for (let i = 0; i < F.grains * this.density; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = R * (0.15 + 0.75 * Math.random());
+      const v = 0.8 + Math.random() * 1.6;
+      const at = new Vector3(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d);
+      const floor = heightAt(this.map, at.x, at.z) + 0.02;
+      this.chips.spawn(at.setY(floor + 0.02), new Vector3(Math.cos(a) * v, 1 + Math.random() * 2.2, Math.sin(a) * v), 0.8 + Math.random() * 0.8, 0.02 + Math.random() * 0.035, i % 3 ? 0xb58a4a : 0x4a3a2a, 9, 0.6, floor, 0.8);
+    }
   }
 
   /** Art Deco beam: stacked gold-white glows rising from a bright disc. */
@@ -5820,6 +5850,7 @@ export class Effects {
     this.fans.step(dt);
     this.shafts.step(dt);
     this.deathBeams.step(dt);
+    this.orbitals?.step(dt);
     this.zShots.step(dt);
     this.wakes.step(dt);
     this.chips.step(dt);
