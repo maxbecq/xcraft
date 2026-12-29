@@ -24,11 +24,11 @@ describe('a map\'s border', () => {
 
   it('is whole on every map that has one', () => {
     const with_ = Object.values(MAPS).filter((d) => d.border);
-    expect(with_.map((d) => d.id).sort()).toEqual(['carrefour-remastered', 'l-anneau-remastered', 'le-col-remastered', 'origine-remastered', 'quatre-contre-quatre', 'trois-contre-trois']);
+    expect(with_.map((d) => d.id).sort()).toEqual(['carrefour-remastered', 'l-anneau-remastered', 'le-col-remastered', 'les-ponts', 'origine-remastered', 'quatre-contre-quatre', 'trois-contre-trois']);
     for (const d of with_) expect(borderOf(d.border, d.size), d.id).toEqual(d.border);
   });
 
-  it.each(['l-anneau-remastered', 'carrefour-remastered', 'origine-remastered', 'trois-contre-trois', 'quatre-contre-quatre', 'le-col-remastered'])('changes nothing of a match on %s: the same fingerprint with it and without, two minutes of two AIs', (id) => {
+  it.each(['l-anneau-remastered', 'carrefour-remastered', 'origine-remastered', 'trois-contre-trois', 'quatre-contre-quatre', 'le-col-remastered', 'les-ponts'])('changes nothing of a match on %s: the same fingerprint with it and without, two minutes of two AIs', (id) => {
     const def = MAPS[id];
     const bare = structuredClone(def) as MapFile;
     delete bare.border;
