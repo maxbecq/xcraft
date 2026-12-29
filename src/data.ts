@@ -843,10 +843,10 @@ const BASE: Record<string, object> = {
   // Équilibreur 26/11: once materialised, the Orbe plasma floats, always free to move at 0.2, and keeps its Redéploiement.
   orbemob: { kind: 'unit', name: 'Orbe plasma', radius: 0.9, mechanical: true, ability: 'redeploiement', passives: ['detecteurorbe'], faction: 'isdaris', hotkey: 'B' },
   // The Psycho-assembleur's extensions as modules (the user, 12/12, as a Barracks' add-ons): buildings of their own on
-  // their slab against it, where their board puts them (xcraft-revues/isdaris/psycho-assembleur-extensions). Their
-  // figures: below (MODULES).
-  modassembleur: { kind: 'building', name: 'Assembleur inférieur', size: 2, warp: true, morphOnly: true, moduleOf: 'assembleur', faction: 'isdaris', hotkey: '' },
-  modbalise: { kind: 'building', name: 'Balise', size: 1, warp: true, morphOnly: true, moduleOf: 'balise', faction: 'isdaris', hotkey: '' },
+  // their slab against it, on the tiles they are drawn on: the Portail's (backlog 698, the user 29/12; its Assembleur
+  // took 2 by 2 tiles at its corner before). Their figures: below (MODULES).
+  modassembleur: { kind: 'building', name: 'Assembleur inférieur', size: 1, depth: 2, warp: true, morphOnly: true, moduleOf: 'assembleur', faction: 'isdaris', hotkey: '' },
+  modbalise: { kind: 'building', name: 'Balise', size: 1, depth: 2, warp: true, morphOnly: true, moduleOf: 'balise', faction: 'isdaris', hotkey: '' },
   // The Psycho-assembleur's research is done in its Totem now (point 321, équilibreur 12/12: « c'est en son sein que le joueur doit
   // effectuer l'ensemble des recherches disponibles pour le psycho-assembleur : les mêmes que celles actuellement disponibles »).
   modtotem: {
@@ -918,9 +918,9 @@ const BASE: Record<string, object> = {
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
   silence: isd('Silence des ions', 'I', "Les Druides bloquent les capacités payées par l’énergie du lanceur depuis ou vers une zone.", { laboratoire: 1 }),
   archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}, cadence −${-BALANCE.rules.upgrades.archersComposites.cooldown} s.`, { laboratoire: 1 }), // équilibreur 01/12
-  assembleur: extension('Assembleur inférieur', 'A', 'Le Psycho-assembleur forme deux unités à la fois ; Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
-  balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 0] }),
-  totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur', { type: 'modtotem', at: [2, -1] }),
+  assembleur: extension('Assembleur inférieur', 'A', 'Le Psycho-assembleur forme deux unités à la fois ; Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 1] }),
+  balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 1] }),
+  totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur', { type: 'modtotem', at: [1, -1] }),
   ...upgrades('assembleuratk', 'Attaque assembleur', 'K', { totem: 1 }, 'isdaris'),
   ...upgrades('assembleurarmor', 'Blindage assembleur', 'J', { totem: 1 }, 'isdaris'),
   teleportation: isd('Téléportation', 'P', 'Le Voyageur téléporte un groupe auprès d\'un bâtiment ami.', { totem: 1 }),

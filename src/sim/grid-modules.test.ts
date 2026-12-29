@@ -241,10 +241,13 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(w.moduleGroup(porte).map((e) => e.id).sort()).toEqual([b.id, porte.id].sort());
   });
 
-  it('the Portail and the places of its three modules: 14 tiles, no more shut to walkers (backlog 459), two raised at most (708)', () => {
-    const { w, b } = setup('portail');
+  it.each([
+    ['portail', ['miniportail', 'cuvegenetique'], 'phalangiste'],
+    ['nanoassembleur', ['balise', 'assembleur'], 'discobole'], // backlog 698: 6 tiles kept before
+  ] as const)('the %s and the places of its three modules: 14 tiles, no more shut to walkers (backlog 459), two raised at most (708)', (host, exts, unit) => {
+    const { w, b } = setup(host);
     const before = w.grid.blocked.slice();
-    for (const ext of ['miniportail', 'cuvegenetique']) raise(w, b, ext);
+    for (const ext of exts) raise(w, b, ext);
     const shut: string[] = [];
     for (let y = b.ty - 3; y < b.ty + 6; y++) for (let x = b.tx - 3; x < b.tx + 6; x++) if (w.grid.blocked[y * w.grid.width + x] > before[y * w.grid.width + x]) shut.push(`${x - b.tx},${y - b.ty}`);
     expect(shut.sort()).toEqual(['-1,1', '-1,2', '3,1', '3,2'].sort());
@@ -254,17 +257,20 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     // Its units come out on open ground beside it, whichever side they are called to, and walk off.
     for (const [dx, dy] of [[-9, 1], [9, 1], [1, -9], [1, 9]]) {
       b.rally = { x: b.x + dx * FP, y: b.y + dy * FP };
-      const u = w.spawnBeside('phalangiste', b);
+      const u = w.spawnBeside(unit, b);
       const [x, y] = [Math.floor(u.x / FP), Math.floor(u.y / FP)];
       expect(w.grid.open(x, y)).toBe(true);
       expect(Math.max(Math.abs(x - b.tx - 1), Math.abs(y - b.ty - 1))).toBe(2);
     }
   });
 
-  it('a module 1 tile by 2: walked round, reached and struck by its own footprint (backlog 459)', () => {
-    const { w, b } = setup('portail');
-    raise(w, b, 'miniportail');
-    const m = mod(w, 'modminiportail')!;
+  it.each([
+    ['portail', 'miniportail', 'modminiportail'],
+    ['nanoassembleur', 'balise', 'modbalise'],
+  ] as const)('%s, a module 1 tile by 2: walked round, reached and struck by its own footprint (backlog 459, 698)', (host, ext, type) => {
+    const { w, b } = setup(host);
+    raise(w, b, ext);
+    const m = mod(w, type)!;
     expect([m.x - m.tx * FP, m.y - m.ty * FP, m.radius]).toEqual([FP / 2, FP, 0.75 * FP]);
     // Edge to edge: from the east and from the south, half a tile off either side.
     const u = w.spawn('legionnaire', 1, m.x + FP + FP / 2, m.y);
@@ -282,16 +288,19 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(w.grid.open(Math.floor(u.x / FP), Math.floor(u.y / FP))).toBe(true);
   });
 
-  it('the Portail rebuilt in its place takes back its modules of 1 tile and 1 by 2 (backlog 459)', () => {
-    const { w, b } = setup('portail');
-    for (const ext of ['cuvegenetique', 'laboratoire']) raise(w, b, ext);
+  it.each([
+    ['portail', ['cuvegenetique', 'laboratoire']],
+    ['nanoassembleur', ['assembleur', 'totem']],
+  ] as const)('the %s rebuilt in its place takes back its modules of 1 tile and 1 by 2 (backlog 459, 698)', (host, exts) => {
+    const { w, b } = setup(host);
+    for (const ext of exts) raise(w, b, ext);
     const [tx, ty] = [b.tx, b.ty];
     b.hp = 0;
     step(w, 2);
-    expect(w.canPlace('portail', tx, ty, 0)).toBe(true);
-    const again = w.site('portail', 0, tx, ty);
+    expect(w.canPlace(host, tx, ty, 0)).toBe(true);
+    const again = w.site(host, 0, tx, ty);
     (w as unknown as { hurry(e: Entity): void }).hurry(again);
-    expect([...again.exts].sort()).toEqual(['cuvegenetique', 'laboratoire']);
+    expect([...again.exts].sort()).toEqual([...exts]);
   });
 
   // Backlog 702 (Adrien 28/12, Q123 A): each module blocks the corner tile it is drawn on, the Trône no longer does.

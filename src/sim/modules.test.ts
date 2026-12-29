@@ -19,9 +19,9 @@ const research = (w: World, id: number, type: string) => w.step([{ player: 0, ki
 
 describe("the Psycho-assembleur's modules", () => {
   it.each([
-    ['assembleur', 'modassembleur', -1, 3],
-    ['balise', 'modbalise', 3, 0],
-    ['totem', 'modtotem', 2, -1],
+    ['assembleur', 'modassembleur', -1, 1],
+    ['balise', 'modbalise', 3, 1],
+    ['totem', 'modtotem', 1, -1],
   ] as const)('%s raises its module beside the building, with growing hit points', (ext, type, dx, dy) => {
     const { w, b } = setup();
     const [hp, shield] = [b.maxHp, b.maxShield];
@@ -57,7 +57,7 @@ describe("the Psycho-assembleur's modules", () => {
     m.hp = 0;
     step(w, 2);
     expect(b.exts).toEqual([]);
-    expect(w.grid.open(b.tx + 2, b.ty - 1)).toBe(true);
+    expect(w.grid.open(b.tx + 1, b.ty - 1)).toBe(true);
     research(w, b.id, 'totem');
     expect(b.queue).toEqual(['totem']);
   });
@@ -90,7 +90,7 @@ describe("the Psycho-assembleur's modules", () => {
     const { w, b } = setup();
     for (const [, type, [dx, dy]] of MODULES.nanoassembleur) expect(w.canPlace('emetteur', b.tx + dx, b.ty + dy), type).toBe(false);
     const c = w.spawn('nanoassembleur', 0, 40 * FP, 24 * FP);
-    w.spawn('rocher' in DEFS ? 'rocher' : 'emetteur', 0, (c.tx + 3) * FP, c.ty * FP);
+    w.spawn('rocher' in DEFS ? 'rocher' : 'emetteur', 0, (c.tx + 3) * FP, (c.ty + 1) * FP);
     research(w, c.id, 'balise');
     expect(c.queue).toEqual([]);
     expect((DEFS.modbalise as BuildingDef).moduleOf).toBe('balise');
@@ -108,8 +108,8 @@ describe("the Psycho-assembleur's modules", () => {
 
   it('two buildings never keep the same module place (point 298)', () => {
     const { w, b } = setup();
-    // Another Psycho-assembleur whose Balise place (3, 0) would be the first one's Assembleur place (-1, 3).
-    const [tx, ty] = [b.tx - 4, b.ty + 3];
+    // Another Psycho-assembleur whose Balise place (3, 1) would be the first one's Assembleur place (-1, 1).
+    const [tx, ty] = [b.tx - 4, b.ty];
     expect(w.sharesModulePlace('nanoassembleur', tx, ty)).toBe(true);
     expect(w.canPlace('nanoassembleur', tx, ty)).toBe(false);
     expect(w.misplaced(DEFS.nanoassembleur as BuildingDef, tx, ty, 0)).toContain('réservée');

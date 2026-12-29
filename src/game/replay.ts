@@ -246,7 +246,8 @@ export function parseReplay(text: string): Replay | string {
 //     cost; nobody goes between two allies told to hold (Q121 A).
 // 67: a crowd on a move no longer forces its way between two foes standing with no room between them: it rounds them on
 //     their outer sides (backlog 714, a trial of the rule, Q128 and Q129 put to Adrien).
-export const REPLAY_RULES = 67;
+// 68: the Psycho-assembleur's modules on the tiles they are drawn on, the Portail's (backlog 698).
+export const REPLAY_RULES = 68;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 

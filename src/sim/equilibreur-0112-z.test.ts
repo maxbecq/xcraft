@@ -208,7 +208,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
       const target = tower(1, 44, 39);
       const ally = tower(0, 43, 42);
       const enemy = tower(1, 43, 36);
-      const blocked = w.spawn('modbalise', 1, 44 * FP, row(41, 1) * FP);
+      const blocked = w.spawn('modtotem', 1, 44 * FP, row(41, 1) * FP);
       w.forbid(1, [row(41, 1) * w.grid.width + 43], ticks(10));
       w.index();
 
