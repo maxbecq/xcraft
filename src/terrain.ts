@@ -3264,6 +3264,22 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       for (let k = 0; k < W; k++) (piece(k, -FAR_OUT, k + 1, 0), piece(k, H, k + 1, H + FAR_OUT));
       for (let k = 0; k < H; k++) (piece(-FAR_OUT, k, 0, k + 1), piece(W, k, W + FAR_OUT, k + 1));
       for (const [x, z] of [[-FAR_OUT, -FAR_OUT], [W, -FAR_OUT], [-FAR_OUT, H], [W, H]]) piece(x, z, x + FAR_OUT, z + FAR_OUT);
+      // By a chasm run on into the dark (no piece), a piece's side: rock going down into it, or the land stood on nothing, cut straight where the border's own wall ends
+      // (leaning out: the ground's picture is laid from above, a plumb side would be one smear; begun under the wall's end, no gap behind it).
+      const side = (x0: number, z0: number, x1: number, z1: number, to: Vector3) => {
+        const v = [at(x0, z0), at(x1, z1)];
+        b.quad([v[0][0], v[1][0], ...[v[1], v[0]].map(([q]) => new Vector3(q.x + to.x * 1.6, q.y - JUNGLE_FLOOR - 2, q.z + to.z * 1.6))], [...v.map(([, c]) => c.clone().multiplyScalar(1.15)), ...v.map(([, c]) => c.clone().multiplyScalar(0.6))], to, true);
+      };
+      for (let k = 0; k < W; k++) for (const [z0, z1, z] of [[-FAR_OUT, 1, 0], [H - 1, H + FAR_OUT, H - 1]]) {
+        if (overVoid(map, k, z)) continue;
+        if (k > 0 && overVoid(map, k - 1, z)) side(k, z0, k, z1, new Vector3(-1, 0, 0));
+        if (k < W - 1 && overVoid(map, k + 1, z)) side(k + 1, z0, k + 1, z1, new Vector3(1, 0, 0));
+      }
+      for (let k = 0; k < H; k++) for (const [x0, x1, x] of [[-FAR_OUT, 1, 0], [W - 1, W + FAR_OUT, W - 1]]) {
+        if (overVoid(map, x, k)) continue;
+        if (k > 0 && overVoid(map, x, k - 1)) side(x0, k, x1, k, new Vector3(0, 0, -1));
+        if (k < H - 1 && overVoid(map, x, k + 1)) side(x0, k + 1, x1, k + 1, new Vector3(0, 0, 1));
+      }
     } else {
       // Beyond the border, tile by tile: a river of lava's own land there (riverLand) cut finer, its bed dug a level down.
       for (let z = -FAR_OUT; z < H + FAR_OUT; z++) {
