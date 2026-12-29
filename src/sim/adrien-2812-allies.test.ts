@@ -261,4 +261,16 @@ describe('two foes standing with no room between them (Q127 a) B), review of 0.9
       expect(m.x).toBeGreaterThan(34 * FP);
     }
   });
+
+  it('a flyer goes round a foe god on the same side whether a soldier stands under its way or not', () => {
+    const r = new World(ground(), 2).spawn('thor', 1, 9 * FP, 9 * FP).radius / FP;
+    for (const y of [24.1, 24.4, 24.8]) {
+      const sent = (soldier: number) => {
+        const { m, least } = past('coleoptere', y, 'thor', [24], ground(), (w) => void tough(w.spawn('legionnaire', 1, 24 * FP, Math.round((soldier + r + 0.4) * FP))));
+        expect(m.order).toBeNull();
+        return least;
+      };
+      expect(sent(24)).toBe(sent(34));
+    }
+  });
 });

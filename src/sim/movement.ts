@@ -1643,7 +1643,7 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   }
   // One of two foes with no room between them: round it on the side away from the other, never back between the two. One
   // among several has no such side (a god walking on through a mob was sent backwards).
-  const others = stopped(this, m) && atOdds(this, m, body) && blocks(this, m, body) ? standing.filter((c) => c !== body && narrow(this, m, body, c) && blocks(this, m, c)) : [];
+  const others = !aloft(m) && stopped(this, m) && atOdds(this, m, body) && blocks(this, m, body) ? standing.filter((c) => c !== body && narrow(this, m, body, c) && blocks(this, m, c)) : [];
   const c = others.length === 1 ? others[0] : undefined;
   // (the two abreast of its way: one behind the other along it, either side does)
   const abreast = !!c && Math.abs(hx * (c.y - body.y) - hy * (c.x - body.x)) > Math.abs(hx * (c.x - body.x) + hy * (c.y - body.y));
