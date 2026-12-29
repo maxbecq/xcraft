@@ -572,7 +572,7 @@ export function updateCard(h: Hud): void {
   }
   // A click that rebuilds the card must not take the tooltip of the command under the cursor (point 282).
   else if (hover && !pinned) {
-    const same = samePlace(h, hover);
+    const same = samePlace(h, hover) ?? sameCommand(h, hover);
     if (same) showTip(h, same), (h.tipHover = h.tip.hidden ? null : same);
     else h.tipHover = null;
   }

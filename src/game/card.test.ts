@@ -192,7 +192,9 @@ it('the forms that walk and the Fusion are greyed for an Élémentaire in the ai
 });
 
 // Backlog 716 (the user, 29/12): the countdown in the label rebuilt the card each second and the tooltip lost its button.
-it.each([['obelisque', 'rappel'], ['trone', 'canonorbital'], ['artefacterie', 'artendurance'], ['centrek', 'kitdetection']])('phones: the tooltip of a resting power stays open and in place through the countdown (%s)', (type, power) => {
+// The same on computers, the mouse over it (the user, 29/12).
+const RESTING_POWERS = [['obelisque', 'rappel'], ['trone', 'canonorbital'], ['artefacterie', 'artendurance'], ['centrek', 'kitdetection']];
+it.each(RESTING_POWERS.flatMap(([type, power]) => [[type, power, 'tipPinned'], [type, power, 'tipHover']]))('the tooltip of a resting power stays open and in place through the countdown (%s, %s, %s)', (type, power, tip) => {
   vi.stubGlobal('document', { body: { classList: { contains: () => false } } });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('innerWidth', 844);
@@ -221,15 +223,15 @@ it.each([['obelisque', 'rappel'], ['trone', 'canonorbital'], ['artefacterie', 'a
     },
   });
   const hud = Object.assign(Object.create(Hud.prototype), {
-    world: w, player: 0, input: { own: () => [b] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, mobile: true, alt: false,
+    world: w, player: 0, input: { own: () => [b] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, mobile: tip === 'tipPinned', alt: false,
     selKey: `${b.id}`, menuItems: [], buttons: [], card: cardEl, menu: net(), tip: net(), tipPinned: null, tipHover: null, pressed: { key: '', at: 0, anim: '' }, issue: () => {},
   });
   updateCard(hud);
   const label = () => hud.buttons.find((x: { ability?: string }) => x.ability === power).label as string;
   const first = label();
   expect(first).toMatch(/recharge \d+ s/);
-  hud.tipPinned = cardEl.querySelectorAll('[data-key]').find((e) => (e as HTMLElement).getAttribute('aria-label') === first);
-  showTip(hud, hud.tipPinned);
+  hud[tip] = cardEl.querySelectorAll('[data-key]').find((e) => (e as HTMLElement).getAttribute('aria-label') === first);
+  showTip(hud, hud[tip]);
   const place = { ...hud.tip.style };
   for (let i = 0; i < ticks(5); i++) {
     w.tick++;
