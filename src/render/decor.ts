@@ -453,7 +453,7 @@ export class Decor {
     for (const p of spots) this.lessen(p);
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
     // No strewn small stones in a border: two thirds of its pieces, seen only at the screen's edge (the user 29/12, on its cost: « 2) OK »).
-    if (band) spots.splice(0, spots.length, ...spots.filter((p) => p.type !== SMALL));
+    if (band) spots.splice(0, spots.length, ...spots.filter((p) => p.type !== SMALL && (p.x < band || p.z < band || p.x >= W - band || p.z >= map.height - band))); // (and nothing inside the map: what grows from a spot, plants, clumps, is sown over the whole of it)
     for (const p of spots) this.placeTurned(p, keepClear);
     if (currentBiome().chasm.jungle && map.chasm) this.jungle();
     this.root.position.set(-band, 0, -band);

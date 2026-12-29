@@ -646,6 +646,8 @@ function inMapTiles(g: Group, w: number, map: GameMap): void {
             .replaceAll('+ 0.5) / (mapSize + 1.0)', `+ ${w}.5) / (mapSize + ${2 * w + 1}.0)`)
             .replace(/([\w.]+) \/ mapSize\)/g, `($1 + ${w}.0) / (mapSize + ${2 * w}.0))`)
             .replace(/([\w.]+) \/ (rampSize|landSize)\)/g, `($1 + ${w}.0) / $2)`) // (these two are the drawing's own size already)
+            .replace(/\(at ([+-]) 0\.3\) \/ mapSize\)/g, `(at $1 0.3 + ${w}.0) / (mapSize + ${2 * w}.0))`) // (render/rampfloor.ts sideTall, by either size)
+            .replace(/\(at ([+-]) 0\.3\) \/ rampSize\)/g, `(at $1 0.3 + ${w}.0) / rampSize)`)
             .replace('(c + 0.5) / quakeFadeSize', `(c + ${w}.5) / quakeFadeSize`) // (a corner each, as a bridge's roots)
             .replace('vec2 p = (at + 0.5 + w', `vec2 p = (at + ${w}.5 + w`);
       };
@@ -3118,6 +3120,7 @@ export function withBorder(map: GameMap): GameMap {
   }
   if (map.sites && B.ground === 'volcan') big.sites = map.sites; // (in the map's own tiles, as the ground is set back, inMapTiles; the volcano alone: the scenery of the other planets' borders stays as it was sown)
   if (!big.bottomless!.includes(1)) delete big.bottomless;
+  (big as { inner?: { of: GameMap; by: number } }).inner = { of: landed(map), by: w }; // (render/streams.ts: the map's own streams)
   (big as { flat?: true }).flat = true; // (kept by the map as drawn, landed: a copy)
   bordered.set(map, big);
   return big;

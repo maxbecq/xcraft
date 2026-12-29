@@ -20,10 +20,16 @@ const SIDE = 0.5;
 /** A corner of the chasm this far from any stream (tiles walked) has one of its own. */
 const FAR = 15;
 
+/** A map drawn with its border round it (terrain.ts withBorder, `inner`) keeps the map's own streams and faults, in the border's numbers, and has none of its own: traced over the two, they ran elsewhere in the map. */
+const inner = (map: GameMap, of: (m: GameMap) => Point[][]): Point[][] | null => {
+  const o = (map as { inner?: { of: GameMap; by: number } }).inner;
+  return o ? of(o.of).map((s) => s.map(([x, z, half]): Point => [x + o.by, z + o.by, half])) : null;
+};
+
 /** The streams of a map as drawn (landed): worked out once per map. */
 export function streams(map: GameMap): Point[][] {
   let known = streamsOf.get(map);
-  if (!known) streamsOf.set(map, (known = trace(map)));
+  if (!known) streamsOf.set(map, (known = inner(map, streams) ?? trace(map)));
   return known;
 }
 
@@ -276,6 +282,8 @@ const FAULT = 0.15;
 export function faults(map: GameMap): Point[][] {
   let known = faultsOf.get(map);
   if (known) return known;
+  const mine = inner(map, faults);
+  if (mine) return faultsOf.set(map, mine), mine;
   faultsOf.set(map, (known = []));
   const { width: W, height: H } = map;
   // (With room to each side: clear of the cliffs' feet, and none hanging over a chasm with no floor.)
