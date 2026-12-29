@@ -888,7 +888,9 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
       const out = new Vector2(CORNER_POS[cut][0] - 0.5, CORNER_POS[cut][1] - 0.5).normalize();
       // Keep walls clockwise around the plateau (top on the left when looking from outside).
       const foot = spans ? t.level * LEVEL_HEIGHT - LAND_SLAB : low * LEVEL_HEIGHT;
+      if (farOut(map, x, y)) [wallSegs, wallRows] = [4, 3]; // (as its crest's ground is cut, above)
       cliffWall(cliffs, pb, pa, t.level * LEVEL_HEIGHT, t.level * LEVEL_HEIGHT, foot, foot, out, false);
+      [wallSegs, wallRows] = [WALL_SEGMENTS, 0];
     }
   }
 

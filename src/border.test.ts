@@ -22,6 +22,12 @@ describe('a map\'s border', () => {
     expect(typeof checkMap({ ...def, border: { width: BORDER_WIDTH, tiles: [] } })).toBe('string');
   });
 
+  it('is whole on every map that has one', () => {
+    const with_ = Object.values(MAPS).filter((d) => d.border);
+    expect(with_.map((d) => d.id).sort()).toEqual(['carrefour-remastered', 'l-anneau-remastered', 'origine-remastered', 'quatre-contre-quatre', 'trois-contre-trois']);
+    for (const d of with_) expect(borderOf(d.border, d.size), d.id).toEqual(d.border);
+  });
+
   it('changes nothing of a match: the same fingerprint with it and without, two minutes of two AIs', () => {
     const bare = structuredClone(def) as MapFile;
     delete bare.border;
