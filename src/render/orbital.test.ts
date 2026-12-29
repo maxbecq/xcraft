@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 test('the Canon orbital shows the zone it strikes, no more once it has struck, and leaves nothing behind', () => {
   const scene = new Scene();
-  const o = new Orbitals(scene, () => 0, 'sobre');
+  const o = new Orbitals(scene, () => 0);
   const shot = {};
   for (let left = 3.6; left > 0; left -= 0.05) {
     o.aim(shot, at, R, left, 3.6);
@@ -32,7 +32,7 @@ test('the Canon orbital shows the zone it strikes, no more once it has struck, a
 
 test('an order gone with no shot seen fades away', () => {
   const scene = new Scene();
-  const o = new Orbitals(scene, () => 0, 'sobre');
+  const o = new Orbitals(scene, () => 0);
   const shot = {};
   o.aim(shot, at, R, 2, 3.6);
   o.step(0.1);
@@ -41,12 +41,10 @@ test('an order gone with no shot seen fades away', () => {
 });
 
 test('its beam stays under half the zone across; the former effect plays without the trial', () => {
-  for (const f of Object.values(FORCE)) expect(2 * f.sheath * 2).toBeLessThan(R);
+  expect(2 * FORCE.sheath * 2).toBeLessThan(R);
   const key = (v: string | null) => vi.stubGlobal('localStorage', { getItem: () => v });
   key(null);
-  expect(orbitalTrial()).toBeUndefined();
+  expect(orbitalTrial()).toBe(false);
   key('1');
-  expect(orbitalTrial()).toBe('sobre');
-  key('2');
-  expect(orbitalTrial()).toBe('tressobre');
+  expect(orbitalTrial()).toBe(true);
 });

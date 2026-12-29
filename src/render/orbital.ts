@@ -9,12 +9,8 @@ import { BEAM_VERT, NOISE, QUAD } from './deathbeam';
  * sand burnt, its cyan cracks cooling. Rendering only.
  */
 
-/** How strong it is drawn: across (tiles, from the axis) its heart and blue sheath; its dark flanks; the wave at its foot; its grains of sand. */
-export const FORCE = {
-  sobre: { heart: 0.036, sheath: 0.17, halo: 0.5, flank: 0.55, wave: 1, grains: 34 },
-  tressobre: { heart: 0.028, sheath: 0.09, halo: 0.34, flank: 0.28, wave: 0.4, grains: 16 },
-} as const;
-export type Force = keyof typeof FORCE;
+/** Across (tiles, from the axis) its white heart, blue sheath and halo; its dark flanks; its grains of sand. The « sobre » strength, chosen by the user on a still (29/12). */
+export const FORCE = { heart: 0.05, sheath: 0.17, halo: 0.5, flank: 0.55, grains: 34 };
 
 /** How high the beam starts (tiles): above the screen's top at every usual zoom, as the Relais's own ray. */
 const SKY = 40;
@@ -29,7 +25,7 @@ const BURN = [6, 9];
 const REACH = 2.2;
 
 const BEAM_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uSeed; uniform float uW;
-uniform float uHeart; uniform float uSheath; uniform float uHalo; uniform float uFlank; uniform float uBend; uniform float uThin;
+uniform float uHeart; uniform float uSheath; uniform float uHalo; uniform float uFlank; uniform float uBend; uniform float uThin; uniform float uCyan;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
@@ -37,8 +33,8 @@ void main() {
   if (vUv.y > uFront) discard;
   float h = (1.0 - vUv.y) * vLen; // over the ground; its matter runs down: h + speed × time
   float sway = 0.55 * (dN(vec2(h * 0.35 + uT * 3.0, uSeed)) - 0.5) + 0.3 * (dN(vec2(h * 1.1 + uT * 8.0, uSeed + 7.0)) - 0.5) + 0.15 * (dN(vec2(h * 3.1 + uT * 17.0, uSeed + 13.0)) - 0.5);
-  float swell = (0.62 + 0.56 * dN(vec2(h * 0.7 + uT * 9.0, uSeed + 4.0)) + 0.22 * dN(vec2(h * 2.6 + uT * 21.0, uSeed + 8.0))) * uThin;
-  float foot = 1.0 + 1.5 * exp(-h * 3.2); // spreading a little where it bites the ground
+  float swell = (0.78 + 0.34 * dN(vec2(h * 0.8 + uT * 9.0, uSeed + 4.0)) + 0.14 * dN(vec2(h * 2.9 + uT * 21.0, uSeed + 8.0))) * uThin;
+  float foot = 1.0 + 0.7 * exp(-h * 3.5); // spreading a little where it bites the ground
   float x = (vUv.x * uW - sway * uBend * smoothstep(0.0, 1.2, h)) / (swell * foot);
   float a = abs(x);
   float flow = 0.6 * dF(vec2(x * 5.0 + uSeed, h * 0.55 + uT * 13.0)) + 0.4 * dF(vec2(x * 11.0 + uSeed + 4.0, h * 1.4 + uT * 25.0));
@@ -47,13 +43,14 @@ void main() {
   float heart = exp(-pow(a / uHeart, 2.0)) * (0.6 + 0.4 * breaks);
   float sheath = exp(-pow(a / uSheath, 2.0)) * (0.15 + 1.5 * flow * flow);
   float halo = exp(-pow(a / uHalo, 2.0));
-  vec3 c = vec3(0.72, 0.93, 1.0) * heart * 1.05 + vec3(0.0, 0.33, 0.8) * sheath * 1.15 + vec3(0.0, 0.12, 0.18) * halo * 0.3 * (0.4 + 1.2 * flow);
+  // thin or dying, it turns to plain cyan: a faint white or deep blue over orange sand reads lilac
+  vec3 c = vec3(mix(0.72, 0.1, uCyan), 0.93, 1.0) * heart * 1.05 + mix(vec3(0.0, 0.24, 0.92), vec3(0.0, 0.5, 0.7), uCyan) * sheath * 1.15 + vec3(0.0, 0.12, 0.18) * halo * 0.3 * (0.4 + 1.2 * flow);
   // night blue flanks, torn, so its blue holds on light sand
-  float bed = exp(-pow(max(a - uSheath * (0.8 + 3.0 * (tear - 0.35)), 0.0) / (uSheath * 0.95), 2.0)) * uFlank * (0.85 + 0.7 * flow);
+  float bed = exp(-pow(max(a - uSheath * (0.8 + 2.0 * (tear - 0.3)), 0.0) / (uSheath * 0.95), 2.0)) * uFlank * (0.85 + 0.7 * flow);
   float ends = smoothstep(0.0, 0.35, vUv.y) * smoothstep(-0.02, 0.1, h) * smoothstep(0.0, 0.03, uFront - vUv.y + 0.03 * step(0.999, uFront));
   float k = uK * ends;
   // its halo takes the sand's red out before it adds its blue: no pink
-  float alpha = min(bed + heart * 0.7 + halo * 0.34 * (0.4 + 1.2 * tear), 0.94) * min(k * 1.7, 1.0);
+  float alpha = min(bed + heart * 0.7 + halo * 0.34 * (0.4 + 1.2 * tear), 0.94) * min(k * (1.7 + uCyan), 1.0);
   c = (c + vec3(0.004, 0.018, 0.07) * bed) * k;
   if (alpha + max(c.r, c.b) <= 0.004) discard;
   gl_FragColor = vec4(c, alpha);
@@ -64,7 +61,7 @@ void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix
 
 /** The zone on the ground, premultiplied: what it darkens in its alpha, what it lights in its colour. */
 const GROUND_FRAG = /* glsl */ `uniform float uAim; uniform float uProg; uniform float uSpin; uniform float uHit; uniform float uLit; uniform float uBurn;
-uniform float uR; uniform float uFar; uniform float uSeed; uniform float uT; uniform float uWave;
+uniform float uR; uniform float uFar; uniform float uSeed; uniform float uT;
 varying vec2 vP;
 ${NOISE}
 vec2 cell(vec2 p) { return vec2(dH(p), dH(p + 17.3)); }
@@ -126,14 +123,12 @@ void main() {
     // a low wave of blue running out over the sand, uneven, spent before the edge
     float front = uR * 0.96 * (1.0 - exp(-uHit * 9.0)) * (0.86 + 0.28 * torn);
     float wave = exp(-pow((r - front) / (0.07 + 0.16 * dN(vec2(ang * 5.0, uHit * 9.0 + uSeed))), 2.0)) * exp(-uHit * 6.5) * step(r, uR);
-    c += vec3(0.0, 0.3, 0.5) * wave * uWave * (0.35 + 0.9 * dN(vec2(ang * 11.0 + uSeed, r * 4.0 - uHit * 20.0)));
-    alpha = max(alpha, min(black, 0.9) + wave * 0.6 * uWave);
+    c += vec3(0.0, 0.3, 0.5) * wave * (0.35 + 0.9 * dN(vec2(ang * 11.0 + uSeed, r * 4.0 - uHit * 20.0)));
+    alpha = max(alpha, min(black, 0.9) + wave * 0.6);
     // under its light the sand loses its red: lit blue, not pink
     alpha += (1.0 - alpha) * 0.72 * min(uLit, 1.0) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r);
   }
-  // where it bites: an uneven pool of light
-  float pool = r * (0.55 + 1.1 * dN(vec2(cos(ang), sin(ang)) * 2.6 + vec2(uT * 5.0, uSeed)));
-  c += (vec3(0.2, 0.65, 0.95) * exp(-pool * pool * 14.0) * 0.8 + vec3(0.0, 0.1, 0.45) * exp(-r * r * 3.0) * 0.5 + vec3(0.0, 0.08, 0.18) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r)) * uLit;
+  c += (vec3(0.2, 0.6, 1.0) * exp(-r * r * 30.0) * 0.8 + vec3(0.0, 0.1, 0.45) * exp(-r * r * 3.0) * 0.5 + vec3(0.0, 0.08, 0.18) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r)) * uLit;
   if (alpha + max(c.r, c.b) <= 0.004) discard;
   gl_FragColor = vec4(c, min(alpha, 0.95));
 }`;
@@ -153,23 +148,24 @@ type Strike = { key: unknown; at: Vector3; meshes: Mesh[]; ground: Mesh; u: Reco
 export class Orbitals {
   private readonly live: Strike[] = [];
 
-  constructor(private readonly scene: Scene, private readonly height: (x: number, z: number) => number, readonly force: Force) {}
+  constructor(private readonly scene: Scene, private readonly height: (x: number, z: number) => number) {}
 
   private make(key: unknown, at: Vector3, R: number): Strike {
-    const F = FORCE[this.force];
+    const F = FORCE;
     const seed = Math.random() * 30;
     const far = R * REACH;
     // laid on the relief, point by point
     const geo = new PlaneGeometry(far * 2, far * 2, 44, 44).rotateX(-Math.PI / 2);
     const p = geo.getAttribute('position');
     for (let i = 0; i < p.count; i++) p.setY(i, this.height(at.x + p.getX(i), at.z + p.getZ(i)) - at.y + 0.04);
-    const u = { uAim: { value: 0 }, uProg: { value: 0 }, uSpin: { value: 0 }, uHit: { value: -1 }, uLit: { value: 0 }, uBurn: { value: 1 }, uR: { value: R }, uFar: { value: far }, uSeed: { value: seed }, uT: { value: 0 }, uWave: { value: F.wave } };
+    const u = { uAim: { value: 0 }, uProg: { value: 0 }, uSpin: { value: 0 }, uHit: { value: -1 }, uLit: { value: 0 }, uBurn: { value: 1 }, uR: { value: R }, uFar: { value: far }, uSeed: { value: seed }, uT: { value: 0 } };
     const line = (heart: number, sheath: number, halo: number, flank: number, bend: number) => ({
       uA: { value: at.clone().setY(at.y + SKY) }, uB: { value: at.clone() }, uW: { value: halo * 2.4 }, uK: { value: 0 }, uT: u.uT, uFront: { value: 1 }, uSeed: { value: seed },
-      uHeart: { value: heart }, uSheath: { value: sheath }, uHalo: { value: halo }, uFlank: { value: flank }, uBend: { value: bend }, uThin: { value: 1 },
+      uHeart: { value: heart }, uSheath: { value: sheath }, uHalo: { value: halo }, uFlank: { value: flank }, uBend: { value: bend }, uThin: { value: 1 }, uCyan: { value: 0 },
     });
     const beam = line(F.heart, F.sheath, F.halo, F.flank, 0.16);
-    const thread = line(0.016, 0.055, 0.13, 0.12, 0.3);
+    const thread = line(0.016, 0.055, 0.13, 0.2, 0.3);
+    thread.uCyan.value = 0.8;
     // one draw each: the dark in the alpha, the light in the colour (premultiplied)
     const mat = (vertexShader: string, fragmentShader: string, uniforms: object) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms: uniforms as ShaderMaterial['uniforms'], transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
     const light = mat(GROUND_VERT, LIGHT_FRAG, u);
@@ -230,6 +226,7 @@ export class Orbitals {
       beam.uFront.value = 1;
       // a hard start, a breath, then thinning to a thread and gone
       beam.uK.value = Math.min(1, (1 - out) * 2.2);
+      beam.uCyan.value = out;
       beam.uThin.value = (1 + 0.35 * Math.exp(-t * 16)) * (1 - 0.7 * out);
       u.uLit.value = (1 - out) ** 2 * (0.9 + 0.1 * Math.sin(u.uT.value * 41)) * (1 + 0.5 * Math.exp(-t * 14));
       u.uBurn.value = 1 - Math.min(1, Math.max(0, (t - BURN[0]) / (BURN[1] - BURN[0])));
@@ -246,11 +243,11 @@ export class Orbitals {
   }
 }
 
-/** On trial (backlog 719, localStorage xcraft.essai.canon = 1: sober, 2: very sober); without it, the former effect. */
-export const orbitalTrial = (): Force | undefined => {
+/** On trial (backlog 719, localStorage xcraft.essai.canon = 1); without it, the former effect. */
+export const orbitalTrial = (): boolean => {
   try {
-    return ({ 1: 'sobre', 2: 'tressobre' } as const)[localStorage.getItem('xcraft.essai.canon') as unknown as 1 | 2];
+    return localStorage.getItem('xcraft.essai.canon') === '1';
   } catch {
-    return undefined;
+    return false;
   }
 };

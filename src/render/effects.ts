@@ -978,8 +978,7 @@ export class Effects {
     this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
-    const canon = orbitalTrial();
-    if (canon) this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z), canon);
+    if (orbitalTrial()) this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z));
     this.zShots = new ZShots(fx);
     this.chips = new Chips(scene);
     this.weldSparks = new KitSparks(scene);
@@ -3350,10 +3349,9 @@ export class Effects {
   /** The Canon orbital's shot lands: its beam (render/orbital.ts), sand thrown low round its foot, a little dust left hanging. */
   private orbitalLands(p: Vector3): void {
     const R = ABILITIES.canonorbital.radius!;
-    const F = FORCE[this.orbitals!.force];
     const foot = p.clone().setY(heightAt(this.map, p.x, p.z));
     this.orbitals!.land(foot, R);
-    for (let i = 0; i < F.grains * this.density; i++) {
+    for (let i = 0; i < FORCE.grains * this.density; i++) {
       const a = Math.random() * Math.PI * 2;
       const d = R * (0.15 + 0.75 * Math.random());
       const v = 0.8 + Math.random() * 1.6;
