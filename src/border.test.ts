@@ -28,7 +28,8 @@ describe('a map\'s border', () => {
     for (const d of with_) expect(borderOf(d.border, d.size), d.id).toEqual(d.border);
   });
 
-  it('changes nothing of a match: the same fingerprint with it and without, two minutes of two AIs', () => {
+  it.each(['l-anneau-remastered', 'carrefour-remastered', 'origine-remastered', 'trois-contre-trois', 'quatre-contre-quatre'])('changes nothing of a match on %s: the same fingerprint with it and without, two minutes of two AIs', (id) => {
+    const def = MAPS[id];
     const bare = structuredClone(def) as MapFile;
     delete bare.border;
     const play = (d: MapFile) => {
