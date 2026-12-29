@@ -288,6 +288,8 @@ const VIOLET_RAMP = new Color(0xb592e6);
  * are numbered from the border's corner, and take the map's own noise, or the two would not meet. */
 let noiseOff = 0;
 const noise = (x: number, z: number, scale: number, seed: number) => fbm(((x - noiseOff) / scale) % 1024 / 1024, ((z - noiseOff) / scale) % 1024 / 1024, 3, 1024, seed);
+/** The same, of a place given in the map's own tiles already (one worked out from a point's place: `(x - noiseOff) * k`). */
+const rawNoise = (x: number, z: number, scale: number, seed: number) => fbm((x / scale) % 1024 / 1024, (z / scale) % 1024 / 1024, 3, 1024, seed);
 
 /** Colour of a tile for the minimap, in the loaded planet's colours or another's (a map picker's thumbnail). */
 export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Color {
@@ -620,6 +622,35 @@ export function buildBorder(map: GameMap): Group {
   return g;
 }
 
+/** A map drawn with its border, set back in the map's own tiles: its points moved (a shader reads them: the ground's
+ *  stains, its cracks, the walls' pictures fall where they do on the map alone), and what a shader reads of the whole
+ *  drawing (a picture a texel a tile, by `mapSize`) read that much further in. */
+function inMapTiles(g: Group, w: number, map: GameMap): void {
+  const moved = new Set<unknown>();
+  g.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.geometry) return; // (a group: its own pieces are moved)
+    if ((m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) (m.position.x -= w, m.position.z -= w);
+    else if (!moved.has(m.geometry)) { moved.add(m.geometry); m.geometry.translate(-w, 0, -w); }
+    if (!m.material) return;
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (moved.has(mat)) continue;
+      moved.add(mat);
+      const [prev, key] = [mat.onBeforeCompile, mat.customProgramCacheKey];
+      mat.customProgramCacheKey = () => `${key.call(mat)}bord${w}`;
+      mat.onBeforeCompile = (shader, r) => {
+        prev.call(mat, shader, r);
+        if (shader.uniforms.mapSize) shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
+        for (const k of ['vertexShader', 'fragmentShader'] as const)
+          shader[k] = shader[k]
+            .replaceAll('+ 0.5) / (mapSize + 1.0)', `+ ${w}.5) / (mapSize + ${2 * w + 1}.0)`)
+            .replace(/([\w.]+) \/ mapSize\)/g, `($1 + ${w}.0) / (mapSize + ${2 * w}.0))`)
+            .replace(/([\w.]+) \/ (rampSize|landSize)\)/g, `($1 + ${w}.0) / $2)`); // (these two are the drawing's own size already)
+      };
+    }
+  });
+}
+
 /** The same, a row of tiles or so at a time (render/slices.ts): done in one go it held the page two seconds. One at a time. */
 export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart = {}): Steps<Group> {
   if (!map.border) return yield* terrainOf(map, roads, part);
@@ -637,7 +668,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const r = steps.next();
     noiseOff = 0;
     if (r.done) {
-      r.value.position.set(-w, 0, -w);
+      inMapTiles(r.value, w, map);
       return r.value;
     }
     yield;
@@ -1927,7 +1958,7 @@ function rimShift(vx: number, vz: number): Vector2 {
   const key = vz * (leanMap.width + 1) + vx;
   let s = rimCache.get(key);
   // Over space the coast is broken rock: bays bitten in and spurs pushed out, at two scales.
-  const jag = B.space ? (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * 1.1 + (noise(vx * 0.7, vz * 0.7, 1, 59) - 0.5) * 0.9 : (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * (B.mixed ? 0.75 : B.wall ? 0.5 : 0.3); // the violet gardens' edges meander more
+  const jag = B.space ? (rawNoise((vx - noiseOff) * 1.9, (vz - noiseOff) * 1.9, 1, 47) - 0.5) * 1.1 + (rawNoise((vx - noiseOff) * 0.7, (vz - noiseOff) * 0.7, 1, 59) - 0.5) * 0.9 : (rawNoise((vx - noiseOff) * 1.9, (vz - noiseOff) * 1.9, 1, 47) - 0.5) * (B.mixed ? 0.75 : B.wall ? 0.5 : 0.3); // the violet gardens' edges meander more
   if (!s) rimCache.set(key, (s = smoothRim(vx, vz).add(downhill(vx, vz, new Vector2()).multiplyScalar(jag))));
   return s;
 }
@@ -2059,7 +2090,7 @@ function bedOut(x: number, y: number, z: number, top: number, ledges: number[]):
       out += 0.12 * smooth01((at + 0.05 - h) / 0.1);
       if (h < at) bed++;
     }
-  const block = noise(Math.floor(x * 1.15 + z * 0.75 + bed * 0.37), Math.floor(z * 1.15 - x * 0.75 + bed * 0.61), 1, 61 + bed);
+  const block = rawNoise(Math.floor((x - noiseOff) * 1.15 + (z - noiseOff) * 0.75 + bed * 0.37), Math.floor((z - noiseOff) * 1.15 - (x - noiseOff) * 0.75 + bed * 0.61), 1, 61 + bed);
   return out + (block - 0.5) * 0.3 * Math.min(1, (top - y) / 0.15);
 }
 
@@ -2219,11 +2250,11 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
-      let n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1) * (B.wall && soft ? 0.8 * Math.min(1, (top - y) / 0.4) : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
+      let n = (rawNoise((px - noiseOff) * 2.3 + y * 1.1, (pz - noiseOff) * 2.3 - y * 1.1, 1, 13) - 0.5 + (rawNoise((px - noiseOff) * 5 + y * 3, (pz - noiseOff) * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1) * (B.wall && soft ? 0.8 * Math.min(1, (top - y) / 0.4) : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
       // An asteroid's flank: large broken faces and hollows, no splinters.
-      if (B.space && B.wall) n = ((noise(px * 0.9 + y * 0.7, pz * 0.9 - y * 0.7, 1, 13) - 0.5) * 1.7 + (noise(px * 1.9 - y * 1.3, pz * 1.9 + y * 1.3, 1, 29) - 0.5) * 0.7) * Math.min(1, (top - y) / 0.6);
+      if (B.space && B.wall) n = ((rawNoise((px - noiseOff) * 0.9 + y * 0.7, (pz - noiseOff) * 0.9 - y * 0.7, 1, 13) - 0.5) * 1.7 + (rawNoise((px - noiseOff) * 1.9 - y * 1.3, (pz - noiseOff) * 1.9 + y * 1.3, 1, 29) - 0.5) * 0.7) * Math.min(1, (top - y) / 0.6);
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
-      const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
+      const bulge = Math.max(-0.12, (rawNoise((px - noiseOff) * 0.55, (pz - noiseOff) * 0.55, 1, 41) - 0.4) * 1.5 + (rawNoise((px - noiseOff) * 1.7, (pz - noiseOff) * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
       const flare = B.space ? -0.1 * (top - bottom) * Math.pow(s, 1.6) : built ? SLANT * Math.pow(s, 0.8) : 0.04 * s;
       const lean = s === 0 ? 0 : flare + n * 0.6 + bulge * Math.pow(s, 0.6);
@@ -2238,7 +2269,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const ref = deep ? Math.max(bottom, floorAt - 0.08) : bottom;
     const [footBack, , rim] = reach(1, ref);
     const footOver = rim + footBack;
-    const want = CLIFF_FOOT * (0.7 + 0.3 * noise(px * 0.9, pz * 0.9, 1, 53));
+    const want = CLIFF_FOOT * (0.7 + 0.3 * rawNoise((px - noiseOff) * 0.9, (pz - noiseOff) * 0.9, 1, 53));
     // Only where the wall stands half a level high or more, growing to its full share at three quarters: the
     // simulation keeps no band along a lower one (a ramp's side near its top, see Grid.keepOff), units walk to its
     // edge. And none at an end shared with a diagonal cliff, which has no band either. Both by the column's own
@@ -2269,7 +2300,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       }
       const s = deep ? Math.min(1, (top - y) / (top - ref)) : sl;
       const [reached, n] = reach(s, y);
-      const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
+      const m = (rawNoise((px - noiseOff) * 1.3 - y, (pz - noiseOff) * 1.3 + y, 1, 17) - 0.5) * built;
       // A deep wall's rows lie close (0.2): its bumps up and down kept under their spacing, or rows cross and fold the
       // face open (dark slits, 19/12).
       // None from the row a deep wall shares with the others at the chasm's floor down (a flank's own rows below it):
@@ -2297,9 +2328,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // A chasm's deep wall: bands 0.9 high, wandering, each swelling out to a rounded ledge (four rows or more to a band,
       // so no saw's teeth), and broad buttresses.
       const d = deep ? Math.min(1, Math.max(0, (top - head - y) / 0.6)) : 0;
-      const k = y / 0.9 + (noise(px * 0.3, pz * 0.3, 1, 91) - 0.5) * 1.6;
+      const k = y / 0.9 + (rawNoise((px - noiseOff) * 0.3, (pz - noiseOff) * 0.3, 1, 91) - 0.5) * 1.6;
       const f = k - Math.floor(k);
-      if (d) back += (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.22 * d + (noise(px * 0.45 + y * 0.08, pz * 0.45 - y * 0.08, 1, 93) - 0.5) * 0.5 * d;
+      if (d) back += (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.22 * d + (rawNoise((px - noiseOff) * 0.45 + y * 0.08, (pz - noiseOff) * 0.45 - y * 0.08, 1, 93) - 0.5) * 0.5 * d;
       // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
       const tuck = j !== 0 ? 0 : B.mixed ? 0.04 : bySlope ? 0.04 * Math.min(1, 4 * Math.min(t, 1 - t)) : 0; // (a ramp's sides: a dotted black line there)
       // Sunk under a deck: its top alone, eased back over 0.6, so lower down its rows still meet the rim's.
@@ -2321,11 +2352,11 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
       if (deep && B.wall?.deep && !B.chasm.land) c.lerp(c.clone().multiply(B.wall.deep), smooth01((top - y) / 0.8));
-      if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
+      if (d) c.multiplyScalar(1 + (rawNoise(Math.floor(k) * 3.1 + (px - noiseOff) * 0.05, (pz - noiseOff) * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       const ember = B.cliff?.ember ?? B.wall?.ember;
       if (ember && rock) {
-        const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * (breaks ? banded : tall); // (a diagonal wall has none: it stopped dead beside one)
+        const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * rawNoise((px - noiseOff) * 0.7, (pz - noiseOff) * 0.7, 1, 59)) * (breaks ? banded : tall); // (a diagonal wall has none: it stopped dead beside one)
         c.setRGB(c.r + ember.r * k, c.g + ember.g * k, c.b + ember.b * k);
       }
       if (fused) {
@@ -3078,6 +3109,12 @@ export function withBorder(map: GameMap): GameMap {
     }
   }
   if (!big.chasm!.includes(1)) delete big.chasm; // (a map with none has no such list: the planet's look reads it)
+  // What else the ground reads of a map: its arches, in the border's numbers; its base spots (the volcano's cooled ground).
+  if (map.arch) {
+    big.arch = new Uint8Array(W * H);
+    for (let y = 0; y < map.height; y++) big.arch.set(map.arch.subarray(y * map.width, (y + 1) * map.width), (y + w) * W + w);
+  }
+  if (map.sites && B.ground === 'volcan') big.sites = map.sites; // (in the map's own tiles, as the ground is set back, inMapTiles; the volcano alone: the scenery of the other planets' borders stays as it was sown)
   if (!big.bottomless!.includes(1)) delete big.bottomless;
   (big as { flat?: true }).flat = true; // (kept by the map as drawn, landed: a copy)
   bordered.set(map, big);
