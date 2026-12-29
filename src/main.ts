@@ -88,12 +88,14 @@ import { GUARDED, guardTaps } from './game/tapguard';
 import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, setPlayer, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, fetchHd, initHd } from './render/hd';
+import { keepPicks } from './render/picks';
 import { offerHd } from './game/hdoffer';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
 
 const renderer = new WebGLRenderer({ antialias: true });
+keepPicks(renderer);
 const perf = new PerfHud(renderer);
 renderer.localClippingEnabled = true; // Z buildings are fabricated layer by layer (render/units.ts)
 /** Graphics quality, from the URL, the menu's choice or the graphics chip (src/quality.ts). */
