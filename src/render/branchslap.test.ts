@@ -1,86 +1,46 @@
-import { BoxGeometry, type BufferAttribute, type BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type SkinnedMesh, Vector3 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { expect, it } from 'vitest';
+// @ts-expect-error node types are not in the app's tsconfig
+import { readFileSync } from 'node:fs';
+import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, type SkinnedMesh, Vector3 } from 'three';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { BAKED, type BakedBones, loadBaked } from './bakedbones';
 import { branchSlap, SLAP_END, SLAP_HIT } from './branchslap';
 
-/** A trunk with roots and, on their own, two forearms with hands, in the Branche's units. */
-function tree() {
-  const trunk = new BoxGeometry(0.8, 2, 0.8, 8, 8, 8).translate(0, 1, 0);
-  const hand = (x: number, z: number) => new BoxGeometry(0.3, 0.8, 0.3).translate(x, 0.7, z);
-  const mesh = new Mesh<BufferGeometry>(mergeGeometries([trunk, hand(0.95, 0.4), hand(-0.92, 0.25)]), new MeshStandardMaterial({ name: 'meshy' }));
-  const model = new Group().add(mesh);
-  model.updateMatrixWorld(true);
-  return { model, mesh, trunk: trunk.getAttribute('position').count };
-}
-/** Where the vertex `i` is drawn: carried by its bones while it slaps, as three's shader does it. */
-const drawn = (mesh: Mesh, i: number, out = new Vector3()) => {
-  const { attributes } = mesh.geometry, skin = mesh as unknown as SkinnedMesh;
-  const p = new Vector3().fromBufferAttribute(attributes.position as BufferAttribute, i);
-  if (!skin.isSkinnedMesh) return out.copy(p);
-  out.set(0, 0, 0);
-  for (const c of [0, 1, 2, 3]) out.addScaledVector(p.clone().applyMatrix4(new Matrix4().fromArray(skin.skeleton.boneMatrices!, attributes.skinIndex.getComponent(i, c) * 16)), attributes.skinWeight.getComponent(i, c));
-  return out;
+beforeAll(async () => {
+  vi.stubGlobal('fetch', async () => new Response(new Uint8Array(readFileSync('public/models/branche-clips.bin'))));
+  await loadBaked();
+  vi.unstubAllGlobals();
+});
+const tree = () => {
+  const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3)).setAttribute('skinIndex', new BufferAttribute(new Uint8Array(12), 4));
+  const mesh = new Mesh(g, new MeshStandardMaterial());
+  return { mesh: mesh as unknown as SkinnedMesh, model: new Group().add(mesh) };
 };
-const middle = (mesh: Mesh, from: number, n: number) => {
-  const m = new Vector3();
-  for (let i = from; i < from + n; i++) m.add(drawn(mesh, i));
-  return m.divideScalar(n);
-};
+/** Where the bone `i`'s middle is drawn. */
+const at = (mesh: SkinnedMesh, i: number) => new Vector3().fromArray(BAKED!.centre, i * 3).applyMatrix4((mesh.skeleton as BakedBones).bones[i].matrixWorld);
+const hand = () => [...Array(BAKED!.os).keys()].filter((i) => BAKED!.centre[i * 3 + 1] < 2.6).reduce((a, b) => (Math.abs(BAKED!.centre[b * 3]) > Math.abs(BAKED!.centre[a * 3]) ? b : a));
 
-it("the Branche slaps the foe on its side, its roots still, then is the shared still tree again", () => {
-  const { model, mesh, trunk } = tree();
-  const still = mesh.geometry;
-  const lunges = new Map([[7, { x: 1, z: 0, t: 0 }]]);
-  branchSlap(model, 7, lunges, SLAP_HIT - 0.16); // raised
-  const up = middle(mesh, trunk, 24);
-  branchSlap(model, 7, lunges, 0.16); // landed
-  const down = middle(mesh, trunk, 24);
-  expect(up.y).toBeGreaterThan(1.9);
-  expect(down.x).toBeGreaterThan(1.1);
-  expect(down.y).toBeLessThan(1.4);
-  const roots = [...Array(trunk).keys()].filter((i) => still.getAttribute('position').getY(i) < 0.3);
-  for (const i of roots) expect(drawn(mesh, i).distanceTo(new Vector3().fromBufferAttribute(still.getAttribute('position') as BufferAttribute, i))).toBeLessThan(1e-5);
-  branchSlap(model, 7, lunges, SLAP_END);
-  expect(mesh.geometry).toBe(still);
-  expect((mesh as unknown as SkinnedMesh).isSkinnedMesh).toBe(false);
+it.each([[0, 1], [1, 0], [-1, 0], [0.7, 0.7]])('lands its hand on its foe on the tick of the blow, its roots still (foe %d, %d)', (x, z) => {
+  const { mesh, model } = tree(), lunges = new Map([[7, { x, z, t: 0 }]]);
+  branchSlap(model, 7, lunges, SLAP_HIT);
+  const h = at(mesh, hand());
+  expect(Math.hypot(h.x, h.z)).toBeGreaterThan(1.2);
+  expect(Math.abs(Math.atan2(h.x * z - h.z * x, h.x * x + h.z * z))).toBeLessThan(0.45);
+  for (let i = 0; i < BAKED!.os; i++) if (BAKED!.centre[i * 3 + 1] < 0.15) expect(at(mesh, i).distanceTo(new Vector3().fromArray(BAKED!.centre, i * 3))).toBeLessThan(0.02);
+});
+
+it('is drawn back first, then the shared still tree again', () => {
+  const { mesh, model } = tree(), lunges = new Map([[7, { x: 0, z: 1, t: 0 }]]);
+  branchSlap(model, 7, lunges, 0.38);
+  expect(at(mesh, hand()).z).toBeLessThan(0);
+  branchSlap(model, 7, lunges, SLAP_END - 0.38 - 1e-6);
+  const m = (mesh.skeleton as BakedBones).m;
+  for (let i = 0; i < BAKED!.os; i++) expect(at(mesh, i).distanceTo(new Vector3().fromArray(BAKED!.centre, i * 3))).toBeLessThan(0.05);
+  expect(m[15]).toBe(1);
+  branchSlap(model, 7, lunges, 0.01);
+  expect(mesh.isSkinnedMesh).toBe(false);
   expect(lunges.size).toBe(0);
 });
 
-it('is a real slap: drawn back, trunk and arm, then past its foe, then straight back to rest', () => {
-  const { model, mesh, trunk } = tree();
-  const top = [...Array(trunk).keys()].filter((i) => mesh.geometry.getAttribute('position').getY(i) > 1.9);
-  const crown = () => top.reduce((m, i) => m.add(drawn(mesh, i)), new Vector3()).divideScalar(top.length).x;
-  const lunges = new Map([[7, { x: 1, z: 0, t: 0 }]]);
-  const round = () => { const h = middle(mesh, trunk, 24); return Math.atan2(h.z, h.x); }; // 0: on its foe
-  branchSlap(model, 7, lunges, 0.36);
-  const back = [round(), crown()];
-  branchSlap(model, 7, lunges, SLAP_HIT - 0.36);
-  const hit = round();
-  branchSlap(model, 7, lunges, 0.12);
-  const past = [round(), crown()];
-  expect(back[0]).toBeLessThan(-0.7);
-  expect(back[1]).toBeLessThan(-0.1);
-  expect(Math.abs(hit)).toBeLessThan(0.2); // on its foe as the blow lands
-  expect(past[0]).toBeGreaterThan(hit + 0.3);
-  expect(past[1]).toBeGreaterThan(0.1);
-  branchSlap(model, 7, lunges, SLAP_END - SLAP_HIT - 0.13);
-  for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) expect(drawn(mesh, i).distanceTo(new Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position') as BufferAttribute, i))).toBeLessThan(1e-3);
-});
-
-it("its arm is back at rest before its next blow (cooldown 2.5: 36 ticks, 1.8 s)", () => {
+it('is at rest before its next blow (cooldown 2.5: 36 ticks, 1.8 s)', () => {
   expect(SLAP_END).toBeLessThanOrEqual(1.8);
-});
-
-it('takes each arm in turn for a foe in front, always the right one for a foe behind (the trunk hides the other)', () => {
-  const arms = (z: number) => {
-    const { model, mesh, trunk } = tree();
-    return [1, 2, 3].map((k) => {
-      branchSlap(model, 7, new Map([[7, { x: 0.18, z, t: 0 }]]), SLAP_HIT - 0.16);
-      const right = middle(mesh, trunk, 24).y > 1.2 ? 'right' : 'left';
-      branchSlap(model, 7, new Map(), k);
-      return right;
-    });
-  };
-  expect(arms(0.98)).toEqual(['right', 'left', 'right']);
-  expect(arms(-0.98)).toEqual(['right', 'right', 'right']);
 });
