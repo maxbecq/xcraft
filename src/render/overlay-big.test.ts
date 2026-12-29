@@ -1,6 +1,6 @@
 import { OrthographicCamera } from 'three';
-import { afterEach, expect, it, vi } from 'vitest';
-import { DEFS, type UnitDef } from '../data';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFS, MODULES, type UnitDef } from '../data';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -42,15 +42,39 @@ it('les grosses unités Z et Humains ont une barre à leur largeur, les petites 
   for (const type of ['drone', 'quadripode', 'coleoptere', 'serf', 'legionnaire', 'bourdon']) expect(barWidth(type, true), type).toBe(26);
 });
 
-// The user, 28/12: a Trône's module drawn pulled in to it, its ring with it, its bars left on its tiles.
-it('les barres d\'un module du Trône vont avec son dessin et son cercle, celles des autres restent sur leurs cases', () => {
-  const at = (type: string) => {
-    return EntityRenderer.prototype.barShift.call({ views: new Map([[1, { type }]]), shift: () => [0.1, 0] } as unknown as EntityRenderer, 1);
+// The user, 28/12: a Trône's module drawn pulled in to it, its ring with it, its bars left on its tiles; 29/12: the same
+// for the modules of the three other buildings.
+describe('les barres d\'un module vont avec son dessin et son cercle', () => {
+  const at = (type: string) => EntityRenderer.prototype.barShift.call({ views: new Map([[1, { type }]]), shift: () => [0.1, 0] } as unknown as EntityRenderer, 1);
+
+  it('celles du Trône, exactement', () => {
+    expect(at('modporte')[0]).toBeCloseTo(0.235);
+    expect(at('modporte')[1]).toBeCloseTo(-0.05);
+    expect(at('modconcentrateur')[0]).toBeCloseTo(-0.035);
+    expect(at('modconcentrateur')[1]).toBeCloseTo(0.05);
+    expect(at('modrelais')[0]).toBeCloseTo(-0.035);
+    expect(at('modrelais')[1]).toBeCloseTo(-0.05);
+  });
+
+  // Where each module is drawn from the middle of its tiles, measured in game on its model (29/12); the Cuve's on its socle, its arm reaching the Portail.
+  const DRAWN: Record<string, [number, number]> = {
+    modminiportail: [-0.424, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3],
+    modassembleur: [0.424, 0.2], modbalise: [-0.424, 0.2], modtotem: [0, 0.3],
+    modautel: [-0.424, 0.2], modpyramide: [0.424, 0.2], modobservatoire: [0, 0.3],
   };
-  expect(at('modporte')[0]).toBeCloseTo(0.235);
-  expect(at('modporte')[1]).toBeCloseTo(-0.05);
-  expect(at('modtotem')).toEqual([0.1, 0]);
-  expect(at('trone')).toEqual([0.1, 0]);
+  it('celles du Portail, du Psycho-assembleur et de l\'Orbe, à un dixième de case près à l\'écran', () => {
+    const modules = ['portail', 'nanoassembleur', 'orbecommandement'].flatMap((host) => MODULES[host].map(([, type]) => type));
+    expect(modules.sort()).toEqual(Object.keys(DRAWN).sort());
+    for (const type of modules) {
+      const [x, z] = at(type);
+      const [dx, dz] = DRAWN[type];
+      expect(Math.abs(x - 0.1 - dx - (z - dz)) / Math.SQRT2, type).toBeLessThanOrEqual(0.1); // across the screen, seen from the map's diagonal
+    }
+  });
+
+  it('celles d\'un bâtiment restent sur ses cases', () => {
+    for (const type of ['trone', 'portail', 'nanoassembleur', 'orbecommandement']) expect(at(type), type).toEqual([0.1, 0]);
+  });
 });
 
 // The user, 28/12: the life bar crossed the Légionnaire. Seen level here: 40 px a tile, the ground at 400.

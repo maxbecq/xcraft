@@ -17,7 +17,7 @@ import { GLTFLoader, SMALL } from './gltf';
 import { PLACE_MARKS } from './module-places';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { abilitiesOf, type BuildingDef, cultureOf, DEFS, HARVEST, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, MODULES, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { abilitiesOf, type BuildingDef, cultureOf, DEFS, HARVEST, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -164,8 +164,8 @@ export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, 
 /** A ring off its building's centre: the modules' platforms, set in towards their building (portail_hex.py, hex.py, psycho_hex.py). */
 export const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
 
-/** How far a Trône's module is drawn pulled in to it, in tiles: its bars go with it (the user, 28/12); none for the others. */
-const seatShift = (type: string): [number, number] => (MODULES.trone.some(([, m]) => m === type) ? RING_OFFSET[type] : [0, 0]);
+/** How far a module is drawn pulled in to its building, in tiles: its bars go with it, as its ring (the user, 28/12 for the Trône's, 29/12 for the Portail's, the Psycho-assembleur's and the Orbe's). */
+const seatShift = (type: string): [number, number] => RING_OFFSET[type] ?? [0, 0];
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
