@@ -37,8 +37,8 @@ void main() {
   if (vUv.y > uFront) discard;
   float h = (1.0 - vUv.y) * vLen; // over the ground; its matter runs down: h + speed × time
   float sway = 0.55 * (dN(vec2(h * 0.35 + uT * 3.0, uSeed)) - 0.5) + 0.3 * (dN(vec2(h * 1.1 + uT * 8.0, uSeed + 7.0)) - 0.5) + 0.15 * (dN(vec2(h * 3.1 + uT * 17.0, uSeed + 13.0)) - 0.5);
-  float swell = (0.78 + 0.34 * dN(vec2(h * 0.8 + uT * 9.0, uSeed + 4.0)) + 0.14 * dN(vec2(h * 2.9 + uT * 21.0, uSeed + 8.0))) * uThin;
-  float foot = 1.0 + 0.7 * exp(-h * 3.5); // spreading a little where it bites the ground
+  float swell = (0.62 + 0.56 * dN(vec2(h * 0.7 + uT * 9.0, uSeed + 4.0)) + 0.22 * dN(vec2(h * 2.6 + uT * 21.0, uSeed + 8.0))) * uThin;
+  float foot = 1.0 + 1.5 * exp(-h * 3.2); // spreading a little where it bites the ground
   float x = (vUv.x * uW - sway * uBend * smoothstep(0.0, 1.2, h)) / (swell * foot);
   float a = abs(x);
   float flow = 0.6 * dF(vec2(x * 5.0 + uSeed, h * 0.55 + uT * 13.0)) + 0.4 * dF(vec2(x * 11.0 + uSeed + 4.0, h * 1.4 + uT * 25.0));
@@ -47,13 +47,13 @@ void main() {
   float heart = exp(-pow(a / uHeart, 2.0)) * (0.6 + 0.4 * breaks);
   float sheath = exp(-pow(a / uSheath, 2.0)) * (0.15 + 1.5 * flow * flow);
   float halo = exp(-pow(a / uHalo, 2.0));
-  vec3 c = vec3(0.72, 0.93, 1.0) * heart * 1.05 + vec3(0.0, 0.27, 0.85) * sheath * 1.15 + vec3(0.0, 0.09, 0.22) * halo * 0.3 * (0.4 + 1.2 * flow);
+  vec3 c = vec3(0.72, 0.93, 1.0) * heart * 1.05 + vec3(0.0, 0.33, 0.8) * sheath * 1.15 + vec3(0.0, 0.12, 0.18) * halo * 0.3 * (0.4 + 1.2 * flow);
   // night blue flanks, torn, so its blue holds on light sand
-  float bed = exp(-pow(max(a - uSheath * (0.8 + 2.0 * (tear - 0.3)), 0.0) / (uSheath * 0.95), 2.0)) * uFlank * (0.85 + 0.7 * flow);
+  float bed = exp(-pow(max(a - uSheath * (0.8 + 3.0 * (tear - 0.35)), 0.0) / (uSheath * 0.95), 2.0)) * uFlank * (0.85 + 0.7 * flow);
   float ends = smoothstep(0.0, 0.35, vUv.y) * smoothstep(-0.02, 0.1, h) * smoothstep(0.0, 0.03, uFront - vUv.y + 0.03 * step(0.999, uFront));
   float k = uK * ends;
   // its halo takes the sand's red out before it adds its blue: no pink
-  float alpha = min(bed + heart * 0.7 + halo * 0.34 * (0.4 + 1.2 * tear), 0.94) * k;
+  float alpha = min(bed + heart * 0.7 + halo * 0.34 * (0.4 + 1.2 * tear), 0.94) * min(k * 1.7, 1.0);
   c = (c + vec3(0.004, 0.018, 0.07) * bed) * k;
   if (alpha + max(c.r, c.b) <= 0.004) discard;
   gl_FragColor = vec4(c, alpha);
@@ -95,18 +95,18 @@ void main() {
     float dark = in1 * (0.66 + 0.22 * mist + 0.12 * smoothstep(0.4 * uR, uR, r));
     float rim = smoothstep(uR, uR - 0.02, r) * smoothstep(uR - 0.06, uR - 0.035, r);
     float glow = in1 * exp(-(uR - r) * 6.5);
-    vec3 l = vec3(0.05, 0.5, 0.85) * rim * (0.8 + 0.4 * uProg) + vec3(0.0, 0.08, 0.3) * glow * (0.35 + 0.5 * uProg);
+    vec3 l = vec3(0.0, 0.6, 0.8) * rim * (0.8 + 0.4 * uProg) + vec3(0.0, 0.13, 0.24) * glow * (0.35 + 0.5 * uProg);
     for (int i = 0; i < 4; i++) {
       float fi = float(i);
       float at = uR * (0.84 - 0.2 * fi) + 0.05 * sin(ang * 2.0 + fi * 2.0 + uSpin * 0.4);
       float run = fract((ang - uSpin * (1.0 + 0.22 * fi)) / 6.28318 + fi * 0.37);
       float tail = pow(run, 3.5) * smoothstep(1.0, 0.985, run);
       float wide = mix(0.012, 0.045, run);
-      l += vec3(0.02, 0.32, 0.75) * exp(-pow((r - at) / wide, 2.0)) * tail * (0.55 + 0.6 * uProg);
+      l += vec3(0.0, 0.4, 0.66) * exp(-pow((r - at) / wide, 2.0)) * tail * (0.55 + 0.6 * uProg);
       l += vec3(0.0, 0.06, 0.25) * exp(-pow((r - at) / 0.13, 2.0)) * tail * 0.5;
     }
     c += l * uAim;
-    c += vec3(0.002, 0.012, 0.035) * dark * uAim;
+    c += vec3(0.0, 0.018, 0.034) * dark * uAim;
     alpha = dark * uAim;
   }
   if (uHit >= 0.0) {
@@ -129,9 +129,11 @@ void main() {
     c += vec3(0.0, 0.3, 0.5) * wave * uWave * (0.35 + 0.9 * dN(vec2(ang * 11.0 + uSeed, r * 4.0 - uHit * 20.0)));
     alpha = max(alpha, min(black, 0.9) + wave * 0.6 * uWave);
     // under its light the sand loses its red: lit blue, not pink
-    alpha += (1.0 - alpha) * 0.6 * min(uLit, 1.0) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r);
+    alpha += (1.0 - alpha) * 0.72 * min(uLit, 1.0) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r);
   }
-  c += (vec3(0.2, 0.6, 1.0) * exp(-r * r * 30.0) * 0.8 + vec3(0.0, 0.1, 0.45) * exp(-r * r * 3.0) * 0.5 + vec3(0.0, 0.07, 0.15) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r)) * uLit;
+  // where it bites: an uneven pool of light
+  float pool = r * (0.55 + 1.1 * dN(vec2(cos(ang), sin(ang)) * 2.6 + vec2(uT * 5.0, uSeed)));
+  c += (vec3(0.2, 0.65, 0.95) * exp(-pool * pool * 14.0) * 0.8 + vec3(0.0, 0.1, 0.45) * exp(-r * r * 3.0) * 0.5 + vec3(0.0, 0.08, 0.18) * exp(-pow(r / uR, 2.0) * 0.9) * smoothstep(uFar, uFar * 0.6, r)) * uLit;
   if (alpha + max(c.r, c.b) <= 0.004) discard;
   gl_FragColor = vec4(c, min(alpha, 0.95));
 }`;
@@ -143,7 +145,7 @@ void main() {
   float r = length(vP) / uFar;
   float k = pow(max(1.0 - r, 0.0), 2.5) * uLit;
   if (k <= 0.003) discard;
-  gl_FragColor = vec4(vec3(0.1, 1.5, 4.2) * k, 1.0);
+  gl_FragColor = vec4(vec3(0.0, 1.2, 4.0) * k, 1.0);
 }`;
 
 type Strike = { key: unknown; at: Vector3; meshes: Mesh[]; ground: Mesh; u: Record<string, { value: number }>; beam: Record<string, { value: number }>; thread: Record<string, { value: number }>; age: number; hit: number; left: number; kept: boolean };
@@ -227,8 +229,8 @@ export class Orbitals {
       thread.uK.value = 0;
       beam.uFront.value = 1;
       // a hard start, a breath, then thinning to a thread and gone
-      beam.uK.value = (1 - out) ** 1.5;
-      beam.uThin.value = (1 + 0.35 * Math.exp(-t * 16)) * (1 - 0.75 * out);
+      beam.uK.value = Math.min(1, (1 - out) * 2.2);
+      beam.uThin.value = (1 + 0.35 * Math.exp(-t * 16)) * (1 - 0.9 * out);
       u.uLit.value = (1 - out) ** 2 * (0.9 + 0.1 * Math.sin(u.uT.value * 41)) * (1 + 0.5 * Math.exp(-t * 14));
       u.uBurn.value = 1 - Math.min(1, Math.max(0, (t - BURN[0]) / (BURN[1] - BURN[0])));
       s.meshes[0].visible = s.meshes[3].visible = out < 1;
