@@ -1512,7 +1512,7 @@ const brokenCrest = (): boolean => B.ground === 'volcan';
 function lowCrest(map: GameMap): DataTexture | null {
   const crest = (map as { crest?: Uint8Array }).crest;
   if (!crest) return null;
-  const t = new DataTexture(crest.map((v) => v * 255), map.width, map.height, RedFormat);
+  const t = new DataTexture(crest.map((v) => (v === 1 ? 255 : 0)), map.width, map.height, RedFormat);
   t.magFilter = t.minFilter = LinearFilter;
   t.unpackAlignment = 1;
   t.needsUpdate = true;
@@ -3258,12 +3258,12 @@ export function withBorder(map: GameMap): GameMap {
       if (riverBed(map, x - w, y - w)) { walled[i] = 2; big.level[i]--; }
     }
     // Round its low chasm the brinks wear the heights' broken crest (lowCrest): the ground's rounded lip was drawn out down
-    // them (the user, 29/12). Never a tile next to the playable land, whose look stays.
+    // them (the user, 29/12). Never the playable land, whose look stays.
     const crest = ((big as { crest?: Uint8Array }).crest = new Uint8Array(W * H));
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (walled[y * W + x] !== 1 || !big.chasm?.[y * W + x]) continue;
       for (let Y = Math.max(0, y - 2); Y <= Math.min(H - 1, y + 2); Y++) for (let X = Math.max(0, x - 2); X <= Math.min(W - 1, x + 2); X++)
-        if (!(X >= w - 1 && Y >= w - 1 && X <= W - w && Y <= H - w)) crest[Y * W + X] = 1;
+        if (!(X >= w && Y >= w && X < W - w && Y < H - w)) crest[Y * W + X] = X >= w - 1 && Y >= w - 1 && X <= W - w && Y <= H - w ? 2 : 1; // (2: the ground alone, a wall's would run on half a tile)
     }
   }
   // What else the ground reads of a map: its arches, in the border's numbers; its base spots (the volcano's cooled ground).
