@@ -1328,7 +1328,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${upper ? `float tall = vWall.y / ${LEVEL_HEIGHT.toFixed(2)};
           gUp = smoothstep(1.3, 1.7, tall);
           gMatte = smoothstep(1.0, 1.3, tall);${low ? `
-          float lowUp = texture2D(crestMap, vWall.xz / mapSize).r; // a low chasm's wall: as one two levels up
+          float lowUp = texture2D(crestMap, vWall.xz / mapSize).r * (1.0 - smoothstep(0.02, 0.1, tall)); // a low chasm's wall: as one two levels up (not a cliff standing on its brink: all of it wore the crest's matte, a dark patch)
           gUp = max(gUp, lowUp * smoothstep(-0.7, -0.3, tall));
           gMatte = max(gMatte, lowUp * smoothstep(-1.0, -0.7, tall));` : ''}` : ''}
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
@@ -3399,20 +3399,39 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     // Past the end of a bed a level up it runs down in its bed, a level every tile and a half, before that bed's last cliff: a fall, not a sheet cut by a wall.
     const on = (x: number, z: number) => {
       const low = flat(x, z);
-      let y = low, side = 9;
+      let y = low, side = 9, sheer = false;
       const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by];
-      if (beds?.[tz * map.width + tx] === 1 && !map.chasm?.[tz * map.width + tx]) return y; // (never over a bank)
+      const bank = beds?.[tz * map.width + tx] === 1 && !map.chasm?.[tz * map.width + tx]; // (never over a bank, but round a sheer fall's sides)
+      if (bank && map.level[tz * map.width + tx]) return y;
       for (let b = tz - 3; beds && b <= tz + 3; b++) for (let a = tx - 3; a <= tx + 3; a++) {
         const far0 = Math.hypot(Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by)));
         if (beds[b * map.width + a] !== 2 && !map.chasm?.[b * map.width + a]) side = Math.min(side, far0); // a bank, or the land past the river's
         if (beds[b * map.width + a] !== 2) continue;
         const far = Math.hypot(Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by)));
-        y = Math.max(y, 0.3 + (map.level[b * map.width + a] - far / 1.5) * LEVEL_HEIGHT);
+        // From a bed above the land into a chasm in it, it falls sheer down the bed's last cliff: run down over a tile and a half a level, it stood in the air over the chasm, a tongue with straight flanks (the user, 29/12).
+        if ((bank || map.chasm?.[tz * map.width + tx]) && map.level[b * map.width + a]) {
+          // (past the bed's sides as far down the cliff as before it, not round its corner: seen from the game's one angle that flank hid itself, a straight edge)
+          const out = bank ? Math.max(a - river.by - x, 0, x - (a + 1 - river.by), b - river.by - z, z - (b + 1 - river.by)) : far;
+          sheer = true; y = Math.max(y, 0.3 + (map.level[b * map.width + a] - Math.max(0, out - 0.45) / 0.3) * LEVEL_HEIGHT); continue;
+        }
+        if (!bank) y = Math.max(y, 0.3 + (map.level[b * map.width + a] - far / 1.5) * LEVEL_HEIGHT);
       }
       // Along its bed's sides it stays under their brink, the fall a tongue down the bed's middle: as high as the fall all across, its sides stood over the banks in straight edges.
-      return Math.min(y, low + LEVEL_HEIGHT - 0.55 + Math.max(0, side - 0.3) * 3);
+      return sheer || bank ? y : Math.min(y, low + LEVEL_HEIGHT - 0.55 + Math.max(0, side - 0.3) * 3);
     };
-    const lava = lavaMesh(river.of, on, beds && ((x, z) => { const i = (Math.floor(z) + river.by) * map.width + Math.floor(x) + river.by; return !riverWalls(map, Math.floor(x) + river.by, Math.floor(z) + river.by) ? 0 : beds[i] === 2 || map.chasm?.[i] ? 1 : 2; })); // (its bed and cliffs are the land's own there, riverWalls: the lava fills it to them, none painted in front of them)
+    // Where it falls sheer it spreads a little past its bed's end, over the land round the chasm, and its sides hang free: how far in from them a point lies (tiles; under 0 past them), 9 where it does not fall.
+    const spill = (x: number, z: number, edge: number) => {
+      const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by];
+      let [bank, bed, up, pit] = [9, 9, 9, 9];
+      for (let b = Math.max(0, tz - 3); beds && b <= Math.min(map.height - 1, tz + 3); b++) for (let a = Math.max(0, tx - 3); a <= Math.min(map.width - 1, tx + 3); a++) {
+        const j = b * map.width + a, far = Math.hypot(Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by)));
+        if (beds[j] === 2 || map.chasm?.[j]) { bed = Math.min(bed, far); if (beds[j] === 2 && map.level[j]) up = Math.min(up, far); if (map.chasm?.[j]) pit = Math.min(pit, far); }
+        else if (!map.level[j]) bank = Math.min(bank, far);
+      }
+      // (at the cliff's lip it fills its bed's end from side to side, and tears as it falls; `edge`: how far in from the ribbon's own side)
+      return up > 3 || pit > 1.2 ? 9 : Math.min(bank > 1.2 ? 9 : (bank > 0 ? bank : -bed) / Math.min(1, 0.25 + up) + Math.max(0, up - 1.1) * 3, edge - 0.4 + Math.max(0, up - 2) * 3);
+    };
+    const lava = lavaMesh(river.of, on, beds && ((x, z) => { const i = (Math.floor(z) + river.by) * map.width + Math.floor(x) + river.by; return !riverWalls(map, Math.floor(x) + river.by, Math.floor(z) + river.by) ? 0 : beds[i] === 2 || map.chasm?.[i] ? 1 : 2; }), beds && spill); // (its bed and cliffs are the land's own there, riverWalls: the lava fills it to them, none painted in front of them)
     if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)
   }
   return g;

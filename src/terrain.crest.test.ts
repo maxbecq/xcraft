@@ -35,3 +35,21 @@ it('the upper cliffs\' broken crest still meets the ground along it', () => {
   expect(tops).toBeGreaterThan(500);
   expect(off).toBe(0);
 });
+
+it('the river of lava is torn only where it falls sheer into its chasm, at the north fall and its twin', () => {
+  built();
+  const map = buildMap(MAPS['le-col-remastered'], 2, 'volcan');
+  let lava: Mesh | undefined;
+  buildTerrain(map).traverse((o) => { if ((o as Mesh).geometry?.getAttribute('spill')) lava = o as Mesh; });
+  const p = lava!.geometry.getAttribute('position') as BufferAttribute, s = lava!.geometry.getAttribute('spill') as BufferAttribute;
+  let [torn, high] = [0, 0];
+  for (let i = 0; i < p.count; i++) {
+    if (s.getX(i) >= 9) continue;
+    torn++;
+    high = Math.max(high, p.getY(i));
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    expect(Math.min(Math.hypot(x - 30, z + 4), Math.hypot(x - 66, z - 100)), `${x},${z}`).toBeLessThan(6);
+  }
+  expect(torn).toBeGreaterThan(20);
+  expect(high).toBeLessThan(LEVEL_HEIGHT + 0.5); // (no higher than its upper bed's lava)
+});

@@ -166,12 +166,13 @@ export function carved(g: BufferGeometry, key: string, over: number, body: strin
   mat.onBeforeCompile = (shader) => {
     const [bed, matter] = streamPictures();
     Object.assign(shader.uniforms, { bedMap: { value: bed }, matterMap: { value: matter }, bareMap: { value: bareRock() }, lavaTime });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie;\nattribute vec2 wide;\nattribute vec4 whirl;\nattribute float bare;\nvarying float vBare;\nvarying vec4 vWhirl;\nvarying vec4 vLie;\nvarying vec2 vWide;\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLie = lie; vWide = wide; vWhirl = whirl; vBare = bare; vAt = position.xz;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie;\nattribute vec2 wide;\nattribute vec4 whirl;\nattribute float bare;\nattribute float spill;\nvarying float vBare;\nvarying float vSpill;\nvarying vec4 vWhirl;\nvarying vec4 vLie;\nvarying vec2 vWide;\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLie = lie; vWide = wide; vWhirl = whirl; vBare = bare; vSpill = spill; vAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec4 vLie;
       varying vec2 vWide;
       varying vec4 vWhirl;
       varying float vBare;
+      varying float vSpill;
       varying vec2 vAt;
       uniform sampler2D bedMap;
       uniform sampler2D matterMap;
