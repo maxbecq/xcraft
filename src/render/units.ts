@@ -10808,9 +10808,9 @@ function baseHalf(building: Object3D | undefined, size: number): number {
  * his left, up, ahead; `on`, how far along it; `off`, how much wider than the handle it is there), the way its point goes,
  * and to which side of it his wrist and his elbow stand. */
 const TOOL_CARRY = { at: [-0.25, -0.22, 0.165], on: 0.13, off: 0.07, way: [0, -1, 0.06], side: [-0.6, 0, -0.8], elbow: [-1, -0.1, -0.3] };
-/** How far each bone of his back stoops as he carries it, from his waist up (radians; the user, 28/12: « fais en sorte
- * qu'au repos et à la marche, le serf soit un peu plus voûté »): he leans 5° more from hips to neck, his head after it. */
-const STOOP: [string, number][] = [['Spine02', 0.05], ['Spine01', 0.075], ['Spine', 0.1]];
+/** How far each bone of his back stoops as he carries it, from his waist up (radians; the user, 29/12: « Plus voûté »): he
+ * leans 15° more from hips to neck, his back rounded, his neck forward and his head held up. */
+const STOOP: [string, number][] = [['Spine02', 0.14], ['Spine01', 0.24], ['Spine', 0.3], ['neck', 0.2], ['Head', -0.4]];
 /** Where the fists close along the piqueur's axis, in its own units (tools/meshy/poigne.mjs HAND). */
 const HANDLE = -0.27;
 
