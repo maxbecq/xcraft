@@ -169,7 +169,7 @@ export class Orbitals {
       uHeart: { value: heart }, uSheath: { value: sheath }, uHalo: { value: halo }, uFlank: { value: flank }, uBend: { value: bend }, uThin: { value: 1 },
     });
     const beam = line(F.heart, F.sheath, F.halo, F.flank, 0.16);
-    const thread = line(0.014, 0.034, 0.13, 0.3, 0.3);
+    const thread = line(0.016, 0.055, 0.13, 0.12, 0.3);
     // one draw each: the dark in the alpha, the light in the colour (premultiplied)
     const mat = (vertexShader: string, fragmentShader: string, uniforms: object) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms: uniforms as ShaderMaterial['uniforms'], transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
     const light = mat(GROUND_VERT, LIGHT_FRAG, u);
@@ -230,7 +230,7 @@ export class Orbitals {
       beam.uFront.value = 1;
       // a hard start, a breath, then thinning to a thread and gone
       beam.uK.value = Math.min(1, (1 - out) * 2.2);
-      beam.uThin.value = (1 + 0.35 * Math.exp(-t * 16)) * (1 - 0.9 * out);
+      beam.uThin.value = (1 + 0.35 * Math.exp(-t * 16)) * (1 - 0.7 * out);
       u.uLit.value = (1 - out) ** 2 * (0.9 + 0.1 * Math.sin(u.uT.value * 41)) * (1 + 0.5 * Math.exp(-t * 14));
       u.uBurn.value = 1 - Math.min(1, Math.max(0, (t - BURN[0]) / (BURN[1] - BURN[0])));
       s.meshes[0].visible = s.meshes[3].visible = out < 1;
