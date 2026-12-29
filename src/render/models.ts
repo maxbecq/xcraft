@@ -1772,6 +1772,8 @@ export function fableLights(scene: Object3D, building = false): void {
       // (the Transporteur's engines, wide glasses in full sun, were the whitest of it, then its hull's cyan lines: 548, the user 23/12, « éblouissante », « On baisse les deux »)
       // a deep blue, not the cyan the bloom whitens
       if (m.name === 'portailc_lueur') m.emissive.setRGB(0.02, 0.22, 1.0), m.color.setRGB(0.02, 0.2, 0.9);
+      // the fading end of the Pylône sanglant's ray: over the power field's veil, as the opaque rest of it
+      if (m.name === 'pylone_rayon_lueur') o.renderOrder = 2;
       veinGlow(m);
     } else if ((m as MeshPhysicalMaterial).transmission > 0) {
       clearStone(m as MeshPhysicalMaterial);
