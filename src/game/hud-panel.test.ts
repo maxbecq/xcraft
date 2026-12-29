@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import { expect, it } from 'vitest';
 import { createMap } from '../map';
-import { FP } from '../sim/fixed';
+import { FP, ticks } from '../sim/fixed';
 import { showResearched } from '../render/models';
 import { World } from '../sim/world';
 import type { Hud } from './hud';
@@ -100,4 +100,25 @@ it('the Légionnaire\'s portrait bears its shield and scie-masse once its owner 
   for (const name of ['weapon', 'researched', 'shield']) model.add(Object.assign(new Group(), { name }));
   const worn = (on: boolean) => (showResearched(model, on), model.children.filter((o) => o.visible).map((o) => o.name));
   expect([worn(true), worn(false)]).toEqual([['researched', 'shield'], ['weapon']]);
+});
+
+// Backlog 720 (the user, 29/12): nothing said how long the Canon orbital rests.
+it('says the Canon orbital\'s rest on the Trône\'s sheet, computers and phones, to its side only', () => {
+  const world = new World(createMap());
+  const trone = Object.assign(world.spawn('trone', 0, 40 * FP, 60 * FP), { exts: ['relais'] });
+  const sheet = (mobile: boolean, player = 0) => {
+    const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
+    updatePanel({
+      world, player, mobile, selKey: 'trone', writtenSel: 'trone', input: { selected: new Set([trone.id]) }, details,
+      portrait: { canvas: { hidden: false }, show() {}, render() {} },
+    } as unknown as Hud);
+    return details.innerHTML;
+  };
+  for (const mobile of [false, true]) {
+    trone.spellCd = {};
+    expect(sheet(mobile)).not.toContain('Canon');
+    trone.spellCd.canonorbital = world.tick + ticks(47);
+    expect(sheet(mobile)).toContain(mobile ? '<span>Canon : 47 s</span>' : '<div class="info">Canon orbital · recharge 47 s</div>');
+    expect(sheet(mobile, 1)).not.toContain('Canon');
+  }
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
-import { FACTIONS } from '../data';
+import { ABILITIES, FACTIONS } from '../data';
+import { recharge } from '../sim/abilities';
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity, World } from '../sim/world';
@@ -209,4 +210,23 @@ describe('La grille de pose', () => {
     expect([fits(63, 60), fits(75, 60)]).toEqual([true, false]);
     expect(w.grid.open(75, 60)).toBe(true);
   });
+});
+
+// Backlog 720 (the user, 29/12): the Rappel's dial on every Isdaris building's power that rests, as long as the sim sets it.
+describe('Le cadran de recharge sur les pouvoirs de bâtiment isdaris', () => {
+  const w = createMatch(['isdaris', 'humains']);
+  w.players[0].upgrades.observatoire = 1;
+  for (const [type, exts, power] of [['trone', ['relais'], 'canonorbital'], ['trone', ['porte'], 'portedephasage'], ['trone', ['concentrateur'], 'murenergie'], ['orbecommandement', ['observatoire'], 'observatoire'], ['obelisque', [], 'bouclierplasma']] as const)
+    it.each([true, false])(`${power} (alternative : %s)`, (alt) => {
+      const b = Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { exts: [...exts] });
+      w.spawn('orbecommandement', 0, 80 * FP, 60 * FP);
+      const button = () => buttonsFor(hud(w, [b], false, alt)).find((x) => x.ability === power)!;
+      expect(button().dial).toBeUndefined();
+      const ab = ABILITIES[power], full = recharge(power, ab);
+      const left = Math.round(full / 2);
+      b.spellCd[power] = w.tick + left;
+      b.plasmaCd = b.abilityCd = left;
+      expect(button().dial).toBeCloseTo(0.5, 2);
+      expect(button().dialSec).toBe(secondsLeft(left));
+    });
 });

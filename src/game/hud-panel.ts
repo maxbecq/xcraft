@@ -4,7 +4,7 @@ import { arms, ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, KIT
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import { stoppedOffCreep } from '../sim/buildings';
-import type { Entity, World } from '../sim/world';
+import { cdOf, type Entity, type World } from '../sim/world';
 import { hasResearched } from '../render/models';
 import { img, queuePicture, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
@@ -121,7 +121,12 @@ export function updatePanel(h: Hud): void {
     const figures: [string, number, number][] = [['', e.hp, e.maxHp]];
     if (e.maxShield) figures.push(['bouclier ', e.shield, e.maxShield]);
     if (mana) figures.push(['énergie ', Math.floor(e.mana / FP), mana[0]]);
-    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${v} / ${max} ${k.trim() || 'PV'}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? '' : ' · ')}</div>`;
+    // The Trône's Canon orbital at rest: the time left (720), for its side and spectators. Phones: among the figures and
+    // short, the sheet cuts what is lower or wider.
+    const canon = e.type === 'trone' && (e.owner === h.player || h.spectator) ? cdOf(e, 'canonorbital', h.world.tick) : 0;
+    const rest = canon ? `${h.mobile ? 'Canon :' : `${ABILITIES.canonorbital.name} · recharge`} ${secondsLeft(canon)} s` : '';
+    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${v} / ${max} ${k.trim() || 'PV'}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? '' : ' · ')}${rest && h.mobile ? `<span>${rest}</span>` : ''}</div>`;
+    if (rest && !h.mobile) html += `<div class="info">${rest}</div>`;
   }
   // What is left in the well under an extractor, for its side and spectators (Adrien 26/12).
   if ((e.def as BuildingDef).energyRate && e.buildLeft === 0 && (h.spectator || !h.world.hostile(e.owner, h.player))) {

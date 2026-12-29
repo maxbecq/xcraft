@@ -383,8 +383,10 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const wait = ready ? '' : ` (recharge ${secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))))} s)`;
     // Its own switch, as the Soin's (équilibreur 24/11: Recharge de bouclier on by default).
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
-    // The Obélisque's Rappel: its rest as a clock (the user, 09/12), its length as the sim sets it (commands.ts).
-    const dial = name === 'rappel' && !ready ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown: a.cooldown - RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') }) : undefined;
+    // Its rest as a clock (the user, 09/12, for the Obélisque's Rappel; 29/12, the Canon orbital: every Isdaris building's
+    // power that rests), its length as the sim sets it (commands.ts).
+    const cooldown = a.cooldown - (name === 'rappel' ? RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') : 0);
+    const dial = !ready && auto === undefined && a.cooldown && (b.def as BuildingDef).faction === 'isdaris' ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown }) : undefined;
     const dialSec = dial === undefined ? undefined : secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))));
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, reason: ready || auto !== undefined ? undefined : RESTING, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial, dialSec });
   }
