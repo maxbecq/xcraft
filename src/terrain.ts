@@ -3221,9 +3221,8 @@ export function withBorder(map: GameMap): GameMap {
   if (!big.chasm!.includes(1)) delete big.chasm; // (a map with none has no such list: the planet's look reads it)
   if (lavaFlows(map)) {
     // On trial (718): a river's bed a level down. How far in the upper plateaus' ground lies (inlandOf) read before that:
-    // the ground round the bed, the map's own by its edge too, stays as it was.
+    // their ground stays as it was; along the bed's cliffs it wears their rubble, as along any (the user, 29/12: « Essai option B »).
     inlandOf(big);
-    lipNear(big);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (riverBed(map, x - w, y - w)) big.level[y * W + x] = Math.max(0, big.level[y * W + x] - 1);
   }
   // What else the ground reads of a map: its arches, in the border's numbers; its base spots (the volcano's cooled ground).
