@@ -67,7 +67,8 @@ export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
   const { pave, rubble, gravel, moss, ramp } = violetPictures();
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `mixed${key()}`;
+  const out = !!(map as { inner?: unknown }).inner; // drawn with its border (terrain.ts withBorder): the islands' mask is the map's alone
+  m.customProgramCacheKey = () => `mixed${out}${key()}`;
   // The sand picture as it is on the mock-up: its shading is in the picture, so no normal map.
   m.normalMap = null;
   m.onBeforeCompile = (shader, r) => {
@@ -116,6 +117,9 @@ export function mixedGround(m: MeshStandardMaterial, map: GameMap): void {
         float bare = 1.0 - clamp(rampMark / 0.2 + (gNoise(gp * 0.9) - 0.5) * 0.8, 0.0, 1.0);
         // Round the gardens' planters and trees, their island of paving, its edge broken up as any patch's.
         float gm = texture2D(gardenMap, gp / gardenSize).r;
+        ${out ? `// Past the map's edge the mask's last texel went on as one straight band (the user, 29/12): the island closes there, unevenly.
+        float gOut = length(max(max(-gp, gp - gardenSize), 0.0));
+        gm *= 1.0 - smoothstep(0.0, 3.0, gOut + (gNoise(gp * 0.7 + 5.1) - 0.5) * 3.0 * step(0.001, gOut));` : ''}
         zp = max(zp, smoothstep(0.4, 0.6, gm + ((gNoise(gp * 0.9 + 3.7) - 0.5) * 0.8 + (gNoise(gp * 2.6 + 1.9) - 0.5) * 0.4) * smoothstep(0.0, 0.15, gm)));
         zp *= bare;
         zr *= bare;

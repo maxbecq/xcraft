@@ -3110,8 +3110,8 @@ export function withBorder(map: GameMap): GameMap {
         continue;
       }
       const c = tiles[y][x];
-      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) continue; // the last tile round is low ground, as all the land beyond: a height left there would run on to the horizon as one straight slope
-      if (c === 'x' || c === 'v') [big.chasm![i], big.bottomless![i]] = [1, c === 'v' ? 1 : 0];
+      if (c === 'x' || c === 'v') [big.chasm![i], big.bottomless![i]] = [1, c === 'v' ? 1 : 0]; // (to the last tile round: a chasm drawn to the border's end runs on into the dark)
+      else if (x === 0 || y === 0 || x === W - 1 || y === H - 1) continue; // the last tile round is low ground, as all the land beyond: a height left there would run on to the horizon as one straight slope
       else big.level[i] = Number(c) || 0;
     }
   }
@@ -3169,6 +3169,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       return [new Vector3(x, p.y, z), c];
     };
     const piece = (x0: number, z0: number, x1: number, z1: number) => {
+      if (overVoid(map, x0, z0)) return; // a chasm at the border's end: no land beyond it
       const v = [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)];
       b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
     };
