@@ -3228,9 +3228,10 @@ export function withBorder(map: GameMap): GameMap {
     // their ground stays as it was; along the bed's cliffs it wears their rubble, as along any (the user, 29/12: « Essai option B »).
     inlandOf(big);
     const walled = ((big as { walled?: Uint8Array }).walled = new Uint8Array(W * H));
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      if ((x >= w && y >= w && x < W - w && y < H - w) || !big.level[i] || big.chasm?.[i] || !lavaTile(map, x - w, y - w)) continue;
+      if ((x >= w && y >= w && x < W - w && y < H - w) || big.chasm?.[i] || !lavaTile(map, x - w, y - w)) continue;
+      if (!big.level[i]) { walled[i] = 1; if (riverBed(map, x - w, y - w)) (big.chasm ??= new Uint8Array(W * H))[i] = 1; continue; }
       walled[i] = 1;
       if (riverBed(map, x - w, y - w)) { walled[i] = 2; big.level[i]--; }
     }
@@ -3363,7 +3364,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     const laid = (y: (a: number, b: number) => number) => (x: number, z: number) => { const [i, k] = [Math.floor(x * 2) / 2, Math.floor(z * 2) / 2]; const [u, v] = [(x - i) * 2, (z - k) * 2]; return (y(i, k) * (1 - u) + y(i + 0.5, k) * u) * (1 - v) + (y(i, k + 0.5) * (1 - u) + y(i + 0.5, k + 0.5) * u) * v; };
     const dug = laid((a, b) => bank(a + river.by, b + river.by)[0].y);
     // (on a tile drawn as any, riverWalls: at its own height, the bed's a level down already; it falls at such a tile's end, not before)
-    const flat = (x: number, z: number) => { const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by]; return riverWalls(map, tx, tz) ? map.level[tz * map.width + tx] * LEVEL_HEIGHT : dug(x, z); };
+    const flat = (x: number, z: number) => { const [tx, tz] = [Math.floor(x) + river.by, Math.floor(z) + river.by]; return map.chasm?.[tz * map.width + tx] ? -depthOf(map) * LEVEL_HEIGHT : riverWalls(map, tx, tz) ? map.level[tz * map.width + tx] * LEVEL_HEIGHT : dug(x, z); };
     // Past the end of a bed a level up it runs down three tiles, before that bed's last cliff: a fall, not a sheet cut by a wall.
     const beds = (map as { walled?: Uint8Array }).walled;
     const on = (x: number, z: number) => {
