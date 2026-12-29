@@ -102,7 +102,7 @@ export function updatePanel(h: Hud): void {
   }
   const e = sel[0];
   let html = `<div class="name" title="${e.def.name}">${e.def.name}${(e.def as UnitDef).levels ? ` <small>niveau ${e.lvl}</small>` : ''}</div>`;
-  // Phones hide the live portrait (a second WebGL context): the type's picture stands in for it (Adrien 23/12).
+  // Phones hide the live portrait (a second picture to draw): the type's picture stands in for it (Adrien 23/12).
   if (h.mobile && e.def.kind !== 'resource') html = `<div class="face">${img(e.type, e.def.name)}</div>${html}`;
   // The Machines' console: the type under its name, its health named, its weapon in a box of its own.
   const z = zConsole(h) && (e.def.kind === 'unit' || e.def.kind === 'building');

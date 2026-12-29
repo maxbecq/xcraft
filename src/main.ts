@@ -525,6 +525,7 @@ function measuresOnce(): void {
   saveMeasures();
 }
 const hud = new Hud(world, map, PLAYER, input, scene, issue, audio, SPECTATE);
+hud.portrait.renderer = renderer;
 const wellFree = (w: Entity) => freeAsSeen(hud, w);
 hud.online = MULTI ? 'group' : !!NET_ROLE;
 const marking = new Marking(hud);
@@ -1025,9 +1026,8 @@ ready.then(() => {
 });
 if (!ATTRACT) {
   // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
-  // only our own side's and the neutral ones (below): the portrait is a second graphics context, which holds its own
-  // copy of every picture readied in it, and there the page's memory is short (a long game loaded again by itself, the
-  // user 08/12). An opponent's portrait is readied at the first click on one of its units. The scene's own warm-up
+  // only our own side's and the neutral ones (below): the page's memory is short there (a long game loaded again by
+  // itself, the user 08/12). An opponent's portrait is readied at the first click on one of its units. The scene's own warm-up
   // takes them all.
   const portraits = world.players.flatMap((p, i) => shown.filter((t) => (!('faction' in DEFS[t]) ? i === 0 : DEFS[t].faction === p.faction)).map((t): [string, number] => [t, 'faction' in DEFS[t] ? i : -1]));
   // Never waited for more than 3 s: a page the browser does not draw (a tab opened behind, never shown) may never

@@ -1,10 +1,12 @@
-import { AdditiveBlending, AmbientLight, AnimationMixer, Box3, DirectionalLight, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import { AdditiveBlending, AmbientLight, AnimationMixer, Box3, Color, DirectionalLight, Group, Mesh, NoToneMapping, type Object3D, PerspectiveCamera, Scene, SRGBColorSpace, Texture, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { programsSince, sliced, useOnce } from './firstuse';
 import { freePreview, holdShield, preview } from './models';
 
 /**
  * The selected entity, alive in the selection panel: its own model turning slowly (units play their idle
- * clip), drawn in a small canvas of its own. The HUD tints it like the rest of its screen.
+ * clip), drawn by the game's renderer into a small picture of its own, then copied to the panel's canvas. The HUD tints
+ * it like the rest of its screen. (It had a WebGL context of its own until 0.9.306, which held a second copy of every
+ * model's pictures: some 450 MB of a 3 GB page, backlog 680.)
  */
 /** Milliseconds between two pictures of the portrait (15 a second). */
 const PACE = 1000 / 15 - 2;
@@ -17,7 +19,15 @@ const CLOSER: Record<string, number> = { plesiosaure: 1.9, drake: 1.6, drakegean
 
 export class Portrait {
   readonly canvas = document.createElement('canvas');
-  private renderer: WebGLRenderer | null = null;
+  /** The game's renderer (main.ts): nothing is drawn without it. */
+  renderer: WebGLRenderer | null = null;
+  /** Drawn as onto a canvas: smoothed edges, colours written as the screen's (what three does for a headset's picture). */
+  private readonly target = Object.assign(new WebGLRenderTarget(1, 1, { samples: 4, colorSpace: SRGBColorSpace, internalFormat: 'RGBA8' }), { isXRRenderTarget: true });
+  private readonly before = new Color();
+  private pixels = new Uint8Array(0);
+  private image: ImageData | null = null;
+  /** A picture on its way back from the graphics chip. */
+  private reading = false;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(28, 1, 0.05, 100);
   private readonly holder = new Group();
@@ -105,7 +115,9 @@ export class Portrait {
       let x0 = w, x1 = -1, y0 = h, y1 = -1;
       for (const a of angles) {
         this.holder.rotation.y = a;
-        renderer.render(this.scene, this.camera);
+        this.draw(renderer);
+        renderer.readRenderTargetPixels(this.target, 0, 0, this.target.width, this.target.height, this.pixels);
+        this.paint();
         c2.clearRect(0, 0, w, h);
         c2.drawImage(this.canvas, 0, 0, w, h);
         const d = c2.getImageData(0, 0, w, h).data;
@@ -131,18 +143,16 @@ export class Portrait {
   }
 
   /**
-   * Readies the portraits of these (type, owner) pairs behind the loading screen: the portrait's own WebGL
-   * context, its shader programs (compiled side by side where the browser can) and its textures. Without it the
+   * Readies the portraits of these (type, owner) pairs behind the loading screen: their shader programs (compiled side by side where the browser can) and its textures. Without it the
    * first click on a type froze the game for a third to half a second while its portrait's programs were built.
    *
    * `pictures` false (phones and tablets below haute, main.ts): the programs only, no texture sent and no first draw,
-   * which would send them all. This context held a second copy of every model's pictures (114 MB on Les Ponts, 0.9.284,
-   * an iPhone that restarted by itself); a portrait sends its own few on its first show instead.
+   * which would send them all; a portrait sends its own few on its first show instead.
    */
   async prewarm(entries: [string, number][], stop: () => boolean = () => false, pictures = true): Promise<void> {
     // `stop`: the loading screen's wait is over (an online match must start); asked before each step, the rest left out.
-    if (stop()) return;
-    const renderer = this.context();
+    const renderer = this.renderer;
+    if (stop() || !renderer) return;
     // A scene of its own, lit as the portrait's (the same programs), so nothing of it ever shows.
     const warm = new Scene();
     warm.add(...this.scene.children.filter((o) => o !== this.holder).map((o) => o.clone()));
@@ -161,16 +171,17 @@ export class Portrait {
     await sliced(textures, (t) => renderer.initTexture(t), stop);
     try {
       const known = new Set(renderer.info.programs);
-      if (!stop()) await renderer.compileAsync(warm, this.camera);
+      if (!stop()) await this.aside(renderer, () => renderer.compileAsync(warm, this.camera));
       // The programs' first use a slice at a time, the page breathing in between (the loading bar moves): in the draw
       // below, all in one, it held the page 1.5 s (CPU slowed 4 times).
       await sliced(programsSince(renderer, known), useOnce, stop);
       // A first draw through an empty scissor: the programs' first use (uniforms, link check) is paid now too.
       if (pictures && !stop()) {
-        renderer.setScissorTest(true);
-        renderer.setScissor(0, 0, 0, 0);
-        renderer.render(warm, this.camera);
-        renderer.setScissorTest(false);
+        this.target.scissorTest = true;
+        this.target.scissor.set(0, 0, 0, 0);
+        this.aside(renderer, () => renderer.render(warm, this.camera));
+        this.target.scissorTest = false;
+        this.target.scissor.set(0, 0, this.target.width, this.target.height);
       }
     } catch {
       // a lost context: the first click builds them as before
@@ -184,7 +195,7 @@ export class Portrait {
     const now = performance.now();
     const gap = now - this.asked;
     this.asked = now;
-    // 15 times a second, and at once for a new subject: it is a second WebGL picture (its own context, skinning),
+    // 15 times a second, and at once for a new subject: it is a second picture (skinning, a read back),
     // drawn on top of the game's every frame it shows; a slow turn and an idle sway read the same at that pace.
     // Frames far apart (the chip behind), 4 times a second: in a Safari game the hud step, where the portrait is drawn,
     // took 55 to 106 ms a frame while one unit was picked, the browser's own wait falling to almost nothing (2026-12-05).
@@ -192,16 +203,21 @@ export class Portrait {
     if (!this.key || (this.drawn === this.key && now - this.last < pace)) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    if (!this.canvas.isConnected || this.canvas.offsetParent === null) return;
-    this.drawn = this.key;
+    const renderer = this.renderer;
+    if (!renderer || !this.canvas.isConnected || this.canvas.offsetParent === null) return;
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (!w || !h) return;
-    const renderer = this.context();
+    const first = this.drawn !== this.key;
+    this.drawn = this.key;
     const ratio = Math.min(2, window.devicePixelRatio);
-    if (this.canvas.width !== Math.round(w * ratio) || this.canvas.height !== Math.round(h * ratio)) {
-      renderer.setPixelRatio(ratio);
-      renderer.setSize(w, h, false);
+    const [pw, ph] = [Math.floor(w * ratio), Math.floor(h * ratio)];
+    if (this.target.width !== pw || this.target.height !== ph) {
+      this.target.setSize(pw, ph);
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+      this.pixels = new Uint8Array(pw * ph * 4);
+      this.image = null;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
@@ -219,11 +235,65 @@ export class Portrait {
       }
     }
     if (!this.mixer) this.holder.rotation.y += dt * 0.35; // buildings turn slowly
-    renderer.render(this.scene, this.camera);
+    this.draw(renderer);
+    // A new subject at once, in this very frame; then without holding the page up: read once the chip is done with it.
+    if (first) {
+      renderer.readRenderTargetPixels(this.target, 0, 0, pw, ph, this.pixels);
+      this.paint();
+    } else if (!this.reading) {
+      const [key, pixels] = [this.key, new Uint8Array(this.pixels.length)];
+      this.reading = true;
+      renderer.readRenderTargetPixelsAsync(this.target, 0, 0, pw, ph, pixels).then(() => {
+        if (key !== this.key || pixels.length !== this.pixels.length) return; // another subject since
+        this.pixels = pixels;
+        this.paint();
+      }).catch(() => {}).finally(() => (this.reading = false)); // a lost context: the next one is read
+    }
   }
 
-  /** The portrait's own WebGL context, made on first use. */
-  private context(): WebGLRenderer {
-    return (this.renderer ??= new WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true }));
+  /** `body` run with the game's renderer set as a plain one of the portrait's own: onto its picture, see-through where
+   * nothing is drawn, no tone mapping. */
+  private aside<T>(renderer: WebGLRenderer, body: () => T): T {
+    const [target, tone, alpha] = [renderer.getRenderTarget(), renderer.toneMapping, renderer.getClearAlpha()];
+    renderer.getClearColor(this.before);
+    renderer.toneMapping = NoToneMapping;
+    renderer.setClearColor(0, 0);
+    renderer.setRenderTarget(this.target);
+    try {
+      return body();
+    } finally {
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(this.before, alpha);
+      renderer.toneMapping = tone;
+    }
+  }
+
+  private draw(renderer: WebGLRenderer): void {
+    this.aside(renderer, () => renderer.render(this.scene, this.camera));
+  }
+
+  /** The pixels read, onto the canvas. */
+  private paint(): void {
+    const c = this.canvas.getContext('2d');
+    if (!c) return;
+    const { width, height } = this.canvas;
+    this.image ??= c.createImageData(width, height);
+    upright(this.pixels, this.image.data, width, height);
+    c.putImageData(this.image, 0, 0);
+  }
+}
+
+/** Pixels as WebGL gives them (bottom row first, colours already dimmed by their transparency) as a canvas takes them. */
+export function upright(from: Uint8Array, to: Uint8ClampedArray, w: number, h: number): void {
+  for (let y = 0; y < h; y++) {
+    let i = (h - 1 - y) * w * 4;
+    for (let o = y * w * 4, end = o + w * 4; o < end; o += 4, i += 4) {
+      const a = from[i + 3];
+      const k = a ? 255 / a : 0;
+      to[o] = from[i] * k;
+      to[o + 1] = from[i + 1] * k;
+      to[o + 2] = from[i + 2] * k;
+      to[o + 3] = a;
+    }
   }
 }
