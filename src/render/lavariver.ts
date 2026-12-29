@@ -119,8 +119,8 @@ function falls(g: BufferGeometry, wide: number): void {
   }
 }
 
-/** The lava itself, laid on the land whose height is `ground`. `spill`: how far in from its free sides a point of it lies where it falls sheer, its edge torn there. `bare`: where the land has a bed and cliffs of its own (1; 2 on its banks, the ribbon hidden under them), the lava then all over its ribbon and none of its bed's painted walls. */
-export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number, bare?: (x: number, z: number) => number, spill?: (x: number, z: number, edge: number) => number): Mesh | null {
+/** The lava itself, laid on the land whose height is `ground`. `spill`: above 0 where it is, where it falls sheer (9 elsewhere). `bare`: where the land has a bed and cliffs of its own (1; 2 on its banks, the ribbon hidden under them), the lava then all over its ribbon and none of its bed's painted walls. */
+export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number, bare?: (x: number, z: number) => number, spill?: (x: number, z: number) => number): Mesh | null {
   const across = Array.from({ length: 9 }, (_, i) => i / 4 - 1);
   const g = ribbon(lavaRivers(map), [-99, -99, 999, 999], (x, z) => ground(x, z) + LEVEL_HEIGHT, 0.05, across, (half) => (half / BED[2]) * (BED[1] / 2), POOL);
   if (g) falls(g, across.length);
@@ -128,7 +128,7 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number,
     const p = g.attributes.position, on = Array.from({ length: p.count }, (_, i) => bare(p.getX(i), p.getZ(i))), ix = g.getIndex()!;
     g.setAttribute('bare', new Float32BufferAttribute(on.map((v) => Math.min(1, v)), 1));
     // None of it all under banks: where it falls a level it stood there, a sheet with straight edges before their cliffs.
-    const torn = spill && on.map((_, i) => spill(p.getX(i), p.getZ(i), g.attributes.wide.getY(i) - Math.abs(g.attributes.lie.getY(i))));
+    const torn = spill && on.map((_, i) => spill(p.getX(i), p.getZ(i)));
     if (torn) g.setAttribute('spill', new Float32BufferAttribute(torn, 1));
     // (but where it falls sheer: it spreads past its bed's end there, torn)
     g.setIndex(Array.from(ix.array).filter((_, k, all) => { const t = k - (k % 3); return !(on[all[t]] === 2 && on[all[t + 1]] === 2 && on[all[t + 2]] === 2 && !(torn && Math.min(torn[all[t]], torn[all[t + 1]], torn[all[t + 2]]) < 9)); }));
@@ -154,8 +154,8 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number,
     vec3 stone = vec3(0.105, 0.095, 0.088) * max(0.12, 3.6 * bare.z - 0.1);
     vec3 rock = stone * (0.10 + 0.55 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
     rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * (0.12 + 0.88 * heart) * (1.0 - 0.7 * fall) * exp(-down / 0.2);`, !!bare) + (spill ? `
-    // Where it falls sheer, its free sides: torn in tongues that run down the fall, not the ribbon's straight edge.
-    diffuseColor.a *= smoothstep(0.0, 0.05, vSpill + 0.3 - (0.5 + 0.32 * sin(vLie.x * 9.0 + 2.0 * sin(vLie.y * 3.1)) + 0.18 * sin(vLie.x * 17.0 + vLie.y * 5.0 + 1.3)));` : ''));
+    // Where it falls sheer, its sides (terrain.ts, spill).
+    diffuseColor.a *= smoothstep(0.0, 0.05, vSpill);` : ''));
   // In a bed of the land's own it lies well over the floor: drawn before what stands near it (carved), it ran over the cliffs' feet in the ribbon's straight edges.
   if (sheet && bare) (sheet.material as MeshBasicMaterial).polygonOffset = false;
   return sheet;
