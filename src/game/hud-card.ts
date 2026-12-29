@@ -386,11 +386,12 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
     // Its rest as a clock (the user, 09/12, for the Obélisque's Rappel; 29/12, the Canon orbital: every Isdaris building's
     // power that rests, then the Z's and the Dieux's, 720), its length as the sim sets it (commands.ts).
-    const cooldown = a.cooldown - (name === 'rappel' ? RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') : 0);
+    const next = able.reduce((m, o) => (cdOf(o, name, h.world.tick) < cdOf(m, name, h.world.tick) ? o : m));
+    const left = cdOf(next, name, h.world.tick);
     // A tree rests from its rooting, not from its uprooting (abilities.ts, enraciner).
-    const rest = name === 'deraciner' ? rechargeTicks('enraciner', ABILITIES.enraciner) : rechargeTicks(name, { ...a, cooldown });
-    const dial = !ready && auto === undefined && a.cooldown && DIALS.has((b.def as BuildingDef).faction) ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rest : undefined;
-    const dialSec = dial === undefined ? undefined : secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))));
+    const rest = name === 'rappel' ? rappelRest(h.world, next, left) : name === 'deraciner' ? rechargeTicks('enraciner', ABILITIES.enraciner) : rechargeTicks(name, a);
+    const dial = !ready && auto === undefined && a.cooldown && DIALS.has((b.def as BuildingDef).faction) ? left / rest : undefined;
+    const dialSec = dial === undefined ? undefined : secondsLeft(left);
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, reason: ready || auto !== undefined ? undefined : RESTING, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial, dialSec });
   }
   // Passive effects (the Humains' Échevins, Planification, Tour's detector): an icon that does nothing, its effect in the tooltip.
@@ -687,6 +688,24 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
 }
 
 const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;
+
+/** Each Obélisque's Rappel under way: the tick its rest ends, and its whole length. */
+const rappels = new WeakMap<Entity, { end: number; rest: number }>();
+
+/**
+ * How long the Rappel at rest on `o` lasts in all, in ticks: shorter with the Cercle d'énergie, but as it was when cast,
+ * the sim keeping only what is left. Remembered from when it is first seen, so a Cercle finished meanwhile does not set
+ * the dial back (720); first seen after that, the longer length when more is left than the shorter one.
+ */
+function rappelRest(w: World, o: Entity, left: number): number {
+  const seen = rappels.get(o);
+  if (seen && Math.abs(seen.end - w.tick - left) <= 1) return seen.rest;
+  const a = ABILITIES.rappel;
+  const withCercle = rechargeTicks('rappel', { ...a, cooldown: a.cooldown - RAPPEL.cercleCooldown * w.level(o.owner, 'cercle') });
+  const rest = left > withCercle ? rechargeTicks('rappel', a) : withCercle;
+  if (left > 0) rappels.set(o, { end: w.tick + left, rest });
+  return rest;
+}
 
 /** The sides whose buildings' powers show their rest (720). */
 const DIALS = new Set<string | undefined>(['isdaris', 'z', 'dieux']);

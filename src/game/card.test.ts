@@ -322,3 +322,33 @@ it.each(REAL_RESTS)('the dial and its seconds follow the sim’s own rest from t
   expect(last).toBeLessThan(0.01);
   expect(Math.abs(w.tick - at - ticks(seconds))).toBeLessThanOrEqual(2);
 });
+
+// The Cercle d'énergie shortens the Rappels to come, not the one under way: its dial went back to nothing (720).
+it.each([['seen from the cast', true], ['first seen after the Cercle', false]])('a Cercle finished during a Rappel’s rest does not set its dial back (%s)', (_, seen) => {
+  const w = createMatch(['isdaris', 'humains']);
+  const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
+  const [x, y] = [hq.x + 5 * FP, hq.y + 5 * FP];
+  w.spawn('orbecommandement', 0, hq.x - 8 * FP, hq.y);
+  const b = w.spawn('obelisque', 0, x, y);
+  const dial = () => (card(w, [b]) as { ability?: string; dial?: number }[]).find((c) => c.ability === 'rappel')!.dial;
+  const cast = () => (w.spawn('archer', 0, x + 3 * FP, y), w.step([{ player: 0, kind: 'ability', ids: [b.id], name: 'rappel', x: x + 3 * FP, y }]));
+  w.step([]);
+  cast();
+  const at = w.tick;
+  let last = 1.001;
+  for (let d: number | undefined = 1; d !== undefined; w.step([])) {
+    if (w.tick - at === ticks(10)) w.players[0].upgrades.cercle = 1;
+    if (!seen && w.tick - at < ticks(11)) continue;
+    d = dial();
+    if (d === undefined) break;
+    expect(d).toBeLessThan(last);
+    last = d;
+  }
+  expect(last).toBeLessThan(0.01);
+  expect(Math.abs(w.tick - at - ticks(104))).toBeLessThanOrEqual(2);
+  // The next one, with the Cercle from its start: its own length.
+  cast();
+  expect(b.abilityCd).toBeLessThanOrEqual(ticks(84));
+  expect(dial()).toBeGreaterThan(0.99);
+  expect(dial()).toBeLessThanOrEqual(1);
+});
