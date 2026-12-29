@@ -237,12 +237,12 @@ const MATTER = `${MATTER_FLOW}
     vec3 deep = mix(vec3(0.0, 0.10, 0.30), vec3(0.02, 0.50, 0.62), smoothstep(0.25, 0.75, a.g * 0.6 + a.r * 0.45));
     matter = mix(matter, deep * (0.45 + 1.1 * smoothstep(0.45, 0.85, a.r)) + vec3(0.2, 0.4, 0.38) * smoothstep(0.75, 0.97, a.r), open_);`;
 
-/** A bed cut in the ground, looked down into: `matter` colours what runs in it (vec3 matter), `walls` its sides (vec3 rock). */
-export const looked = (matter: string, walls: string): string => `
+/** A bed cut in the ground, looked down into: `matter` colours what runs in it (vec3 matter), `walls` its sides (vec3 rock). `bare`: the matter alone, lying on the ground as it is, no side drawn (the ground has its own there). */
+export const looked = (matter: string, walls: string, bare = false): string => `
     vec2 size = vec2(1.0 / ${BED[0].toFixed(1)}, 0.5 / max(vWide.y, 0.2));
     vec2 at = vLie.xy * size + vec2(0.0, 0.5);
     // Down into the bed along the look, until it meets the rock or the matter.
-    vec2 look = LOOK * ${DEEP.toFixed(2)}, go = turned(look) * size;
+    vec2 look = LOOK * ${bare ? '0.0' : DEEP.toFixed(2)}, go = turned(look) * size;
     float down = 1.0, was = 1.0, tall = 1.0, last = 1.0;
     for (int i = 0; i < 8; i++) {
       tall = texture2D(bedMap, at + go * (1.0 - down)).b;
@@ -260,7 +260,7 @@ export const looked = (matter: string, walls: string): string => `
     ${matter}
     matter *= mix(1.0, ${matter === MATTER ? '0.5' : '0.8'}, shade);
     ${walls}
-    diffuseColor = vec4(mix(rock, matter, run), smoothstep(0.99, 0.9, down));`;
+    diffuseColor = vec4(mix(rock, matter, run), ${bare ? 'run * ' : ''}smoothstep(0.99, 0.9, down));`;
 
 /** The streams over the tiles of `area`, laid on the ground whose height is `ground` (its middle, without the level). */
 export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {

@@ -119,12 +119,12 @@ function falls(g: BufferGeometry, wide: number): void {
   }
 }
 
-/** The lava itself, laid on the land whose height is `ground`. */
-export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number): Mesh | null {
+/** The lava itself, laid on the land whose height is `ground`. `bare`: without its bed's own painted walls, where the land has cliffs of its own round it. */
+export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number, bare = false): Mesh | null {
   const across = Array.from({ length: 9 }, (_, i) => i / 4 - 1);
   const g = ribbon(lavaRivers(map), [-99, -99, 999, 999], (x, z) => ground(x, z) + LEVEL_HEIGHT, 0.05, across, (half) => (half / BED[2]) * (BED[1] / 2), POOL);
   if (g) falls(g, across.length);
-  return g && carved(g, 'lava-river', 3, looked(`
+  return g && carved(g, bare ? 'lava-river-bare' : 'lava-river', 3, looked(`
     ${MATTER_FLOW.replaceAll('lavaTime', '(lavaTime * 0.62)').replace('vWhirl.w * 0.75', 'vWhirl.w * 0.45')} // (a whirl's turn: 24 s, 22 at its eye)
     // Its heart shows seldom, and wide: the crust holds over long stretches, whole along the rock, then gives way.
     float gives = texture2D(matterMap, hit * vec2(0.36, 0.13) + vec2(0.31 - lavaTime * 0.003, 0.17)).g;
@@ -144,7 +144,7 @@ export function lavaMesh(map: GameMap, ground: (x: number, z: number) => number)
     float lean = tall - texture2D(bedMap, hit + sun * 0.06).b;
     vec3 stone = vec3(0.105, 0.095, 0.088) * max(0.12, 3.6 * bare.z - 0.1);
     vec3 rock = stone * (0.10 + 0.55 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
-    rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * (0.12 + 0.88 * heart) * (1.0 - 0.7 * fall) * exp(-down / 0.2);`));
+    rock += stone * vec3(5.0, 0.9, 0.06) * (0.5 + bed.g * 0.5) * (0.12 + 0.88 * heart) * (1.0 - 0.7 * fall) * exp(-down / 0.2);`, bare));
 }
 
 /** Where broken stones lie on the rivers' lips, on the map's side, which hides their bed from the game's one angle: by handfuls, else its edge is a clean cut. */

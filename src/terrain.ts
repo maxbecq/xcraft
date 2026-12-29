@@ -3377,7 +3377,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       }
       return y;
     };
-    const lava = lavaMesh(river.of, on);
+    const lava = lavaMesh(river.of, on, !!beds); // (its bed's cliffs are the land's own there, riverWalls: none painted in front of them)
     if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)
   }
   return g;
