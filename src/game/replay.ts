@@ -244,7 +244,9 @@ export function parseReplay(text: string): Replay | string {
 //     (Q125 A); each of the Trône's modules blocks the corner it is drawn on (Q123 A, Q126 A); Attaque de mêlée and
 //     Attaque à distance for the Portail's units, the Créature at 80 minerals; the Dieux' ranged upgrades at the melee
 //     cost; nobody goes between two allies told to hold (Q121 A).
-export const REPLAY_RULES = 66;
+// 67: a crowd on a move no longer forces its way between two foes standing with no room between them: it rounds them on
+//     their outer sides (backlog 714, a trial of the rule, Q128 and Q129 put to Adrien).
+export const REPLAY_RULES = 67;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
