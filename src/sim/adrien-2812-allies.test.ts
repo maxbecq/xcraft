@@ -263,6 +263,22 @@ describe('two foes standing with no room between them (Q127 a) B), review of 0.9
     }
   });
 
+  it.each([['nain', -0.45], ['legionnaire', -0.45], ['thor', 0]])('two gods abreast met aslant are gone round, %s not sent back once past their end (the four ways)', (who, off) => {
+    const r = new World(ground(), 2).spawn('thor', 1, 9 * FP, 9 * FP).radius + 5;
+    for (const [q, a] of (who === 'thor' ? [15, 165, 195, 345] : [30, 150, 210, 330]).entries()) {
+      const w = new World(ground(), 2);
+      const held = [-r, r].map((d) => tough(w.spawn('thor', 1, 24 * FP, 24 * FP + d)));
+      const o = q === 0 || q === 2 ? off : -off;
+      const at = (d: number) => [d * Math.cos((a * Math.PI) / 180) - o * Math.sin((a * Math.PI) / 180), d * Math.sin((a * Math.PI) / 180) + o * Math.cos((a * Math.PI) / 180)].map((v) => Math.round((24 + v) * FP));
+      const m = tough(w.spawn(who, 0, ...(at(-8) as [number, number])));
+      const [x, y] = at(8);
+      w.step([{ player: 1, kind: 'hold', ids: held.map((e) => e.id) }]);
+      w.step([{ player: 0, kind: 'move', ids: [m.id], x, y }]);
+      for (let i = 0; i < 500 && m.order?.kind === 'move'; i++) w.step([]);
+      expect([a, Math.hypot(m.x - x, m.y - y) < FP]).toEqual([a, true]);
+    }
+  });
+
   it('a flyer goes round a foe god on the same side whether a soldier stands under its way or not', () => {
     const r = new World(ground(), 2).spawn('thor', 1, 9 * FP, 9 * FP).radius / FP;
     for (const y of [24.1, 24.4, 24.8]) {
