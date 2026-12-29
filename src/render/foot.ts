@@ -2,8 +2,8 @@ import { InstancedMesh, Matrix4, Mesh, type Object3D, Triangle, Vector3 } from '
 
 /** How high over the ground a building's parts still count as its foot, in tiles. */
 const LOW = 0.12;
-/** How far off its wall a fire brought to it stands, in tiles: before it, not in it. */
-const OFF = 0.08;
+/** How far in from its foot's edge a fire brought to it stands, in tiles: its tongues sway about that much round it. */
+const IN = 0.1;
 
 /**
  * The triangles of a standing model that come down to its foot, laid flat on the ground: x and z of their corners.
@@ -32,7 +32,7 @@ export function footOf(model: Object3D, ground: number, reach = Infinity): numbe
   return out;
 }
 
-/** `p` brought to the nearest of the building's foot, just before it; where it is if it already stands on it. */
+/** `p` brought to the nearest of the building's foot, just inside its edge; where it is if it already stands on it. */
 export function ontoFoot(foot: number[], p: Vector3): Vector3 {
   const t = new Triangle(), flat = new Vector3(p.x, 0, p.z), q = new Vector3(), best = new Vector3();
   let d = Infinity;
@@ -43,6 +43,6 @@ export function ontoFoot(foot: number[], p: Vector3): Vector3 {
     const e = t.closestPointToPoint(flat, q).distanceTo(flat);
     if (e < d) (d = e), best.copy(q);
   }
-  if (d <= OFF || d === Infinity) return p.clone();
-  return best.lerp(flat, OFF / d).setY(p.y);
+  if (d < 1e-3 || d === Infinity) return p.clone();
+  return best.lerp(flat, -IN / d).setY(p.y);
 }

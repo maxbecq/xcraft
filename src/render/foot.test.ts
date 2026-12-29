@@ -14,7 +14,7 @@ it("a fire at the corner of a round building's box is brought to its wall, one o
   round.updateMatrixWorld(true);
   const foot = footOf(round, 0);
   const p = ontoFoot(foot, new Vector3(1, 0.2, 1));
-  expect(Math.hypot(p.x, p.z)).toBeCloseTo(1.08, 1);
+  expect(Math.hypot(p.x, p.z)).toBeCloseTo(0.9, 1);
   expect(p.x).toBeCloseTo(p.z, 1);
   expect(p.y).toBe(0.2);
   expect(ontoFoot(foot, new Vector3(0.5, 0, 0.5))).toEqual(new Vector3(0.5, 0, 0.5));
@@ -23,7 +23,7 @@ it("a fire at the corner of a round building's box is brought to its wall, one o
   hand.position.set(1.8, -0.5, 0);
   round.add(hand);
   round.updateMatrixWorld(true);
-  expect(ontoFoot(footOf(round, 0), new Vector3(2, 0, 0)).x).toBeGreaterThan(1.8);
-  expect(ontoFoot(footOf(round, 0, 1.2), new Vector3(2, 0, 0)).x).toBeCloseTo(1.08, 1);
+  expect(ontoFoot(footOf(round, 0), new Vector3(2, 0, 0)).x).toBeGreaterThan(1.75);
+  expect(ontoFoot(footOf(round, 0, 1.2), new Vector3(2, 0, 0)).x).toBeCloseTo(0.9, 1);
   expect(ontoFoot([], new Vector3(3, 0, 3))).toEqual(new Vector3(3, 0, 3));
 });
