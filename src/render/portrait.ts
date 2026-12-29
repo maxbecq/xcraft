@@ -5,7 +5,7 @@ import { freePreview, holdShield, preview } from './models';
 /**
  * The selected entity, alive in the selection panel: its own model turning slowly (units play their idle
  * clip), drawn by the game's renderer into a small picture of its own, then copied to the panel's canvas. The HUD tints
- * it like the rest of its screen. (It had a WebGL context of its own until 0.9.306, which held a second copy of every
+ * it like the rest of its screen. (It had a WebGL context of its own until 0.9.307, which held a second copy of every
  * model's pictures: some 450 MB of a 3 GB page, backlog 680.)
  */
 /** Milliseconds between two pictures of the portrait (15 a second). */
