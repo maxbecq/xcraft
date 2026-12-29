@@ -1,6 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { footOf, onAlmond, ontoFoot } from './foot';
+import { footOf, onAlmond, onBody, ontoFoot } from './foot';
 
 it("a fire at the corner of a round building's box is brought to its wall, one on its foot stays", () => {
   const round = new Mesh(new CylinderGeometry(1, 1, 1, 48));
@@ -40,4 +40,25 @@ it("the Porte temporelle's flames stand on its almond and go with it as it float
   expect(p.z).toBeCloseTo(0.16);
   slit.position.y = 3.5;
   expect(on(3, new Vector3()).y).toBeCloseTo(p.y + 0.5);
+});
+
+it("a module's flames stand on its face towards the camera, never on its socle, and go with a floating part", () => {
+  const model = new Group(), socle = new Mesh(new BoxGeometry(4, 0.2, 4)), tower = new Mesh(new BoxGeometry(1, 1, 1));
+  socle.position.y = 0.1;
+  tower.position.y = 0.7;
+  tower.name = 'float_tour';
+  model.add(socle, tower);
+  model.updateMatrixWorld(true);
+  const on = onBody(model, 0, [0.2, 1.2]);
+  for (const i of [0, 1, 2, 3, 7, 8, 9, 10, 11]) {
+    const p = on(i, new Vector3(2, 0, 2));
+    expect(p.y).toBeGreaterThan(0.3);
+    expect(p.y).toBeLessThan(1.2);
+    expect(Math.max(p.x, p.z)).toBeCloseTo(0.5); // on a wall towards +x or +z
+    expect(Math.min(p.x, p.z)).toBeGreaterThan(-0.51);
+  }
+  const before = on(3, new Vector3()).y;
+  tower.position.y += 0.3;
+  model.updateMatrixWorld(true);
+  expect(on(3, new Vector3()).y).toBeCloseTo(before + 0.3);
 });
