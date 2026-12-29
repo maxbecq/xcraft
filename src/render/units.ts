@@ -4494,7 +4494,7 @@ export class EntityRenderer {
       // the stones at its foot come down with it
       w.heap.visible = !w.chunk || c.landed >= 0;
     }
-    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size, seed: e.id, box: w.box, hp, k: 1, isdaris: faction === 'isdaris', humains: faction === 'humains' });
+    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size, seed: e.id, box: w.box, hp, k: 1, isdaris: faction === 'isdaris', humains: faction === 'humains', tint: faction === 'dieux' ? 'vert' : undefined });
   }
 
   private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {

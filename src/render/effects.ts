@@ -2852,8 +2852,8 @@ export class Effects {
         }
       } else {
         const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
-        this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);
-        this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt);
+        this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt, w.tint === 'vert');
+        this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt, w.tint === 'vert');
       }
       const more = w.humains && w.hp < BLAZE_HP ? 2.5 : 1;
       if (Math.random() < dt * 6 * more) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
@@ -5550,9 +5550,9 @@ export class Effects {
   }
 
   /** A drawn fire (render/firesheet.ts) kept burning this frame, under `key`; made the first time. */
-  private sheet(key: string, n: number, at: Vector3, r: number, h: number, k: number, dt: number): void {
+  private sheet(key: string, n: number, at: Vector3, r: number, h: number, k: number, dt: number, green = false): void {
     let s = this.sheets.get(key);
-    if (!s) this.sheets.set(key, (s = { f: new FireSheets(this.scene, n), seen: true }));
+    if (!s) this.sheets.set(key, (s = { f: new FireSheets(this.scene, n, green), seen: true }));
     s.seen = true;
     s.f.place(at, r, h, k, dt);
   }
