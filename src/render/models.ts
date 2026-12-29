@@ -506,7 +506,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the Porte temporelle, point 415 piste 3 (the user, 21/12): tools/blender/isdaris/portetemporelle.py; its shards orbit (life.ts)
   'portetemporelle',
   // the Trône's modules on hexagons set into its socle (point 698, the user 29/12: « Tout OK pour le trône. »):
-  // sources-3d/isdaris-orbe-trone-hex-698/hex.py; the Orbe's wait for theirs (placeholder below)
+  // sources-3d/isdaris-orbe-trone-hex-698/hex.py; the Orbe's are listed with it
   'modrelais', 'modconcentrateur', 'modporte',
   // and the Isdaris units cut in Sculta from their boards and validated by the user (14/12: Baliste, Dragon, Observateur,
   // Voyageur, Chimère; claude/isdaris-sculta-1412), lightened for the game by tools/blender/isdaris/sculta-jeu.py: their
