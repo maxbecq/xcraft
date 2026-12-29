@@ -374,15 +374,6 @@ function tileData(map: GameMap): { cut: Int8Array; cutHeight: Float64Array; corn
   return d;
 }
 
-const topCache = new WeakMap<GameMap, number>();
-
-/** The height tall scenery is judged against (world height): 5.7 over the map's highest ground, whatever the level under it (painted.ts, sanctuary.ts). */
-export function flyTop(map: GameMap): number {
-  let y = topCache.get(map);
-  if (y === undefined) topCache.set(map, (y = tileData(map).corners.reduce((a, b) => Math.max(a, b), 0) + 5.7));
-  return y;
-}
-
 /**
  * Flyers' height over the ground under them, the same on every level, as in SC2 (backlog 707; the user, 29/12:
  * « garder 6 de hauteur », over the Yggdrasills at least). The drawing only: they still go round the sanctuary's

@@ -24,9 +24,9 @@ import { KeptTexture } from './kept';
  * middle, and a low mist drifting over the whole ground.
  */
 /**
- * The scenery's ceiling (world height): under the flyers' cruising height (map.ts flyTop, 8.2 over the highest
- * ground) by half a unit, the tall pieces scaled down whole to it (the user, 12/12: « C »). The great gateways only stand
- * above it: flyers go round them (sim/airway.ts).
+ * The scenery's ceiling (world height): half a unit under the 8.2 flyers once kept over the whole map (now map.ts
+ * flyAt), the tall pieces scaled down whole to it (the user, 12/12: « C »). The great gateways only stand above it:
+ * flyers go round them (sim/airway.ts).
  */
 const CEILING = 7.7;
 

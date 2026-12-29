@@ -2,7 +2,7 @@ import { AdditiveBlending, type DataArrayTexture, type DataTexture, DataTexture 
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { type CameraRig, PITCH } from '../camera';
-import { flyTop, type GameMap } from '../map';
+import { FLY_HEIGHT, type GameMap } from '../map';
 import { FOG_GLSL } from '../terrain';
 
 /** How far under the flyers' cruising height the painted buildings' roofs count at most: what hangs under a body clears them. */
@@ -74,7 +74,7 @@ export class PaintedCity {
         fogMap: { value: fog },
         mapSize: { value: new Vector2(map.width, map.height) },
         /** Above this height a building stands behind the flyers (see the depth written below). */
-        roof: { value: flyTop(map) - ROOF_CLEAR },
+        roof: { value: FLY_HEIGHT - ROOF_CLEAR }, // over the lowest ground (0), where flyers are the lowest
         up: { value: new Vector2(Math.cos(PITCH), Math.sin(PITCH) / Math.SQRT2) },
       },
       vertexShader: /* glsl */ `
@@ -139,7 +139,7 @@ export class PaintedCity {
           float blink = h > 0.84 ? mix(1.0, 0.4 + 0.6 * step(0.4, fract(sin(floor(time * (7.0 + h * 6.0)) * 91.7 + h * 17.0) * 437.5)), fit) : 1.0;
           c *= mix(1.0, blink * (1.0 + 0.06 * sin(time * 2.5 + vPaint.y * 9.0 + h * 40.0)), lit);
           gl_FragColor = vec4(c, 1.0);
-          // The towers rise far over the flyers' one height, which went into them (Adrien 25/12: « la chimère rentre
+          // The towers rise far over the flyers, which went into them (Adrien 25/12: « la chimère rentre
           // littéralement dans le décor »): what is painted higher than the roof line counts, for depth alone, as if just
           // over it, further along the same sight line. The picture stays as painted; every flyer passes in front.
           gl_FragDepth = gl_FragCoord.z + max(0.0, vHigh - roof) * 0.98 * vDrop;
