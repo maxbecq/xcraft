@@ -1641,8 +1641,10 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
     const [near, far] = [room(lean), room(-lean)];
     m.side = near <= ROOM || far >= near ? lean : -lean;
   }
-  // One of two foes with no room between them: round it on the side away from the other, never back between the two.
-  const c = stopped(this, m) && atOdds(this, m, body) && blocks(this, m, body) ? standing.find((c) => c !== body && narrow(this, m, body, c) && blocks(this, m, c)) : undefined;
+  // One of two foes with no room between them: round it on the side away from the other, never back between the two. One
+  // among several has no such side (a god walking on through a mob was sent backwards).
+  const others = stopped(this, m) && atOdds(this, m, body) && blocks(this, m, body) ? standing.filter((c) => c !== body && narrow(this, m, body, c) && blocks(this, m, c)) : [];
+  const c = others.length === 1 ? others[0] : undefined;
   // (the two abreast of its way: one behind the other along it, either side does)
   const abreast = !!c && Math.abs(hx * (c.y - body.y) - hy * (c.x - body.x)) > Math.abs(hx * (c.x - body.x) + hy * (c.y - body.y));
   const away = abreast ? Math.sign(rx * (body.y - c.y) - ry * (body.x - c.x)) : 0;
@@ -1662,8 +1664,7 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   // its own step along the body against that side undone too, else it walked back round as far as it was turned, pressed
   // at one spot for good (backlog 189).
   const against = idiv((-ry * hx + rx * hy) * m.side, d);
-  // (between two foes, only while against both: back out of the notch)
-  const notch = !!away && dist(m.x, m.y, c!.x, c!.y) < m.radius + c!.radius;
-  const more = against < 0 && (notch || squeezing.has(m)) ? idiv(-against * m.speed, hd) : 0;
+  // (between two foes, only once stopped there: one getting on is never sent backwards, Adrien 25/12)
+  const more = against < 0 && ((away && m.sideStall > 0) || squeezing.has(m)) ? idiv(-against * m.speed, hd) : 0;
   return [idiv(-ry * m.side * (push + more), d), idiv(rx * m.side * (push + more), d)];
 }
