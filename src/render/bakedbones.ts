@@ -91,8 +91,8 @@ export class BakedBones extends Skeleton {
     const c = this.baked.at.deracinement!;
     this.play([['deracinement', c.t[c.t.length - 1], 1]]);
   }
-  /** `aim`: its trunk twisted that much more (rad), from its foot up, on its still roots. */
-  play(layers: Layer[], aim = 0): void {
+  /** `aim`: its trunk twisted that much more (rad), from its foot up, on its still roots; `whole`: the tree turned with its roots. */
+  play(layers: Layer[], aim = 0, whole = 0): void {
     const { data, centre, os, at, haut } = this.baked, { m, sum } = this;
     const reads: [number, number][] = [];
     for (const [clip, t, w] of layers) {
@@ -115,8 +115,8 @@ export class BakedBones extends Skeleton {
       sum.fill(0);
       for (const [from, w] of reads) for (let k = 0, o = from + i * 12; k < 12; k++) sum[k] += (data[o + k] * w) / (k < 9 ? 8192 : 4096);
       const x = centre[i * 3], y = centre[i * 3 + 1], z = centre[i * 3 + 2], o = i * 16;
-      if (aim) {
-        const turn = aim * smooth(0.35, 1.35, haut?.[i] ?? y), c = Math.cos(turn), s = Math.sin(turn);
+      if (aim || whole) {
+        const turn = aim * smooth(0.35, 1.35, haut?.[i] ?? y) + whole, c = Math.cos(turn), s = Math.sin(turn);
         for (let k = 0; k < 12; k += 3) {
           const u = sum[k], v = sum[k + 2];
           sum[k] = u * c + v * s, sum[k + 2] = v * c - u * s;

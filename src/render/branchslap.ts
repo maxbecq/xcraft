@@ -7,7 +7,8 @@ import { depthFor } from './shadowdepth';
  * The planted Branche striking with its one great arm (Adrien 25/12: « Animer l'attaque avec ses bras »; the user 29/12:
  * « On garde un seul bras »): a real slap (the user 26/12: « le tronc doit également bouger. Comme une vraie claque :
  * prise d'élan, aller plus loin que la cible, revenir immédiatement à la pose de départ »). Made in Blender on a foe
- * right in front (bakedbones.ts, 'claque'); for one to its side the trunk twists that much more on its still roots.
+ * right in front (bakedbones.ts, 'claque'); for one to its side the trunk twists that much more on its still roots;
+ * for one behind, past what the wood can twist, the whole tree turns on its roots for the rest and back (the user 29/12: « On fait pivoter »).
  * For the time of the slap, and then only, the tree's meshes are drawn as skinned ones, in the programs its walking
  * form, wearing the same materials, already has.
  */
@@ -23,7 +24,7 @@ const TWIST = 1.9;
 
 /** A tree's meshes, with their shadow at rest. */
 type Part = { mesh: Mesh & Partial<Pick<SkinnedMesh, 'isSkinnedMesh' | 'skeleton' | 'bindMode' | 'bindMatrix' | 'bindMatrixInverse'>>; shadow?: Material };
-type Slap = { lunge: object; aim: number; parts: Part[]; bones: BakedBones; at: number; turn: number; from?: { at: number; turn: number }; since: number };
+type Slap = { lunge: object; aim: number; rest: number; parts: Part[]; bones: BakedBones; at: number; turn: number; whole: number; from?: { at: number; turn: number; whole: number }; since: number };
 const SLAPS = new WeakMap<Object3D, Slap>();
 /** Bones no tree uses now, their pictures kept on the graphics chip for the next slap. */
 const SPARE: BakedBones[] = [];
@@ -132,14 +133,15 @@ export function branchSlap(model: Object3D, id: number, lunges: typeof LUNGES, d
     // the way to its foe in its own frame
     const { x, z } = V.set(l.x, 0, l.z).applyQuaternion(parts[0].mesh.parent!.getWorldQuaternion(Q).invert());
     const off = Math.atan2(x, z) - MADE_FOR;
-    const aim = MathUtils.clamp(Math.atan2(Math.sin(off), Math.cos(off)), -TWIST, TWIST);
-    SLAPS.set(model, (s = { lunge: l, aim, parts, bones, at: 0, turn: 0, from: s && { at: s.at, turn: s.turn }, since: l.t - dt }));
+    const all = Math.atan2(Math.sin(off), Math.cos(off)), aim = MathUtils.clamp(all, -TWIST, TWIST);
+    SLAPS.set(model, (s = { lunge: l, aim, rest: all - aim, parts, bones, at: 0, turn: 0, whole: 0, from: s && { at: s.at, turn: s.turn, whole: s.whole }, since: l.t - dt }));
   }
   s.at = l.t;
   // turned to its foe as it is drawn back, home with the arm
   s.turn = s.aim * MathUtils.smootherstep(l.t, 0, 0.4) * (1 - MathUtils.smootherstep(l.t, 0.7, 1.15));
+  s.whole = s.rest * MathUtils.smootherstep(l.t, 0, 0.5) * (1 - MathUtils.smootherstep(l.t, 0.7, 1.4));
   const k = s.from ? MathUtils.smootherstep(l.t - s.since, 0, BLEND) : 1;
   const layers: Layer[] = [['claque', s.at, k]];
   if (k < 1) layers.push(['claque', s.from!.at, 1 - k]);
-  s.bones.play(layers, k < 1 ? MathUtils.lerp(s.from!.turn, s.turn, k) : s.turn);
+  s.bones.play(layers, k < 1 ? MathUtils.lerp(s.from!.turn, s.turn, k) : s.turn, k < 1 ? MathUtils.lerp(s.from!.whole, s.whole, k) : s.whole);
 }

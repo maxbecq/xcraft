@@ -71,3 +71,22 @@ it('grows without its creepers, out near the end, its own geometry back once bui
   branchGrown(model);
   expect(mesh.geometry).toBe(g);
 });
+
+it.each([[0, -1], [0.45, -0.9], [-0.45, -0.9]])('turns on its roots for a foe behind, no jump on the way, home at the end (foe %d, %d)', (x, z) => {
+  const { mesh, model } = tree(), lunges = new Map([[7, { x, z, t: 0 }]]), root = [...Array(BAKED!.os).keys()].reduce((a, b) => (Math.hypot(BAKED!.centre[b * 3], BAKED!.centre[b * 3 + 2]) > Math.hypot(BAKED!.centre[a * 3], BAKED!.centre[a * 3 + 2]) && BAKED!.centre[b * 3 + 1] < 0.15 ? b : a));
+  const still = new Vector3().fromArray(BAKED!.centre, root * 3), step = 1 / 60;
+  let last = still.clone(), far = 0;
+  for (let t = step; t < SLAP_END - step; t += step) {
+    branchSlap(model, 7, lunges, step);
+    const now = at(mesh, root);
+    expect(now.distanceTo(last)).toBeLessThan(0.12);
+    far = Math.max(far, now.distanceTo(still));
+    if (Math.abs(t - SLAP_HIT) < step / 2) {
+      const h = at(mesh, hand());
+      expect(Math.abs(Math.atan2(h.x * z - h.z * x, h.x * x + h.z * z))).toBeLessThan(0.45);
+    }
+    last = now;
+  }
+  expect(far).toBeGreaterThan(0.2);
+  expect(last.distanceTo(still)).toBeLessThan(0.02);
+});
