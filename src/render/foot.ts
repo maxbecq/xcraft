@@ -5,8 +5,12 @@ const LOW = 0.12;
 /** How far off its wall a fire brought to it stands, in tiles: before it, not in it. */
 const OFF = 0.08;
 
-/** The triangles of a standing model that come down to its foot, laid flat on the ground: x and z of their corners. */
-export function footOf(model: Object3D, ground: number): number[] {
+/**
+ * The triangles of a standing model that come down to its foot, laid flat on the ground: x and z of their corners.
+ * `reach`: how far off its middle its foot goes, in tiles; past it is something else touching the ground.
+ */
+export function footOf(model: Object3D, ground: number, reach = Infinity): number[] {
+  const mid = model.getWorldPosition(new Vector3());
   const out: number[] = [], v = [new Vector3(), new Vector3(), new Vector3()], at = new Matrix4();
   model.traverseVisible((o) => {
     const m = o as Mesh;
@@ -21,7 +25,7 @@ export function footOf(model: Object3D, ground: number): number[] {
         v.forEach((p, c) => m.getVertexPosition(index ? index.getX(i + c) : i + c, p).applyMatrix4(at));
         // nor what is buried: a tree's roots run on under the sand
         const [lo, hi] = [Math.min(v[0].y, v[1].y, v[2].y), Math.max(v[0].y, v[1].y, v[2].y)];
-        if (lo < ground + LOW && hi > ground - 0.05) for (const p of v) out.push(p.x, p.z);
+        if (lo < ground + LOW && hi > ground - 0.05 && v.every((p) => Math.hypot(p.x - mid.x, p.z - mid.z) < reach)) for (const p of v) out.push(p.x, p.z);
       }
     }
   });

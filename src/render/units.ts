@@ -4448,7 +4448,8 @@ export class EntityRenderer {
         // Its fires against the building's own foot: at its box's edges, a round temple's burned in the sand beside it. The
         // Humains' as the user has them.
         if (faction !== 'humains') {
-          const under = footOf(v.model, c.ground), spots = new Map<number, Vector3>();
+          // The Branche's two hands hang to the ground 0.94 tile and more from its trunk, past its roots: no fire under them.
+          const under = footOf(v.model, c.ground, v.type === 'branche' ? 0.93 : undefined), spots = new Map<number, Vector3>();
           v.singed.foot = ontoFoot(under, c.foot);
           v.singed.onto = (i, p) => spots.get(i) ?? spots.set(i, ontoFoot(under, p.setY(Math.max(p.y, c.ground)))).get(i)!;
         }
