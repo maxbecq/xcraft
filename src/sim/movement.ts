@@ -1438,7 +1438,11 @@ export function detour(this: World, e: Entity, body: Entity, extra = Infinity): 
 /** How near `e` comes to one told to hold: as deep into it as one alone goes through with (separate). */
 const touch = (e: Entity, b: Entity) => b.radius + e.radius - FP / 8;
 /** No room for `e` between these two, both allies told to hold or both foes. */
-const narrow = (w: World, e: Entity, b: Entity, c: Entity) => dist(b.x, b.y, c.x, c.y) < touch(e, b) + touch(e, c) + FP / 8 && atOdds(w, e, b) === atOdds(w, e, c);
+const narrow = (w: World, e: Entity, b: Entity, c: Entity) => {
+  const r = touch(e, b) + touch(e, c) + FP / 8;
+  // (the box first: asked of every unit standing, for each walker turned along one)
+  return Math.abs(b.x - c.x) < r && Math.abs(b.y - c.y) < r && dist(b.x, b.y, c.x, c.y) < r && atOdds(w, e, b) === atOdds(w, e, c);
+};
 /** Stopped by two foes standing with no room between them (Adrien 28/12, Q127 a) B): on a move, or since they made it drop one, the fight it then picks itself included. */
 const stopped = (w: World, e: Entity) => {
   if (e.order?.kind === 'move') return true;
