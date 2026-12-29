@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Color, Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BakedBones, readBaked } from './bakedbones';
-import { DIVE_END, DIVE_SWAP, diveStart, diveStep, PULL_REST, PULL_SWAP } from './rootdive';
+import { DIVE_END, DIVE_SWAP, diveStart, diveTime, diveStep, PULL_REST, PULL_SWAP } from './rootdive';
 
 const bones = () => new BakedBones(readBaked(new Uint8Array(readFileSync('public/models/branche-clips.bin')).buffer));
 
@@ -27,6 +27,14 @@ describe('the Branche taking root and pulling up (rootdive)', () => {
     expect(d.dust.parent).toBeNull();
     // every grain thrown out came back down to the ground
     for (const b of d.bits) expect(b.landed).toBe(true);
+  });
+  it('draws out the burrowing, never backwards nor jumping', () => {
+    expect([diveTime(0), diveTime(DIVE_SWAP), diveTime(9)]).toEqual([0, 2.8, 2.8]);
+    for (let t = 0; t < DIVE_SWAP; t += 0.01) {
+      const step = diveTime(t + 0.01) - diveTime(t);
+      expect(step).toBeGreaterThanOrEqual(0);
+      expect(step).toBeLessThan(0.013);
+    }
   });
   it('is on its roots as it stands by PULL_REST, and in the planted shape once taken root', () => {
     for (const down of [true, false]) {

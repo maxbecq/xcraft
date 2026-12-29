@@ -55,6 +55,9 @@ interface Dig {
   /** its share of the bits and puffs: [first, end) */
   bits: [number, number];
   puffs: [number, number];
+  /** taking root: its patches of earth turned over laid so far, and the last one's place */
+  laid: number;
+  trail: Vector3;
   /** how many thrown yet */
   thrown: number;
   puffed: number;
@@ -72,22 +75,35 @@ interface Puff {
   size: number;
   start: number;
   life: number;
+  /** how high it rises as it clears */
+  up: number;
+  /** earth turned over, lying flat on the ground */
+  soil: boolean;
 }
 
-/** Taking root: as long as its movement was made; the planted tree takes its place at the end, in the very same pose (s). */
-export const DIVE_SWAP = 2.8;
+/** Taking root: the planted tree takes its place at the end, in the very same pose (s). */
+export const DIVE_SWAP = 3.6;
+/** Taking root, the moment of its movement (made in 2.8 s) shown at `t`: its roots' burrowing drawn out, each seen going in. */
+const KNOTS = [[0, 0, 1], [0.4, 0.4, 0.8], [2.5, 1.7, 0.75], [DIVE_SWAP, 2.8, 0.6]];
+export function diveTime(t: number): number {
+  if (t >= DIVE_SWAP) return 2.8;
+  const i = KNOTS.findIndex((k) => k[0] > t) - 1, [a, y, m] = KNOTS[i], [b, z, n] = KNOTS[i + 1], h = b - a, u = (t - a) / h;
+  return y * (1 + 2 * u) * (1 - u) ** 2 + m * h * u * (1 - u) ** 2 + z * u * u * (3 - 2 * u) + n * h * u * u * (u - 1);
+}
 /** Pulling up: the walking tree at once, in the planted one's pose, out and on its roots by PULL_REST (its movement, made
  * in 1.95 s, played in that). */
 export const PULL_SWAP = 0;
 export const PULL_REST = 1.5;
 /** A root throws all its earth over this long after its tip breaks the ground (s). */
 const DIG = 0.4;
+/** Taking root, as long as it burrows on in, up to the trunk (s of its movement). */
+const DIG_DOWN = 0.9;
 /** Taking root: how long a root's end grows out over the ground before it bites in, and the tree comes over to its place (s). */
-const BITES = 0.35;
+const BITES = 0.27;
 const COME = 0.5;
 /** The earth lies over the roots, then slumps and melts into the ground; all gone by then (s). */
 export const DIVE_SINK = 1.7;
-export const DIVE_END = 4.4;
+export const DIVE_END = 4; // when it may strike (BALANCE enraciner)
 
 const GRAIN = (() => {
   const g = new IcosahedronGeometry(1, 1);
@@ -140,11 +156,20 @@ const G = 9.8;
 const SKY_BACK = new Color(1, 1, 0.97);
 /** The camera's turn in the dust's frame, as last drawn. */
 const CAM = new Quaternion();
+const FLAT = new Quaternion().setFromEuler(new Euler(-Math.PI / 2, 0, 0));
 /** Per hole, its twenty roots and forks: flakes of crust, small crumbly clods of loose earth banked low along the root, puffs of dust; no stone
  * (the user 23/12: « Il faudrait plus de poussière et de terre (plus que des pierres) lors de ces deux phases »). */
 const CRUST = 8;
 const CLODS = 55;
 const PUFFS = 3;
+/** Taking root throws more of both, higher, its dust as brown as the earth turned over (the user 23/12: « plus projetée »). */
+const CLODS_DOWN = 72;
+const PUFFS_DOWN = 32;
+/** Taking root, the first of a root's puffs are the earth turned over: soft dark patches laid on the ground every SOIL_STEP along the
+ * way it went under (it read as drawn back, its end sawn off, without); and one bit in four a small clod left lying there, the others fine earth. */
+const SOIL = 14;
+const SOIL_STEP = 0.075;
+const LEFT = 0;
 /** A puff's opacity at its thickest. */
 const PUFF_ALPHA_MAX = 0.85;
 
@@ -162,7 +187,8 @@ export function diveStart(root: Object3D, walker: Object3D, bones: BakedBones, p
   const holes = trous.map(into);
   const ways = trous.map((h, i) => into([h[0] + sens[i][0], 0, h[2] + sens[i][2]]).sub(holes[i]).normalize());
   const reach = Math.max(0.3, ...holes.map((h) => Math.hypot(h.x, h.z)));
-  const per = CRUST + CLODS;
+  const per = CRUST + (down ? CLODS_DOWN : CLODS);
+  const cloud = down ? PUFFS_DOWN : PUFFS;
   const grains = new InstancedMesh(GRAIN, GRAIN_MAT, holes.length * per);
   grains.frustumCulled = false;
   grains.receiveShadow = true; // no shadow of its own under each crumb: it read as gravel
@@ -170,9 +196,9 @@ export function diveStart(root: Object3D, walker: Object3D, bones: BakedBones, p
   grains.userData.noAo = true;
   const bits: Bit[] = [];
   const puffs: Puff[] = [];
-  const dust = new InstancedMesh(PUFF, puffMaterial(), holes.length * PUFFS);
+  const dust = new InstancedMesh(PUFF, puffMaterial(), holes.length * cloud);
   dust.geometry = PUFF.clone();
-  dust.geometry.setAttribute('aAlpha', new InstancedBufferAttribute(new Float32Array(holes.length * PUFFS), 1));
+  dust.geometry.setAttribute('aAlpha', new InstancedBufferAttribute(new Float32Array(holes.length * cloud), 1));
   dust.frustumCulled = false;
   dust.renderOrder = 1;
   dust.receiveShadow = true; // in a hollow's shade as the ground is
@@ -191,28 +217,29 @@ export function diveStart(root: Object3D, walker: Object3D, bones: BakedBones, p
   const digs: Dig[] = holes.map((h, i) => {
     for (let k = 0; k < per; k++) {
       // thin flakes of the crust it cracks first, then small clods of loose earth, no block
-      const crust = k < CRUST;
+      const crust = !down && k < CRUST, left = down && k % 4 === LEFT;
       bits.push({
         at: new Vector3(),
         vel: new Vector3(),
         spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(crust ? 4 : 8),
         turn: new Euler(crust ? 0 : Math.random() * 6.28, Math.random() * 6.28, crust ? 0 : Math.random() * 6.28),
-        size: reach * (crust ? 0.018 + 0.012 * Math.random() : 0.006 + 0.022 * Math.random() ** 1.6),
+        size: reach * (crust ? 0.018 + 0.012 * Math.random() : 0.006 + 0.022 * Math.random() ** 1.6) * (left ? 0.8 : down ? 0.6 : 1), // fine earth, not stones
         flat: crust ? 0.25 : 0.4 + 0.25 * Math.random(),
         start: Infinity,
         landed: false,
         sink: Infinity,
         // the ground's own colour, a little darker turned over
-        tint: earth.clone().multiplyScalar(0.84 + 0.12 * Math.random()),
+        tint: earth.clone().multiplyScalar((left ? 0.62 : 0.84) + 0.12 * Math.random()),
       });
       grains.setColorAt(bits.length - 1, bits[bits.length - 1].tint);
     }
-    for (let k = 0; k < PUFFS; k++) {
-      puffs.push({ at: new Vector3(), vel: new Vector3(), size: reach * (0.45 + 0.3 * Math.random()), start: Infinity, life: 1 });
+    for (let k = 0; k < cloud; k++) {
+      const lies = down && k < SOIL;
+      puffs.push({ at: new Vector3(), vel: new Vector3(), size: reach * (lies ? 0.24 + 0.1 * Math.random() : (0.45 + 0.3 * Math.random()) * (down ? 1.1 : 1)), start: Infinity, life: 1, up: 0, soil: lies });
       // paler than the ground, its hue held against the sky's blue light on its face turned up to the camera
-      dust.setColorAt(puffs.length - 1, C.copy(earth).multiplyScalar(pale + 0.3 * Math.random()).multiply(SKY_BACK));
+      dust.setColorAt(puffs.length - 1, C.copy(earth).multiplyScalar(lies ? 0.42 + 0.1 * Math.random() : (pale + 0.3 * Math.random()) * (down ? 0.19 + 0.07 * (k % 3) : 1)).multiply(SKY_BACK));
     }
-    return { bits: [i * per, (i + 1) * per], puffs: [i * PUFFS, (i + 1) * PUFFS], thrown: 0, puffed: 0, broke: -1, at: h.clone(), fwd: ways[i] };
+    return { bits: [i * per, (i + 1) * per], puffs: [i * cloud, (i + 1) * cloud], laid: 0, trail: new Vector3(), thrown: 0, puffed: down ? SOIL : 0, broke: -1, at: h.clone(), fwd: ways[i] };
   });
   for (let i = 0; i < bits.length; i++) grains.setMatrixAt(i, M.makeScale(0, 0, 0));
   root.add(grains, dust);
@@ -236,7 +263,7 @@ export function diveStep(d: Dive, dt: number): boolean {
     const come = span(t, 0, COME);
     d.walker.rotation.y = d.yaw[0] + (d.yaw[1] - d.yaw[0]) * come;
     d.walker.position.copy(d.slide).multiplyScalar(1 - come);
-    if (!d.swapped) d.bones.play([['enracinement', t, 1]]);
+    if (!d.swapped) d.bones.play([['enracinement', diveTime(t), 1]]);
     if (!d.swapped && t >= DIVE_SWAP) {
       d.swapped = true;
       d.walker.visible = false;
@@ -280,13 +307,18 @@ export function diveStep(d: Dive, dt: number): boolean {
   d.puffs.forEach((p, i) => {
     const age = (t - p.start) / p.life;
     if (age < 0 || age > 1) return void (alpha.setX(i, 0), d.dust.setMatrixAt(i, M.makeScale(0, 0, 0)));
+    if (p.soil) {
+      d.dust.setMatrixAt(i, M.compose(P.copy(p.at).setY(0.015), FLAT, S3.setScalar(p.size * (0.6 + 0.4 * span(age, 0, 0.15)))));
+      return void alpha.setX(i, 0.85 * span(age, 0, 0.1) * (1 - span(age, 0.6, 1)));
+    }
     p.at.addScaledVector(p.vel, dt);
     p.vel.multiplyScalar(Math.exp(-1.5 * dt));
-    const s = p.size * (0.3 + 0.7 * (1 - (1 - age) ** 2));
+    const born = d.down ? 0.5 : 0.3; // a whole cloud at once where a root goes in, over its end
+    const s = p.size * (born + (1 - born) * (1 - (1 - age) ** 2));
     // wide and low: its foot on the ground
     S3.set(s, s * 0.55, 1);
-    d.dust.setMatrixAt(i, M.compose(P.set(p.at.x, s * 0.3 + age * 0.1, p.at.z), CAM, S3));
-    alpha.setX(i, PUFF_ALPHA_MAX * Math.min(1, age / 0.1) * (1 - age) ** 1.2);
+    d.dust.setMatrixAt(i, M.compose(P.set(p.at.x, s * 0.3 + age * p.up, p.at.z), CAM, S3));
+    alpha.setX(i, (d.down ? 0.7 : PUFF_ALPHA_MAX) * Math.min(1, age / 0.1) * (1 - age) ** 1.2);
   });
   d.dust.instanceMatrix.needsUpdate = true;
   alpha.needsUpdate = true;
@@ -301,7 +333,8 @@ export function diveStep(d: Dive, dt: number): boolean {
  * up by the root coming out and falls off it. Nothing anywhere no root breaks the ground (the user 23/12: « on n'a pas
  * l'impression visuelle que les racines creusent et que ça vient d'elles »).
  */
-function dig(d: Dive, g: Dig, i: number, t: number): void {
+function dig(d: Dive, g: Dig, i: number, now: number): void {
+  const t = d.down ? diveTime(now) : now;
   const n = g.bits[1] - g.bits[0];
   const np = g.puffs[1] - g.puffs[0];
   if (g.thrown >= n && g.puffed >= np) return;
@@ -310,34 +343,56 @@ function dig(d: Dive, g: Dig, i: number, t: number): void {
   const from = d.down ? plonge![i] + BITES : (sort[i] * PULL_REST) / at.deracinement!.t[at.deracinement!.t.length - 1];
   if (t < from) return;
   if (g.broke < 0) g.broke = t;
-  const k = Math.min(1, (t - g.broke) / DIG);
+  const k = Math.min(1, (t - g.broke) / (d.down ? DIG_DOWN : DIG));
+  if (d.down) entry(d, i, t, g.at);
   const side = P.set(-g.fwd.z, 0, g.fwd.x).clone();
   for (; g.thrown < Math.ceil(n * k); g.thrown++) {
     const b = d.bits[g.bits[0] + g.thrown];
-    const crust = g.thrown < CRUST;
+    const crust = !d.down && g.thrown < CRUST, left = d.down && g.thrown % 4 === LEFT;
     const s = Math.random() < 0.5 ? -1 : 1;
     b.at.copy(g.at).addScaledVector(side, s * b.size * 2 * Math.random()).addScaledVector(g.fwd, (Math.random() - 0.5) * b.size * 3);
-    if (d.down)
+    if (left) b.vel.copy(side).multiplyScalar(s * 0.12 * Math.random()).setY(0.5 + 0.5 * Math.random());
+    else if (d.down)
       // thrown back and to the side, as from a spade (as high and far as the user liked it, 23/12: « plus projetée »)
-      b.vel.copy(side).multiplyScalar(s * (crust ? 0.2 + 0.3 * Math.random() : 0.3 + 0.9 * Math.random())).addScaledVector(g.fwd, -(0.1 + 0.4 * Math.random())).setY(crust ? 0.9 + 0.5 * Math.random() : 1.2 + 1.3 * Math.random());
+      b.vel.copy(side).multiplyScalar(s * (0.2 + 0.8 * Math.random())).addScaledVector(g.fwd, 0.7 * Math.random() - 0.4).setY(1.9 + 2.4 * Math.random());
     else {
       // heaved up with the root, falling off it all round
       const round = Math.random() * Math.PI * 2;
       b.vel.set(Math.cos(round), 0, Math.sin(round)).multiplyScalar(0.15 + 0.5 * Math.random()).addScaledVector(g.fwd, 0.2 * Math.random()).setY(crust ? 0.9 + 0.5 * Math.random() : 1.1 + 1.4 * Math.random());
     }
-    b.start = t;
+    b.start = now;
     // never before it has come down and lain a moment
-    b.sink = Math.max(DIVE_SINK + Math.random() * 0.4, t + 0.8 + 0.3 * Math.random());
+    b.sink = left ? 2.55 + 0.2 * Math.random() : Math.max(DIVE_SINK + Math.random() * 0.4, now + 0.8 + 0.3 * Math.random());
   }
-  for (; g.puffed < Math.ceil(np * k); g.puffed++) {
+  if (d.down) {
+    if (!g.laid) g.trail.copy(g.at).addScaledVector(g.fwd, SOIL_STEP);
+    for (let far = g.trail.distanceTo(g.at); g.laid < SOIL && far >= SOIL_STEP; far -= SOIL_STEP, g.laid++) {
+      const p = d.puffs[g.puffs[0] + g.laid];
+      g.trail.lerp(g.at, SOIL_STEP / far);
+      p.at.copy(g.trail).addScaledVector(side, (Math.random() - 0.5) * 0.04);
+      p.start = now;
+      p.life = DIVE_END - 0.02 - now;
+    }
+  }
+  for (; g.puffed < Math.ceil(d.down ? SOIL + (np - SOIL) * k ** 0.6 : np * k); g.puffed++) {
     const p = d.puffs[g.puffs[0] + g.puffed];
     const round = Math.random() * Math.PI * 2;
     const dir = P.set(Math.cos(round), 0, Math.sin(round)).addScaledVector(g.fwd, d.down ? -1 : 0).normalize();
     p.at.copy(g.at).addScaledVector(dir, p.size * 0.05);
     p.vel.copy(dir).multiplyScalar(0.25 + 0.4 * Math.random());
-    p.start = t;
-    p.life = Math.min(1.6 + 0.8 * Math.random(), DIVE_END - 0.05 - t);
+    p.up = d.down ? 0.3 + 0.6 * Math.random() : 0.1;
+    p.start = now;
+    p.life = Math.min(d.down ? 0.9 + 0.6 * Math.random() : 1.6 + 0.8 * Math.random(), DIVE_END - 0.05 - now);
   }
+}
+
+/** Where root `i` goes into the ground at `t`, on the ground, in the view's root. */
+function entry(d: Dive, i: number, t: number, to: Vector3): void {
+  const way = d.bones.baked.entree?.[i], times = d.bones.baked.at.enracinement!.t;
+  if (!way) return;
+  let k = 0;
+  while (k < times.length - 1 && times[k + 1] <= t) k++;
+  d.root.worldToLocal(d.planted.localToWorld(to.set(way[k][0], 0, way[k][1]))).setY(0);
 }
 
 /** Cut short (the view gone, or changing again): the grains away, the rig back to the crawl's hands. */
