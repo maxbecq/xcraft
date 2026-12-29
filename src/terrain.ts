@@ -550,6 +550,13 @@ export function bumpAt(map: GameMap, vx: number, vz: number): number {
   return Math.min(...ls) !== Math.max(...ls) ? 0 : (noise(vx, vz, 3, 7) - 0.5) * 0.14;
 }
 
+/** The same anywhere, along the two triangles each tile is drawn as (groundTriangles). */
+export function bumpsAt(map: GameMap, x: number, z: number): number {
+  const [i, k] = [Math.floor(x), Math.floor(z)], [u, v] = [x - i, z - k];
+  const nw = bumpAt(map, i, k), se = bumpAt(map, i + 1, k + 1);
+  return u > v ? nw * (1 - u) + bumpAt(map, i + 1, k) * (u - v) + se * v : nw * (1 - v) + bumpAt(map, i, k + 1) * (v - u) + se * u;
+}
+
 /** Where the ground is drawn at a tile corner whose own height is `h`, for a tile of this level: its bumps and dunes on. */
 function groundPoint(map: GameMap, vx: number, h: number, vz: number, level: number): Vector3 {
   const ls = levelsAround(map, vx, vz);

@@ -13,7 +13,7 @@ import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, isMelee, KIT, LA
 import BALANCE from '../balance.json';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
-import { currentBiome, quakeGround } from '../terrain';
+import { bumpsAt, currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { against, clsOf } from '../sim/combat';
@@ -978,7 +978,7 @@ export class Effects {
     this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
-    if (orbitalTrial()) this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z));
+    if (orbitalTrial()) this.orbitals = new Orbitals(scene, (x, z) => heightAt(this.map, x, z), (x, z) => bumpsAt(this.map, x, z));
     this.zShots = new ZShots(fx);
     this.chips = new Chips(scene);
     this.weldSparks = new KitSparks(scene);

@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { type Mesh, Scene, type ShaderMaterial, Vector3 } from 'three';
 import { FORCE, Orbitals, orbitalTrial, WAVE, waveFront } from './orbital';
 import { ABILITIES } from '../data';
+import { buildMap, DEFAULT_MAP, MAPS } from '../maps';
+import { bumpAt, bumpsAt } from '../terrain';
 
 const R = ABILITIES.canonorbital.radius!;
 const at = new Vector3(3, 0, 4);
@@ -54,4 +56,16 @@ test('its shock wave runs from the foot past the edge of the zone while still bl
   expect(waveFront(WAVE.fade[0])).toBeGreaterThan(1);
   expect(waveFront(10)).toBeLessThan(1.35);
   expect(WAVE.high * 1.3).toBeLessThan(0.15); // 1.3: its highest lump
+});
+
+test('its zone lies over the ground as drawn, bumps included, so that nothing cuts its rim', () => {
+  const [map, scene] = [buildMap(MAPS[DEFAULT_MAP]), new Scene()];
+  new Orbitals(scene, () => 0, (x, z) => bumpsAt(map, x, z)).aim({}, new Vector3(20, 0, 20), R, 2, 3.6);
+  const p = (scene.children[1] as Mesh).geometry.getAttribute('position');
+  for (let i = 0; i < p.count; i += 7) {
+    const [x, z] = [20 + p.getX(i), 20 + p.getZ(i)];
+    expect(p.getY(i)).toBeCloseTo(bumpsAt(map, x, z) + 0.04, 5);
+  }
+  for (const [x, z] of [[20, 20], [21, 22], [23, 19]]) expect(bumpsAt(map, x, z)).toBeCloseTo(bumpAt(map, x, z), 9);
+  expect(bumpsAt(map, 20.5, 20.5)).toBeCloseTo((bumpAt(map, 20, 20) + bumpAt(map, 21, 21)) / 2, 9);
 });

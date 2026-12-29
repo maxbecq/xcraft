@@ -210,16 +210,16 @@ type Strike = { key: unknown; at: Vector3; meshes: Mesh[]; u: Record<string, { v
 export class Orbitals {
   private readonly live: Strike[] = [];
 
-  constructor(private readonly scene: Scene, private readonly height: (x: number, z: number) => number) {}
+  constructor(private readonly scene: Scene, private readonly height: (x: number, z: number) => number, private readonly bumps: (x: number, z: number) => number = () => 0) {}
 
   private make(key: unknown, at: Vector3, R: number): Strike {
     const F = FORCE;
     const seed = Math.random() * 30;
     const far = R * REACH;
-    // laid on the relief, point by point
+    // laid on the relief and the ground's small bumps, point by point: under one, its rim was cut (moon, ice)
     const geo = new PlaneGeometry(far * 2, far * 2, 44, 44).rotateX(-Math.PI / 2);
     const p = geo.getAttribute('position');
-    for (let i = 0; i < p.count; i++) p.setY(i, this.height(at.x + p.getX(i), at.z + p.getZ(i)) - at.y + 0.04);
+    for (let i = 0; i < p.count; i++) p.setY(i, this.height(at.x + p.getX(i), at.z + p.getZ(i)) + this.bumps(at.x + p.getX(i), at.z + p.getZ(i)) - at.y + 0.04);
     const ring = new RingGeometry(0.02, R * WAVE.reach * 1.15, 96, 48).rotateX(-Math.PI / 2);
     const q = ring.getAttribute('position');
     for (let i = 0; i < q.count; i++) q.setY(i, this.height(at.x + q.getX(i), at.z + q.getZ(i)) - at.y + 0.05);
@@ -237,8 +237,10 @@ export class Orbitals {
     const cast = mat(BEAM_VERT, CAST_FRAG, { uA: { value: at.clone().setY(at.y + R * 1.4) }, uB: { value: at.clone().setY(at.y - R * 1.4) }, uW: { value: R * 1.4 }, uHit: u.uHit });
     cast.depthTest = false;
     const light = mat(GROUND_VERT, LIGHT_FRAG, u);
+    const zone = mat(GROUND_VERT, GROUND_FRAG, u);
+    Object.assign(zone, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     for (const m of [light, cast]) [m.blendSrc, m.blendDst] = [DstColorFactor, OneFactor];
-    const meshes = [new Mesh(geo, light), new Mesh(geo, mat(GROUND_VERT, GROUND_FRAG, u)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, thread)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, beam)), new Mesh(QUAD, cast), new Mesh(ring, mat(WAVE_VERT, WAVE_FRAG, wave))];
+    const meshes = [new Mesh(geo, light), new Mesh(geo, zone), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, thread)), new Mesh(QUAD, mat(BEAM_VERT, BEAM_FRAG, beam)), new Mesh(QUAD, cast), new Mesh(ring, mat(WAVE_VERT, WAVE_FRAG, wave))];
     meshes.forEach((m, i) => {
       if (i < 2 || i === 5) m.position.copy(at);
       m.frustumCulled = false;
