@@ -15,7 +15,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, isGod, LOOKS, MODULES, RESERVE_SHIFT } from '../data';
+import { type BuildingDef, DEFS, depthOf, isGod, LOOKS, MODULES, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -3958,7 +3958,7 @@ function placeholder(type: string, team: Material): Group {
 /**
  * Point 321, a grid module drawn as part of its building (the user 14/12). Round the Orbe: « une liaison entre les
  * socles et le socle du bâtiment. Cette liaison appartiendra aux extensions »: a marble slab from the module to the
- * Orbe's, in its model, so it rises and falls with it. The Portail's and the Trône's bring their own.
+ * Orbe's, in its model, so it rises and falls with it. The others' bring their own.
  */
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
@@ -3986,16 +3986,11 @@ function slabTeamLine(w: number, team: Material): Mesh | null {
 function gridSeat(g: Group, type: string): void {
   const [host, at] = Object.entries(MODULES).flatMap(([h, list]) => list.filter(([, m]) => m === type).map(([, , a]) => [h, a] as const))[0] ?? [];
   if (!host || !at) return;
-  // The Portail's and the Trône's modules, made in tiles round it, their platforms set into its socle (backlog 459, 698): drawn as they are.
-  if (host === 'portail' || host === 'trone') return;
+  // The others' modules, made in tiles round it, their platforms set into its socle (backlog 459, 698): drawn as they are.
+  if (host !== 'orbecommandement') return;
   const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
   // The building's middle seen from the module's, in tiles (x, then y as the world's z).
   const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + depthOf(DEFS[type] as BuildingDef) / 2)];
-  // The Psycho-assembleur's modules, drawn as they are, linked to it in marble too (the user 15/12: « Oui »).
-  if (!GRID_HOSTS.includes(host)) {
-    g.add(gridLink(ms, hx, hz, 1, 0.145));
-    return;
-  }
   const seat = new Group();
   seat.name = 'grid_seat';
   seat.add(...g.children);

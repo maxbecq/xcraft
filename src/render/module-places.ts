@@ -143,6 +143,7 @@ function mark(side: number, ext: string): Group {
  */
 const hex = (cx: number, cz: number, corner: (k: number) => [number, number]) => [0, 1, 2, 3, 4, 5].map((k): [number, number] => [cx + corner(k)[0], cz + corner(k)[1]]);
 const regular = (k: number, inner = 0.8): [number, number] => [((2 * inner) / Math.sqrt(3)) * Math.cos((k * Math.PI) / 3), ((2 * inner) / Math.sqrt(3)) * Math.sin((k * Math.PI) / 3)];
+const tall = (k: number) => ([[0, 0.8], [0.5, 0.4], [0.5, -0.4], [0, -0.8], [-0.5, -0.4], [-0.5, 0.4]] as [number, number][])[k];
 const small = (k: number) => regular(k, 0.55);
 export const HEXES: Record<string, [number, number][]> = {
   modminiportail: hex(-0.424, 0.2, regular),
@@ -151,7 +152,11 @@ export const HEXES: Record<string, [number, number][]> = {
   modconcentrateur: hex(-0.135, 0.05, small),
   modporte: hex(0.135, -0.05, small),
   modrelais: hex(-0.135, -0.05, small),
-  modlaboratoire: hex(0, 0.3, (k) => ([[0, 0.8], [0.5, 0.4], [0.5, -0.4], [0, -0.8], [-0.5, -0.4], [-0.5, 0.4]] as [number, number][])[k]),
+  modlaboratoire: hex(0, 0.3, tall),
+  // The Psycho-assembleur's, the Portail's own (backlog 698, sources-3d/isdaris-psycho-hex-698/psycho_hex.py).
+  modbalise: hex(-0.424, 0.2, regular),
+  modassembleur: hex(0.424, 0.2, regular),
+  modtotem: hex(0, 0.3, tall),
 };
 /** An empty platform of that contour: a low slab, a cyan line just in from its edge, a raised top and the sign on it;
  * `to`: linked in marble to its building's middle there, as the module will be (hex.py `pont`). */

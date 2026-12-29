@@ -1,3 +1,4 @@
+// Before backlog 698 (its modules come from sources-3d/isdaris-psycho-hex-698/psycho_hex.py since).
 // The Psycho-assembleur's modules (modassembleur, modbalise, modtotem: its extensions, buildings of their own beside
 // it) from the Blender export of its three extensions, modelled in the building's own frame (`ext_*` nodes of
 // tools/blender/isdaris/nanoext.py, which writes nanoext.glb beside it): each cut out into its own model, at the

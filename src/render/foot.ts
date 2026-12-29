@@ -66,7 +66,7 @@ export function onAlmond(model: Object3D): (i: number, p: Vector3) => Vector3 {
 
 /** Each Isdaris module's body: from the top of its socle, steps and all, up to its roof, in tiles over the ground. A model redone: measure it again. */
 export const BODIES: Record<string, [socle: number, roof: number] | undefined> = {
-  modassembleur: [0.26, 1.08], modbalise: [0.38, 1], modtotem: [0.26, 1.26], modobservatoire: [0.17, 1.42], modpyramide: [0.17, 0.75], modautel: [0.17, 0.98],
+  modassembleur: [0.5, 1.01], modbalise: [0.5, 1.46], modtotem: [0.5, 1.23], modobservatoire: [0.17, 1.42], modpyramide: [0.17, 0.75], modautel: [0.17, 0.98],
   modconcentrateur: [0.5, 1.11], modporte: [0.5, 1.4], modrelais: [0.5, 1.3], modminiportail: [0.7, 1.98], modcuvegenetique: [0.53, 2.1], modlaboratoire: [0.53, 2.66],
 };
 /** Where a module burns, by flame (effects.ts WRECKS): across it on screen, -1 to 1, and up it from its socle to its roof, 0 to 1: most of them along its roof, where they show against the ground. */
