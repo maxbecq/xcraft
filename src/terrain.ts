@@ -3412,7 +3412,10 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
         if ((bank || map.chasm?.[tz * map.width + tx]) && map.level[b * map.width + a]) {
           // Out as it falls, to the land's height a tile out and on over a corner of the land the chasm turns round (spill), then down.
           const top = map.level[b * map.width + a] * LEVEL_HEIGHT;
-          sheer = true; y = Math.max(y, far < 1 ? 0.3 + top - Math.max(0, far - 0.45) / 0.55 * (top + 0.15) : 0.15 - Math.max(0, far - 1.2) / 0.45 * (0.15 - low)); continue;
+          // (over the corner's land its lip is rounded, the brink no angle against the sky: the user, 30/12, « Tout cela devrait être courbe, pas rectiligne. »)
+          const round = bank ? Math.min(1, Math.min(Math.max(a - river.by - x, 0, x - (a + 1 - river.by)), Math.max(b - river.by - z, 0, z - (b + 1 - river.by))) / 0.2) : 0;
+          const fell = Math.max(0, far - 0.45) * (1 - round) + (far < 0.2 ? 0 : far < 0.7 ? (far - 0.2) ** 2 : far - 0.45) * round;
+          sheer = true; y = Math.max(y, far < 1 ? 0.3 + top - fell / 0.55 * (top + 0.15) : 0.15 - Math.max(0, far - 1.2) / 0.45 * (0.15 - low)); continue;
         }
         if (!bank) y = Math.max(y, 0.3 + (map.level[b * map.width + a] - far / 1.5) * LEVEL_HEIGHT);
       }
@@ -3435,7 +3438,10 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       const side = bed > 0 ? -bed : flank; // (its flank: not a corner of land in the fall's way)
       const corner = turned(by) && by % map.width !== top % map.width && Math.floor(by / map.width) !== Math.floor(top / map.width);
       if (bed > 0 && turned(by) && !corner && flank > 0.35) return 0.25; // (over the rim of a corner in its way)
-      return corner ? (beside ? (out < 1.17 ? 0.25 - Math.max(0, out - 1) * 1.45 : Math.min(0.6, (out - 1.17) * 1.3)) - beside : 0.25) + Math.max(0, up - 1.7) * 3 : side - Math.min(0.35, Math.max(0, 1.75 * (up - 0.75))) + Math.max(0, up - 1.4) * 3;
+      const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (out - a) / (b - a))); return t * t * (3 - 2 * t); };
+      // (the corner's flank one waving curve, no long straight line, no hook: the user, 30/12, « La grande ligne droite ne fait pas naturel »)
+      const wide = 0.05 + 0.2 * ease(0, 0.5) - 0.2 * ease(0.95, 1.2) + 0.5 * ease(1.15, 1.6) + 0.08 * Math.sin(out * 12) + 0.045 * Math.sin(out * 25);
+      return corner ? (beside ? wide - beside : 0.25) + Math.max(0, up - 1.7) * 3 + Math.max(0, out - 1.38) * 10 : side - Math.min(0.35, Math.max(0, 1.75 * (up - 0.75))) + Math.max(0, up - 1.4) * 3;
     };
     const lava = lavaMesh(river.of, on, beds && ((x, z) => { const i = (Math.floor(z) + river.by) * map.width + Math.floor(x) + river.by; return !riverWalls(map, Math.floor(x) + river.by, Math.floor(z) + river.by) ? 0 : beds[i] === 2 || map.chasm?.[i] ? 1 : 2; }), beds && spill); // (its bed and cliffs are the land's own there, riverWalls: the lava fills it to them, none painted in front of them)
     if (lava) g.add((lava.geometry.translate(river.by, 0, river.by), lava)); // (in the drawing's tiles, as the rest: set back with it, inMapTiles)
