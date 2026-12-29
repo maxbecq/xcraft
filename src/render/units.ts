@@ -5337,8 +5337,10 @@ export class EntityRenderer {
       this.release(v);
       return false;
     });
-    for (const [id, v] of this.views) {
+    // (by their keys: an entry made for each view, each frame, was thrown away)
+    for (const id of this.views.keys()) {
       if (!world.entities.has(id)) {
+        const v = this.views.get(id)!;
         this.views.delete(id);
         ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
@@ -5916,9 +5918,9 @@ export class EntityRenderer {
         v.model.rotation.order = 'YXZ';
         v.model.rotation.x = -c.tilt;
       } else v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
-      const [bx, bz] = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : [0, 0];
-      const [cx, cz] = rears ? [v.climb!.dx, v.climb!.dz] : [0, 0];
-      v.root.position.set(x + bx + cx, v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + bz + cz);
+      const beam = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : undefined;
+      const climb = rears ? v.climb : undefined;
+      v.root.position.set(x + (beam?.[0] ?? 0) + (climb?.dx ?? 0), v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + (beam?.[1] ?? 0) + (climb?.dz ?? 0));
       // (not for the prewarm's catalogue, a world never stepped, stood in the middle of this very map)
       if (world.tick > 0 && e.def.kind === 'building' && e.buildLeft <= 0 && !e.host && (e.def as BuildingDef).faction === 'z') this.feet.stand(e.id, v, e.type, e.owner, x, v.ground, z);
       const hp = e.hp + e.shield;
@@ -10486,11 +10488,10 @@ const DRONE_LUMP = [22 / 90, 56 / 90];
 export function droneMinePose(u: number): number[] {
   const f = Math.min(90, Math.max(0, u * 90));
   for (let i = 1; i < DRONE_MINE.length; i++) {
-    const [f0, ...a] = DRONE_MINE[i - 1];
-    const [f1, ...b] = DRONE_MINE[i];
-    if (f > f1) continue;
-    const k = MathUtils.smoothstep(f, f0, f1);
-    return a.map((x, j) => x + (b[j] - x) * k);
+    const [a, b] = [DRONE_MINE[i - 1], DRONE_MINE[i]];
+    if (f > b[0]) continue;
+    const k = MathUtils.smoothstep(f, a[0], b[0]);
+    return a.slice(1).map((x, j) => x + (b[j + 1] - x) * k);
   }
   return DRONE_MINE[0].slice(1);
 }
@@ -10747,12 +10748,14 @@ function rollTracks(v: View): void {
     const [fy, by, az, r, ox] = tracks.loop;
     const run = by - fy;
     const perim = 2 * run + 2 * Math.PI * r;
-    const g: { x: number; z: number; d: number } = (v.model.userData.treadAt ??= { x: NaN, z: NaN, d: 0 });
+    const g: { x: number; z: number; d: number; laid?: boolean } = (v.model.userData.treadAt ??= { x: NaN, z: NaN, d: 0 });
     const { x, z } = v.root.position;
     const step = Number.isNaN(g.x) ? 0 : Math.hypot(x - g.x, z - g.z);
     if (step < 1) g.d += step / ((v.model.children[0]?.scale.x || 1) * (v.root.scale.x || 1));
     g.x = x;
     g.z = z;
+    if (step === 0 && g.laid) return; // stopped: its links where they were
+    g.laid = true;
     for (const [side, list] of tracks.links.entries()) {
       list.forEach((o, i) => {
         let s = (((i / list.length) * perim + g.d) % perim + perim) % perim;
