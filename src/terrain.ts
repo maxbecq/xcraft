@@ -3268,7 +3268,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       // (leaning out: the ground's picture is laid from above, a plumb side would be one smear; begun under the wall's end, no gap behind it).
       const side = (x0: number, z0: number, x1: number, z1: number, to: Vector3) => {
         const v = [at(x0, z0), at(x1, z1)];
-        b.quad([v[0][0], v[1][0], ...[v[1], v[0]].map(([q]) => new Vector3(q.x + to.x * 1.6, q.y - JUNGLE_FLOOR - 2, q.z + to.z * 1.6))], [...v.map(([, c]) => c.clone().multiplyScalar(1.15)), ...v.map(([, c]) => c.clone().multiplyScalar(0.6))], to, true);
+        b.quad([v[0][0], v[1][0], ...[v[1], v[0]].map(([q]) => new Vector3(q.x + to.x * 1.6, q.y - JUNGLE_FLOOR - 2, q.z + to.z * 1.6))], [...v.map(([, c]) => c.clone().multiplyScalar(to.x + to.z > 0 ? 2.6 : 1.5)), ...v.map(([, c]) => c.clone().multiplyScalar(to.x + to.z > 0 ? 1.4 : 0.8))], to, true);
       };
       for (let k = 0; k < W; k++) for (const [z0, z1, z] of [[-FAR_OUT, 1, 0], [H - 1, H + FAR_OUT, H - 1]]) {
         if (overVoid(map, k, z)) continue;
