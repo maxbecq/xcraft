@@ -369,7 +369,7 @@
     "canonorbital": {"cooldown": 300, "duration": 0, "energy": 0, "radius": 2, "damage": 1200},
     "portedephasage": {"cooldown": 300, "duration": 10, "energy": 0, "radius": 6, "supply": 15},
     "murenergie": {"cooldown": 150, "duration": 15, "energy": 0, "radius": 6},
-    "envol": {"cooldown": 3, "duration": 0},
+    "envol": {"cooldown": 0, "duration": 0},
     "atterrissage": {"cooldown": 3, "duration": 0, "range": 0.5},
     "teleportgaia": {"mana": 50, "cooldown": 5, "duration": 0, "range": 200, "radius": 0.1, "max": 1, "levels": {"mana": [50, 49, 48]}},
     "courroux": {"cooldown": 25, "duration": 10, "mana": 55, "levels": {"radius": [0, 1.5, 2], "mana": [55, 54, 53]}},
