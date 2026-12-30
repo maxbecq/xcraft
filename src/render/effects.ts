@@ -276,6 +276,15 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 0, color: 0xffa040 },
 };
 
+/** Seconds the Réservoir's jet of acid takes to its target (the flight its round had), for a distance times its pace. */
+const jetFlight = (paced: number) => Math.max(0.15, paced);
+/** The speed a drop leaves `from` at to fall on `to` after that flight (humanfx.ts Drops: they fall at 14 a second). */
+function jetLaunch(from: Vector3, to: Vector3, paced: number, out: Vector3): Vector3 {
+  const T = jetFlight(paced);
+  out.subVectors(to, from).divideScalar(T);
+  out.y += 0.5 * 14 * T;
+  return out;
+}
 /**
  * Where a lobbed Human round sets off from `from` to `to` (a unit direction into `out`): the start of its arc as
  * `lobs` draws it (at fraction k of the way, 4·arc·k(1−k) above the straight line), so a gunner can raise its barrel
@@ -284,6 +293,7 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
 export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3): Vector3 | undefined {
   const lob = LOBS[AMMO[type]];
   if (!lob) return undefined;
+  if (type === 'cuve') return jetLaunch(from, to, from.distanceTo(to) * lob.pace, out).normalize(); // its jet of acid, not a round
   const arc = Math.max(0.3, from.distanceTo(to) * lob.arc);
   return out.subVectors(to, from).setY(to.y - from.y + 4 * arc).normalize();
 }
@@ -3705,6 +3715,50 @@ export class Effects {
       }
     }
     const lob = LOBS[ammo]!;
+    if (ammo === 'bombe' && s.type === 'cuve') {
+      // The Réservoir's shot is a jet of acid out of its water cannon (Adrien's mail of 29/12: « un canon à eau »; the user
+      // 31/12: « J'avais oublié que le réservoir envoyait un jet d'acide »), not a round: one squirt of glossy drops under
+      // pressure on a low arc, thin at its head and tail, a pale green mist torn off it; it lands when the round did and
+      // splashes there, where its puddle then lies (the fog over world.clouds). The Acide dissolvant stays the heavy one:
+      // three wide bursts, stains running down the building.
+      const T = jetFlight(dist * lob.pace);
+      const vel = jetLaunch(from, to, dist * lob.pace, new Vector3());
+      const floor = heightAt(this.map, to.x, to.z) + 0.02;
+      const N = 44;
+      for (let i = 0; i < N; i++)
+        this.later.push({
+          t: i * 0.01,
+          fn: () => {
+            const body = Math.sin((Math.PI * (i + 0.5)) / N); // thin, full, thin
+            // out of the mouth where it now is, the way the cannon now points: a Réservoir still turning to its target
+            // sweeps its jet round to it (its mouth stands ahead of its middle, on its axis)
+            const e = s.id !== undefined ? world?.entities.get(s.id) : undefined;
+            const mouth = (e && this.muzzle(e.id)) || from;
+            const v = vel.clone();
+            if (e) {
+              const ahead = mouth.clone().sub(this.at(e.x, e.y, 0)).setY(0);
+              if (ahead.lengthSq() > 1e-4) v.copy(ahead.setLength(Math.hypot(vel.x, vel.z))).setY(vel.y);
+            }
+            v.multiplyScalar(0.97 + Math.random() * 0.06).add(rnd(vel.length() * (0.012 + 0.02 * body)));
+            this.drops.spawn(mouth, v, 0.026 + 0.046 * body * (0.6 + 0.4 * Math.random()), floor, T + 0.03);
+            if (i % 5 === 2) this.spawn(this.tex.smoke, 0xb0c878, from.clone().lerp(to, 0.15 + Math.random() * 0.4).setY(from.y + vel.y * 0.2 * T), v.clone().multiplyScalar(0.12), 0.9, 0.15, 0.6, 0.3, 0, false);
+          },
+        });
+      for (let k = 0; k < 2; k++)
+        this.later.push({
+          t: T + k * 0.18,
+          fn: () => {
+            for (let i = 0; i < 12 * this.density; i++) {
+              const a = Math.random() * 6.2832;
+              const out = 0.6 + Math.random() * 1.4;
+              this.drops.spawn(to, new Vector3(Math.cos(a) * out, 1 + Math.random() * 1.8, Math.sin(a) * out), 0.025 + Math.random() * 0.035, floor);
+            }
+            this.vapour(to.clone().setY(floor + 0.2), k ? 0x9ab84a : 0xb8d070, 5, 1.2, 1.8, 0.8, 0.6, 0.4);
+          },
+        });
+      this.later.push({ t: T, fn: () => this.decal(to.clone().setY(floor + 0.01), 1.6, 0x2c4a0c, 6) });
+      return true;
+    }
     const chem = !!world && s.id !== undefined && ['alchimiste', 'cuve', 'tour'].includes(s.type ?? '') && world.level(world.entities.get(s.id)?.owner ?? -1, 'armeschimiques') > 0;
     // Munitions alchimiques (ex-Char lourd) researched: the Pégase's shells green (backlog 406, track A, the user 22/12).
     if (ammo === 'obus' && s.type === 'pegase' && world && s.id !== undefined && world.level(world.entities.get(s.id)?.owner ?? -1, 'charlourd') > 0) {
