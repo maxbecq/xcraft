@@ -247,6 +247,9 @@ type Ammo = 'gifle' | 'balle' | 'dard' | 'grenade' | 'fiole' | 'bombe' | 'obus' 
 const AMMO: Record<string, Ammo> = {
   auxiliaire: 'balle', scarabee: 'balle', bourdon: 'fusee', soigneur: 'dard', phalangiste: 'grenade', alchimiste: 'fiole', cuve: 'bombe',
   pegase: 'obus', tour: 'roquette', plesiosaure: 'carreau', ankylosaure: 'rocher',
+  // the Conseil Itinérant's shells, the Pégase's size as their blow is (24 each; the user 30/12: « Il faut que la taille et
+  // l'intensité du rayon soient en rapport avec la force de l'attaque dans l'échelle du jeu. »)
+  conseilitinerant: 'obus',
 };
 /** Lobbed shots: seconds in the air per tile, height of the arc per tile, head size, smoke behind. */
 const Z_GREEN_LOB = 0x8cff5a;
@@ -3699,7 +3702,7 @@ export class Effects {
     const lob = LOBS[ammo]!;
     const chem = !!world && s.id !== undefined && ['alchimiste', 'cuve', 'tour'].includes(s.type ?? '') && world.level(world.entities.get(s.id)?.owner ?? -1, 'armeschimiques') > 0;
     // Munitions alchimiques (ex-Char lourd) researched: the Pégase's shells green (backlog 406, track A, the user 22/12).
-    if (ammo === 'obus' && world && s.id !== undefined && world.level(world.entities.get(s.id)?.owner ?? -1, 'charlourd') > 0) {
+    if (ammo === 'obus' && s.type === 'pegase' && world && s.id !== undefined && world.level(world.entities.get(s.id)?.owner ?? -1, 'charlourd') > 0) {
       this.flash(muzzle, 0x9aff4a, 1.4);
       for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, i % 2 ? 0x8ab84a : 0x6a625a, muzzle.clone().add(rnd(0.15)), rnd(0.5).setY(0.4), 1.2, 0.3, 0.9, 0.6, -0.1, false);
       this.lobs.push({ ammo: 'obusvert', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.obusvert!.pace), arc: 0, chem, spill: 0, solid: this.missile('obusvert') });

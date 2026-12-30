@@ -2170,6 +2170,14 @@ export class EntityRenderer {
       const side = Math.abs(d.x) > Math.abs(d.z);
       return v.model.localToWorld(new Vector3(side ? Math.sign(d.x) * 0.693 : 0, 2.84, side ? 0 : Math.sign(d.z) * 0.713));
     }
+    // The Conseil Itinérant: the brass cannon of its side turned to the target (sources-3d conseilitinerant.py: one in the
+    // middle of each side, their mouths 0.299 out).
+    const hull = v?.type === 'conseilitinerant' && toward ? v.model.getObjectByName('itinerant') : undefined;
+    if (hull && toward) {
+      const d = hull.worldToLocal(toward.clone());
+      const side = Math.abs(d.x) > Math.abs(d.z);
+      return hull.localToWorld(new Vector3(side ? Math.sign(d.x) * 2.269 : 0, -0.2, side ? 0 : Math.sign(d.z) * 2.329));
+    }
     const w = v?.weapon;
     if (w?.mod && w.tip) return ((second && w.twin) || w.mod).localToWorld(w.tip.clone()); // `second`: of a pair of racks (WING_RACKS)
     // A character's hand weapon (models.ts arm): its point, a staff's crystal, a gun's barrel; empty-handed (the
