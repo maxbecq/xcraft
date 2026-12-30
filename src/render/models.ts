@@ -303,7 +303,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // by the user 21/12, tools/blender/sciemasse.py)
   legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'], big: 1.25 },
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
-  alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
+  alchimiste: { height: 0.86, researched: ['lunettes', 'alchimiste-lunettes'] }, // empty-handed: it throws its flasks from the right hand; its goggles worn on the head (wear)
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
   druide: { height: 0.95, weapon: 'baton', grip: 'staff' },
   phalangiste: { height: 0.9, weapon: 'lancegrenades', grip: 'rifle' },
@@ -2484,6 +2484,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             haloParent.add(halo);
             spearGlow(halo as Mesh);
           }
+          // No held prop to swap: its research's piece is worn on the head instead (the Alchimiste's Lunettes alchimistiques),
+          // set there on the pose the file opens in, before the hips are moved.
+          if (character.researched && !character.weapon) {
+            try {
+              wear(gltf.scene, (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.researched[1]}.glb`)).scene);
+            } catch {
+              // not built yet: the unit without it
+            }
+          }
           gltf.scene.scale.setScalar(character.height / size.y);
           centerHips(gltf.scene, gltf.animations);
           let skin: MeshStandardMaterial | undefined;
@@ -3038,6 +3047,18 @@ function band(r: number, y: number, tube: number, k: number, material: Material)
  * the body (tools/meshy/poigne.mjs straps, which places the carrier as here). Placed as the idle clip holds the body, then parented to the
  * upper spine: it bends with the drill pose, walks, falls and darkens (toCorpse) with the body.
  */
+/** A piece drawn in the body's own frame (727, the Alchimiste's goggles) set on its head bone, as 'researched': hidden
+ * until its research is (showResearched). The body in the pose its file opens in, the one the piece was drawn on. */
+function wear(character: Group, piece: Group): void {
+  const head = character.getObjectByName('Head');
+  if (!head) return;
+  piece.name = 'researched';
+  piece.visible = false;
+  character.updateMatrixWorld(true);
+  character.add(piece);
+  head.attach(piece);
+}
+
 function backBasket(character: Group, clips: AnimationClip[]): void {
   const spine = character.getObjectByName('Spine');
   const stance = clips.find((c) => c.name === 'idle');
