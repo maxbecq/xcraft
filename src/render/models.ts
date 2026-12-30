@@ -756,6 +756,34 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
 const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux'];
+/** The Tour's top platform, in its file: what is wholly above it is its cannon and vat (sources-3d tour-sans-canon.py). */
+const TOUR_TOP = 3.09;
+/** The triangles of `root` wholly above `y` (in its own frame) as meshes of their own named `name`, on the same vertices. */
+function splitAbove(root: Object3D, y: number, name: string): void {
+  root.updateMatrixWorld(true);
+  const into = root.matrixWorld.clone().invert(), p = new Vector3();
+  for (const o of root.getObjectsByProperty('isMesh', true) as Mesh[]) {
+    const at = o.geometry.getAttribute('position'), index = o.geometry.index;
+    if (!index) continue;
+    const m = into.clone().multiply(o.matrixWorld);
+    const high = Array.from({ length: at.count }, (_, i) => p.fromBufferAttribute(at, i).applyMatrix4(m).y > y);
+    const low: number[] = [], top: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      (t.every((k) => high[k]) ? top : low).push(...t);
+    }
+    if (!top.length) continue;
+    const part = new BufferGeometry();
+    for (const [k, a] of Object.entries(o.geometry.attributes)) part.setAttribute(k, a);
+    part.setIndex(top);
+    o.geometry.setIndex(low);
+    const up = new Mesh(part, o.material);
+    up.name = name;
+    up.castShadow = o.castShadow;
+    up.receiveShadow = o.receiveShadow;
+    o.add(up);
+  }
+}
 /** Additions modelled apart and hung on a building's model, each a file and the node it becomes, hidden until the map
  * shows it (units.ts): the Tour's Observatoire once that Tour has researched it (`ext_<research>`, as the Isdaris'
  * extensions), and what makes a Grand Conseil a Conseil Itinérant (rotors `zrotor_<k>`, hull, nozzles and their jets, cannons). */
@@ -2414,6 +2442,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // not built yet: the bare Meshy model
             }
           }
+          // What stands on the Tour's top platform (its cannon and vat) as a part of its own: the Observatoire's dome takes
+          // its place (units.ts extensionSpin; the user 30/12: « Il faut surmonter toute la tour d'une coupole d'observatoire »).
+          if (type === 'tour') splitAbove(gltf.scene, TOUR_TOP, 'haut');
           for (const [file, node] of ADDONS[type] ?? []) {
             try {
               const added = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`)).scene;

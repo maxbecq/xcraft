@@ -969,7 +969,7 @@ export class Effects {
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
-  muzzle: (id: number, second?: boolean) => Vector3 | undefined = () => undefined;
+  muzzle: (id: number, second?: boolean, toward?: Vector3) => Vector3 | undefined = () => undefined;
   /** Points along the bolts now crackling between an Arc's jaws (world). */
   arcs: (id: number) => Vector3[] = () => [];
   private arcClock = 0;
@@ -3590,7 +3590,7 @@ export class Effects {
     const aboard = s.id !== undefined && !!world?.entities.get(s.id)?.inside;
     // The Alchimiste's flask leaves his right hand where it is in his throw, as his spells' vials do (humanCast's palm).
     const palm = s.type === 'alchimiste' && s.id !== undefined && !aboard ? this.bone(s.id, 'RightHand') : undefined;
-    if (ammo && this.munition(ammo, s, palm || (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
+    if (ammo && this.munition(ammo, s, palm || (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id, false, to)) || from, to, world)) return;
     const z = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'z' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     const isd = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
     if (isd && this.isShot(s.type!, s, from, to, world)) return;

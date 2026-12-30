@@ -2161,8 +2161,15 @@ export class EntityRenderer {
     return at?.clone();
   }
 
-  muzzle(id: number, second = false): Vector3 | undefined {
+  muzzle(id: number, second = false, toward?: Vector3): Vector3 | undefined {
     const v = this.views.get(id);
+    // The Tour under its Observatoire: the gun port of its face turned to the target (the user 30/12: « Les canons sortiront
+    // par des canonnières sous l'observatoire »; sources-3d coupole.py: ports 2.84 up, their mouths 0.233 out of the block).
+    if (v?.type === 'tour' && toward && v.extParts?.some((p) => p.type === 'observation' && p.pivot.visible && !p.rise)) {
+      const d = v.model.worldToLocal(toward.clone());
+      const side = Math.abs(d.x) > Math.abs(d.z);
+      return v.model.localToWorld(new Vector3(side ? Math.sign(d.x) * 0.693 : 0, 2.84, side ? 0 : Math.sign(d.z) * 0.713));
+    }
     const w = v?.weapon;
     if (w?.mod && w.tip) return ((second && w.twin) || w.mod).localToWorld(w.tip.clone()); // `second`: of a pair of racks (WING_RACKS)
     // A character's hand weapon (models.ts arm): its point, a staff's crystal, a gun's barrel; empty-handed (the
@@ -6697,6 +6704,7 @@ export class EntityRenderer {
         p.rise = undefined;
       }
       p.pivot.visible = on || rising;
+      if (p.hides) p.hides.visible = !p.pivot.visible;
       if (p.beam) p.beam.visible = on;
       if (on) for (const [i, r] of p.rings.entries()) r.o.position.y = r.y + Math.sin(t * 1.1 + i * 1.9) * 0.05 / (r.o.parent?.getWorldScale(new Vector3()).y || 1);
       if (!on || !p.beam) continue;
@@ -8925,7 +8933,9 @@ function extensionParts(model: Object3D): View['extParts'] {
     // The beam is the Miniportail's: it alone floats; the Cuve génétique and the Laboratoire stand on the building.
     // Its rings (`anneau_*`, the Laboratoire's) float over it, each from its own height.
     const rings = o.children.filter((c) => c.name.startsWith('anneau_')).map((c) => ({ o: c, y: c.position.y }));
-    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam: o.name === 'ext_miniportail' ? beam : undefined, rings };
+    // The Tour's Observatoire stands where its top cannon and vat were (models.ts splitAbove).
+    const hides = o.name === 'ext_observation' ? model.getObjectByName('haut') : undefined;
+    return { type: o.name.slice(4), pivot, hides, y: pivot.position.y, beam: o.name === 'ext_miniportail' ? beam : undefined, rings };
   });
 }
 
