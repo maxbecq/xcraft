@@ -1241,7 +1241,9 @@ const [ARM_P, ARM_U, ARM_F] = [new Quaternion(), new Quaternion(), new Quaternio
 const FIST_M = new Matrix4();
 /** The Réservoir's cannon (sources-3d marche.py): how far up its bone its mouth is; what layBore keeps of it. */
 const BORE_MOUTH = 0.601;
-type Bore = { rest: Quaternion; up: number; to?: Vector3; hold?: number };
+/** `way`: where what leaves a mouth there sets off (a unit direction into `out`); kept while `hold` (s) lasts. */
+type BoreWay = (mouth: Vector3, out: Vector3) => Vector3 | undefined;
+type Bore = { rest: Quaternion; up: number; way?: BoreWay; hold?: number };
 const [BORE_A, BORE_B, BORE_M, BORE_W] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 const [BORE_Q, BORE_P] = [new Quaternion(), new Quaternion()];
 /** The launcher in its own frame (sources-3d/humains-phalange-0304/armement/arme.py): the fist's middle on each grip and the way up it, its butt. */
@@ -2166,6 +2168,22 @@ export class EntityRenderer {
     return at?.clone();
   }
 
+  /**
+   * The Réservoir's cannon laid along a jet of its own (its Acide dissolvant: the user 31/12, « J'avais oublié que le
+   * réservoir envoyait un jet d'acide. L'animation du canon devra le prendre en compte »): tipped at once along `way`,
+   * held so `hold` seconds. Its mouth, where the jet leaves; undefined: no such cannon.
+   */
+  boreAlong(id: number, way: BoreWay, hold: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    const bore = v?.type === 'cuve' ? v.model.getObjectByName('canon') : undefined;
+    if (!v || !bore) return undefined;
+    const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
+    b.way = way;
+    b.up = this.boreUp(bore, b, way);
+    b.hold = hold;
+    return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
+  }
+
   muzzle(id: number, second = false, toward?: Vector3): Vector3 | undefined {
     const v = this.views.get(id);
     // The Tour under its Observatoire: the gun port of its face turned to the target (the user 30/12: « Les canons sortiront
@@ -2193,8 +2211,9 @@ export class EntityRenderer {
     if (bore && v && toward) {
       // laid along this very shot before it leaves, and held there a moment (layBore)
       const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
-      b.up = this.boreUp(bore, b, toward);
-      b.to = toward.clone();
+      const to = toward.clone();
+      b.way = (mouth, out) => lobLaunch('cuve', mouth, to, out);
+      b.up = this.boreUp(bore, b, b.way);
       b.hold = 0.9;
     }
     if (bore) return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
@@ -7173,14 +7192,14 @@ export class EntityRenderer {
   }
 
   /**
-   * How far up (rad) its cannon tips so that its bore lies along the start of the arc its shot flies to `to` (effects.ts
-   * lobLaunch, from its mouth: the mouth moves as it tips, hence the few rounds); the cannon left tipped so.
+   * How far up (rad) its cannon tips so that its bore lies along the way its shot sets off (`way`, from its mouth: the mouth
+   * moves as it tips, hence the few rounds); the cannon left tipped so.
    */
-  private boreUp(bore: Object3D, b: Bore, to: Vector3): number {
+  private boreUp(bore: Object3D, b: Bore, way_: BoreWay): number {
     let up = b.up;
     for (let i = 0; i < 4; i++) {
       this.tipBore(bore, b, up);
-      const way = lobLaunch('cuve', BORE_M.set(0, BORE_MOUTH, 0).applyMatrix4(bore.matrixWorld), to, BORE_W);
+      const way = way_(BORE_M.set(0, BORE_MOUTH, 0).applyMatrix4(bore.matrixWorld), BORE_W);
       if (!way) break;
       up += Math.asin(way.y) - Math.asin(BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize().y);
     }
@@ -7197,10 +7216,11 @@ export class EntityRenderer {
     if (!bore || !this.inView(v.root.position.x, v.root.position.z)) return;
     const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
     b.hold = Math.max(0, (b.hold ?? 0) - dt);
-    const to = v.aimAt !== undefined && v.aimTo ? v.aimTo : b.hold ? b.to : undefined;
+    const at = v.aimAt !== undefined ? v.aimTo : undefined;
+    const way: BoreWay | undefined = b.hold ? b.way : at ? (mouth, out) => lobLaunch('cuve', mouth, at, out) : undefined;
     const up = b.up;
-    const want = to ? this.boreUp(bore, b, to) : 0;
-    b.up = up + (want - up) * (1 - Math.exp(-dt * (to ? 9 : 3)));
+    const want = way ? this.boreUp(bore, b, way) : 0;
+    b.up = up + (want - up) * (1 - Math.exp(-dt * (way ? 9 : 3)));
     this.tipBore(bore, b, b.up);
   }
 

@@ -602,6 +602,7 @@ minimap.intercept = (x, y) => hud.minimapClick(x, y);
 const fxScene = new Scene();
 const effects = new Effects(fxScene, scene, map, audio);
 effects.muzzle = (id, second, toward) => units.muzzle(id, second, toward);
+effects.boreAlong = (id, way, hold) => units.boreAlong(id, way, hold);
 effects.arcs = (id) => units.arcs(id);
 effects.aimAt = (id) => units.aimAt(id);
 effects.shift = (id) => units.shift(id);

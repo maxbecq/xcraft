@@ -973,6 +973,8 @@ export class Effects {
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number, second?: boolean, toward?: Vector3) => Vector3 | undefined = () => undefined;
+  /** The Réservoir's cannon laid along a jet (units.ts boreAlong): its mouth. */
+  boreAlong: (id: number, way: (mouth: Vector3, out: Vector3) => Vector3 | undefined, hold: number) => Vector3 | undefined = () => undefined;
   /** Points along the bolts now crackling between an Arc's jaws (world). */
   arcs: (id: number) => Vector3[] = () => [];
   private arcClock = 0;
@@ -1867,9 +1869,12 @@ export class Effects {
         // second, breaking into drops at its end and as it runs out; where it lands it splashes; green stains and runs
         // spread over the building's own walls, pale fumes rising off them, then they fade.
         const cuve = this.casterOf(world, 'cuve', c.x, c.y);
-        const from = cuve ? this.at(cuve.x, cuve.y, 1.15) : p.clone().setY(p.y + 1);
+        let from = cuve ? this.at(cuve.x, cuve.y, 1.15) : p.clone().setY(p.y + 1);
         const b = struck((e) => e.def.kind === 'building');
         const to = b ? this.at(b.x, b.y, 0.45 * (this.top(b.id) ?? 1.5)) : p.clone().setY(p.y + 0.5);
+        // out of its cannon's mouth, the cannon tipped along the way the drops set off and held so through the three bursts
+        const ACID_T = 0.32;
+        if (cuve) from = this.boreAlong(cuve.id, (mouth, out) => out.subVectors(to, mouth).divideScalar(ACID_T).setY(out.y + 0.5 * 14 * ACID_T).normalize(), 1.3) ?? from;
         // Not a thin even stream (the user 07/12: « ressemble à un jet de pipi »): thick glossy drops of a yellow-green
         // liquid (Drops), fired under pressure (the user's pick, 07/12: « Je prends A »). Where it lands it splashes and steams, a sickly green.
         const floorAt = (v: Vector3) => heightAt(this.map, v.x, v.z) + 0.02;
@@ -1886,7 +1891,7 @@ export class Effects {
         {
           // a: fired under pressure from a nozzle, three hard bursts, each a fan of drops opening as it flies and a
           // green mist torn off it, steaming where it lands
-          T = 0.32;
+          T = ACID_T;
           const vel = to.clone().sub(from).divideScalar(T);
           vel.y += 0.5 * 14 * T;
           for (let burst = 0; burst < 3; burst++)
