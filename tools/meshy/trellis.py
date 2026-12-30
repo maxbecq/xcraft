@@ -1,4 +1,5 @@
-"""Image to 3D model through the TRELLIS Hugging Face Space (MIT licence), a free alternative to Meshy.
+"""No longer used (TRELLIS was dropped on 29/12/2026).
+Image to 3D model through the TRELLIS Hugging Face Space (MIT licence), a free alternative to Meshy.
 The image's plain background is cut away first (flooded from the corners), or TRELLIS models it as grey
 slabs round the figure. Uses the HF_TOKEN in the environment (a free account's ZeroGPU quota).
 Usage: python3 tools/meshy/trellis.py in.png out.glb [seed]   (needs: pip install gradio_client pillow)

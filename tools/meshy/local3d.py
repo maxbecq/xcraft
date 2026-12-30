@@ -1,4 +1,9 @@
-"""Image to 3D model on this Mac, no quota: TRELLIS.2 (MIT) through the trellis-silicon port (PyTorch MPS).
+"""Runs a GPU job (a Blender render) in its turn: `--gpu`, the one mode still in use (tools/villenuit calls it).
+
+The other modes no longer work: TRELLIS.2 was removed from this Mac on 29/12/2026. What follows describes them as they
+were, but for the lock.
+
+Image to 3D model on this Mac, no quota: TRELLIS.2 (MIT) through the trellis-silicon port (PyTorch MPS).
 Same interface as trellis.py, so the rest of the chain (simplify.mjs, flatten.py, rigto.py) does not change.
 The background and its drop shadow are removed by TRELLIS.2's BiRefNet; an image with real alpha keeps it.
 
@@ -20,7 +25,6 @@ On the M1 Max 64 GB: 512 takes about 4 min and 16 GB; 1024 takes 10 min and 32 G
 sliver by the GPU watchdog with no error, so stay on 512.
 Each attempt at each image runs in a fresh child process (--one), which loads the model and exits: MPS memory
 leaks from one generation to the next in a single process (out of memory after two jobs), and an exit frees it all.
-Install: see the tools/meshy/ lines in README.md.
 """
 import fcntl
 import glob
