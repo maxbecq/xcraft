@@ -269,6 +269,8 @@ export function parseReplay(text: string): Replay | string {
 //     His answers of 30/12, Q140 to Q149: the puddle of acid bites whatever the armour; the Réservoir as wide as the Char
 //     Pégase, 4 of supply, and silent while its Acide goes on; the Char Pégase at 650 and 300; the Conseil Itinérant let
 //     off the flyers' least distance, shooting as it flies on, and a building for the defeat.
+//     Q151: zone spells do not add up by kind only (two Pluies de feu, two Explosifs toxiques, two puddles, two Balises
+//     de vacarme); two of different kinds each bite.
 export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

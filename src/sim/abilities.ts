@@ -866,10 +866,18 @@ export function acidDose(this: World, e: Entity): void {
   e.acidAt = this.tick + ticks(ab.repeat!);
 }
 
-/** Zone spells do not add up (équilibreur 03/12): what one of them hurt in the last second, no other hurts again. */
-export function zoneFree(this: World, t: Entity): boolean {
-  if (this.tick - t.zoneHit < ticks(1)) return false;
-  t.zoneHit = this.tick;
+/** The kinds of zone spells that deal damage: two of a kind do not add up, two of different kinds each bite (Adrien 30/12, Q151). */
+export const ZONE = { pluie: 0, toxique: 1, flaque: 2, vacarme: 3 } as const;
+
+/**
+ * Zone spells of one kind do not add up (équilibreur 03/12; Adrien 30/12, Q151: « ce sont uniquement pour deux sorts
+ * similaires que les effets ne se cumulent pas »): what one hurt in the last second, no other of its kind hurts again.
+ */
+export function zoneFree(this: World, t: Entity, kind: number): boolean {
+  // A game kept from before the kinds has none yet.
+  const hits = (t.zoneHits ??= [-1e9, -1e9, -1e9, -1e9]);
+  if (this.tick - hits[kind] < ticks(1)) return false;
+  hits[kind] = this.tick;
   return true;
 }
 
@@ -881,7 +889,7 @@ export function poisonClouds(this: World): void {
       if (t.hp <= 0 || t.inside || t.def.kind === 'resource') continue;
       // A unit by its centre, as the spell always reached (Codex, 2026-11-26), a building by its footprint.
       if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + halfOf(t.def as BuildingDef) * FP) {
-        if (!this.zoneFree(t)) continue;
+        if (!this.zoneFree(t, ZONE.pluie)) continue;
         this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100), r.owner);
       }
     }
@@ -893,7 +901,7 @@ export function poisonClouds(this: World): void {
   for (const c of this.clouds) {
     if (c.next > this.tick) continue;
     // Allies and enemies alike (the balancer, 2026-11-22).
-    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(c.ground && flies(t)) && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) {
+    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(c.ground && flies(t)) && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t, c.ground ? ZONE.flaque : ZONE.toxique)) {
       // The puddle of acid bites whatever the armour (Adrien 30/12, Q140).
       this.hurt(t, c.damage, c.owner, !!c.ground);
     }

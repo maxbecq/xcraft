@@ -2,6 +2,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, leavesTile, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
+import { ZONE } from './abilities';
 import { clsOf, hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
 import { UNSEEN, VISIBLE } from './vision';
@@ -411,8 +412,8 @@ export function repairOnCreep(this: World): void {
         const ab = ABILITIES.vacarme;
         for (const o of this.entities.values()) {
           if (o.def.kind !== 'unit' || o.hp <= 0 || o.inside || (o.def as UnitDef).mechanical || dist(o.x, o.y, u.x, u.y) > toFp(ab.radius!)) continue;
-          // Not again under another zone spell this second (équilibreur 03/12); it still cannot attack.
-          if (this.zoneFree(o)) {
+          // Not again under another Balise de vacarme this second (équilibreur 03/12; Adrien 30/12, Q151); it still cannot attack.
+          if (this.zoneFree(o, ZONE.vacarme)) {
             // The Isdaris infantry's shield is drained first (équilibreur 05/12).
             const drained = (o.def as UnitDef).faction === 'isdaris' ? Math.min(o.shield, ab.damage!) : 0;
             o.shield -= drained;

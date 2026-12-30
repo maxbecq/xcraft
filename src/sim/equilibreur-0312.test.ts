@@ -23,17 +23,26 @@ describe('équilibreur 03/12', () => {
     expect(healable(titan)).toBe(true);
   });
 
-  it('a Balise de vacarme and a toxic cloud on the same unit: the hurt of one only, each second', () => {
+  // Adrien 30/12 (Q151): « ce sont uniquement pour deux sorts similaires que les effets ne se cumulent pas ».
+  it('two zone spells of one kind on the same unit: the hurt of one only, each second; of two kinds, each its own', () => {
     noRegen();
-    const w = createMatch(['z', 'humains']);
-    const v = w.spawn('vacarme', 0, 40 * FP, 40 * FP);
-    const both = Object.assign(w.spawn('legionnaire', 1, v.x, v.y), { hp: 1000, maxHp: 1000, held: ticks(30) });
-    const alone = Object.assign(w.spawn('legionnaire', 1, v.x + 2 * FP, v.y + 2 * FP), { hp: 1000, maxHp: 1000, held: ticks(30) });
-    w.clouds.push({ owner: 0, x: both.x, y: both.y - 2 * FP, r: 2 * FP + FP / 2, damage: 37, hits: 10, next: w.tick });
-    for (let i = 0; i < ticks(5); i++) w.step([]);
-    // The one in both zones lost no more than a full cloud's burn a second (37; its armour 0 since Adrien 20/12) over 5 s.
-    expect(1000 - both.hp).toBeLessThanOrEqual(6 * 37);
-    expect(1000 - alone.hp).toBeGreaterThan(0);
+    const scene = (clouds: { damage: number; ground?: boolean }[], beacon = false) => {
+      const w = createMatch(['z', 'humains']);
+      const t = Object.assign(w.spawn('legionnaire', 1, 40 * FP, 40 * FP), { hp: 1000, maxHp: 1000, held: ticks(30) });
+      if (beacon) w.spawn('vacarme', 0, t.x, t.y);
+      for (const c of clouds) w.clouds.push({ owner: 0, x: t.x, y: t.y, r: 2 * FP, hits: 3, next: w.tick, ...c });
+      for (let i = 0; i < ticks(5); i++) w.step([]);
+      return 1000 - t.hp;
+    };
+    // Two toxic clouds: three bites of the first (its armour 0 since Adrien 20/12); two puddles of acid likewise.
+    expect(scene([{ damage: 37 }, { damage: 37 }])).toBe(3 * 37);
+    expect(scene([{ damage: 3, ground: true }, { damage: 3, ground: true }])).toBe(9);
+    // A toxic cloud and a puddle: both.
+    expect(scene([{ damage: 37 }, { damage: 3, ground: true }])).toBe(3 * 37 + 9);
+    // A Balise de vacarme and a toxic cloud: the beacon's own hurt over the cloud's.
+    const alone = scene([], true);
+    expect(alone).toBeGreaterThan(0);
+    expect(scene([{ damage: 37 }], true)).toBe(alone + 3 * 37);
   });
 
   it('zone spells do not add up: two toxic clouds, or a cloud and a Balise de vacarme, hurt once a second', () => {
