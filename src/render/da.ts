@@ -28,7 +28,7 @@ export function daBiome(b: Biome): Biome {
       rockDark: new Color(0x3c3446),
       wall: b.wall && { ...b.wall, top: new Color(1.0, 0.88, 0.8), foot: new Color(0.3, 0.25, 0.3) },
       sun: { color: 0xffd6b0, intensity: 4.4 },
-      sky: { color: 0x7484d4, ground: 0x5a4a66, intensity: 1.0 },
+      sky: { color: 0x7484d4, ground: 0x86665c, intensity: 1.0 }, // (the sand's warm bounce in the shade)
       sunFrom: [-30, 22, 18],
       exposure: 1.08,
       warmShadows: 0,
@@ -46,7 +46,7 @@ export function daBiome(b: Biome): Biome {
       exposure: 1.15,
       warmShadows: 0,
       decorTint: new Color(0.42, 0.42, 0.5),
-      veins: new Color(0xc84a10),
+      veins: new Color(0xd86410),
       chasm: { ...b.chasm, floor: new Color(0xff7a22), glow: new Color(0xff5a10) },
     };
   return b;
@@ -84,6 +84,9 @@ export function daShaders(night = false): void {
   // By night the volcano's ground, its near-black basalt and its pale slabs alike, is drawn together into one dark
   // slate blue one can read (« deep blue but never black »); the models keep their colours under the moon.
   if (night) ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifndef DA_SCENERY
+    diffuseColor.rgb *= 0.74; // the models under the moon: no daylight on them
+  #endif
   #ifdef DA_SCENERY
   {
     vec3 daN = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.55)) * 0.42;
@@ -101,7 +104,7 @@ export function daShaders(night = false): void {
   {
     vec3 daC = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.86)); // (a repainted picture can dip under zero: a NaN would black the whole frame out)
     float daL = dot(daC, vec3(0.3, 0.6, 0.1));
-    daC = mix(daC, vec3(daL) * vec3(1.04, 1.0, 0.94), 0.2) / (1.0 + 0.4 * daL); // whites held under the sun's colour, not burnt out
+    daC = mix(daC, vec3(daL) * vec3(1.04, 1.0, 0.94), 0.3) / (1.0 + 0.4 * daL); // whites held under the sun's colour, not burnt out
     #ifdef USE_MAP
       vec2 daP = vMapUv * 23.0;
       daC *= 1.0 + 0.07 * sin(daP.x + 1.7 * sin(daP.y * 0.7)) * sin(daP.y * 1.3 + 1.3 * sin(daP.x * 0.9));
@@ -114,7 +117,7 @@ export function daShaders(night = false): void {
       float daUp = (daR * normalize(vNormal)).y;
       vec2 daQ = mix(vec2((daW.x - daW.z) * 21.0 + 4.0 * sin(daW.y * 2.3 + daW.x), daW.y * 2.4), daW.xz * 9.0, smoothstep(0.5, 0.8, daUp));
       float daN = sin(daQ.x + 2.1 * sin(daQ.y * 1.3 + 0.7)) * sin(daQ.x * 0.37 + 1.9 * sin(daQ.y * 0.61)) + 0.5 * sin(daQ.x * 2.9 + daQ.y * 1.7);
-      daC *= 1.0 + 0.14 * daN * smoothstep(0.12, 0.5, daL);
+      daC *= 1.0 + 0.09 * daN * smoothstep(0.12, 0.5, daL);
       daC = mix(daC, daC * vec3(1.0, 0.93, 0.84), 0.5 * smoothstep(0.2, 0.9, daN)); // the pale paint yellowed where it weathers
     }
     #endif
@@ -131,7 +134,11 @@ export function daShaders(night = false): void {
   {
     // the night's glow (DaGlow): the lava's and the windows' light on whatever stands near, ground and walls
     vec3 daGlow = texture2D(spotLightMap[0], vSpotLightCoord[0].xy / vSpotLightCoord[0].w).rgb;
-    reflectedLight.directDiffuse += daGlow * daGlow * (material.diffuseColor * 2.2 + 0.03);
+    #ifdef DA_SCENERY
+      reflectedLight.directDiffuse += daGlow * daGlow * (material.diffuseColor * 1.7 + 0.03);
+    #else
+      reflectedLight.directDiffuse += daGlow * daGlow * material.diffuseColor * 0.8; // the buildings stay dark masses, their windows the light
+    #endif
   }
   #endif
   #ifdef USE_MAP
