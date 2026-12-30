@@ -9,11 +9,11 @@ import { FLY_HEIGHT } from '../data';
 import { currentBiome } from '../terrain';
 import { researching } from './unitfx';
 
-/** Where buildings give off smoke or steam: [x, y, z offset from the centre, dark smoke?]. */
-const VENTS: Record<string, [number, number, number, boolean][]> = {
+/** Where buildings give off smoke or steam: [x, y, z offset from the centre, dark smoke?, how thick (1 when left out)]. */
+const VENTS: Record<string, [number, number, number, boolean, number?][]> = {
   mine: [[-0.9, 0.9, -0.7, false]], // generator steam
   puits: [[0, 0.2, 0, false]], // energy mist rising from the well
-  hautsfourneaux: [[-0.27, 2.5, -1.385, true], [0.9, 2.5, -1.385, true]], // dark smoke out of its two furnaces' mouths
+  hautsfourneaux: [[-0.27, 2.5, -1.385, true, 3], [0.9, 2.5, -1.385, true, 3]], // dark smoke out of its two furnaces' mouths, thick enough to read at the starting zoom (provisional)
 };
 
 /** Sparks a second of each of `n` menders: a crowd of them shares what six give off. */
@@ -124,7 +124,7 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
     for (const vent of VENTS[e.type] ?? []) {
       const vx = e.x / FP + vent[0];
       const vz = e.y / FP + vent[2];
-      effects.ambient(new Vector3(vx, heightAt(map, e.x / FP, e.y / FP) + vent[1], vz), dt, vent[3]);
+      effects.ambient(new Vector3(vx, heightAt(map, e.x / FP, e.y / FP) + vent[1], vz), dt, vent[3], vent[4]);
     }
   }
 }

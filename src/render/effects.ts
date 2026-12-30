@@ -5579,9 +5579,10 @@ export class Effects {
   }
 
   /** Light, steady smoke from a chimney or fire; call every frame. */
-  ambient(p: Vector3, dt: number, dark: boolean): void {
-    if (Math.random() < dt * 3) {
-      this.spawn(this.tex.smoke, dark ? 0x3a3430 : 0xb8b0a4, p.clone().add(rnd(0.08)), new Vector3(0.25, 0.9, 0.1), 2.5, 0.15, 0.9, dark ? 0.45 : 0.3, 0, false);
+  ambient(p: Vector3, dt: number, dark: boolean, thick = 1): void {
+    if (Math.random() < dt * 3 * thick) {
+      // thick: a furnace's plume, more puffs, wider and denser, to read at the starting zoom
+      this.spawn(this.tex.smoke, dark ? 0x3a3430 : 0xb8b0a4, p.clone().add(rnd(0.08)), new Vector3(0.25, 0.9, 0.1), 2.5, 0.15, thick > 1 ? 1.3 : 0.9, Math.min(0.7, (dark ? 0.45 : 0.3) * (thick > 1 ? 1.4 : 1)), 0, false);
     }
   }
 
