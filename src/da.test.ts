@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { keepDa } from './da';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { daAsked, keepDa, setDa } from './da';
 
 describe('the trial art direction’s key in the addresses the game writes', () => {
   const play = '?play&p=0&camp=humains&adversaire=z&map=essai-nuit';
@@ -13,5 +13,37 @@ describe('the trial art direction’s key in the addresses the game writes', () 
     expect(keepDa(play, '?da=2')).toBe(play);
     // No page at all (tests, workers).
     expect(keepDa(play)).toBe(play);
+  });
+});
+
+describe('the Options box of the trial art direction (backlog 743)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const page = (href: string, kept: Record<string, string> = {}) => {
+    const at = { href, get search() { return new URL(this.href).search; } };
+    vi.stubGlobal('location', at);
+    vi.stubGlobal('history', { state: null, replaceState: (_s: unknown, _t: string, url: URL) => void (at.href = url.href) });
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: (k: string) => void delete kept[k] });
+    return { at, kept };
+  };
+  it('off unless ticked, then kept, then off again with nothing left', () => {
+    const { at, kept } = page('https://x.test/xcraft/?map=thermes');
+    expect(daAsked()).toBe(false);
+    setDa(true);
+    expect(daAsked()).toBe(true);
+    setDa(false);
+    expect(daAsked()).toBe(false);
+    expect(kept).toEqual({});
+    expect(at.href).toBe('https://x.test/xcraft/?map=thermes');
+  });
+  it('wins over the address the page was opened with, whose other parts stay', () => {
+    const on = page('https://x.test/xcraft/?map=thermes&da=1');
+    expect(daAsked()).toBe(true);
+    setDa(false);
+    expect(daAsked()).toBe(false);
+    expect(on.at.search).toBe('?map=thermes');
+    page('https://x.test/xcraft/?da=0', { 'xcraft.essai.da': '1' });
+    expect(daAsked()).toBe(false);
+    setDa(true);
+    expect(daAsked()).toBe(true);
   });
 });

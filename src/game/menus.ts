@@ -1,5 +1,5 @@
 /** The title screen's menus: home, options, match setup, joining a friend, the friends' lobby; a match starts by loading its URL. */
-import { keepDa } from '../da';
+import { DA, daAsked, keepDa, setDa } from '../da';
 import type { Faction } from '../data';
 import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, playedMap, receiveMap, removeMap } from '../maps';
 import { MAP_MAX_CHARS, mapPrint, parseMap } from '../mapcheck';
@@ -13,6 +13,7 @@ import { HD_KEY, wantsHd } from '../render/hd';
 import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
+import { TOUCH } from './config';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
 import { readPrint } from '../netmulti';
 import { CHAT_HEAR, ChatRate, readChat } from '../chat';
@@ -171,6 +172,7 @@ function showOptions(menu: HTMLElement): void {
         .map(([v, label]) => `<option value="${v}"${v === before ? ' selected' : ''}>${label}</option>`)
         .join('')}</select></label>
       <label><input type="checkbox" data-k="hd"${wantsHd() ? ' checked' : ''}> Graphismes HD</label>
+      ${TOUCH ? '' : `<label><input type="checkbox" data-k="da"${daAsked() ? ' checked' : ''}> Style « dessin animé » (à l’essai) : la page se recharge au retour</label>`}
       ${document.fullscreenEnabled ? `<label><input type="checkbox" data-k="fullscreen"${wantsFullscreen() ? ' checked' : ''}> Jouer en plein écran</label>` : ''}
     </fieldset>
     ${controlFields(false)}
@@ -203,6 +205,7 @@ function showOptions(menu: HTMLElement): void {
       if (!on && 'caches' in window) void caches.delete('xcraft-hd'); // gives the space back
       return;
     }
+    if (field.dataset.k === 'da') return setDa((field as HTMLInputElement).checked);
     const v = field.value;
     try {
       if (v === 'auto') localStorage.removeItem(QUALITY_KEY);
@@ -214,7 +217,7 @@ function showOptions(menu: HTMLElement): void {
   menu.onclick = (e) => {
     if ((e.target as HTMLElement).closest('button')?.dataset.m !== 'back') return;
     // The renderer is set up once per page: a new level needs a reload.
-    if (storedQuality() !== before || wantsHd() !== hdBefore) location.reload();
+    if (storedQuality() !== before || wantsHd() !== hdBefore || daAsked() !== DA) location.reload();
     else showHome();
   };
 }
