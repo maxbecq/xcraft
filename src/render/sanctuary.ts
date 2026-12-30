@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
+import { Footing, rootSpots, TREE_ASPECT } from './footing';
 import { gate as seenThrough } from './xray';
 import { gatewaysOf, walkedTiles } from '../gateways';
 import { sanctuaryPatches, sceneryFog } from './scenery-fog';
@@ -55,9 +56,33 @@ export class Sanctuary {
     const ramp = (x: number, y: number) => tileAt(map, x, y)?.ramp ?? null;
     const h = (x: number, z: number) => heightAt(map, x, z);
 
-    const b = new Batch();
+    // Off the ways: no body walks there (gateways.ts). Pieces stand on the rims as drawn, not on the tiles' square edges.
+    const walked = walkedTiles(map);
+    const footing = new Footing(map, walked);
+    /** A piece with nowhere to stand is not built, its draws made all the same: the scenery after it stays where it is. */
+    let left = false;
+    const kept = (batch: Batch) => ({
+      add: (...piece: Parameters<Batch['add']>) => void (left || batch.add(...piece)),
+      into: (group: Group) => batch.into(group),
+    });
+    /** Builds a piece `r` tiles either side of its middle where the ground carries it, the nearest to (x, z). */
+    const stand = (x: number, z: number, r: number, build: (x: number, z: number) => void) => {
+      const at = footing.settle(x, z, r);
+      const before = left;
+      left ||= !at;
+      build(...(at ?? [x, z]));
+      left = before;
+    };
+    /** Lays a flat patch `size` wide on the ground at height `y`, cut along the rim where it would run out over the void. */
+    const lay = (mat: Material, size: number, x: number, z: number, y: number, ry: number) => {
+      const cut = footing.sheet(size, x, z, y, ry);
+      if (cut) b.add(cut, mat, 0, y, 0);
+      else b.add(new PlaneGeometry(size, size), mat, x, y, z, ry, -Math.PI / 2);
+    };
+
+    const b = kept(new Batch());
     /** The scenery tall enough to hide units on the ways (the shrine, the colonnades): seen through as a gateway is. */
-    const hiding = new Batch();
+    const hiding = kept(new Batch());
     /** Where pillar() builds: the colonnades' go to `hiding`. */
     let into = b;
     // Dressed blocks painted (public/textures/sanctuaire-blocs.jpg, cut from a Codex picture), with their relief.
@@ -130,16 +155,16 @@ export class Sanctuary {
 
     // --- the ground nobody can reach: ruined temples, statues, giant stumps and their roots
     const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
-    // Where units can go: from every base, over level ground and up or down the ramps.
-    const walked = walkedTiles(map);
     const patches = [...sanctuaryPatches(map, walked)];
     this.sceneryVision = sceneryFog(map, walked, patches);
     /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
     const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number; depth: Map<number, number> }[] = [];
     /** Rooms kept clear of the scatter (x0, z0, x1, z1): the basins. */
     const clear: [number, number, number, number][] = [];
-    /** Raised basins to fill once the water's material is made: centre, width, depth. */
-    const tanks: [number, number, number, number][] = [];
+    /** The buildings' feet (x0, z0, x1, z1): a tree moved off a rim does not land in one. */
+    const houses: [number, number, number, number][] = [];
+    /** Raised basins to fill once the water's material is made: centre, width (0: not built), depth, lily pads. */
+    const tanks: [number, number, number, number, number][] = [];
     let raised = 0;
     let big = 0;
     /** Work for the buildings that needs the scatter's trees and rocks, done once those are made. */
@@ -186,7 +211,7 @@ export class Sanctuary {
     const boulder = (x: number, z: number, s: number) => {
       const geo = new DodecahedronGeometry(s, 0);
       geo.scale(1, 0.55 + rand() * 0.4, 0.8 + rand() * 0.4);
-      b.add(geo, rockMat, x, h(x, z) + s * 0.25, z, rand() * 6, rand() * 0.5, rand() * 0.5);
+      stand(x, z, s * 0.8, (x, z) => b.add(geo, rockMat, x, h(x, z) + s * 0.25, z, rand() * 6, rand() * 0.5, rand() * 0.5));
     };
     /**
      * An old gnarled tree, as painted (public/textures/sanctuaire-arbre-N.png, cut from a Codex picture): an upright card
@@ -196,27 +221,36 @@ export class Sanctuary {
       const t = picture(`sanctuaire-arbre-${n}`, true, 1, 'png');
       return new MeshStandardMaterial({ map: t, color: 0xe6eee8, alphaTest: 0.5, side: DoubleSide, roughness: 1 });
     });
-    const treeAspect = [448 / 512, 487 / 512, 483 / 512];
     // Few and apart (the user, 2026-12-06: too many trunks): a scattered tree only where no other stands within 6 tiles.
     const planted: [number, number][] = [];
     const room = (x: number, z: number) => !planted.some(([a, c]) => Math.hypot(a - x, c - z) < 6);
     const oldTree = (x: number, z: number, s: number, kind = Math.floor(rand() * 3)) => {
       planted.push([x, z]);
       s = Math.min(s, (CEILING - h(x, z)) / 4.6);
-      const hgt = 4.6 * s;
-      const g = new PlaneGeometry(hgt * treeAspect[kind], hgt).translate(0, hgt / 2 - 0.12 * s, 0);
-      if (rand() < 0.5) g.scale(-1, 1, 1);
-      b.add(g, treeCards[kind], x, h(x, z), z, YAW, -0.3);
+      const flip = rand() < 0.5 ? -1 : 1;
+      // every painted root on the ground (the user, 30/12: « arbre qui a ses racines dans le vide »): the nearest place that
+      // carries them all, a smaller tree where none does
+      for (const k of [1, 0.85, 0.7, 0.55]) {
+        const hgt = 4.6 * s * k;
+        const roots = rootSpots(kind, flip, hgt);
+        const free = (a: number, c: number) => (a === x && c === z) || !houses.some(([x0, z0, x1, z1]) => [[0, 0], ...roots].some(([i, j]) => a + i > x0 - 0.4 && a + i < x1 + 0.4 && c + j > z0 - 0.4 && c + j < z1 + 0.4));
+        const at = footing.near(x, z, 2, (a, c, y) => roots.every(([i, j]) => footing.carries(a + i, c + j, y)) && free(a, c));
+        if (!at) continue;
+        const g = new PlaneGeometry(hgt * TREE_ASPECT[kind], hgt).translate(0, hgt / 2 - 0.12 * s * k, 0);
+        if (flip < 0) g.scale(-1, 1, 1);
+        b.add(g, treeCards[kind], at[0], h(...at), at[1], YAW, -0.3);
+        return;
+      }
     };
     const shrub = new MeshStandardMaterial({ color: 0x33492e, roughness: 1, flatShading: true });
     // A fern clump: three crossed cards of fronds, a dark tuft at their foot.
     const fern = new MeshStandardMaterial({ map: fernTexture(), color: 0x7a9c62, alphaTest: 0.5, side: DoubleSide, roughness: 1 });
-    const bush = (x: number, z: number, s: number) => {
+    const bush = (px: number, pz: number, s: number) => stand(px, pz, s * 0.45, (x, z) => {
       const y = h(x, z);
       const a0 = rand() * 3;
       for (let k = 0; k < 3; k++) b.add(new PlaneGeometry(s * 3.2, s * 1.9).translate(0, s * 0.85, 0), fern, x, y, z, a0 + (k * Math.PI) / 3, (rand() - 0.5) * 0.25);
       b.add(new IcosahedronGeometry(s * 0.45, 0).scale(1, 0.5, 1), shrub, x, y + s * 0.1, z, rand() * 6);
-    };
+    });
     // Basins in the forest of the big pieces, on their flat deep ground, away from the building and from each other.
     for (const piece of wild) {
       if (piece.tiles.length < 30) continue;
@@ -245,8 +279,8 @@ export class Sanctuary {
         else if (r < 0.44) {
           // The top of a ruin showing through: a leaning column drum, a corner of wall.
           const tall = 0.5 + rand() * 0.8;
-          if (rand() < 0.5) b.add(new CylinderGeometry(0.22, 0.25, tall, 8), stones[Math.floor(rand() * 3)], px, h(px, pz) + tall * 0.35, pz, 0, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5);
-          else b.add(bigBlocks(0.9, tall, 0.3), darkStone, px, h(px, pz) + tall * 0.35, pz, rand() * 3, (rand() - 0.5) * 0.2, 0);
+          if (rand() < 0.5) stand(px, pz, 0.4, (x, z) => b.add(new CylinderGeometry(0.22, 0.25, tall, 8), stones[Math.floor(rand() * 3)], x, h(x, z) + tall * 0.35, z, 0, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5));
+          else stand(px, pz, 0.45, (x, z) => b.add(bigBlocks(0.9, tall, 0.3), darkStone, x, h(x, z) + tall * 0.35, z, rand() * 3, (rand() - 0.5) * 0.2, 0));
         }
       }
     }
@@ -291,9 +325,13 @@ export class Sanctuary {
           // a lintel to the next one along, both whole and on one level: a portico
           const [qx, qy] = [x + Math.abs(dy) * 3, y + Math.abs(dx) * 3];
           if (ok && whole(qx, qy) && hash(qx * 3 + dx, qy * 5 + dy) % 10 >= 4 && [1, 2, 3].every((t) => rimOf(x + Math.abs(dy) * t, y + Math.abs(dx) * t, dx, dy)) && level(qx, qy) === level(x, y) && !nearBase(qx, qy) && ((x * 7 + y * 13) % 5) < 3) {
-            const [mx, mz] = [px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5];
-            hiding.add(bigBlocks(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz);
-            hiding.add(bigBlocks(dy ? 2.4 : 0.5, 0.16, dx ? 2.4 : 0.5), darkStone, mx, foot + 2.3 + 0.87, mz);
+            // from where the one stands to where the next does (its own slip aside, as they were drawn)
+            const [from, to] = [footing.settle(px, pz, 0.33), footing.settle(px + Math.abs(dy) * 3, pz + Math.abs(dx) * 3, 0.33)];
+            if (!from || !to) continue;
+            const [mx, mz] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+            const skew = dy ? -Math.atan2(to[1] - from[1], to[0] - from[0]) : Math.atan2(to[0] - from[0], to[1] - from[1]);
+            hiding.add(bigBlocks(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz, skew);
+            hiding.add(bigBlocks(dy ? 2.4 : 0.5, 0.16, dx ? 2.4 : 0.5), darkStone, mx, foot + 2.3 + 0.87, mz, skew);
           }
         }
       }
@@ -313,7 +351,7 @@ export class Sanctuary {
           const r = rand();
           if (r < 0.15) boulder(px, pz, 0.15 + rand() * 0.22);
           else if (r < 0.75) bush(px, pz, 0.14 + rand() * 0.16);
-          else b.add(bigBlocks(0.4, 0.22, 0.3), stones[Math.floor(rand() * 3)], px, h(px, pz) + 0.1, pz, rand() * 6, 0.3, 0.2);
+          else stand(px, pz, 0.2, (x, z) => b.add(bigBlocks(0.4, 0.22, 0.3), stones[Math.floor(rand() * 3)], x, h(x, z) + 0.1, z, rand() * 6, 0.3, 0.2));
         }
         if ((x < 2 || y < 2 || x >= W - 2 || y >= H - 2) && rand() < 0.3) {
           const [px, pz] = [x + rand(), y + rand()];
@@ -348,7 +386,7 @@ export class Sanctuary {
           : null;
         if (!mat) continue;
         const s = (walked[y * W + x] ? 2.6 : 4.5) + rand() * 1.6;
-        b.add(new PlaneGeometry(s, s), mat, x + 1, h(x + 1, y + 1) + 0.012, y + 1, rand() * 6.28, -Math.PI / 2);
+        lay(mat, s, x + 1, y + 1, h(x + 1, y + 1) + 0.012, rand() * 6.28);
       }
     }
 
@@ -396,7 +434,7 @@ export class Sanctuary {
       for (let n = 0; n < 10; n++) {
         const [x, y] = tiles[Math.floor(rand() * tiles.length)];
         const s = 1.4 + rand() * 2.2;
-        b.add(new PlaneGeometry(s, s), moss, x + rand(), h(x + 0.5, y + 0.5) + 0.015, y + rand(), rand() * 6.28, -Math.PI / 2);
+        lay(moss, s, x + rand(), y + rand(), h(x + 0.5, y + 0.5) + 0.015, rand() * 6.28);
       }
     }
 
@@ -405,7 +443,22 @@ export class Sanctuary {
      * its top broken off aslant and its capital lying at its foot; 2 broken to a stump, rubble round it; 3 fallen, a
      * stump and its drums lying in a row beside it along `fall`.
      */
-    function pillar(x: number, z: number, y: number, tall: number, whole: boolean, kind = 0, state = whole ? 0 : 2, fall = 0): void {
+    function pillar(px: number, pz: number, y: number, tall: number, whole: boolean, kind = 0, state = whole ? 0 : 2, fall = 0): void {
+      // (one on a building's top stands there: its terrace carries it)
+      if (y > h(px, pz) + 0.1) standing(px, pz, y, tall, kind, state, fall);
+      else stand(px, pz, 0.33, (x, z) => standing(x, z, h(x, z), tall, kind, state, fall));
+    }
+    /** Where a piece fallen (ox, oz) from its foot lies, turned round it to the first side the ground carries; null: none. */
+    function beside(x: number, z: number, ox: number, oz: number, r: number, turns = [0, 180, 90, 270, 45, 315, 135, 225]): [number, number] | null {
+      const y = h(x, z);
+      for (const t of turns) {
+        const [c, s] = [Math.cos((t * Math.PI) / 180), Math.sin((t * Math.PI) / 180)];
+        const [i, j] = t ? [ox * c - oz * s, ox * s + oz * c] : [ox, oz];
+        if (footing.holds(x + i, z + j, r, y)) return [i, j];
+      }
+      return null;
+    }
+    function standing(x: number, z: number, y: number, tall: number, kind: number, state: number, fall: number): void {
       into.add(bigBlocks(0.66, 0.24, 0.66), darkStone, x, y + 0.12, z);
       const stand = state === 0 ? tall : state === 1 ? tall * 0.75 : state === 2 ? 0.5 + rand() * 0.6 : 0.35 + rand() * 0.3;
       const lean = state === 0 && rand() < 0.25 ? (rand() - 0.5) * 0.16 : 0;
@@ -429,17 +482,39 @@ export class Sanctuary {
       }
       // the break: a jagged block tilted on the top
       into.add(bigBlocks(0.34, 0.22, 0.3), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 0.08, y + 0.24 + stand + 0.02, z, rand() * 6, 0.45, 0.3);
-      if (state === 1) into.add(bigBlocks(0.72, 0.16, 0.72), stones[2], x + 0.7 + rand() * 0.3, y + 0.1, z + (rand() - 0.5) * 0.8, rand() * 6, 0.35, 0.1);
+      const fallen = (ox: number, oz: number, r: number, add: (x: number, z: number) => void) => {
+        const at = beside(x, z, ox, oz, r);
+        const before = left;
+        left ||= !at;
+        add(x + (at?.[0] ?? 0), z + (at?.[1] ?? 0));
+        left = before;
+      };
+      if (state === 1) fallen(0.7 + rand() * 0.3, (rand() - 0.5) * 0.8, 0.45, (x, z) => into.add(bigBlocks(0.72, 0.16, 0.72), stones[2], x, y + 0.1, z, rand() * 6, 0.35, 0.1));
       if (state === 3) {
         // its drums down along the rim, rolled a little apart
-        const [ux, uz] = [Math.cos(fall), -Math.sin(fall)];
-        for (let k = 0, d = 0.75; k < 3; k++, d += 0.62 + rand() * 0.25) into.add(new CylinderGeometry(0.24, 0.26, 0.55, 8), stones[k % 3], x + ux * d + (rand() - 0.5) * 0.15, y + 0.25, z + uz * d + (rand() - 0.5) * 0.15, fall + (rand() - 0.5) * 0.4, 0, Math.PI / 2);
+        const drums = [0, 1, 2].map((k) => ({ gap: k ? 0.62 : 0.75, slipX: (rand() - 0.5) * 0.15, slipZ: (rand() - 0.5) * 0.15, turn: (rand() - 0.5) * 0.4, more: rand() * 0.25 }));
+        /** Where they lie, fallen that way: along the row, each its own slip. */
+        const row = (way: number) => {
+          let d = 0;
+          return drums.map(({ gap, slipX, slipZ, turn }, k) => ((d += gap + (k ? drums[k - 1].more : 0)), [x + Math.cos(way) * d + slipX, z - Math.sin(way) * d + slipZ, way + turn]));
+        };
+        // on the ground, every one (the user, 30/12: « colonnes éboulées dans le vide »): fallen the other way or across
+        // where the rim turns, else those the ground carries
+        const carried = (way: number) => row(way).findIndex(([a, c]) => !footing.holds(a, c, 0.26, y));
+        const ways = Array.from({ length: 16 }, (_, k) => fall + ((k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI) / 8);
+        const way = ways.find((w) => carried(w) < 0) ?? ways.reduce((best, w) => (carried(w) > carried(best) ? w : best));
+        const count = carried(way) < 0 ? 3 : carried(way);
+        for (const [k, [a, c, turn]] of row(way).slice(0, count).entries()) into.add(new CylinderGeometry(0.24, 0.26, 0.55, 8), stones[k % 3], a, y + 0.25, c, turn, 0, Math.PI / 2);
       }
-      for (let n = 0; n < 2; n++) into.add(bigBlocks(0.3, 0.26, 0.3), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 1.2, y + 0.11, z + (rand() - 0.5) * 1.2, rand() * 6, rand(), rand());
+      for (let n = 0; n < 2; n++) {
+        const mat = stones[Math.floor(rand() * 3)];
+        fallen((rand() - 0.5) * 1.2, (rand() - 0.5) * 1.2, 0.24, (x, z) => into.add(bigBlocks(0.3, 0.26, 0.3), mat, x, y + 0.11, z, rand() * 6, rand(), rand()));
+      }
     }
 
     /** A building's terrace: a sloped (talud) mass, square in plan, and its band (tablero) on top. */
     function terrace(cx: number, cz: number, hw: number, hd: number, y: number, tall: number, mat: MeshStandardMaterial): void {
+      houses.push([cx - hw, cz - hd, cx + hw, cz + hd]);
       const g = new CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 1.18, 1, 4, 1);
       g.rotateY(Math.PI / 4);
       g.scale(hw * 2 * 0.85, tall, hd * 2 * 0.85);
@@ -464,7 +539,10 @@ export class Sanctuary {
      * scaled down whole about its foot (its proportions kept) to reach it.
      */
     function under(cx: number, y: number, cz: number, tall: number): Pick<Batch, 'add'> {
-      const k = Math.min(1, (CEILING - y) / tall);
+      return shrunk(cx, y, cz, Math.min(1, (CEILING - y) / tall));
+    }
+    /** The same, `k` its size about its foot. */
+    function shrunk(cx: number, y: number, cz: number, k: number): Pick<Batch, 'add'> {
       if (k >= 1) return b;
       return {
         add: (geo, mat, x, yy, z, ry = 0, rx = 0, rz = 0) => b.add(geo.clone().scale(k, k, k), mat, cx + (x - cx) * k, y + (yy - y) * k, cz + (z - cz) * k, ry, rx, rz),
@@ -491,12 +569,16 @@ export class Sanctuary {
     function pyramid(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
       const y0 = h(cx, cz);
       pyramids.push([cx, y0, cz, r]);
+      houses.push([cx - r, cz - r, cx + r, cz + r]);
       // the draws the drawn pyramid made (its shrine's walls), kept so the scenery after it stays where it was
       for (let n = 0; n < 5; n++) rand();
       fires.push([cx - 2.2, cz + r - 0.3], [cx + 2.2, cz + r - 0.3]);
       statue(cx - 1.6, cz + r + 0.5, 0.6);
       statue(cx + 1.6, cz + r + 0.5, 0.6);
-      for (let n = 0; n < 6; n++) b.add(bigBlocks(0.5, 0.35, 0.4), stones[Math.floor(rand() * 3)], cx + r * 0.8 + rand() * 0.8, y0 + 0.18, cz - r * 0.8 + rand() * 0.8, rand() * 6, rand() * 0.5, rand() * 0.5);
+      for (let n = 0; n < 6; n++) {
+        const mat = stones[Math.floor(rand() * 3)];
+        stand(cx + r * 0.8 + rand() * 0.8, cz - r * 0.8 + rand() * 0.8, 0.28, (x, z) => b.add(bigBlocks(0.5, 0.35, 0.4), mat, x, y0 + 0.18, z, rand() * 6, rand() * 0.5, rand() * 0.5));
+      }
     }
 
     /** A palace in terraces: three platforms at three heights, stairs between them, a portico on the second, a shrine up top. */
@@ -523,14 +605,30 @@ export class Sanctuary {
     }
 
     /** A raised basin: a stone tank, its rim on posts, black water inside with lily pads (filled with the chasms' water). */
-    function tank(x: number, z: number, w: number, d: number): void {
+    function tank(px: number, pz: number, wide: number, deep: number): void {
+      clear.push([px - wide / 2, pz - deep / 2, px + wide / 2, pz + deep / 2]);
+      const pads = Math.round(wide * deep * 0.5);
+      // whole on the ground, its corner posts too: a smaller one where the rim is drawn round
+      for (let k = 1; k > 0.35; k -= 0.05) {
+        const [w, d] = [wide * k, deep * k];
+        const at = footing.near(px, pz, 0.6, (x, z, y) => footing.holds(x, z, w / 2 + 0.24, y, d / 2 + 0.24));
+        if (!at) continue;
+        tanks.push([...at, w, d, pads]);
+        return trough(...at, w, d);
+      }
+      tanks.push([px, pz, 0, 0, pads]);
+      const before = left;
+      left = true;
+      trough(px, pz, wide, deep);
+      left = before;
+    }
+    function trough(x: number, z: number, w: number, d: number): void {
+      houses.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
       const y = h(x, z);
-      clear.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
-      tanks.push([x, z, w, d]);
       for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(bigBlocks(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
       for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(bigBlocks(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
       if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
-      else fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
+      else if (!left) fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
     }
 
     /** A round basin: a dais in rings stepping up, black water in its bowl, standing stones round it, a stair at the front. */
@@ -547,17 +645,18 @@ export class Sanctuary {
         if (Math.abs(a - Math.PI / 2) < 0.4) continue; // the stair's gap, at the front
         const [sx, sz] = [cx + Math.cos(a) * (R + 0.5), cz + Math.sin(a) * (R + 0.5)];
         const tall = k % 3 ? 1.2 + rand() * 0.6 : 0.5;
-        b.add(bigBlocks(0.4, tall, 0.26), stones[k % 3], sx, h(sx, sz) + tall / 2, sz, -a, (rand() - 0.5) * 0.12, 0);
+        stand(sx, sz, 0.2, (x, z) => b.add(bigBlocks(0.4, tall, 0.26), stones[k % 3], x, h(x, z) + tall / 2, z, -a, (rand() - 0.5) * 0.12, 0));
       }
       stair(cx, cz + R + 0.3, cz + R - 0.9, y, 0.72, 1.4);
       fires.push([cx - 1.2, cz + R + 0.6], [cx + 1.2, cz + R + 0.6]);
     }
 
     /** A roofless nave: two rows of slender piers under pointed arches, an end wall with a tall window, a tree grown inside. */
-    function nave(cx: number, cz: number, r: number): void {
+    function nave(px: number, pz: number, r: number): void {
+      const [L, Wd] = [Math.min(2 * r - 0.6, 8), Math.min(r * 1.1, 4)];
+      const [cx, cz] = footing.near(px, pz, 1.2, (x, z, y) => footing.holds(x, z, L / 2 + 0.3, y, Wd / 2 + 0.3)) ?? [px, pz];
       const y = h(cx, cz);
       const b = under(cx, y, cz, 5.4); // its piers' caps
-      const [L, Wd] = [Math.min(2 * r - 0.6, 8), Math.min(r * 1.1, 4)];
       b.add(bigBlocks(L + 0.6, 0.2, Wd + 0.6), darkStone, cx, y + 0.1, cz);
       const span = L / Math.max(2, Math.round(L / 1.7));
       for (const side of [-1, 1]) {
@@ -608,8 +707,16 @@ export class Sanctuary {
     }
 
     /** A ruined temple: stepped terrace, a colonnade round it (columns broken or fallen), a roofless cella, a statue, two braziers. */
-    function temple(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
+    function temple(px: number, pz: number, r: number, fires: [number, number, number?][]): void {
+      // its terrace whole on the ground: a little aside, or smaller
+      let [cx, cz, size] = [px, pz, 1];
+      for (; size > 0.6; size -= 0.05) {
+        const at = footing.settle(px, pz, (r + 0.3) * size);
+        if (at) { [cx, cz] = at; break; }
+      }
       const y = h(cx, cz);
+      const b = shrunk(cx, y, cz, size);
+      houses.push([cx - r - 0.3, cz - r - 0.3, cx + r + 0.3, cz + r + 0.3]);
       b.add(bigBlocks(2 * r + 0.6, 0.3, 2 * r + 0.6), darkStone, cx, y + 0.15, cz);
       b.add(bigBlocks(2 * r - 0.4, 0.3, 2 * r - 0.4), stones[0], cx, y + 0.45, cz);
       const top = y + 0.6;
@@ -647,7 +754,10 @@ export class Sanctuary {
     }
 
     /** A guardian statue, robed, a staff in hand; now and then headless, its head at its feet. */
-    function statue(x: number, z: number, s: number): void {
+    function statue(px: number, pz: number, s: number): void {
+      stand(px, pz, s * 0.5, (x, z) => guardian(x, z, s));
+    }
+    function guardian(x: number, z: number, s: number): void {
       const y = h(x, z);
       const top = y + 0.6 * s;
       b.add(bigBlocks(1 * s, 0.6 * s, 1 * s), darkStone, x, y + 0.3 * s, z);
@@ -655,23 +765,28 @@ export class Sanctuary {
       b.add(bigBlocks(0.8 * s, 0.25 * s, 0.4 * s), patina, x, top + 1.75 * s, z);
       b.add(new CylinderGeometry(0.035 * s, 0.035 * s, 2.4 * s, 5), patina, x + 0.42 * s, top + 1.1 * s, z + 0.1 * s);
       const head = new CylinderGeometry(0.17 * s, 0.2 * s, 0.38 * s, 7);
-      if (rand() < 0.35) b.add(head, patina, x + 0.6 * s, y + 0.15 * s, z + 0.5 * s, 0, 0.3, Math.PI / 2);
+      if (rand() < 0.35) {
+        const [ox, oz] = beside(x, z, 0.6 * s, 0.5 * s, 0.2 * s) ?? [0, 0]; // (none: inside its plinth, unseen)
+        b.add(head, patina, x + ox, y + 0.15 * s, z + oz, 0, 0.3, Math.PI / 2);
+      }
       else b.add(head, patina, x, top + 2.07 * s, z);
     }
 
     /** The stump of a giant tree, long dead, its roots spreading over the high ground and down its walls. */
-    function stump(x: number, z: number, reach: number): void {
+    function stump(px: number, pz: number, reach: number): void {
+      const [x, z] = footing.settle(px, pz, 1) ?? [px, pz];
       const y = h(x, z);
       b.add(new CylinderGeometry(0.7, 1.1, 1.4, 9), wood, x, y + 0.7, z, rand());
       for (let n = 0; n < 7; n++) {
         const a = (n / 7) * Math.PI * 2 + rand() * 0.5;
         const pts = [new Vector3(x + Math.cos(a) * 0.7, y + 0.9, z + Math.sin(a) * 0.7)];
+        const along = (d: number, k: number) => [x + Math.cos(a + Math.sin(k + n) * 0.2) * d, z + Math.sin(a + Math.sin(k + n) * 0.2) * d] as const;
+        // as far as the ground it stands on goes
+        let long = reach + 1.6;
+        while (long > 0.2 && ![1, 2, 3, 4, 5].every((k) => footing.carries(...along(0.9 + (long * k) / 5, k), y))) long -= 0.1;
         for (let k = 1; k <= 5; k++) {
-          const d = 0.9 + ((reach + 1.6) * k) / 5;
-          const px = x + Math.cos(a + Math.sin(k + n) * 0.2) * d;
-          const pz = z + Math.sin(a + Math.sin(k + n) * 0.2) * d;
-          const ground = level(Math.floor(px), Math.floor(pz)) === 2 ? h(px, pz) : Math.min(h(px, pz) + 0.6, y);
-          pts.push(new Vector3(px, ground + 0.08, pz));
+          const [px, pz] = along(0.9 + (long * k) / 5, k);
+          pts.push(new Vector3(px, h(px, pz) + 0.08, pz));
         }
         b.add(root(pts, 0.32, rand), wood, 0, 0, 0);
       }
@@ -781,12 +896,14 @@ export class Sanctuary {
         lily(0.12 + rand() * 0.16, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28);
       }
     }
-    for (const [x, z, w, d] of tanks) {
+    for (const [x, z, w, d, pads] of tanks) {
       const y = h(x, z);
-      water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2, z - d / 2), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
-      for (let n = 0; n < Math.round(w * d * 0.5); n++) {
+      left = !w;
+      if (w) water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2, z - d / 2), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
+      for (let n = 0; n < pads; n++) {
         lily(0.12 + rand() * 0.16, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28);
       }
+      left = false;
     }
 
     const waterGroup = water.into(new Group());
@@ -805,6 +922,17 @@ export class Sanctuary {
           if (down >= lv || ramp(tx + ex, ty + ey)) continue;
           const foot = chasm(tx + ex, ty + ey) ? waterY : h(tx + ex + 0.5 + ex * 0.4, ty + ey + 0.5 + ey * 0.4);
           const r = rand();
+          const rimY = h(tx + 0.5, ty + 0.5);
+          /**
+           * How far back the rim is drawn, `t` along this edge (0 to 1), the wall's turn there, a piece `wide` on it, and
+           * whether it leaves this edge there, round a corner: nothing flat hangs on it, it would stand off it in the air.
+           */
+          const rim = (t: number, wide: number): [back: number, turn: number, corner: boolean] => {
+            const at = (s: number) => footing.setBack(ex ? tx + 0.5 + ex * 0.5 : tx + s, ey ? ty + 0.5 + ey * 0.5 : ty + s, ex, ey, rimY);
+            const [a, c] = [at(Math.max(0, t - wide / 2)), at(Math.min(1, t + wide / 2))];
+            const turn = a === c ? 0 : (ex ? ex : -ey) * Math.atan2(c - a, wide);
+            return [(a + c) / 2, turn, Math.min(a, c) < -0.85];
+          };
           // A root: from inland on the top, over the lip, down the wall to its foot.
           if (r < 0.13) {
             const along = 0.2 + rand() * 0.6;
@@ -819,34 +947,55 @@ export class Sanctuary {
               new Vector3(lip[0] + ex * 0.12 + (rand() - 0.5) * 0.3, (top + foot) / 2, lip[1] + ey * 0.12 + (rand() - 0.5) * 0.3),
               new Vector3(lip[0] + ex * 0.35, foot + 0.02, lip[1] + ey * 0.35),
             ];
+            const [back] = rim(along, 0);
+            // set back at the lip, its foot where the wall's is: a wall whose rim is drawn back slopes out to it
+            for (const [k, p] of pts.entries()) p.add(new Vector3(ex, 0, ey).multiplyScalar(back * [1, 1, 1, 0.5, 0][k]));
+            // on a narrow ridge, no further inland than its ground
+            const short = (p: Vector3, q: Vector3) => { while (!footing.carries(p.x, p.z, top) && p.distanceTo(q) > 0.1) p.lerp(q, 0.2); };
+            short(pts[1], pts[2]);
+            short(pts[0], pts[1]);
             roots.add(root(pts, 0.1 + rand() * 0.08, rand), wood, 0, 0, 0);
             // A thinner branch off it, along the top.
             const bx = pts[1].x + (ex ? 0 : (rand() - 0.5) * 1.6);
             const bz = pts[1].z + (ey ? 0 : (rand() - 0.5) * 1.6);
-            roots.add(root([pts[1], new Vector3((pts[1].x + bx) / 2, top + 0.05, (pts[1].z + bz) / 2), new Vector3(bx - ex * 0.8, top + 0.01, bz - ey * 0.8)], 0.06, rand), wood, 0, 0, 0);
+            const twig = [pts[1], new Vector3((pts[1].x + bx) / 2, top + 0.05, (pts[1].z + bz) / 2), new Vector3(bx - ex * 0.8, top + 0.01, bz - ey * 0.8)];
+            short(twig[1], pts[1]);
+            short(twig[2], twig[1]);
+            roots.add(root(twig, 0.06, rand), wood, 0, 0, 0);
           }
           // Pilasters along the walls the camera sees, every third tile: the masonry reads as built, not as rock.
           if ((ex === 1 || ey === 1) && (tx * 3 + ty * 7) % 3 === 0) {
             const top = h(tx + 0.5, ty + 0.5);
             const tall = top - foot;
             if (tall > 0.9) {
-              const [px, pz] = ex ? [tx + 1.1, ty + 0.5] : [tx + 0.5, ty + 1.1];
-              b.add(bigBlocks(ex ? 0.22 : 0.34, tall + 0.1, ex ? 0.34 : 0.22), darkStone, px, foot + tall / 2, pz);
-              b.add(bigBlocks(ex ? 0.34 : 0.48, 0.16, ex ? 0.48 : 0.34), stones[1], px, top + 0.04, pz);
+              const [back, turn, corner] = rim(0.5, 0.48);
+              const [px, pz] = ex ? [tx + 1.1 + back, ty + 0.5] : [tx + 0.5, ty + 1.1 + back];
+              const lean = Math.atan2(-back, tall); // with the wall, out to its foot
+              left = corner;
+              b.add(bigBlocks(ex ? 0.22 : 0.34, tall + 0.1, ex ? 0.34 : 0.22), darkStone, px - (ex * back) / 2, foot + tall / 2, pz - (ey * back) / 2, turn, ey ? -lean : 0, ex ? lean : 0);
+              b.add(bigBlocks(ex ? 0.34 : 0.48, 0.16, ex ? 0.48 : 0.34), stones[1], px, top + 0.04, pz, turn);
+              left = false;
             }
           }
           // Vines, on the faces the camera sees (the higher tile to the north or west).
           if ((ex === 1 || ey === 1) && r > 0.55) {
             const n = 1 + Math.floor(rand() * 2);
             for (let k = 0; k < n; k++) {
-              const t = rand();
+              const meant = rand();
               const len = Math.min(lv * LEVEL_HEIGHT - foot, 0.6 + rand() * 1.6);
               const wdt = 0.3 + rand() * 0.5;
               const top = h(tx + 0.5, ty + 0.5);
               const off = chasm(tx + ex, ty + ey) ? 1.19 : 1.04; // in front of a basin's facing
-              const vx = ex ? tx + off : tx + t;
-              const vz = ey ? ty + off : ty + t;
-              roots.add(new PlaneGeometry(wdt, len), leaves, vx, top - len / 2 + 0.05, vz, ex ? Math.PI / 2 : 0);
+              // slid along the edge off a corner, none where the edge is all corner
+              const t = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5].map((d) => meant + d).find((v) => v >= 0 && v <= 1 && !rim(v, wdt)[2]);
+              if (t === undefined) continue;
+              const [back, turn] = rim(t, wdt);
+              // on a rim drawn back it lies down the wall's slope (terrain.ts SLANT)
+              const down = len / (top - foot);
+              const out = back ? -back * down + 0.32 * Math.pow(down, 0.8) + 0.06 : 0;
+              const vx = ex ? tx + off + back + out / 2 : tx + t;
+              const vz = ey ? ty + off + back + out / 2 : ty + t;
+              roots.add(new PlaneGeometry(wdt, len), leaves, vx, top - len / 2 + 0.05, vz, (ex ? Math.PI / 2 : 0) + turn, -Math.atan2(out, len));
             }
           }
         }
@@ -860,12 +1009,12 @@ export class Sanctuary {
       for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (level(x + i, y + j) === 2) n++;
       return n < 22;
     };
-    const column = (x: number, z: number, tall: number) => {
+    const column = (px: number, pz: number, tall: number) => stand(px, pz, 0.31, (x, z) => {
       const y = h(x, z);
       b.add(bigBlocks(0.62, 0.2, 0.62), darkStone, x, y + 0.1, z);
       b.add(new CylinderGeometry(0.2, 0.23, tall, 8), stones[Math.floor(rand() * 3)], x, y + 0.2 + tall / 2, z, 0, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.08);
       if (tall > 1.2) b.add(bigBlocks(0.55, 0.16, 0.55), stones[1], x, y + 0.28 + tall, z);
-    };
+    });
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
         if (ridge(tx, ty)) {
@@ -873,8 +1022,7 @@ export class Sanctuary {
           if (r < 0.16) column(tx + 0.5, ty + 0.5, 0.5 + rand() * 1.3);
           else if (r < 0.5) {
             // Coping blocks still on the wall, some knocked askew.
-            const y = h(tx + 0.5, ty + 0.5);
-            b.add(bigBlocks(0.9, 0.3, 0.55 + rand() * 0.3), stones[Math.floor(rand() * 3)], tx + 0.5, y + 0.15, ty + 0.5, (rand() - 0.5) * 0.4);
+            stand(tx + 0.5, ty + 0.5, 0.45, (x, z) => b.add(bigBlocks(0.9, 0.3, 0.55 + rand() * 0.3), stones[Math.floor(rand() * 3)], x, h(x, z) + 0.15, z, (rand() - 0.5) * 0.4));
           }
         }
         // A basin's outer corner: a column on the rim.
@@ -891,13 +1039,14 @@ export class Sanctuary {
       const t = tileAt(map, Math.floor(x), Math.floor(z));
       if (!t || t.ramp || chasm(Math.floor(x), Math.floor(z))) continue;
       const s = 0.25 + rand() * 0.3;
-      b.add(bigBlocks(s * 1.6, s, s), stones[Math.floor(rand() * 3)], x, h(x, z) + s * 0.4, z, rand() * 6.28, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3);
+      stand(x, z, s * 0.8, (x, z) => b.add(bigBlocks(s * 1.6, s, s), stones[Math.floor(rand() * 3)], x, h(x, z) + s * 0.4, z, rand() * 6.28, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3));
     }
 
     // --- the shrine in the middle: a stepped base, four pillars, a broken lintel, an altar
     const [mx, mz] = centre;
     if (level(Math.floor(mx), Math.floor(mz)) === 2) {
       const y = h(mx, mz);
+      houses.push([mx - 1.6, mz - 1.6, mx + 1.6, mz + 1.6]);
       hiding.add(bigBlocks(4, 0.16, 4), darkStone, mx, y + 0.08, mz);
       hiding.add(bigBlocks(3.2, 0.16, 3.2), stones[0], mx, y + 0.24, mz);
       for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) hiding.add(bigBlocks(0.5, 2.2, 0.5), stones[1], mx + ox, y + 1.42, mz + oz);
@@ -929,11 +1078,23 @@ export class Sanctuary {
             const r = rand();
             if (r < 0.07) continue;
             const tall = r < 0.2 ? 0.25 + rand() * 0.2 : 0.55;
-            const [px, pz] = [tx + 0.5 + ex * 0.4, ty + 0.5 + ey * 0.4];
             const top = h(tx + 0.5, ty + 0.5);
-            hiding.add(bigBlocks(ex ? 0.3 : 1.02, tall, ex ? 1.02 : 0.3), stones[(tx + ty) % 3], px, top + tall / 2, pz);
-            if (tall > 0.5) hiding.add(bigBlocks(ex ? 0.42 : 1.06, 0.12, ex ? 1.06 : 0.42), darkStone, px, top + tall + 0.06, pz, 0, (rand() - 0.5) * 0.04);
-            else hiding.add(bigBlocks(0.4, 0.2, 0.3), stones[1], px + ex * 0.9, h(px + ex * 0.9, pz + ey * 0.9) + 0.1, pz + ey * 0.9, rand() * 6, 0.3); // its fallen coping
+            // along the rim as drawn, from one end of the tile to the other
+            const [e0, e1] = [0, 1].map((s) => footing.setBack(ex ? tx + 0.5 + ex * 0.5 : tx + s, ey ? ty + 0.5 + ey * 0.5 : ty + s, ex, ey, top));
+            const back = (e0 + e1) / 2;
+            const turn = e0 === e1 ? 0 : (ex ? ex : -ey) * Math.atan2(e1 - e0, 1);
+            const [ux, uz] = ex ? [Math.sin(turn), Math.cos(turn)] : [Math.cos(turn), -Math.sin(turn)];
+            // as long as the rim runs straight: shorter where it turns away
+            const held = [-0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5].filter((s) => footing.carries(tx + 0.5 + ex * (0.5 + back) + ux * s, ty + 0.5 + ey * (0.5 + back) + uz * s, top));
+            const [from, to] = [held[0] ?? 0, held[held.length - 1] ?? 0];
+            const [long, mid] = [to - from, (from + to) / 2];
+            const [px, pz] = [tx + 0.5 + ex * (0.4 + back) + ux * mid, ty + 0.5 + ey * (0.4 + back) + uz * mid];
+            const before: boolean = left;
+            left ||= long < 0.25;
+            hiding.add(bigBlocks(ex ? 0.3 : long + 0.02, tall, ex ? long + 0.02 : 0.3), stones[(tx + ty) % 3], px, top + tall / 2, pz, turn);
+            if (tall > 0.5) hiding.add(bigBlocks(ex ? 0.42 : long + 0.06, 0.12, ex ? long + 0.06 : 0.42), darkStone, px, top + tall + 0.06, pz, turn, (rand() - 0.5) * 0.04);
+            else stand(px + ex * 0.9, pz + ey * 0.9, 0.2, (x, z) => hiding.add(bigBlocks(0.4, 0.2, 0.3), stones[1], x, h(x, z) + 0.1, z, rand() * 6, 0.3)); // its fallen coping
+            left = before;
           }
         }
       }
@@ -941,7 +1102,7 @@ export class Sanctuary {
         const [rx, rz] = [mx + (rand() - 0.5) * 5, mz + (rand() - 0.5) * 5];
         if (level(Math.floor(rx), Math.floor(rz)) !== 2 || (Math.abs(rx - mx) < 1.6 && Math.abs(rz - mz) < 1.6)) continue;
         const sz = 0.2 + rand() * 0.3;
-        hiding.add(bigBlocks(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], rx, h(rx, rz) + sz * 0.4, rz, rand() * 6, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.4);
+        stand(rx, rz, sz * 0.75, (x, z) => hiding.add(bigBlocks(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], x, h(x, z) + sz * 0.4, z, rand() * 6, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.4));
       }
     }
 
@@ -1142,8 +1303,12 @@ export class Sanctuary {
     const pools = new Batch();
     const grains: [number, number, number][] = [];
     // none under a gateway's pier: its model, wider than the stones drawn, swallowed it but for its glow (the user, 11/12)
-    for (const [x, z, on] of fires.filter(([x, z]) => stood.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 1.8))) {
-      const y = on ?? h(x, z);
+    for (const [px, pz, on] of fires.filter(([x, z]) => stood.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 1.8))) {
+      const aloft = on !== undefined && on > h(px, pz) + 0.1; // on a building
+      const at = aloft ? [px, pz] : footing.settle(px, pz, 0.21);
+      if (!at) continue;
+      const [x, z] = at;
+      const y = aloft ? on : on === undefined || x !== px || z !== pz ? h(x, z) : on;
       b.add(bigBlocks(0.42, 0.34, 0.42), darkStone, x, y + 0.17, z);
       b.add(bigBlocks(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
       b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
