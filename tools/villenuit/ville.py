@@ -419,19 +419,19 @@ STEP = 2560, 1536  # what a piece brings; the rest of its picture is its margin,
 
 def whole(folder, *rest):
     os.makedirs(folder, exist_ok=True); w, h = STEP[0] / 80, STEP[1] / 80; cells = []; Image.MAX_IMAGE_PIXELS = None
-    for j in range(6):
-        for i in range(-3, 4):  # the map's diamond, a few tiles more, what stands on it a dozen tiles high
-            x, y = i * w, 4 - h / 2 - j * h; near = np.array([(a, b) for a in np.linspace(x - w / 2, x + w / 2, 30) for b in np.linspace(y - h / 2 - 9, y + h / 2, 30)]); s = -near[:, 1] / c.S35 * R2 / 2; d = near[:, 0] * R2 / 2
-            if ((np.abs(s + d - 64) < 67) & (np.abs(s - d - 64) < 67)).any(): cells.append((i, j, x, y))
+    for j in range(-1, 7):
+        for i in range(-4, 5):  # the map's diamond and the city round it, 29 tiles out: as far as the game shows it (painted.ts: lost in the night from 13 tiles out to 32)
+            x, y = i * w, 4 - h / 2 - j * h; near = np.array([(a, b) for a in np.linspace(x - w / 2, x + w / 2, 30) for b in np.linspace(y - h / 2, y + h / 2, 30)]); s = -near[:, 1] / c.S35 * R2 / 2; d = near[:, 0] * R2 / 2
+            if ((np.abs(s + d - 64) < 93) & (np.abs(s - d - 64) < 93)).any(): cells.append((i, j, x, y))
     part, parts = map(int, os.environ.get('VILLENUIT_PART', '0/1').split('/'))  # several at work, each on its own pieces; run once more without it to join them
     for i, j, x, y in cells[part::parts]:
         f = f'{folder}/{i}_{j}.png'
         if os.path.exists(f): continue
         c.rng, c.lamp = np.random.default_rng(7), np.random.default_rng(23); main(f + '.tmp.png', x, y, *rest); a = Image.open(f + '.tmp.png'); m, n = (c.W - STEP[0]) // 2, (c.H - STEP[1]) // 2; a.crop((m, n, c.W - m, c.H - n)).save(f); os.remove(f + '.tmp.png'); print(f, flush=True)
     if parts > 1: return
-    i0, i1, j1 = min(q[0] for q in cells), max(q[0] for q in cells), max(q[1] for q in cells); big = Image.new('RGB', ((i1 - i0 + 1) * STEP[0], (j1 + 1) * STEP[1]), (2, 2, 4))
-    for i, j, _, _ in cells: big.paste(Image.open(f'{folder}/{i}_{j}.png'), ((i - i0) * STEP[0], j * STEP[1]))
-    big.save(f'{folder}/ville.png'); print('centre', (i0 + i1) / 2 * w, 4 - (j1 + 1) * h / 2, big.size)
+    i0, i1, j0, j1 = min(q[0] for q in cells), max(q[0] for q in cells), min(q[1] for q in cells), max(q[1] for q in cells); big = Image.new('RGB', ((i1 - i0 + 1) * STEP[0], (j1 - j0 + 1) * STEP[1]), (2, 2, 4))
+    for i, j, _, _ in cells: big.paste(Image.open(f'{folder}/{i}_{j}.png'), ((i - i0) * STEP[0], (j - j0) * STEP[1]))
+    big.save(f'{folder}/ville.png'); print('centre', (i0 + i1) / 2 * w, 4 - (j0 + j1 + 1) * h / 2, big.size)
 
 
 if __name__ == '__main__': whole(*sys.argv[2:]) if sys.argv[1] == 'whole' else main(*sys.argv[1:])
