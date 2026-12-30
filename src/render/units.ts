@@ -5743,7 +5743,7 @@ export class EntityRenderer {
       // another world (warpIn). Jörmungand rises from the ground its own way.
       if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && e.inside !== e.id && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
-        v.root.add(...carried.storeys);
+        if (carried.storeys.length) v.root.add(...carried.storeys); // (none round a scaffold: an empty add is an error to three.js)
         if (carried.scaffold) {
           v.root.add(carried.scaffold.root);
           // round the new building, the larger: the Grand Conseil's walls swallowed the Conseil's
