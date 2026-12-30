@@ -1,7 +1,7 @@
 import { primeBatches, unbatched } from './batch';
 import { BackSide, type Camera, Color, type DirectionalLight, DoubleSide, FrontSide, type Material, Mesh, MeshBasicMaterial, type MeshDepthMaterial, type MeshStandardMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
-import { type BuildingDef, type Cost, DEFS } from '../data';
+import { type BuildingDef, type Cost, DEFS, KIT } from '../data';
 import { FP, ticks } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import { slapEnd, slapReady } from './branchslap';
@@ -76,6 +76,9 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
 /** The work left (ticks) of a site to ready for each of the type's modelled states (site-states.ts), of one nearly done for the others. */
 const sitesLeft = (type: string): number[] => (SITE_STATES[type] ?? [1]).map((end) => 1 + Math.ceil((1 - end) * ticks((DEFS[type] as BuildingDef).buildTime)));
 
+/** The support kits a Z socle wears, all at once, on one more of each kind; but Invisibilité, a look (units.ts spellLooks). */
+const KITS_WORN = KIT.detection | KIT.reparateur | KIT.patte;
+
 /** The dust of a site's change of state (sites.ts siteDust), for its programs. */
 function dustSamples(at: Vector3): Mesh[] {
   const { group } = siteDust(1, new Color());
@@ -102,6 +105,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
     spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP);
     // Each weapon module on its socles too: a weapon first seen mid-game would compile then.
     for (const kit of (DEFS[type] as { weapons?: string[] }).weapons ?? []) spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP).kit = kit;
+    if ('tiers' in DEFS[type]) spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP).support = KITS_WORN;
     if (DEFS[type].kind === 'building') for (const left of sitesLeft(type)) spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP).buildLeft = left;
   }
   if (m.stop?.()) return;
@@ -538,6 +542,14 @@ const PASSES: ((c: PassContext) => void)[] = [
       WARM_KEEP.push(...back());
     }
   },
+  // Every unit and building in each look a spell gives it (units.ts spellLooks): their programs, which the first such
+  // spell compiled in play. Kept before each look is taken off, which frees its materials.
+  ({ m, scene, shapes }) => {
+    for (const _ of shapes.spellLooks()) {
+      m.renderer.render(scene, m.rig.camera);
+      keepPrograms(m.renderer);
+    }
+  },
   // Through the ambient occlusion's normal pass (post.ts): its skinned variant compiled in play when the first animated
   // character (a Human soldier, under a Z player's first Lance-flammes jet) came into view.
   ({ m, scene }) => {
@@ -710,6 +722,7 @@ export class LateWarm {
     if (kit) spare.spawn(type, owner, ...at).kit = kit;
     else {
       spare.spawn(type, owner, ...at);
+      if ('tiers' in DEFS[type]) spare.spawn(type, owner, ...at).support = KITS_WORN;
       if (DEFS[type].kind === 'building') for (const left of sitesLeft(type)) spare.spawn(type, owner, ...at).buildLeft = left;
       // Each weapon a step of its own, next: built all in one, the Assimilateur's eight held a frame 400 ms (QA 0.9.256).
       this.queue.unshift(...((DEFS[type] as { weapons?: string[] }).weapons ?? []).map((k): [string, number, string] => [type, owner, k]));

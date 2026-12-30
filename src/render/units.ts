@@ -55,7 +55,7 @@ import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STA
 import { ARRIVAL, ARRIVING, singe, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { climbCliff, HULLS, newClimb } from './cliffclimb';
-import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
+import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, type CloakEdge, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { ZFeet } from './zfoot';
 import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, FOOT_REACH, footShadow, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
@@ -3379,7 +3379,7 @@ export class EntityRenderer {
    * bursts into pieces thrown out round it, turning, falling to the ground and sinking there, and the Golem stands in
    * its middle, the halo dying out.
    */
-  private formStart(v: View, e: Entity): View['forming'] {
+  private formStart(v: View, e: { x: number; y: number }): View['forming'] {
     v.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(v.model);
     const h = box.max.y - box.min.y;
@@ -4189,6 +4189,84 @@ export class EntityRenderer {
       if (v.unit && d.faction === 'isdaris' && !d.worker && !v.skel) setCloak(v, on, 'signal'), n++;
     }
     return n;
+  }
+  /** The warm-up's (render/prewarm.ts): the catalogue in each look a spell gives it through its materials, one after the
+   * other, each put back as the next is asked for; none where no spell reaches it. */
+  *spellLooks(): Generator<void> {
+    const views = [...this.views.values()];
+    const only = (...types: string[]) => views.filter((v) => types.includes(v.type));
+    // See-through, with the edge sync gives each: Manteau and Déflecteur, Voile de nuage (the infantry alone), camouflages, kit Invisibilité.
+    const faction = (v: View) => (DEFS[v.type] as { faction?: string }).faction;
+    const infantry = (v: View) => ['BL', 'BA'].includes((DEFS[v.type] as UnitDef).cls ?? 'BL');
+    const cloaks: [CloakEdge, View[]][] = [
+      ['', views.filter((v) => v.unit && !v.skel && (faction(v) === 'isdaris' || (faction(v) === 'dieux' && v.type !== 'walkyrie' && infantry(v))))],
+      ['prism', views.filter((v) => v.unit && !v.skel && faction(v) === 'isdaris')],
+      ['cyan', only('walkyrie')],
+      ['ghost', only('belluaire')],
+      ['lcd', views.filter((v) => v.type === 'zespion' || 'tiers' in DEFS[v.type])],
+    ];
+    for (const [edge, worn] of cloaks) {
+      if (!worn.length) continue;
+      for (const v of worn) setCloak(v, true, edge);
+      yield;
+      for (const v of worn) setCloak(v, false);
+    }
+    // Transfusion and Soins divins, on the gods
+    const gods = views.filter((v) => isGod(DEFS[v.type]));
+    if (gods.length) {
+      for (const v of gods) setAura(v, 1);
+      yield;
+      for (const v of gods) setAura(v, 0);
+    }
+    for (const v of only('sphinx')) {
+      setStone(v, true);
+      yield;
+      setStone(v, false);
+    }
+    // Gaïa's Téléportation, as sync draws it
+    for (const v of only('gaia')) {
+      setHolo(v.model, 1, 0, { top: 1e9, solid: 0.5, look: 'plain' });
+      yield;
+      setHolo(v.model, 0, 0);
+    }
+    for (const v of only('portail')) {
+      const link = new Uplink(v.model, v.root);
+      v.root.add(link.group);
+      link.step(true, true, 1);
+      yield;
+      link.dispose();
+    }
+    // Fusion: the Élémentaires rounded into balls, the Golem's own ball and its pieces
+    const melting = only('elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair');
+    if (melting.length) {
+      const was: [Object3D, boolean, boolean, unknown][] = [];
+      for (const v of melting) v.model.traverse((o) => void was.push([o, o.visible, o.castShadow, o.userData.noAo]));
+      const saved = melting.flatMap((v) => ballOf(v.model, { c: { value: new Vector3() }, r: { value: 1 }, k: { value: 1 }, a: { value: 1 } }));
+      yield;
+      for (const [o, m] of saved) o.material = m;
+      for (const [o, visible, castShadow, noAo] of was) Object.assign(o, { visible, castShadow }), (o.userData.noAo = noAo);
+    }
+    // Déraciner: the planted tree's crown fading out, cut above its mound of earth
+    for (const v of only('protecteur', 'furieux')) {
+      const u = this.uprootStart(v, v.model.clone());
+      yield;
+      for (const o of [u.socle, u.mound, u.clods]) o.removeFromParent();
+      v.model.visible = true;
+    }
+    // Mutation: its egg, the Drake a shadow in it
+    for (const v of only('drake')) {
+      const egg = new Cocoon(1, v.model);
+      v.root.add(egg.mesh);
+      yield;
+      egg.dispose();
+    }
+    for (const v of only('golem')) {
+      const f = this.formStart(v, v.root.position)!;
+      f.pieces.visible = true;
+      yield;
+      for (const o of [f.ball, f.halo, f.pieces]) o.removeFromParent();
+      v.model.visible = true;
+    }
   }
   /** A body's turn as it dies and once laid along the ground under it (as it was by a cliff, whose edge is no slope). */
   private layOn(root: Object3D): [Quaternion, Quaternion] {

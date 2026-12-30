@@ -413,7 +413,7 @@ const prism = new WeakMap<Material, Material>();
 const signal = new WeakMap<Material, Material>();
 /** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire), the Z's LCD green, the
  * Déflecteur's prism or a Double's faulty signal. */
-type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism' | 'signal';
+export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism' | 'signal';
 function cloakOf(m: Material, edge: CloakEdge = ''): Material {
   const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : edge === 'prism' ? prism : edge === 'signal' ? signal : cloaked;
   let c = made.get(m);
