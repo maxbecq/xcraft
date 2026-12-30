@@ -7317,7 +7317,10 @@ export class EntityRenderer {
       // The Bourdon's and Dirigeable's propellers, on the balloon's long axis: driving it along, idling slow once it stops.
       const pegase = e.type === 'pegase';
       const airship = e.type === 'bourdon' || e.type === 'dirigeable';
-      v.rotors.spin += ((pegase ? (e.airborne ? 14 : 0) : moving ? 28 : e.type === 'casernevol' ? 24 : airship ? 2.5 : 7) - v.rotors.spin) * Math.min(1, dt * 1.5);
+      // The Conseil Itinérant's four rotors, two crossed blades each (the user 30/12: they turn): slow enough for four arms
+      // to read as turning forward at 30 frames a second, a little faster as it flies off (provisional rates).
+      const council = e.type === 'conseilitinerant';
+      v.rotors.spin += ((pegase ? (e.airborne ? 14 : 0) : council ? (moving ? 12 : 7) : moving ? 28 : e.type === 'casernevol' ? 24 : airship ? 2.5 : 7) - v.rotors.spin) * Math.min(1, dt * 1.5);
       for (const r of v.rotors.list) r.rotation[airship ? 'x' : 'y'] += v.rotors.spin * dt * (e.type === 'bourdon' ? -1 : 1); // its bow is -x, its blades pitched for +x
     }
     if (e.type === 'casernevol') {
@@ -8746,6 +8749,9 @@ export class EntityRenderer {
       dock = e.type === 'podsup' ? podDock(0.69, box.y, 0.38, 0.341) : podDock(Math.min(box.x, box.z) * 0.42, box.y);
       root.add(dock.ports, dock.arm);
     }
+    // What makes a Grand Conseil a Conseil Itinérant (models.ts ADDONS): on the flying one only.
+    const itinerant = body.getObjectByName('itinerant');
+    if (itinerant) itinerant.visible = e.type === 'conseilitinerant';
     const rotors: Object3D[] = [];
     body.traverse((o) => {
       if (/^zrotor_\d+$/.test(o.name)) rotors.push(o);

@@ -758,8 +758,8 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
 const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux'];
 /** Additions modelled apart and hung on a building's model, each a file and the node it becomes, hidden until the map
  * shows it (units.ts): the Tour's Observatoire once that Tour has researched it (`ext_<research>`, as the Isdaris'
- * extensions). */
-const ADDONS: Record<string, [file: string, node: string][]> = { tour: [['tour-observatoire', 'ext_observation']] };
+ * extensions), and what makes a Grand Conseil a Conseil Itinérant (rotors `zrotor_<k>`, hull, nozzles and their jets, cannons). */
+const ADDONS: Record<string, [file: string, node: string][]> = { tour: [['tour-observatoire', 'ext_observation']], grandconseil: [['conseilitinerant-ajout', 'itinerant']] };
 /** Whose dress a type wears when not its own: the Hauts Fourneaux keep the Métallurgie's energy tube, gear and copper balls. */
 const DRESS_OF: Record<string, string> = { hautsfourneaux: 'metallurgie' };
 /** Turn (radians) to face +Z, for static Meshy models that came out facing another way. The Bourdon's bow, its gun in it, is
