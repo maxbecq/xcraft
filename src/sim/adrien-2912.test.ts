@@ -364,6 +364,72 @@ describe('Adrien 29/12, the review of the batch', () => {
     expect(c.acid).toBe(0);
   });
 
+  // Adrien 30/12, Q155: « il faut que la cible type S soit immobile » ; « Le sort ne vise pas les cibles en l'air ».
+  describe('the Acide and a target that moves, leaves or takes off (Q155)', () => {
+    const scene = (type: string, faction: [string, string] = ['humains', 'dieux']) => {
+      const w = field(faction);
+      w.players[0].upgrades.acide = 1;
+      const b = Object.assign(w.spawn(type, 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+      const c = Object.assign(w.spawn('cuve', 0, 57 * FP, 62 * FP), { mana: 200 * FP, cooldown: ticks(900) });
+      const cast = () => w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y }]);
+      return { w, b, c, cast, lost: () => 90000 - b.hp };
+    };
+
+    it('an Yggdrasill uprooted but still: it goes on, and may be cast on it; as it starts to walk it ends, and is refused on it walking', () => {
+      const { w, b, c, cast, lost } = scene('branche');
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([150, b.id]);
+      w.transmute(b, 'branchemob');
+      Object.assign(b, { hp: 90000 - 150, maxHp: 90000 });
+      run(w, 2);
+      expect([lost(), c.acid]).toEqual([300, b.id]);
+      // Cast anew on it, uprooted and still.
+      w.step([{ player: 0, kind: 'stop', ids: [c.id] }]);
+      expect(c.acid).toBe(0);
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([450, b.id]);
+      // It walks: over, and no cast on it meanwhile.
+      w.step([{ player: 1, kind: 'move', ids: [b.id], x: 90 * FP, y: 60 * FP }]);
+      run(w, 1);
+      expect(c.acid).toBe(0);
+      const before = lost();
+      c.abilityCd = 0;
+      w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y }]);
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([before, 0]);
+    });
+
+    it('an Orbe plasma that redeploys: it goes on while the Orbe is still there, and ends as it is gone', () => {
+      const { w, b, c, cast, lost } = scene('orbemob', ['humains', 'isdaris']);
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([150, b.id]);
+      w.redeploys.push({ id: b.id, tx: 30, ty: 30, left: ticks(3) });
+      run(w, 2);
+      expect([lost(), c.acid]).toEqual([300, b.id]);
+      w.place(b, 30 * FP, 30 * FP);
+      run(w, 3);
+      expect([lost(), c.acid]).toEqual([300, 0]);
+    });
+
+    it('a Caserne that takes off: over at once, and no cast on one in the air', () => {
+      const { w, b, c, cast, lost } = scene('casernevolante', ['humains', 'humains']);
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([150, b.id]);
+      w.transmute(b, 'casernevol');
+      Object.assign(b, { hp: 90000 - 150, maxHp: 90000, held: ticks(60) });
+      run(w, 3);
+      expect([lost(), c.acid]).toEqual([150, 0]);
+      c.abilityCd = 0;
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([150, 0]);
+    });
+  });
+
   it('one the Flamboiement keeps from attacking shoots out of no Fortin', () => {
     const w = field();
     const fort = w.spawn('fortin', 0, 60 * FP, 60 * FP);

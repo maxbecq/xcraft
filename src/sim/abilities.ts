@@ -764,13 +764,14 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
       t.hp = Math.max(Math.min(t.hp, 1), t.hp - idiv(t.maxHp * ab.drain!, 100));
     }
   } else if (name === 'acidedissolvant') {
-    // A torrent of acid on the enemy building nearest the point.
-    const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + halfOf(t.def as BuildingDef))).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
+    // A torrent of acid on the enemy building nearest the point; one that floats or has pulled up its roots too, standing
+    // still (Adrien 30/12, Q155: « il faut que la cible type S soit immobile »), none in the air.
+    const b = [...this.entities.values()].filter((t) => acidTarget(t) && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + (t.def.kind === 'building' ? toFp(halfOf(t.def)) : t.radius)).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
     if (!b || targetHushed(b)) return false;
     // Adrien, mail of 29/12: its armour counts for nothing, and the acid goes on by itself (acidDose).
     this.hurt(b, ab.damage!, e.owner, true);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
-    [e.acid, e.acidAt] = [b.id, this.tick + ticks(ab.repeat!)];
+    [e.acid, e.acidAt, e.acidX, e.acidY] = [b.id, this.tick + ticks(ab.repeat!), b.x, b.y];
   } else if (name === 'regenerant') {
     // One living ally, the one under the spot (équilibreur 01/12: a single target, no zone any more).
     const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
@@ -847,17 +848,21 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   return true;
 }
 
+/** What the Acide anti-structure may be cast on: a building, or a class S unit on the ground that stands still. */
+const acidTarget = (t: Entity): boolean => t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && t.x === t.px && t.y === t.py);
+
 /**
  * The Réservoir's Acide anti-structure going on (Adrien, mail of 29/12): every 2 s, 25 more of its energy (which keeps
  * coming back meanwhile) for 150 more to the building, armour or not. Over when the energy runs short, when the building
  * falls or is no enemy's any more, or at any order given to the Réservoir (commands.ts); each Réservoir its own. Over
  * too when the Réservoir falls, and under a Silence des ions, where the cast itself is refused (PROVISIONAL: he does not
- * say); no dose while it is held or frozen.
+ * say); no dose while it is held or frozen. Over as its target leaves where it stood or takes off (Adrien 30/12, Q155:
+ * an Yggdrasill that starts to walk, an Orbe plasma gone to where it redeploys, a Caserne in the air).
  */
 export function acidDose(this: World, e: Entity): void {
   const ab = ABILITIES.acidedissolvant;
   const b = this.entities.get(e.acid);
-  if (!b || b.hp <= 0 || e.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner) || this.silenced(e.x, e.y)) return void (e.acid = 0);
+  if (!b || b.hp <= 0 || e.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner) || this.silenced(e.x, e.y) || flies(b) || b.x !== e.acidX || b.y !== e.acidY) return void (e.acid = 0);
   if (this.tick < e.acidAt || e.held > 0 || e.frozen > 0) return;
   if (e.mana < toFp(ab.mana!)) return void (e.acid = 0);
   e.mana -= toFp(ab.mana!);
