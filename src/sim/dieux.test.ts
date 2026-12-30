@@ -274,8 +274,9 @@ describe('Dieux', () => {
     w.players[0].ultimates!.egyptien = full;
     const foe = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
     w.step([{ player: 0, kind: 'ability', ids: [seth.id], name: 'amonra', x: foe.x, y: foe.y }]);
-    run(w, 1);
-    expect(foe.held).toBeGreaterThan(ticks(5));
+    foe.held = ticks(5); // still there when it falls, 3 s on (Adrien 29/12)
+    run(w, 3.5);
+    expect(foe.muted).toBeGreaterThan(ticks(5));
     expect(w.players[0].ultimates!.egyptien).toBe(0);
     // Tempête de Zeus: a share of each one's full health, allies too; Jörmungand comes.
     w.players[0].ultimates!.grec = full;

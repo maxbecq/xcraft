@@ -256,7 +256,7 @@ export interface BuildingDef {
   addon?: boolean;
   /** Buildings this one can turn into, in place, through its production queue (paying the new one's cost). */
   morphs?: string[];
-  /** One per player at most (Grand Conseil). */
+  /** One per player at most (the Trône, the Centre K; the Grand Conseil till Adrien's mail of 29/12). */
   unique?: boolean;
   /** Needs `count` of these units or buildings standing, any of them (Yggdrasill protecteur: two first-rank gods). */
   requiresAny?: { of: string[]; count: number };
@@ -343,6 +343,8 @@ export interface AbilityDef {
   supply?: number;
   /** Most units it moves at once. */
   max?: number;
+  /** Seconds between the cast, which shows where it will fall, and its effect (Flamboiement d'Amon-Râ: Adrien, mail of 29/12). */
+  warn?: number;
   /** Tir d'obus (Adrien 20/12): the nearest point it may aim at (tiles), the second wave's delay (s), the shell's speed (tiles/s). */
   min?: number;
   delay?: number;
@@ -446,7 +448,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Passive effects, shown as an icon on the card (balance designer 2026-11-22); UnitDef.passives, BuildingDef.passives.
   // The Humains' three (the balancer, 2026-11-22), on the building each comes from.
   presenceechevins: { name: 'Présence des Échevins', effect: `Effet permanent : vos troupes à ${BALANCE.rules.upgrades.conseilAura.radius} cases du Conseil gagnent +${BALANCE.rules.upgrades.conseilAura.damage} d'attaque.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : chaque Grand Conseil debout fait produire toutes vos unités sauf les serfs ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite, jusqu'à ${BALANCE.rules.upgrades.grandConseilMax} % en tout.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   attaqueenfaisceau: { name: 'Attaque en faisceau', effect: `La cible reçoit 100 % des dégâts du tir. Deux faisceaux balaient ensuite chacun ${LASER_SWEEP_DEGREES}° de part et d’autre de la cible, à sa distance du tireur, dans la limite de la portée de l’arme. Chaque autre unité et chaque autre bâtiment traversés reçoivent 50 % des dégâts une seule fois ; les unités et les bâtiments alliés sont épargnés. Sur un socle volant, l’arme touche le sol et l’air ; ailleurs, le sol seulement.`, hotkey: '', cooldown: 0, duration: 0 },
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -635,7 +637,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // quarters of the buildings', shields first.
   tempetezeus: { name: 'Tempête de Zeus', effect: 'Un orage d\'éclairs 7 s sur une large zone, alliés compris, puis la foudre : la moitié de leur vie (bouclier compris, retiré d\'abord) à tout ce qui s\'y trouve encore, bâtiments compris, sans compter l\'armure.', hotkey: 'U', target: 'point', ultimate: 'grec', ...BALANCE.abilities.tempetezeus },
   /** Égyptien: the enemies of the zone blinded and held long (machines more briefly). */
-  amonra: { name: "Flamboiement d'Amon-Râ", effect: 'Les ennemis de la zone sont aveuglés et immobilisés longtemps, machines comprises.', hotkey: 'U', target: 'point', ultimate: 'egyptien', ...BALANCE.abilities.amonra },
+  amonra: { name: "Flamboiement d'Amon-Râ", effect: `Annoncé ${BALANCE.abilities.amonra.warn} s à l'avance : l'infanterie et les machines ennemies de la zone (I, IL, M, MM) sont aveuglées longtemps et ne peuvent plus attaquer ; elles se déplacent et lancent encore leurs sorts.`, hotkey: 'U', target: 'point', ultimate: 'egyptien', ...BALANCE.abilities.amonra },
   /** Apollon (notice, « Pluie de feu »): burning meteors on every enemy in a zone. */
   pluiedefeu: { name: 'Pluie de feu', effect: 'Une pluie de météores sur une zone : 2 s après, 3 à 5 vagues qui brûlent tout ce qui s\'y trouve, alliés compris, et les bâtiments en partie.', hotkey: 'F', target: 'point', ...BALANCE.abilities.pluiedefeu },
   /** Apollon (notice; XC.doc 2008 for the numbers, its zones scaled as the Tempête's): enemy infantry of the zone walks and
@@ -698,8 +700,9 @@ const BASE: Record<string, object> = {
   // Mod: grenades alchimiques, 30 (20 against living targets: nearly all units), +10 here against buildings.
   phalangiste: { kind: 'unit', name: 'Phalange', radius: 0.4, requires: { forge: 1 }, ability: 'napalm', faction: 'humains', hotkey: 'P' },
   conseil: { kind: 'building', name: 'Conseil des Échevins', size: 4, passives: ['presenceechevins'], trains: ['serf'], dropoff: true, morphs: ['grandconseil'], abilities: ['refuge'], faction: 'humains', hotkey: 'C' },
-  // Notice: « Grand Conseil », the one planning office: while it stands, every unit is produced faster.
-  grandconseil: { kind: 'building', name: 'Grand Conseil', size: 4, passives: ['presenceechevins', 'planificationindustrielle'], trains: ['serf'], dropoff: true, morphOnly: true, unique: true, abilities: ['refuge'], requires: { caserne: 1 }, requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'G' },
+  // Notice: « Grand Conseil », the planning office: while it stands, every unit is produced faster. Several allowed, their
+  // Planification adding up (Adrien, mail of 29/12).
+  grandconseil: { kind: 'building', name: 'Grand Conseil', size: 4, passives: ['presenceechevins', 'planificationindustrielle'], trains: ['serf'], dropoff: true, morphOnly: true, abilities: ['refuge'], requires: { caserne: 1 }, requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'G' },
   grenier: { kind: 'building', name: 'Grenier', size: 2, morphs: ['silo'], faction: 'humains', hotkey: 'G' },
   // The balancer (2026-11-22): each Grenier may become a Grenier à silo, no research needed: +200 HP, +5 supply.
   silo: { kind: 'building', name: 'Grenier à silo', size: 2, morphOnly: true, faction: 'humains', hotkey: 'S' },

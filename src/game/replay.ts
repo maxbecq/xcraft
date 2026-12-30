@@ -259,6 +259,8 @@ export function parseReplay(text: string): Replay | string {
 //     The Réservoir de substances at 370 HP and 1 of armour, its shot whole over a radius of 2, allies too, a puddle of
 //     acid left 3 s (provisional, Q135 and Q136); its Acide anti-structure at 25 of energy for 150, armour ignored, again
 //     every 2 s till an order or the energy's end.
+//     Several Grands Conseils, their Planification adding up to 50 % (provisional, Q139: 10 % each). The Flamboiement
+//     d'Amon-Râ falls 3 s after its cast, radius 6, on I, IL, M and MM only: no attack, but they move and cast.
 export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

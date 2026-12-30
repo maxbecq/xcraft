@@ -5,7 +5,7 @@ import { noRegen } from './noregen';
 import { createMatch } from './setup';
 import type { World } from './world';
 
-// Adrien's mail of 29/12 (« XCRAFT MaJ Humains »), first batch: the plain numbers and rules.
+// Adrien's mail of 29/12 (« XCRAFT MaJ Humains »).
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
 };
@@ -17,7 +17,7 @@ const field = (factions: [string, string] = ['humains', 'isdaris']) => {
   return w;
 };
 
-describe('Adrien 29/12, first batch', () => {
+describe('Adrien 29/12', () => {
   it('Alchimisterie 2200, Grande Alchimisterie 2400 in 60 s, Métallurgie 2800', () => {
     expect((DEFS.alchimisterie as BuildingDef).hp).toBe(2200);
     expect(DEFS.grandealchimisterie).toMatchObject({ hp: 2400, buildTime: 60 });
@@ -184,5 +184,52 @@ describe('Adrien 29/12, first batch', () => {
     expect(90000 - b.hp).toBe(900);
     run(w, 2);
     expect(90000 - b.hp).toBe(1200);
+  });
+
+  it('several Grands Conseils, their Planification industrielle adding up to 50 % at most, never for the Serfs', () => {
+    expect((DEFS.grandconseil as BuildingDef).unique).toBeFalsy();
+    const w = field();
+    const caserne = w.spawn('caserne', 0, 30 * FP, 30 * FP);
+    const base = ticks((DEFS.auxiliaire as UnitDef).buildTime);
+    const time = () => w.trainTime(caserne, 'auxiliaire');
+    expect(time()).toBe(base);
+    const councils: { hp: number }[] = [];
+    for (const [n, speed] of [[1, 110], [2, 120], [5, 150], [7, 150]] as const) {
+      while (councils.length < n) councils.push(w.spawn('grandconseil', 0, (40 + 6 * councils.length) * FP, 50 * FP));
+      expect(time(), `${n}`).toBe(Math.floor((base * 100) / speed));
+    }
+    expect(w.trainTime(councils[0] as never, 'serf')).toBe(ticks((DEFS.serf as UnitDef).buildTime));
+    expect(w.lacks(0, 'grandconseil')).not.toBe('Un seul par joueur.');
+  });
+
+  it('the Flamboiement d\'Amon-Râ: announced 3 s ahead, radius 6; I, IL, M and MM only; they move and cast but no longer attack', () => {
+    expect(ABILITIES.amonra).toMatchObject({ radius: 6, warn: 3, duration: 15 });
+    const w = field(['dieux', 'humains']);
+    const seth = w.spawn('seth', 0, 30 * FP, 60 * FP);
+    w.players[0].ultimates = { egyptien: 1 << 30 } as never;
+    const [man, tank, tower, out] = [w.spawn('legionnaire', 1, 40 * FP, 60 * FP), w.spawn('pegase', 1, 40 * FP, 65 * FP), w.spawn('casernevol', 1, 40 * FP, 56 * FP), w.spawn('legionnaire', 1, 40 * FP, 67 * FP)];
+    // Seth's own blows kept quiet, and they where they stand till it falls.
+    seth.frozen = ticks(60);
+    for (const u of [man, tank, tower, out]) u.held = ticks(3.1);
+    out.frozen = ticks(60); // spared, its own gun kept quiet: only the dazzled are counted
+    expect(w.castAt(seth, 'amonra', 40 * FP, 60 * FP)).not.toBe(false);
+    expect(w.flares).toHaveLength(1);
+    run(w, 2.5);
+    expect(man.muted).toBe(0);
+    run(w, 0.7);
+    expect(w.flares).toHaveLength(0);
+    expect([man.muted > ticks(14), tank.muted > ticks(14)]).toEqual([true, true]);
+    // A class S unit (the flying Caserne) and who stands past the radius of 6: spared.
+    expect([tower.muted, out.muted]).toEqual([0, 0]);
+    // Not held: it walks where it is told, and deals no blow meanwhile.
+    expect(man.held).toBe(0);
+    const [x, hp] = [man.x, seth.hp];
+    w.step([{ player: 1, kind: 'attack', ids: [man.id], x: seth.x, y: seth.y }]);
+    run(w, 8);
+    expect(man.x).toBeLessThan(x - FP);
+    expect(seth.hp).toBe(hp);
+    // Once it is over they strike again.
+    run(w, 12);
+    expect(seth.hp).toBeLessThan(hp);
   });
 });

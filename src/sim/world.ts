@@ -567,6 +567,8 @@ export class World {
   homings: { id: number; at: number }[] = [];
   /** Tempêtes de Zeus brewing (équilibreur 05/12): the bolts fall at tick `at`, `damage` and `building` percent. */
   zeus: { owner: number; x: number; y: number; r: number; damage: number; building: number; at: number }[] = [];
+  /** Flamboiements d'Amon-Râ announced (Adrien, mail of 29/12): they fall at tick `at`. */
+  flares: { owner: number; x: number; y: number; r: number; at: number }[] = [];
   /** Ultimate spells still at work (équilibreur 05/12): the Temple charges that mythology again only once over, at
    * `until` or when the avatar `id` has left the field. */
   ultis: { owner: number; m: Mythology; until: number; id?: number }[] = [];
@@ -855,6 +857,8 @@ export class World {
     this.homeward();
     for (const z of this.zeus) if (z.at <= this.tick) this.zeusStrike(z);
     this.zeus = this.zeus.filter((z) => z.at > this.tick);
+    for (const f of this.flares) if (f.at <= this.tick) this.amonRaFlare(f);
+    this.flares = this.flares.filter((f) => f.at > this.tick);
     this.ultis = this.ultis.filter((u) => u.until > this.tick && (u.id === undefined || (this.entities.get(u.id)?.hp ?? 0) > 0));
     this.chargeUltimates();
     this.storms = this.storms.filter((z) => z.until > this.tick);

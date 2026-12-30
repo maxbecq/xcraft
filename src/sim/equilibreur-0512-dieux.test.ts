@@ -334,15 +334,20 @@ describe('équilibreur 05/12, Dieux', () => {
     expect([away.hp, away.shield]).toEqual(awayHp);
   });
 
-  it('Amon-Râ holds the machines as long as the living', () => {
+  it('Amon-Râ disarms the machines as long as the living, 3 s after its cast (Adrien 29/12)', () => {
     const w = createMatch(['dieux', 'humains']);
     const seth = w.spawn('seth', 0, 30 * FP, 30 * FP);
     w.players[0].ultimates = { egyptien: 1 << 30 };
     const man = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
     const tank = w.spawn('pegase', 1, 34 * FP, 32 * FP);
+    man.frozen = tank.frozen = ticks(60);
     w.castAt(seth, 'amonra', 34 * FP, 31 * FP);
-    expect(tank.held).toBe(man.held);
-    expect(tank.held).toBeGreaterThan(0);
+    run(w, 2.8);
+    expect([man.muted, tank.muted]).toEqual([0, 0]);
+    run(w, 0.4);
+    expect(tank.muted).toBe(man.muted);
+    expect(tank.muted).toBeGreaterThan(ticks(14));
+    expect([man.held, tank.held]).toEqual([0, 0]);
   });
 
   it('the Temple primordial charges an ultimate again only once its effect is over (Jörmungand gone)', () => {

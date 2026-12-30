@@ -297,8 +297,10 @@ describe('audit gaps', () => {
     run(w, 1);
     expect(w.sees(1, seth)).toBe(true);
     w.castAt(seth, 'amonra', aux.x, aux.y);
-    expect(aux.held).toBeGreaterThan(0);
-    expect(aux.blind).toBe(aux.held);
+    run(w, 3.1); // announced 3 s ahead (Adrien 29/12)
+    expect(aux.muted).toBeGreaterThan(0);
+    expect(aux.blind).toBe(aux.muted);
+    expect(aux.held).toBe(0);
     run(w, 1);
     expect(w.sees(1, seth)).toBe(false);
   });

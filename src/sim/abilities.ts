@@ -364,6 +364,20 @@ export function zeusStrike(this: World, z: World['zeus'][number]): void {
   }
 }
 
+/**
+ * The Flamboiement d'Amon-Râ falls (Adrien, mail of 29/12, over the équilibreur's 05/12): the enemy units of class I, IL,
+ * M or MM in the zone can no longer attack for its length (`muted`); they still move and cast. Still blinded: he does
+ * not say (question put to him). Who left the zone meanwhile is spared.
+ */
+export function amonRaFlare(this: World, f: World['flares'][number]): void {
+  const ab = ABILITIES.amonra;
+  for (const t of this.entities.values()) {
+    if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || !this.hostile(t.owner, f.owner) || !['BL', 'BA', 'M', 'MM'].includes(clsOf(t))) continue;
+    if (dist(t.x, t.y, f.x, f.y) <= f.r) t.muted = t.blind = Math.max(t.muted, ticks(ab.duration));
+  }
+  this.casts.push({ kind: 'amonra', x: f.x, y: f.y });
+}
+
 /** An aimed ability, the caster in range of (x, y). False when there is nothing there to use it on. */
 /** A point aimed at, kept on the map, half a tile inside its edge (a flyer sent off it went unseen, a beacon off it blocked a tile of another row). */
 export function onMap(map: { width: number; height: number }, x: number, y: number): [number, number] {
@@ -606,9 +620,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.zeus.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, at: this.tick + ticks(ab.duration) });
     this.ultis.push({ owner: e.owner, m: 'grec', until: this.tick + ticks(ab.duration) });
   } else if (name === 'amonra') {
-    // Blinded and held where they stand, machines as long (équilibreur 05/12); the Temple waits for it to end.
-    for (const t of near((t) => this.hostile(t.owner, e.owner))) t.held = t.blind = Math.max(t.held, ticks(ab.duration));
-    this.ultis.push({ owner: e.owner, m: 'egyptien', until: this.tick + ticks(ab.duration) });
+    // Adrien, mail of 29/12: shown 3 s ahead, as the Tempête de Zeus (World.flares, amonRaFlare); the Temple waits for it to end.
+    this.flares.push({ owner: e.owner, x, y, r: toFp(ab.radius!), at: this.tick + ticks(ab.warn!) });
+    this.ultis.push({ owner: e.owner, m: 'egyptien', until: this.tick + ticks(ab.warn! + ab.duration) });
   } else if (name === 'enraciner' || name === 'ancrer') {
     // Back into its own form at the point, where the ground allows; it fights again a few seconds later.
     if (e.charm || e.seizedLeft) {

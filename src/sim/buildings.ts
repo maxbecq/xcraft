@@ -483,6 +483,9 @@ export function levelOffer(this: World, g: Entity): { cost: Cost; seconds: numbe
   return { cost: { minerals: cut(cost.minerals), energy: cut(cost.energy) }, seconds: cut(seconds) };
 }
 
+/** What plans the Humains' production (Planification industrielle): each Grand Conseil. */
+const PLANNERS = ['grandconseil'];
+
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
 export function trainTime(this: World, b: Entity, type: string): number {
   // One ordered keeps its time, as its price: an Antre raised or lost meanwhile changes neither, nor its bar.
@@ -496,9 +499,13 @@ export function trainTime(this: World, b: Entity, type: string): number {
   if (b.type === 'supreme') speedup += BALANCE.rules.z.supremeSpeedup;
   const time = idiv(t * (100 - speedup), 100);
   // Planification industrielle (the balancer, 2026-11-22): while a Grand Conseil stands, every unit but the Serf is made
-  // 10 % faster (its speed, so its time divided by 1.1).
-  const planned = type !== 'serf' && [...this.entities.values()].some((g) => g.owner === b.owner && g.type === 'grandconseil' && g.buildLeft === 0);
-  return planned ? idiv(time * 100, 100 + BALANCE.rules.upgrades.grandConseilSpeedup) : time;
+  // 10 % faster (its speed, so its time divided by 1.1). Adrien, mail of 29/12: several Grands Conseils add up, to 50 % at
+  // most. PROVISIONAL (Q139): 10 % each, so five of them at most count.
+  if (type === 'serf') return time;
+  const U = BALANCE.rules.upgrades;
+  let councils = 0;
+  for (const g of this.entities.values()) if (g.owner === b.owner && PLANNERS.includes(g.type) && g.buildLeft === 0 && g.hp > 0) councils++;
+  return councils ? idiv(time * 100, 100 + Math.min(U.grandConseilMax, councils * U.grandConseilSpeedup)) : time;
 }
 
 /** What a site does once it stands finished, however it got there (built, or at once in Bac à sable: World.hurry). */
