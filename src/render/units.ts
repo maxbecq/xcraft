@@ -1074,7 +1074,7 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * The Cadavre réanimé shambles (tools/meshy/zombiewalk.py at k 1.7, drawn 0.72 × 1.65; the user 21/12: « plus lente et
  * proche de celle d'un zombie »): its loop covers 1.63, played as if 2.6 (the user 22/12: « baisser la vitesse d'animation »),
  * about 1.1 loops a second where the Serf's walk ran 2.6: slower than the ground, its feet slide a little, accepted. */
-const CLIP_STRIDE: Record<string, number> = { titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48, cadavre: 2.6, phalangiste: 1.4 };
+const CLIP_STRIDE: Record<string, number> = { titan: 2.32, creature: 1.4, cuve: 1.167, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48, cadavre: 2.6, phalangiste: 1.4 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -2183,6 +2183,9 @@ export class EntityRenderer {
     // A character's hand weapon (models.ts arm): its point, a staff's crystal, a gun's barrel; empty-handed (the
     // Alchimiste throwing its flasks), its right hand.
     // The Char Pégase's cannon (tools/meshy/engins612.mjs canon), else a turret's: its mouth.
+    // The Réservoir's cannon, a bone of its skeleton laid along its bore (marche.py: its mouth 0.601 up its length).
+    const bore = v?.type === 'cuve' ? v.model.getObjectByName('canon') : undefined;
+    if (bore) return bore.localToWorld(new Vector3(0, 0.601, 0));
     const gun = v?.model.getObjectByName('zcanon') ?? v?.model.getObjectByName('zturret');
     if (gun && Array.isArray(gun.userData.tip)) return gun.localToWorld(new Vector3().fromArray(gun.userData.tip as number[]));
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye; the Drone
@@ -10272,8 +10275,9 @@ const STRIKES: Record<string, Strike> = {
 // Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's crossed fists thrust
 // home at his foe (frame 65 of 72, tools/meshy/osirisattaque.py; the user 16/12: « Maintenant un geste d'attaque. »)
 // the Alchimiste's flask as his arm reaches the top of its throw (0.78 s of 2.29, VIAL_THROW's own mark; the user 30/12:
-// « L'animation de jet de la fiole n'est pas synchronisée avec le geste de la main »)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.9, alchimiste: 0.34 };
+// « L'animation de jet de la fiole n'est pas synchronisée avec le geste de la main »); the Réservoir's cannon kicks back
+// on its mount at 0.3 of its clip (sources-3d marche.py)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.9, alchimiste: 0.34, cuve: 0.3 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 // The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)

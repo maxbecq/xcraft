@@ -16,7 +16,7 @@ export const OFFER_KEY = 'xcraft.hdoffer';
  * (same image, same UVs): tools/hd/build.py. A model redone or repainted needs its file made again, or its type taken out
  * (the Belluaire on his raptor has no 2K source). */
 const HD_TYPES = [
-  'alchimisterie', 'caserne', 'creaturium', 'cuve', 'forge', 'fortin', 'grandealchimisterie', 'grenier', 'metallurgie', 'mine', 'tour',
+  'alchimisterie', 'caserne', 'creaturium', 'forge', 'fortin', 'grandealchimisterie', 'grenier', 'metallurgie', 'mine', 'tour',
   'alchimiste', 'allosaure', 'ankylosaure', 'auxiliaire', 'bourdon', 'legionnaire', 'minealchimique', 'minechimique', 'pegase',
   'phalangiste', 'plesiosaure', 'scarabee', 'serf', 'soigneur', 'cristal', 'scutum',
   // neutral: the mineral fields' and energy wells' rock (Blender bakes, tools/blender/models.py rock_texture)

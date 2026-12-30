@@ -316,6 +316,10 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // tools/meshy/belluaire-raptor.mjs shrank the rider in the model, this height grows them both back); radius unchanged.
   belluaire: { height: 1.86 },
   creature: { height: 0.45 }, // four legs, rigged in Blender (tools/meshy/quadruped.py)
+  // The Réservoir de Substance of 727 (board C, the user 30/12: « Affût relevé », « Marche complète »): an armoured beast
+  // drawing a long cart, its cannon on a raised mount and the vat behind; the beast rigged by hand as the Créature, the
+  // cart, its wheels and its cannon on bones of their own, drawn at the size it was modelled (its height in the file)
+  cuve: { height: 1.185 },
   assassin: { height: 0.9 },
   // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
   // view, the user, 04/12), rigged as a feline in Blender (tools/meshy/lion.py): a stalking walk, sat at rest as on its board.
@@ -487,7 +491,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
   'octopode', 'mastodonte', 'supreme',
   // and with Rodin (fal) or Tripo: the last Blender sketches
-  'intelligence', 'assimilateur', 'plateforme', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'minechimique', 'grandealchimisterie', 'casernevolante', 'scarabee', 'cuve', 'minealchimique',
+  'intelligence', 'assimilateur', 'plateforme', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'minechimique', 'grandealchimisterie', 'casernevolante', 'scarabee', 'minealchimique',
   // the Dirigeable, a zeppelin built in Blender (tools/meshy/dirigeable.py): it wore the Bourdon's model, larger, and was taken for it
   'dirigeable',
   // Human civic buildings, Rodin Low Poly from their OpenAI boards: the Grenier à silo (it wore the Grenier's model,
