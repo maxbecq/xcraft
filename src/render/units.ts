@@ -1475,7 +1475,7 @@ const PART = new Box3();
 const PRECISE_VERTS = 600;
 const VERT = new Vector3();
 /** How far a god's tree's roots go from its middle, in tiles. */
-const ROOTS: Record<string, number | undefined> = { branche: 0.7, protecteur: 0.6, furieux: 0.95 };
+const ROOTS: Record<string, number | undefined> = { branche: 0.7, protecteur: 0.95, furieux: 0.95 };
 /** How high a building's flames burn against the others' (the user 29/12: the Émetteur's family « beaucoup plus grosses », « pas de flamme pour l'orbe »); the modules' (foot.ts BODIES) twice as high (he picked it the same day), three narrow ones two tiles wide no higher than the Totem's (« A pour l'assembleur inférieur, B pour les autres »). */
 const FLAMES: Record<string, number | undefined> = { emetteur: 2.2, pylonesanglant: 2.2, deflecteur: 2.2, orbe: 0, modobservatoire: 1, modpyramide: 1, modautel: 1 };
 /** The modules' fires as they were on 2 by 2 tiles, before the ones they are drawn on (backlog 698). */

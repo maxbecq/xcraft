@@ -336,9 +336,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
 /** The planted Yggdrasills: centred on their socle (the user, 04/12: the selection ring sat off it), not on the box their leaning crown widens. */
-const PLANTED = new Set(['protecteur', 'furieux']); // (the Branche, track B 23/12: no socle, built on its trunk's axis, its root tips under the ground)
+const PLANTED = new Set(['furieux']); // (the Branche, track B 23/12: no socle, built on its trunk's axis, its root tips under the ground; the Protecteur of 589 as well, the user 30/12)
 /** Their pale marble socle, lit full by the sun, bloomed into a halo (the user, 04/12; the Furieux's too, the same evening): toned down, the trunk and boughs left as they are. */
-const SOCLE_DIM = new Set(['protecteur', 'furieux']);
+const SOCLE_DIM = new Set(['furieux']);
 
 /** Moves a planted Yggdrasill so the middle of its socle's foot (the model's lowest 0.1) stands on the origin. */
 function plantedFoot(scene: Object3D): void {
@@ -2424,7 +2424,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'modrelais') liftBeam(gltf.scene);
           // after fableLights, which would light its leaves
           // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)
-          if (YGG.includes(type) && !type.startsWith('branche')) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
+          // (and the planted Protecteur of 589, option A: its own tiers of leaves, its four rune stones in its mesh)
+          if (type === 'protecteur') ownLeaves(gltf.scene, 'branche_feuilles');
+          else if (YGG.includes(type) && !type.startsWith('branche')) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
           else if (type.startsWith('branche')) {
             ownLeaves(gltf.scene, 'branche_feuilles'); // they grow with the tree (grow.ts)
             await loadBaked();
@@ -2432,7 +2434,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           }
           if (type.startsWith('furieux')) furieuxEyes(gltf.scene);
           // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
-          if (type.startsWith('protecteur')) runeRing(gltf.scene);
+          if (type === 'protecteurmob') runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
           if (type === 'thor') hammerHead(gltf.scene);
           if (type === 'apollon') gltf.scene.traverse((o) => o instanceof Mesh && (o.material as Material).name === 'bouclier' && sunShield(o));
@@ -3285,6 +3287,8 @@ const SOBER: Record<string, Sober> = {
   // the walking one's (the vigie 23/12: the wood and hands lightened as the planted tree took the walker's place)
   branche: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.75, 0.8] } },
   branchemob: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.82, 0.9], branche_feuilles: [0.75, 0.8] } },
+  // the planted Protecteur of 589, the Branche's make: toned as the planted Branche
+  protecteur: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.75, 0.8] } },
   // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
   fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
