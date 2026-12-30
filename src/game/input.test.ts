@@ -1,7 +1,10 @@
-import { Bone, Box3, BufferAttribute, Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
+// @ts-expect-error node types are not in the app's tsconfig
+import { readFileSync } from 'node:fs';
+import { Bone, Box3, BufferAttribute, Group, Matrix4, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { createMap, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BakedBones, readBaked } from '../render/bakedbones';
 import type { Entity } from '../sim/world';
 import { Input } from './input';
 
@@ -432,6 +435,30 @@ describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225,
     expect(c.x).toBeCloseTo(14);
     expect(c.z).toBeCloseTo(28);
   });
+});
+
+it('catches the walking Branche by its box at rest: its bones are bare matrices', () => {
+  const skin = new SkinnedMesh(new BoxGeometry(2, 3, 2).translate(0, 1.5, 0), new MeshBasicMaterial());
+  skin.bind(new BakedBones(readBaked(new Uint8Array(readFileSync('public/models/branche-clips.bin')).buffer)), new Matrix4());
+  skin.bindMode = 'detached';
+  const root = new Group();
+  root.position.set(14, 0, 28);
+  root.add(skin);
+  root.updateMatrixWorld(true);
+  expect((bare({}).modelBox(root) as Box3).getCenter(new Vector3()).toArray()).toEqual([14, 1.5, 28]);
+});
+
+it('still catches a Z machine by its bones, plain nodes and no Bone (models.ts rigidSkin)', () => {
+  const node = new Group();
+  node.position.set(0, 2, 0);
+  const skin = new SkinnedMesh(new BoxGeometry(9, 9, 9), new MeshBasicMaterial());
+  const root = new Group();
+  root.add(node, skin);
+  skin.bind(new Skeleton([node as unknown as Bone]));
+  root.updateMatrixWorld(true);
+  const box = bare({}).modelBox(root) as Box3;
+  expect(box.getCenter(new Vector3()).y).toBeCloseTo(2);
+  expect(box.getSize(new Vector3()).x).toBeLessThan(2); // the bone's pad, not the 9 of its geometry
 });
 
 describe('the catch box of a shape-keyed body (the Drakes, the user 11/12)', () => {
