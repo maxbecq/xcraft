@@ -357,7 +357,7 @@ describe('export pour le jeu (format 3)', () => {
       expect(unplayable(out as MapFile)).toBe(unplayable(def));
     }, 120_000);
   }
-  it('les dix-huit cartes du jeu passent toutes, sauf Thermes, en miroir, et Ville de nuit, à rampes en biais', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([18, 16]));
+  it('les vingt cartes du jeu (les deux de l’essai 726 comprises) passent toutes, sauf Thermes, en miroir, et Ville de nuit, à rampes en biais', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([20, 18]));
   it('Ville de nuit : refusée avec son message, pas ouverte à moitié', () => expect(() => fromGameFile(MAPS['ville-nuit'])).toThrow(/rampes en biais/));
   it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
     const f = fromGameFile(MAPS['quatre-contre-quatre']);

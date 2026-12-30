@@ -89,6 +89,11 @@ const FROZEN: Record<string, number> = {
   'quatre-contre-quatre//8': 948880613,
   'thermes//1': 3377631810,
   'thermes//2': 3377631810,
+  // the art direction trial's two maps (backlog 726)
+  'essai-crepuscule//1': 3841965037,
+  'essai-crepuscule//2': 3841965037,
+  'essai-nuit//1': 3841965037,
+  'essai-nuit//2': 3841965037,
 };
 
 describe('map grids', () => {

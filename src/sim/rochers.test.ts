@@ -110,7 +110,7 @@ describe('the scenery’s big stones stop what walks', () => {
       const other = buildMap(m, n, m.biome === 'desert' ? 'lune' : 'desert');
       expect(other.level, m.id).toEqual(flat.level);
     }
-    expect(maps.filter((m) => m.terrain.some((s) => 'notch' in s && s.notch))).toHaveLength(7);
+    expect(maps.filter((m) => m.terrain.some((s) => 'notch' in s && s.notch))).toHaveLength(9); // the art direction trial's two maps among them (backlog 726)
     // The first extractor of a game recorded on 0.9.301.
     const well = (r: Replay) => [...createMatch(r.factions, undefined, replayMap(r), r.biome).entities.values()].some((e) => e.type === 'puits' && e.tx === 51 && e.ty === 13);
     expect(well(old('l-anneau'))).toBe(true);
