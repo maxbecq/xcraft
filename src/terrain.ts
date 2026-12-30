@@ -575,6 +575,18 @@ export function groundTriangles(map: GameMap, x: number, y: number): Vector3[][]
   return cut < 0 ? [[v[0], v[1], v[2]], [v[0], v[2], v[3]]] : [[v[(cut + 1) % 4], v[(cut + 2) % 4], v[(cut + 3) % 4]]];
 }
 
+/** The same on a map drawn with its border (withBorder), in `map`'s own tiles: a tile of the map's or of its border's; none in a chasm. */
+export function drawnTriangles(map: GameMap, x: number, y: number): Vector3[][] {
+  const by = map.border?.width ?? 0;
+  const whole = by ? withBorder(map) : map;
+  const [X, Y] = [x + by, y + by];
+  if (!tileAt(whole, X, Y) || whole.chasm?.[Y * whole.width + X]) return [];
+  noiseOff = by || (innerOf(map)?.by ?? 0);
+  const t = groundTriangles(whole, X, Y);
+  noiseOff = 0;
+  return by ? t.map((tri) => tri.map((p) => new Vector3(p.x - by, p.y, p.z - by))) : t;
+}
+
 const landedOf = new WeakMap<GameMap, GameMap>();
 /**
  * The map as drawn where the chasms' floor is land (Biome.chasm.land): its chasms plain ground a level under the lowest,
@@ -2042,10 +2054,10 @@ function drawnLevel(map: GameMap, x: number, y: number): number {
  * its place and its height, so their banks run straight and plumb along the tiles' edges, faced with masonry by
  * render/sanctuary.ts.
  */
-function byBasin(vx: number, vz: number): boolean {
-  if (!B.sanctuary || !leanMap.chasm) return false;
-  const w = leanMap.width;
-  for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (x >= 0 && y >= 0 && x < w && y < leanMap.height && leanMap.chasm[y * w + x]) return true;
+function byBasin(vx: number, vz: number, m = leanMap): boolean {
+  if (!B.sanctuary || !m.chasm) return false;
+  const w = m.width;
+  for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (x >= 0 && y >= 0 && x < w && y < m.height && m.chasm[y * w + x]) return true;
   return false;
 }
 
@@ -2159,9 +2171,10 @@ function lipAt(vx: number, vz: number): [number, number, number] {
  * the lip looks worn round instead of cut. Same rules as rimShift (none in the city, at the map's edge, by ramps).
  */
 function rimDrop(vx: number, vz: number, m = leanMap): number {
-  if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height || byBasin(vx, vz)) return 0;
+  if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height || byBasin(vx, vz, m)) return 0;
   for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (m.ramp[y * m.width + x]) return 0;
-  const n = noise(vx, vz, 4, 71);
+  const by = B.sanctuary && !noiseOff ? innerOf(m)?.by ?? 0 : 0; // (asked of a map with its border, not while it is drawn)
+  const n = noise(vx - by, vz - by, 4, 71);
   // Volcano: worn all along the edge by a broad noise, sharp in places, rounder elsewhere (see Biome.cliff).
   const t = B.cliff ? Math.min(1, Math.max(0, (noise(vx, vz, 5, 89) - 0.55) / 0.25)) : Math.min(1, Math.max(0, (n - 0.42) / 0.25));
   if (B.mixed) return 0.42 + t * 0.1; // the violet gardens: worn round all along, as on the mock-ups
@@ -3377,7 +3390,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     for (let i = 0; i < p.count; i++) if (outDist(map, p.getX(i), p.getZ(i)) > 0) { const [a, b] = lavaSlide(map, p.getX(i), p.getZ(i)); uv.setXY(i, uv.getX(i) + a / 5, uv.getY(i) + b / 5); }
   }
   // Beyond the land, a plain black sheet, so the background never shows.
-  const sheet = new Mesh(new PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: B.chasm.void ?? 0x000000, toneMapped: false }));
+  const sheet = new Mesh(new PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: B.chasm.void ?? 0x000000, toneMapped: false, fog: !B.sanctuary }) /* (its haze stood paler than the land's end) */);
   // Under a natural bridge's flanks too (Les Ponts), so it does not cut them off before they fade into the dark.
   const bridges = !!B.chasm.void && !!map.arch?.includes(1) && !B.space;
   sheet.position.set(map.width / 2, Math.min(-6, -B.chasm.depth * LEVEL_HEIGHT - 0.5, bridges ? -WING_DEPTH - 0.5 : 0), map.height / 2);
@@ -3537,7 +3550,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
     prev?.call(mat, shader, r);
     shader.uniforms.fogMap = { value: map.border ? borderFogOf(map) : fog };
     const pad = map.border?.width ?? 0;
-    shader.uniforms.edgeFade = { value: new Vector2(...(map.border ? [map.border.width, map.border.width + FAR_OUT] as const : lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) }; // (a border, and the land beyond it, as lit as the map)
+    shader.uniforms.edgeFade = { value: new Vector2(...(map.border ? [map.border.width * (B.sanctuary ? 0.4 : 1), map.border.width + FAR_OUT] as const : lavaFlows(map) ? RIVER_FADE : [2, 4] as const)) }; // (a border, and the land beyond it, as lit as the map; the sanctuary's sinks slowly into its night, no line where it ends)
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')

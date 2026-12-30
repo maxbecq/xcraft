@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
-import { fogMaterial } from '../terrain';
+import { fogMaterial, withBorder } from '../terrain';
 import { Footing, rootSpots, TREE_ASPECT } from './footing';
 import { gate as seenThrough } from './xray';
 import { gatewaysOf, walkedTiles } from '../gateways';
@@ -11,7 +11,7 @@ import { sanctuaryPatches, sceneryFog } from './scenery-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { YAW } from '../camera';
+import { PITCH, YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
 import { alive, basin, churning, falling, ofLife } from './waterlife';
@@ -31,6 +31,9 @@ import { KeptTexture } from './kept';
  */
 const CEILING = 7.7;
 
+/** How far behind it, along each of the map's axes, a piece a unit tall hides the ground from the camera. */
+const HIDDEN = Math.cos(YAW) / Math.tan(PITCH);
+
 export class Sanctuary {
   readonly root = new Object3D();
   readonly sceneryVision: (vision: Uint8Array) => Uint8Array;
@@ -46,10 +49,23 @@ export class Sanctuary {
   /** The flames' clock (render/ownfire.ts). */
   private readonly fireTime = { value: 0 };
 
-  constructor(map: GameMap, fog: DataTexture, floorY: number) {
+  /** `band`: `map` is a map with its border round it (terrain.ts withBorder), that wide: the border's scenery alone, sown as
+   *  the map's own and set back in the map's own tiles, nothing of it laid on the map or standing in front of it. */
+  constructor(map: GameMap, fog: DataTexture, floorY: number, band = 0, fogOf = map) {
     this.root.userData.noPick = true;
+    this.root.position.set(-band, 0, -band);
     const W = map.width;
     const H = map.height;
+    /** Whether a tile is this drawing's to dress: the map's, or its border's. */
+    const mine = (x: number, y: number) => !band || x < band || y < band || x >= W - band || y >= H - band;
+    /** How far a border's point is from the map; no matter on the map itself. */
+    const outBy = (x: number, z: number) => (band ? Math.hypot(Math.max(band - x, 0, x - W + band), Math.max(band - z, 0, z - H + band)) : Infinity);
+    /** Whether a border's piece `tall` high would hide some of the map from the camera, which looks from the south-east. */
+    const hides = (x: number, z: number, tall: number) => {
+      const s = Math.max(x - W + band, z - H + band, 0);
+      const [px, pz] = [x - s - 0.01, z - s - 0.01];
+      return band > 0 && s >= 0 && px >= band && pz >= band && px < W - band && pz < H - band && (tall + h(x, z) - h(px, pz)) * HIDDEN > s;
+    };
     const rand = rng(2468);
     const chasm = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.chasm?.[y * W + x];
     const level = (x: number, y: number) => tileAt(map, x, y)?.level ?? -1;
@@ -57,7 +73,7 @@ export class Sanctuary {
     const h = (x: number, z: number) => heightAt(map, x, z);
 
     // Off the ways: no body walks there (gateways.ts). Pieces stand on the rims as drawn, not on the tiles' square edges.
-    const walked = walkedTiles(map);
+    const walked = band ? borderWays(map, band) : walkedTiles(map);
     const footing = new Footing(map, walked);
     /** A piece with nowhere to stand is not built, its draws made all the same: the scenery after it stays where it is. */
     let left = false;
@@ -69,12 +85,13 @@ export class Sanctuary {
     const stand = (x: number, z: number, r: number, build: (x: number, z: number) => void) => {
       const at = footing.settle(x, z, r);
       const before = left;
-      left ||= !at;
+      left ||= !at || hides(...at, 1);
       build(...(at ?? [x, z]));
       left = before;
     };
     /** Lays a flat patch `size` wide on the ground at height `y`, cut along the rim where it would run out over the void. */
     const lay = (mat: Material, size: number, x: number, z: number, y: number, ry: number) => {
+      if (outBy(x, z) < size * 0.71) return;
       const cut = footing.sheet(size, x, z, y, ry);
       if (cut) b.add(cut, mat, 0, y, 0);
       else b.add(new PlaneGeometry(size, size), mat, x, y, z, ry, -Math.PI / 2);
@@ -82,7 +99,7 @@ export class Sanctuary {
 
     const b = kept(new Batch());
     /** The scenery tall enough to hide units on the ways (the shrine, the colonnades): seen through as a gateway is. */
-    const hiding = kept(new Batch());
+    const hiding = band ? b : kept(new Batch()); // (behind a border's, no one)
     /** Where pillar() builds: the colonnades' go to `hiding`. */
     let into = b;
     // Dressed blocks painted (public/textures/sanctuaire-blocs.jpg, cut from a Codex picture), with their relief.
@@ -156,7 +173,7 @@ export class Sanctuary {
     // --- the ground nobody can reach: ruined temples, statues, giant stumps and their roots
     const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
     const patches = [...sanctuaryPatches(map, walked)];
-    this.sceneryVision = sceneryFog(map, walked, patches);
+    this.sceneryVision = band ? (vision) => vision : sceneryFog(map, walked, patches);
     /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
     const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number; depth: Map<number, number> }[] = [];
     /** Rooms kept clear of the scatter (x0, z0, x1, z1): the basins. */
@@ -166,7 +183,7 @@ export class Sanctuary {
     /** Raised basins to fill once the water's material is made: centre, width (0: not built), depth, lily pads. */
     const tanks: [number, number, number, number, number][] = [];
     let raised = 0;
-    let big = 0;
+    let big = band ? W >> 4 : 0; // (a border begins its turn elsewhere, by the map's size: no two maps' corners alike)
     /** Work for the buildings that needs the scatter's trees and rocks, done once those are made. */
     const later: (() => void)[] = [];
     /** The pyramids to place once their model is loaded: centre x, ground height, centre z, half its footprint. */
@@ -192,14 +209,24 @@ export class Sanctuary {
       wild.push({ tiles, cx, cz, keep: far >= 5 ? Math.min(far - 0.5, 6) : far >= 3 ? 1.6 : 0, depth });
       // the big pieces each a building, in turn a stepped pyramid, a palace in terraces, a pyramid, a temple; the
       // small ones a basin or a dead giant
-      const r = Math.min(far - 1.8, 5);
+      let r = Math.min(far - 1.8, 5);
+      // (a border's heights are rounder than the map's: no corner of its building out past their rim)
+      const whole = (r: number) => Array.from({ length: 81 }, (_, k) => footing.carries(cx + ((k % 9) / 4 - 1) * r, cz + (Math.floor(k / 9) / 4 - 1) * r, h(cx, cz))).every(Boolean);
+      while (band && r > 2.5 && !whole(r + 0.9)) r -= 0.1;
+      const roomy = far >= 5 && (!band || r > 2.5);
       // the island in the middle keeps its own shrine (below), uncluttered
       if (isle(inside)) {
         wild.pop();
         continue;
       }
-      if (far >= 5) [pyramid, nave, temple, pyramid, palace, gate, rounded, palace][big++ % 8](cx, cz, r, fires);
-      else if (far >= 3 && raised++ % 2) tank(cx, cz, 2 * far - 2.4, 2 * far - 2.8);
+      // a border's small ones: a basin, a grove, a statue in turn
+      const turn = band ? raised++ % 3 : 0;
+      const grove = () => { wild[wild.length - 1].keep = 0; };
+      const pool = () => tank(cx, cz, 2 * far - 2.4, 2 * far - 2.8);
+      if (far >= 3 && hides(cx, cz, CEILING - h(cx, cz))) roomy ? rounded(cx, cz, r, fires) : turn ? grove() : pool();
+      else if (roomy) [pyramid, nave, temple, pyramid, palace, gate, rounded, palace][big++ % 8](cx, cz, r, fires);
+      else if (turn) turn === 1 ? grove() : far >= 3 && statue(cx, cz, 1);
+      else if (far >= 3 && (band || raised++ % 2)) pool();
       else if (far >= 3) {
         stump(cx - 0.6, cz - 0.4, far - 1);
         statue(cx + far * 0.25, cz + far * 0.3, 0.8);
@@ -225,6 +252,7 @@ export class Sanctuary {
     const planted: [number, number][] = [];
     const room = (x: number, z: number) => !planted.some(([a, c]) => Math.hypot(a - x, c - z) < 6);
     const oldTree = (x: number, z: number, s: number, kind = Math.floor(rand() * 3)) => {
+      if (hides(x, z, 4.6 * s) || (band && outBy(x, z) > 11)) return; // (nor where the night takes it: black against the lit ground behind)
       planted.push([x, z]);
       s = Math.min(s, (CEILING - h(x, z)) / 4.6);
       const flip = rand() < 0.5 ? -1 : 1;
@@ -256,6 +284,7 @@ export class Sanctuary {
       if (piece.tiles.length < 30) continue;
       // near the rim first (the depth map goes outward in), where the ways see them
       let left = Math.min(14, 1 + Math.floor(piece.tiles.length / 110));
+      if (band && wild.indexOf(piece) % 3) left = 0; // one height in three: everywhere, they read as a stamp
       for (const [k, d] of piece.depth) {
         if (!left || d < 3 || rand() > 0.3) continue;
         const [x, z] = [(k % W) + 0.5, Math.floor(k / W) + 0.5];
@@ -328,6 +357,12 @@ export class Sanctuary {
             // from where the one stands to where the next does (its own slip aside, as they were drawn)
             const [from, to] = [footing.settle(px, pz, 0.33), footing.settle(px + Math.abs(dy) * 3, pz + Math.abs(dx) * 3, 0.33)];
             if (!from || !to) continue;
+            if (band) {
+              // a border's: only on a neighbour built, at its own slip
+              const own = (((hash(qx * 3 + dx, qy * 5 + dy) >> 8) % 7) - 3) * 0.12 - slip;
+              const next: [number, number] = [px + Math.abs(dy) * (3 + own), pz + Math.abs(dx) * (3 + own)];
+              if (!footing.settle(...next, 0.33) || hides(px, pz, 3.3) || hides(...next, 3.3)) continue;
+            }
             const [mx, mz] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
             const skew = dy ? -Math.atan2(to[1] - from[1], to[0] - from[0]) : Math.atan2(to[0] - from[0], to[1] - from[1]);
             hiding.add(bigBlocks(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz, skew);
@@ -342,7 +377,7 @@ export class Sanctuary {
     // map's edges trees and boulders; none near a base's headquarters
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        if (chasm(x, y) || ramp(x, y) || nearBase(x, y)) continue;
+        if (!mine(x, y) || chasm(x, y) || ramp(x, y) || nearBase(x, y)) continue;
         const lv = level(x, y);
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           if (level(x + dx, y + dy) <= lv || ramp(x + dx, y + dy) || rand() > 0.55) continue;
@@ -353,7 +388,7 @@ export class Sanctuary {
           else if (r < 0.75) bush(px, pz, 0.14 + rand() * 0.16);
           else stand(px, pz, 0.2, (x, z) => b.add(bigBlocks(0.4, 0.22, 0.3), stones[Math.floor(rand() * 3)], x, h(x, z) + 0.1, z, rand() * 6, 0.3, 0.2));
         }
-        if ((x < 2 || y < 2 || x >= W - 2 || y >= H - 2) && rand() < 0.3) {
+        if (!band && (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) && rand() < 0.3) {
           const [px, pz] = [x + rand(), y + rand()];
           if (rand() < 0.05 && room(px, pz)) oldTree(px, pz, 0.6 + rand() * 0.4);
           else boulder(px, pz, 0.3 + rand() * 0.4);
@@ -371,7 +406,7 @@ export class Sanctuary {
     };
     for (let y = 0; y < H; y += 2) {
       for (let x = 0; x < W; x += 2) {
-        if (chasm(x, y) || ramp(x, y) || nearBase(x - 2, y - 2) && nearBase(x + 2, y + 2)) continue;
+        if (!mine(x, y) || chasm(x, y) || ramp(x, y) || nearBase(x - 2, y - 2) && nearBase(x + 2, y + 2)) continue;
         const n = fbm(x / W, y / H, 4, 5, 141);
         const m = fbm(x / W, y / H, 3, 9, 143);
         const wet = near(x, y, 3, chasm);
@@ -444,6 +479,7 @@ export class Sanctuary {
      * stump and its drums lying in a row beside it along `fall`.
      */
     function pillar(px: number, pz: number, y: number, tall: number, whole: boolean, kind = 0, state = whole ? 0 : 2, fall = 0): void {
+      if (hides(px, pz, tall + 1)) return;
       // (one on a building's top stands there: its terrace carries it)
       if (y > h(px, pz) + 0.1) standing(px, pz, y, tall, kind, state, fall);
       else stand(px, pz, 0.33, (x, z) => standing(x, z, h(x, z), tall, kind, state, fall));
@@ -727,7 +763,9 @@ export class Sanctuary {
           if (k < 0.15) continue; // gone
           if (k < 0.27) {
             // Fallen: lying beside its base.
-            b.add(new CylinderGeometry(0.2, 0.22, 1.8, 8), stones[1], px + 0.5, top + 0.2, pz + 0.4, rand() * 6.28, 0, Math.PI / 2);
+            const turn = rand() * 6.28;
+            // (on a border's narrower heights, only where the ground reaches under it)
+            if (!band || footing.holds(cx + (px + 0.5 - cx) * size, cz + (pz + 0.4 - cz) * size, 0.95 * size, y)) b.add(new CylinderGeometry(0.2, 0.22, 1.8, 8), stones[1], px + 0.5, top + 0.2, pz + 0.4, turn, 0, Math.PI / 2);
             b.add(bigBlocks(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
             continue;
           }
@@ -798,9 +836,14 @@ export class Sanctuary {
     // Its surface stirs: a normal map of small ripples drifting (update), so the sky's sheen moves on it.
     this.ripples = rippleTexture();
     this.ripples.repeat.set(0.42, 0.42);
-    // How far each tile is from a bank (tiles, over 4): deep and dark in the middle, clear by the walls.
-    const far = new Uint8Array(W * H * 4);
+    // How far each tile is from a bank (tiles, over 4): deep and dark in the middle, clear by the walls. On a map drawn with
+    // its border the two together, for the map's water as for the border's: it runs on from one to the other.
+    const sea = map.border ? withBorder(map) : map;
+    const inland = map.border?.width ?? 0;
+    const far = new Uint8Array(sea.width * sea.height * 4);
     {
+      const { width: W, height: H } = sea;
+      const chasm = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!sea.chasm?.[y * W + x];
       const d = new Float32Array(W * H).fill(4);
       const q: number[] = [];
       for (let i = 0; i < W * H; i++) if (chasm(i % W, Math.floor(i / W))) d[i] = 9;
@@ -818,18 +861,24 @@ export class Sanctuary {
       }
       for (let i = 0; i < W * H; i++) far[i * 4] = chasm(i % W, Math.floor(i / W)) ? Math.round((Math.min(4, d[i]) / 4) * 255) : 0;
     }
-    const depth = new DataTexture(far, W, H);
+    // A border's raised basins are of the same water, all of a middling depth: their own material cost 2 ms a frame seen from afar.
+    if (band) {
+      for (const [x, z, w, d] of [...tanks, ...rounds.map(([x, z, , r]) => [x, z, 2 * r, 2 * r])]) {
+        for (let ty = Math.floor(z - d / 2) - 1; ty <= z + d / 2 + 1; ty++) for (let tx = Math.floor(x - w / 2) - 1; tx <= x + w / 2 + 1; tx++) if (w && !chasm(tx, ty)) far[(ty * W + tx) * 4] = 83;
+      }
+    }
+    const depth = new DataTexture(far, sea.width, sea.height);
     depth.magFilter = depth.minFilter = LinearFilter;
     depth.needsUpdate = true;
     const surface = () => new MeshStandardMaterial({ color: 0x0b2421, roughness: 0.1, metalness: 0.1, emissive: 0x020807, envMapIntensity: 1.3, normalMap: this.ripples });
-    const waterMat = basin(surface(), this.lifeTime, blockMap, depth, [W, H]);
-    const smallWater = basin(surface(), this.lifeTime, blockMap, null, [W, H]);
+    const waterMat = basin(surface(), this.lifeTime, blockMap, depth, [sea.width, sea.height], band || inland);
+    const smallWater = band ? waterMat : basin(surface(), this.lifeTime, blockMap, null, [W, H]);
     for (const m of [waterMat, smallWater]) m.normalScale.set(0.13, 0.13);
     let basins: [number, number, number, number] | null = null;
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
-        if (!chasm(tx, ty)) continue;
-        water.add(worldUv(new PlaneGeometry(1, 1), 1, 1, tx, ty), waterMat, tx + 0.5, waterY, ty + 0.5, 0, -Math.PI / 2);
+        if (!chasm(tx, ty) || !mine(tx, ty)) continue;
+        water.add(worldUv(new PlaneGeometry(1, 1), 1, 1, tx - band, ty - band), waterMat, tx + 0.5, waterY, ty + 0.5, 0, -Math.PI / 2);
         basins = basins ? [Math.min(basins[0], tx), Math.min(basins[1], ty), Math.max(basins[2], tx), Math.max(basins[3], ty)] : [tx, ty, tx, ty];
         const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ex, ey]) => !chasm(tx + ex, ty + ey));
         if (rand() < (edge ? 0.35 : 0.12)) {
@@ -858,16 +907,17 @@ export class Sanctuary {
           }
         }
         // Inner tiles only (two tiles from any bank).
-        const inner = tiles.filter(([x, y]) => [-2, 0, 2].every((dx) => [-2, 0, 2].every((dy) => chasm(x + dx, y + dy))));
+        const inner = tiles.filter(([x, y]) => [-2, 0, 2].every((dx) => [-2, 0, 2].every((dy) => mine(x + dx, y + dy) && chasm(x + dx, y + dy))));
         if (inner.length < 6) continue;
         const pick = () => inner[Math.floor(rand() * inner.length)];
-        for (let n = 0; n < Math.min(5, 1 + Math.floor(inner.length / 12)); n++) {
+        for (let n = 0; n < (band ? Math.ceil(inner.length / 40) : Math.min(5, 1 + Math.floor(inner.length / 12))); n++) {
           const [x, y] = pick();
           const tall = rand() < 0.5 ? 2.6 + rand() : 0.8 + rand() * 1.2;
+          if (hides(x + 0.5, y + 0.5, tall)) continue;
           b.add(new CylinderGeometry(0.22, 0.26, tall, 8), stones[Math.floor(rand() * 3)], x + 0.5, waterY + tall / 2 - 0.3, y + 0.5, 0, (rand() - 0.5) * 0.15, (rand() - 0.5) * 0.15);
           if (tall > 2.5) b.add(bigBlocks(0.62, 0.2, 0.62), stones[2], x + 0.5, waterY + tall - 0.2, y + 0.5);
         }
-        if (inner.length >= 20) {
+        for (let n = 0; n < (band ? Math.floor(inner.length / 200) : inner.length >= 20 ? 1 : 0); n++) {
           const [x, y] = pick();
           const s2 = 1.5;
           // A great column fallen into it (the user, 07/12: the green statue that stood here read as nothing): its drums
@@ -890,7 +940,7 @@ export class Sanctuary {
     }
     // --- the raised basins' water and lily pads
     for (const [x, z, y, r] of rounds) {
-      water.add(worldUv(new CircleGeometry(r, 28), 2 * r, 2 * r, x - r, z - r), smallWater, x, y, z, 0, -Math.PI / 2);
+      water.add(worldUv(new CircleGeometry(r, 28), 2 * r, 2 * r, x - r - band, z - r - band), smallWater, x, y, z, 0, -Math.PI / 2);
       for (let n = 0; n < Math.round(r * r); n++) {
         const [a, d] = [rand() * 6.28, rand() * (r - 0.4)];
         lily(0.12 + rand() * 0.16, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28);
@@ -899,7 +949,7 @@ export class Sanctuary {
     for (const [x, z, w, d, pads] of tanks) {
       const y = h(x, z);
       left = !w;
-      if (w) water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2, z - d / 2), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
+      if (w) water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2 - band, z - d / 2 - band), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
       for (let n = 0; n < pads; n++) {
         lily(0.12 + rand() * 0.16, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28);
       }
@@ -915,7 +965,7 @@ export class Sanctuary {
     for (let ty = 1; ty < H - 1; ty++) {
       for (let tx = 1; tx < W - 1; tx++) {
         const lv = level(tx, ty);
-        if (chasm(tx, ty) || ramp(tx, ty)) continue;
+        if (!mine(tx, ty) || chasm(tx, ty) || ramp(tx, ty)) continue;
         for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const down = chasm(tx + ex, ty + ey) ? -1 : level(tx + ex, ty + ey);
           if (down < 0 && !chasm(tx + ex, ty + ey)) continue;
@@ -1017,6 +1067,7 @@ export class Sanctuary {
     });
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
+        if (!mine(tx, ty)) continue;
         if (ridge(tx, ty)) {
           const r = rand();
           if (r < 0.16) column(tx + 0.5, ty + 0.5, 0.5 + rand() * 1.3);
@@ -1037,14 +1088,14 @@ export class Sanctuary {
       const x = 1 + rand() * (W - 2);
       const z = 1 + rand() * (H - 2);
       const t = tileAt(map, Math.floor(x), Math.floor(z));
-      if (!t || t.ramp || chasm(Math.floor(x), Math.floor(z))) continue;
+      if (!t || t.ramp || !mine(Math.floor(x), Math.floor(z)) || chasm(Math.floor(x), Math.floor(z))) continue;
       const s = 0.25 + rand() * 0.3;
       stand(x, z, s * 0.8, (x, z) => b.add(bigBlocks(s * 1.6, s, s), stones[Math.floor(rand() * 3)], x, h(x, z) + s * 0.4, z, rand() * 6.28, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3));
     }
 
     // --- the shrine in the middle: a stepped base, four pillars, a broken lintel, an altar
     const [mx, mz] = centre;
-    if (level(Math.floor(mx), Math.floor(mz)) === 2) {
+    if (!band && level(Math.floor(mx), Math.floor(mz)) === 2) {
       const y = h(mx, mz);
       houses.push([mx - 1.6, mz - 1.6, mx + 1.6, mz + 1.6]);
       hiding.add(bigBlocks(4, 0.16, 4), darkStone, mx, y + 0.08, mz);
@@ -1119,7 +1170,7 @@ export class Sanctuary {
     }
 
     // Old roots spread from the shrine over its terrace and down its walls, as from a tree long gone.
-    if (level(Math.floor(mx), Math.floor(mz)) === 2) {
+    if (!band && level(Math.floor(mx), Math.floor(mz)) === 2) {
       // From the shrine's corners: a few thick roots, forking as they go, over the terrace and its edge.
       for (let n = 0; n < 7; n++) {
         const a = (n / 7) * Math.PI * 2 + rand() * 0.6;
@@ -1285,7 +1336,7 @@ export class Sanctuary {
                 };
                 m.customProgramCacheKey = () => 'arche-c';
               }
-              fogMaterial(m, fog, map);
+              fogMaterial(m, fog, fogOf);
             });
           }
           for (const { x, y, z, ry, round } of gateways) {
@@ -1304,7 +1355,7 @@ export class Sanctuary {
             this.root.add(one);
           }
         }).catch(() => {
-          drawn.traverse((o) => o instanceof Mesh && fogMaterial(o.material as Material, fog, map));
+          drawn.traverse((o) => o instanceof Mesh && fogMaterial(o.material as Material, fog, fogOf));
           this.root.add(drawn);
         });
       }
@@ -1315,7 +1366,7 @@ export class Sanctuary {
     const pools = new Batch();
     const grains: [number, number, number][] = [];
     // none under a gateway's pier: its model, wider than the stones drawn, swallowed it but for its glow (the user, 11/12)
-    for (const [px, pz, on] of fires.filter(([x, z]) => stood.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 1.8))) {
+    for (const [px, pz, on] of fires.filter(([x, z]) => stood.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 1.8) && outBy(x, z) > 2.2 && !hides(x, z, 2))) {
       const aloft = on !== undefined && on > h(px, pz) + 0.1; // on a building
       const at = aloft ? [px, pz] : footing.settle(px, pz, 0.21);
       if (!at) continue;
@@ -1361,7 +1412,7 @@ export class Sanctuary {
     for (let ty = 1; ty < H - 1; ty++) {
       for (let tx = 1; tx < W - 1; tx++) {
         // Its wall: this tile high ground, the chasm south or east of it (facing the camera).
-        if (chasm(tx, ty) || ramp(tx, ty) || level(tx, ty) < 1) continue;
+        if (!mine(tx, ty) || chasm(tx, ty) || ramp(tx, ty) || level(tx, ty) < 1) continue;
         for (const [ex, ey] of [[1, 0], [0, 1]]) {
           // mostly from the high walls, where the fall is long enough to read
           if (!chasm(tx + ex, ty + ey) || fallRand() > (level(tx, ty) >= 2 ? 0.14 : 0.03)) continue;
@@ -1404,12 +1455,13 @@ export class Sanctuary {
     // and on it a low parapet, broken here and there, some of its blocks fallen into the water. Their own draw and batch.
     {
       const wallRand = rng(13579);
-      const banks = new Batch();
+      const banks = band ? b : new Batch();
       for (let ty = 0; ty < H; ty++) {
         for (let tx = 0; tx < W; tx++) {
           if (chasm(tx, ty) || !tileAt(map, tx, ty)) continue;
           for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            if (!chasm(tx + ex, ty + ey)) continue;
+            // (one of the two the border's: where the map's water and its land meet, the bank is the border's)
+            if (!chasm(tx + ex, ty + ey) || !(mine(tx, ty) || mine(tx + ex, ty + ey))) continue;
             const top = ramp(tx, ty) ? Math.min(h(tx + 0.5 + ex * 0.45, ty + 0.5 + ey * 0.45), level(tx, ty) * LEVEL_HEIGHT) : level(tx, ty) * LEVEL_HEIGHT;
             // the edge's middle, its way out over the water and along it
             const [mx, mz] = [tx + 0.5 + ex * 0.5, ty + 0.5 + ey * 0.5];
@@ -1462,27 +1514,39 @@ export class Sanctuary {
     this.root.add(built);
 
     // --- the mist: a low veil over the ground, denser over the basins, drifting slowly
+    // (over a border too, its wisps where they are on the map alone)
     const veil = (y: number, x0: number, z0: number, x1: number, z1: number, opacity: number, seed: number) => {
       const t = mistTexture(seed);
       t.repeat.set((x1 - x0) / 14, (z1 - z0) / 14);
       this.mists.push(t);
       const m = new MeshBasicMaterial({ map: t, color: 0x6f9e98, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
-      const sheet = new Mesh(new PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), m);
-      sheet.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+      const geo = new PlaneGeometry(1, 1);
+      const [pos, uv] = [geo.getAttribute('position'), geo.getAttribute('uv')];
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i) < 0 ? (inland ? -6 - inland : x0) : inland ? W + 6 + inland : x1;
+        const z = pos.getY(i) > 0 ? (inland ? -6 - inland : z0) : inland ? H + 6 + inland : z1;
+        pos.setXYZ(i, x, 0, z);
+        uv.setXY(i, (x - x0) / (x1 - x0), (z1 - z) / (z1 - z0));
+      }
+      geo.computeVertexNormals();
+      const sheet = new Mesh(geo, m);
+      sheet.position.set(0, y, 0);
       sheet.renderOrder = 2;
       sheet.userData.noPick = true;
       this.root.add(sheet);
     };
-    if (basins) {
+    if (basins && !band) {
       veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.22, 3);
       veil(waterY + 0.15, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.18, 5);
     }
     // thin over the ground, for contrast (the user, 2026-12-06): the basins keep theirs
-    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.09, 7);
-    veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.07, 11);
+    if (!band) {
+      veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.09, 7);
+      veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.07, 11);
+    }
 
     this.root.traverse((o) => {
-      if (o instanceof Mesh) fogMaterial(o.material as Material, fog, map);
+      if (o instanceof Mesh) fogMaterial(o.material as Material, fog, fogOf);
     });
 
     if (pyramids.length) {
@@ -1494,7 +1558,7 @@ export class Sanctuary {
           if (!(o instanceof Mesh)) return;
           Object.assign(o, { castShadow: true, receiveShadow: true });
           o.userData.noPick = true;
-          fogMaterial(o.material as Material, fog, map);
+          fogMaterial(o.material as Material, fog, fogOf);
         });
         for (const [x, y, z, r] of pyramids) {
           const s = Math.min((r * 2 * 0.95) / Math.max(size.x, size.z), (CEILING + 0.05 - y) / size.y);
@@ -1733,6 +1797,24 @@ function mistTexture(seed: number): CanvasTexture {
   const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   return t;
+}
+
+/**
+ * A border's ways, as the map's walked tiles (gateways.ts): none is walked, but its low ground is dressed as the ways are, its
+ * heights as the wild ground. The map itself all counts as ways, so a ruin of the border's is whole in the border; where one
+ * walks at the map's edge, the paving runs on a few tiles, unevenly, before the wild begins.
+ */
+function borderWays(map: GameMap, band: number): Uint8Array {
+  const { width: W, height: H } = map;
+  const inner = (map as { inner?: { of: GameMap } }).inner!.of;
+  const walked = walkedTiles(inner);
+  return Uint8Array.from({ length: W * H }, (_, i) => {
+    const [x, y] = [(i % W) - band, Math.floor(i / W) - band];
+    const [a, c] = [Math.min(inner.width - 1, Math.max(0, x)), Math.min(inner.height - 1, Math.max(0, y))];
+    if (a === x && c === y) return 1;
+    if (map.chasm?.[i]) return 0;
+    return !map.level[i] || (walked[c * inner.width + a] && Math.hypot(x - a, y - c) < 1 + 6 * fbm((i % W) / W, Math.floor(i / W) / H, 3, 24, 167)) ? 1 : 0;
+  });
 }
 
 /** The sanctuary's air: a dim teal haze deepening with distance from the camera (render only). */

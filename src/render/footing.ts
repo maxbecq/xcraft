@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { PITCH, YAW } from '../camera';
 import { type GameMap, heightAt, tileAt } from '../map';
-import { groundTriangles } from '../terrain';
+import { drawnTriangles } from '../terrain';
 
 /** The old trees' pictures (public/textures/sanctuaire-arbre-N.png): width over height. */
 export const TREE_ASPECT = [448 / 512, 487 / 512, 483 / 512];
@@ -38,21 +38,21 @@ export class Footing {
   constructor(private readonly map: GameMap, private readonly walked: Uint8Array) {}
 
   private triangles(x: number, y: number): Vector3[][] {
-    const k = y * this.map.width + x;
+    const k = (y + 64) * 4096 + x + 64;
     let t = this.tiles.get(k);
-    if (!t) this.tiles.set(k, (t = this.map.chasm?.[k] ? [] : groundTriangles(this.map, x, y)));
+    if (!t) this.tiles.set(k, (t = drawnTriangles(this.map, x, y)));
     return t;
   }
 
-  /** The drawn ground's height at a point, the highest there; -Infinity over a cliff's face or a chasm. Past the map's edge, the edge's. */
+  /** The drawn ground's height at a point, the highest there; -Infinity over a cliff's face or a chasm. Past the map's edge, its border's, or the edge's. */
   drawn(x: number, z: number): number {
-    const { width, height } = this.map;
-    x = Math.min(width - 0.01, Math.max(0.01, x));
-    z = Math.min(height - 0.01, Math.max(0.01, z));
+    const { width, height, border } = this.map;
+    const out = border?.width ?? 0;
+    x = Math.min(width + out - 0.01, Math.max(0.01 - out, x));
+    z = Math.min(height + out - 0.01, Math.max(0.01 - out, z));
     let top = -Infinity;
     for (let ty = Math.floor(z) - 1; ty <= z + 1; ty++) {
       for (let tx = Math.floor(x) - 1; tx <= x + 1; tx++) {
-        if (!tileAt(this.map, tx, ty)) continue;
         for (const [a, b, c] of this.triangles(tx, ty)) {
           const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
           const u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
@@ -137,7 +137,7 @@ export class Footing {
     for (let ty = Math.floor(z - reach); ty <= z + reach; ty++) {
       for (let tx = Math.floor(x - reach); tx <= x + reach; tx++) {
         const [nw, ne, se, sw] = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => new Vector3(tx + i, y, ty + j)); // past the map's edge the land runs on
-        const tris = tileAt(this.map, tx, ty) ? this.triangles(tx, ty) : [[nw, ne, se], [nw, se, sw]];
+        const tris = this.map.border || tileAt(this.map, tx, ty) ? this.triangles(tx, ty) : [[nw, ne, se], [nw, se, sw]];
         // a tile lower than the sheet, a cliff's face or water: nothing there to lie on
         const lie = tris.filter((t) => t.every((p) => p.y >= y - GIVE));
         if (lie.reduce((sum, [a, b, c]) => sum + Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2, 0) < 0.99) cut = true;

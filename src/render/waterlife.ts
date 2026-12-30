@@ -77,18 +77,18 @@ const NOISE = `
  * under the ripples), a wet dark band at the walls' feet; its surface a mirror broken by fine ripples drifting both ways
  * (the material's normal map and a second sample of it), a faint glint where they meet, light threads on the shallow
  * bed. `depth`: how far each tile of the map is from a bank, in tiles over 4 (red), sampled at the world's x, z over
- * `size` (the map's width and height); null for a small basin, its water all of a middling depth. `time`: the clock.
+ * `size` (the map's width and height, its border's `out` tiles each side in); null for a small basin, its water all of a middling depth. `time`: the clock.
  */
-export function basin<M extends MeshStandardMaterial>(m: M, time: { value: number }, bed: Texture, depth: Texture | null, size: [number, number]): M {
+export function basin<M extends MeshStandardMaterial>(m: M, time: { value: number }, bed: Texture, depth: Texture | null, size: [number, number], out = 0): M {
   const second = 'texture2D(normalMap, vNormalMapUv * 0.61 + vec2(-uStirTime * 0.009, uStirTime * 0.014)).xyz * 2.0 - 1.0';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uStirTime: time, uBed: { value: bed }, uDepth: { value: depth }, uSize: { value: size } });
+    Object.assign(s.uniforms, { uStirTime: time, uBed: { value: bed }, uDepth: { value: depth }, uSize: { value: size }, uOut: { value: out } });
     s.vertexShader = `varying vec3 vWaterW;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n  vWaterW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-    s.fragmentShader = `uniform float uStirTime;\nuniform sampler2D uBed;\n${depth ? 'uniform sampler2D uDepth;\n' : ''}uniform vec2 uSize;\nvarying vec3 vWaterW;\n${NOISE}\n${s.fragmentShader}`
+    s.fragmentShader = `uniform float uStirTime;\nuniform sampler2D uBed;\n${depth ? 'uniform sampler2D uDepth;\n' : ''}uniform vec2 uSize;\nuniform float uOut;\nvarying vec3 vWaterW;\n${NOISE}\n${s.fragmentShader}`
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float wDep = ${depth ? 'texture2D(uDepth, vWaterW.xz / uSize).r * 4.0' : '1.3'};
+        float wDep = ${depth ? 'texture2D(uDepth, (vWaterW.xz + uOut) / uSize).r * 4.0' : '1.3'};
         float wShallow = 1.0 - smoothstep(0.5, 1.7, wDep);
         vec2 wWob = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * 0.05;
         vec3 wBed = texture2D(uBed, vWaterW.xz * vec2(0.351, -0.483) + wWob).rgb;

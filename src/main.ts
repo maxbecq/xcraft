@@ -4,7 +4,7 @@ import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
 import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
-import { CameraRig, isoOffset, MAX_VIEW, TOUCH_VIEW } from './camera';
+import { CameraRig, isoOffset, MAX_VIEW, PITCH, TOUCH_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
 import { chunkStatic, pickCopy, still } from './render/chunks';
 import { breathe, inSlices } from './render/slices';
@@ -347,6 +347,12 @@ const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALIT
 if (embers) scene.add(embers.root);
 // The ruined sanctuary: its stairs, water, braziers, roots and mist, and a teal haze deepening into the distance.
 const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
+/** The same over the map's border. */
+const outerSanctuary = sanctuary && map.border ? new Sanctuary(withBorder(map), fog, -biome.chasm.depth * LEVEL_HEIGHT, map.border.width, map) : null;
+if (outerSanctuary) {
+  chunkStatic(outerSanctuary.root, 48, 3000); // all round the map: whole, it was drawn wherever the view stood
+  scene.add(outerSanctuary.root);
+}
 /** Sight, and the relief no walker sees explored from the ground beside it. */
 const sceneryVision = sanctuary?.sceneryVision ?? sceneryFog(map, walkedTiles(map), [], !!pools?.mapped);
 if (sanctuary) {
@@ -362,7 +368,7 @@ addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) =
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
 if (aurora) scene.add(aurora.root);
 // The scenery that never moves, out of each frame's walk (space's asteroids do: they follow the camera).
-for (const o of [terrain, decor.root, ...city, spots, embers?.root, sanctuary?.root, aurora?.root, basin]) if (o) still(o);
+for (const o of [terrain, decor.root, ...city, spots, embers?.root, sanctuary?.root, outerSanctuary?.root, aurora?.root, basin]) if (o) still(o);
 
 // Warm low sun from the north-west, cool sky fill: long readable shadows like SC2.
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
@@ -1386,6 +1392,12 @@ function start(): void {
     rig.update(aspect);
     space?.update(rig.target);
     sanctuary?.update(dt);
+    if (outerSanctuary) {
+      // Out of the picture (with room for its tall pieces and their shadows), it costs nothing.
+      const reach = ((rig.viewHeight / 2) * (aspect + 1 / Math.sin(PITCH))) / Math.SQRT2 + 8;
+      const { x, z } = rig.target;
+      if ((outerSanctuary.root.visible = x < reach || z < reach || x > map.width - reach || z > map.height - reach)) outerSanctuary.update(dt);
+    }
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
     aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
     rain?.update(renderer.domElement.width, renderer.domElement.height);

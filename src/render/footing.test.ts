@@ -3,7 +3,7 @@ import { Box3, type BufferGeometry, DataTexture, Euler, type Material, Matrix4, 
 import { YAW } from '../camera';
 import { createMatch } from '../sim/setup';
 import { heightAt, LEVEL_HEIGHT, STEP } from '../map';
-import { setBiome, terrainSteps } from '../terrain';
+import { setBiome, terrainSteps, withBorder } from '../terrain';
 import { MAPS } from '../maps';
 import { walkedTiles } from '../gateways';
 import { BIOMES, Batch } from './biome';
@@ -25,18 +25,19 @@ const MOST = 0.1;
 describe("the sanctuary's scenery stands on the ground as drawn", () => {
   const ids = Object.keys(MAPS).filter((id) => MAPS[id].biome === 'sanctuaire');
   it('has maps to look at', () => expect(ids.length).toBeGreaterThanOrEqual(3));
-  for (const id of ids) {
-    it(id, () => {
+  for (const [id, band] of ids.flatMap((id): [string, number][] => [[id, 0], [id, MAPS[id].border?.width ?? 0]]).filter(([, band], i) => band || i % 2 === 0)) {
+    it(band ? `${id}, its border` : id, () => {
       const n = MAPS[id].players[0];
-      const { map } = createMatch(Array(n).fill('humains'), Array.from({ length: n }, (_, i) => i % 2), id, 'sanctuaire');
+      const { map: played } = createMatch(Array(n).fill('humains'), Array.from({ length: n }, (_, i) => i % 2), id, 'sanctuaire');
       setBiome(BIOMES.sanctuaire);
-      terrainSteps(map).next(); // its first step only: the map whose rims are drawn
+      const map = band ? withBorder(played) : played;
+      terrainSteps(played).next(); // its first step only: the map whose rims are drawn
       const pieces: { geo: BufferGeometry; at: Matrix4; mat: Material }[] = [];
       const add = vi.spyOn(Batch.prototype, 'add').mockImplementation((geo: BufferGeometry, mat: Material, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => {
         pieces.push({ geo, at: new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz, 'YXZ')), new Vector3(1, 1, 1)), mat });
       });
       const into = vi.spyOn(Batch.prototype, 'into').mockImplementation((g) => g);
-      new Sanctuary(map, new DataTexture(new Uint8Array(4), 1, 1), -BIOMES.sanctuaire.chasm.depth * LEVEL_HEIGHT);
+      new Sanctuary(map, new DataTexture(new Uint8Array(4), 1, 1), -BIOMES.sanctuaire.chasm.depth * LEVEL_HEIGHT, band, played);
       add.mockRestore();
       into.mockRestore();
       const footing = new Footing(map, walkedTiles(map));
@@ -55,6 +56,8 @@ describe("the sanctuary's scenery stands on the ground as drawn", () => {
       let looked = 0;
       for (const { type, points, box, mid } of blocks) {
         const low = box.min.y;
+        // a lotus floats on its raised basin's water, a third of a tile over the ground
+        if (band && type === 'CylinderGeometry' && box.max.x - box.min.x < 0.25) continue;
         // the basins' own masonry, falls and ruins stand in the water or on its wall
         if ([[0, 0], ...[STEP.E, STEP.W, STEP.S, STEP.N]].some(([i, j]) => chasm(mid.x + i * 0.3, mid.z + j * 0.3))) continue;
         // only what lies on the ground round it: not a roof on its walls, a cap on its shaft
