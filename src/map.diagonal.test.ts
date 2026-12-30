@@ -54,6 +54,7 @@ describe('rampes en biais (up NE, SE, SW, NW)', () => {
 
   it('se lit dans le fichier de carte, et refuse une direction inconnue', () => {
     const v = { ...plateau({ at: [20, 19], up: 'NW', width: 4 }), thumb: MAPS.sanctuaire.thumb } as unknown as Record<string, unknown>;
+    delete v.border; // the Sanctuary's border is drawn for its own land, not this test map's
     expect(typeof checkMap(v, false)).toBe('object');
     (v.terrain as Record<string, unknown>[])[1].up = 'NNE';
     expect(checkMap(v, false)).toMatch(/up/);

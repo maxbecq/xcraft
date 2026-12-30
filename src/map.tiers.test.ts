@@ -56,6 +56,7 @@ describe('gradins entre deux rampes en biais (tiers)', () => {
 
   it('se lit dans le fichier de carte, et refuse une direction en biais', () => {
     const v = { ...creux(true), thumb: MAPS.sanctuaire.thumb } as unknown as Record<string, unknown>;
+    delete v.border; // the Sanctuary's border is drawn for its own land, not this test map's
     expect(checkMap(v, false)).toBeTypeOf('object');
     (v.terrain as Record<string, unknown>[])[4].up = 'NW';
     expect(checkMap(v, false)).toMatch(/up/);
