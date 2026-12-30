@@ -649,8 +649,8 @@ export const effectsRay = (): Raycaster => Object.assign(new Raycaster(), { came
  * Particle effects: muzzle flashes, tracers, sparks, heal glints, dust, explosions, smoke and fire.
  * Only what the player can see is spawned.
  */
-/** What the spells of `faction` draw with materials made at their cast, for the warm-up (Effects.samples): each laid
- * once by the class that draws it in play, in a scene of its own. */
+/** What the spells of `faction` draw with materials made at their cast, for the warm-up in play
+ * (prewarm.ts LateWarm): each laid once by the class that draws it in play, off any scene. */
 export function spellSamples(faction: string): Object3D[] {
   const s = new Scene();
   const [o, up] = [new Vector3(), new Vector3(0, 1, 0)];
@@ -686,10 +686,7 @@ export function spellSamples(faction: string): Object3D[] {
   }
   const laid = [...s.children];
   s.clear();
-  for (const root of laid) {
-    root.userData.keep = true;
-    root.traverse((x) => void (x.frustumCulled = false));
-  }
+  for (const root of laid) root.traverse((x) => void (x.frustumCulled = false));
   return laid;
 }
 
@@ -1053,10 +1050,10 @@ export class Effects {
   }
 
   /** One particle, one streak and the ground stains, as the effects draw them, for the warm-up to compile their programs
-   * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. For each of the
-   * match's `factions`, what its spells draw too (spellSamples); with the Humans, the Observation céleste's sky chart
-   * (its pictures cost the load, not the first cast); with the Isdaris, the Canon orbital. */
-  samples(at: Vector3, factions: ReadonlySet<string>): Object3D[] {
+   * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. With `humans`
+   * (a Human player in the match), the Observation céleste's sky chart too: its pictures cost the load, not the first cast.
+   * With `isdaris`, the Canon orbital. The other spells' are readied in play (spellSamples). */
+  samples(at: Vector3, humans = false, isdaris = false): Object3D[] {
     // The particles' own geometry and material (kept: the warm-up must not free them).
     const sprite = new Mesh(this.particles.mesh.geometry, this.particles.mesh.material);
     sprite.frustumCulled = false;
@@ -1080,10 +1077,9 @@ export class Effects {
     stain.position.copy(at);
     mark.position.copy(at);
     bit.position.copy(at);
-    const charts = factions.has('humains') ? this.charts.samples() : [];
-    const orbital = factions.has('isdaris') ? this.orbitals.samples() : [];
-    const spells = [...factions].flatMap(spellSamples);
-    for (const c of [...charts, ...orbital, ...spells]) c.position.copy(at);
+    const charts = humans ? this.charts.samples() : [];
+    const orbital = isdaris ? this.orbitals.samples() : [];
+    for (const c of [...charts, ...orbital]) c.position.copy(at);
     // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
     const fire = [...this.blasts.samples(), this.fireAuras.sample(), ...this.zShots.samples()];
     for (const o of fire) o.position.copy(at);
@@ -1091,7 +1087,7 @@ export class Effects {
     const shell = obusMesh();
     shell.userData.keep = true;
     shell.position.copy(at);
-    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...orbital, ...spells, ...fire];
+    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...orbital, ...fire];
   }
 
   /** Collects the effects of the tick that just ran. */

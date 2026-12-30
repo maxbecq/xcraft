@@ -1,11 +1,11 @@
 import { primeBatches, unbatched } from './batch';
-import { BackSide, type Camera, Color, type DirectionalLight, DoubleSide, FrontSide, type Material, Mesh, MeshBasicMaterial, type MeshDepthMaterial, type MeshStandardMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
+import { BackSide, type Camera, Color, type DirectionalLight, DoubleSide, FrontSide, InstancedBufferGeometry, InstancedMesh, type Material, Mesh, MeshBasicMaterial, type MeshDepthMaterial, type MeshStandardMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
 import { type BuildingDef, type Cost, DEFS, KIT } from '../data';
 import { FP, ticks } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import { slapEnd, slapReady } from './branchslap';
-import type { Effects } from './effects';
+import { type Effects, spellSamples } from './effects';
 import { restoreHolo, setHolo } from './holo';
 import { type Pixels, readPixels, sendPixels, stopReading } from './pixels';
 import { keepPrograms, type Post } from './post';
@@ -124,7 +124,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   const bursts = burstSamples(new Vector3(map.width / 2, 1, map.height / 2));
   scene.add(...bursts);
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
-  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), new Set(world.players.map((p) => p.faction))) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? dustSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
+  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains'), world.players.some((p) => p.faction === 'isdaris')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? dustSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
   for (const o of fx) if (!o.userData.ownScene) scene.add(o); // one in a scene of its own stays there
   stableShadowDepth(scene, true); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the
@@ -230,6 +230,13 @@ function overview(m: Prewarm, scene: Scene, into: PassContext['into'], body: () 
     hidden.push(o);
     o.visible = true;
   });
+  // The effects' instanced meshes stand empty until their first use, which held a frame as the driver readied them: one of each drawn.
+  const empty: ({ count: number } | { instanceCount: number })[] = [];
+  if (reveal) for (const s of [scene, m.post.fx]) s.traverse((o) => {
+    const { geometry } = o as Mesh;
+    if (o instanceof InstancedMesh && o.count === 0) (o.count = 1), empty.push(o);
+    else if (geometry instanceof InstancedBufferGeometry && geometry.instanceCount === 0) (geometry.instanceCount = 1), empty.push(geometry);
+  });
   try {
     rig.lookAt(map.width / 2, map.height / 2);
     rig.viewHeight = rig.overview(aspect);
@@ -248,6 +255,7 @@ function overview(m: Prewarm, scene: Scene, into: PassContext['into'], body: () 
     renderer.setScissorTest(false);
     renderer.setRenderTarget(null);
     for (const o of hidden) o.visible = false;
+    for (const o of empty) Object.assign(o, 'count' in o ? { count: 0 } : { instanceCount: 0 });
     Object.assign(sun.shadow.camera, { left: box.left, right: box.right, top: box.top, bottom: box.bottom, far: box.far });
     sun.shadow.camera.updateProjectionMatrix();
     rig.target.copy(target);
@@ -383,10 +391,12 @@ const CUTS: Record<string, { planes: number; intersect: boolean; shadows: boolea
 
 /** The warm-up's draws, each the programs of one way of showing the catalogue. */
 const PASSES: ((c: PassContext) => void)[] = [
-  // the scene as it is, and the shadow pass's programs (the map is only drawn when asked for)
-  ({ m, scene }) => {
+  // the scene as it is, and the shadow pass's programs (the map is only drawn when asked for); at loading, the effects'
+  // scene too: compiled but never drawn, its first shot of a kind still held a frame (60 ms) as the graphics driver readied it
+  ({ m, scene, gods: inPlay }) => {
     m.renderer.shadowMap.needsUpdate = true;
     m.renderer.render(scene, m.rig.camera);
+    if (!inPlay) m.renderer.render(m.post.fx, m.rig.camera);
   },
   // The same with every part drawn on its own: the warm-up draws its catalogue instanced (trust), and in play most
   // kinds stand alone, drawn plain; their plain programs and plain shadows' (compileAsync draws no shadow) made here.
@@ -598,6 +608,9 @@ export function techDepth(type: string, seen = new Set<string>()): number {
   return 1 + Math.max(...needs.map((t) => techDepth(t, seen)));
 }
 
+/** In LateWarm's queue, in place of a type: what the spells of the match's factions draw (effects.ts spellSamples). */
+export const SPELLS: [string, number] = ['', 0];
+
 /**
  * The rest of the catalogue, readied in play (the user 09/12, loading paths 1 and 4): the loading screen readies only
  * the types on the map at the start; every other type, and the gods' death light, is readied after the match has
@@ -605,10 +618,12 @@ export function techDepth(type: string, seen = new Set<string>()): number {
  * lit by the match's lights, borrowed for the draw. A type the game shows before its turn compiles then, as before.
  */
 export class LateWarm {
-  /** Type, owner and, for one of its weapons alone (a building's kit), that weapon. */
+  /** Type, owner and, for one of its weapons alone (a building's kit), that weapon; SPELLS: what the spells draw. */
   private readonly queue: [string, number, string?][];
   private readonly scene = new Scene();
   private shapes: EntityRenderer | null = null;
+  /** What the spells draw, while readied (SPELLS). */
+  private laid: Object3D[] = [];
   /** The type's meshes, drawn one at a time. */
   private meshes: Mesh[] = [];
   private pass = 0;
@@ -719,7 +734,8 @@ export class LateWarm {
     spare.players.forEach((p, i) => (p.faction = m.world.players[i].faction));
     for (const e of [...spare.entities.values()]) spare.remove(e);
     const at = [(map.width / 2) * FP, (map.height / 2) * FP] as const;
-    if (kit) spare.spawn(type, owner, ...at).kit = kit;
+    if (item === SPELLS) this.scene.add(...(this.laid = [...new Set(m.world.players.map((p) => p.faction))].flatMap(spellSamples)));
+    else if (kit) spare.spawn(type, owner, ...at).kit = kit;
     else {
       spare.spawn(type, owner, ...at);
       if ('tiers' in DEFS[type]) spare.spawn(type, owner, ...at).support = KITS_WORN;
@@ -745,7 +761,7 @@ export class LateWarm {
     this.scene.traverse((o) => void (o instanceof Mesh && this.meshes.push(o)));
     this.pictures = m.pictures === false ? [] : picturesOf(this.scene);
     this.swapsFor = -1;
-    for (const o of this.shapes.roots) o.visible = false;
+    for (const o of [...this.shapes.roots, ...this.laid]) o.visible = false;
     [this.pass, this.mesh] = [0, 0];
     if (!this.meshes.length) this.done();
     return true;
@@ -795,6 +811,8 @@ export class LateWarm {
     keepPrograms(this.m.renderer); // before the type's own materials go: their programs stay
     this.shapes?.clear();
     this.shapes = null;
+    for (const o of this.laid) o.removeFromParent();
+    this.laid = [];
     this.meshes = [];
     this.pictures = [];
     this.pixels = null;

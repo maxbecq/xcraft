@@ -4264,6 +4264,8 @@ export class EntityRenderer {
       const f = this.formStart(v, v.root.position)!;
       f.pieces.visible = true;
       yield;
+      f.mat.transparent = false; // as it is once formed: a program of its own
+      yield;
       for (const o of [f.ball, f.halo, f.pieces]) o.removeFromParent();
       v.model.visible = true;
     }

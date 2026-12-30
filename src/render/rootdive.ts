@@ -148,7 +148,8 @@ function puffMaterial(): MeshLambertMaterial {
 }
 /** A puff of it for the warm-up to compile its program (render/prewarm.ts). */
 export function rootDust(): InstancedMesh {
-  const dust = new InstancedMesh(PUFF, puffMaterial(), 1);
+  const dust = new InstancedMesh(PUFF.clone(), puffMaterial(), 1);
+  dust.geometry.setAttribute('aAlpha', new InstancedBufferAttribute(new Float32Array(1), 1));
   dust.setColorAt(0, C); // coloured puff by puff in play: a program of its own
   return dust;
 }

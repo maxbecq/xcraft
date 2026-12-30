@@ -35,7 +35,7 @@ import { type BuildingDef, DEFS, depthOf, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch, sandboxSides } from './sim/setup';
 import { PerfHud } from './perf';
-import { compileScene, LateWarm } from './render/prewarm';
+import { compileScene, SPELLS, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
 import { siteFiles } from './render/site-states';
 import { setFxLite } from './render/unitfx';
@@ -1133,7 +1133,7 @@ if (!ATTRACT) {
       const here = new Set([...world.entities.values()].map((e) => `${e.type}:${e.owner}`));
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
-      lateWarm = warmLater(portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
+      lateWarm = warmLater(portraits.filter(([t, o]) => !onMap(t, o)), [SPELLS, ...now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux')]); // the spells here: behind the loading screen, a first game's was 1 to 1.7 s longer
       await breathe();
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples(), ...(factions.includes('isdaris') ? placeSamples() : []), ...(factions.includes('z') ? footSamples() : [])], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);

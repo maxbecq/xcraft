@@ -13,10 +13,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it.each(['humains', 'isdaris', 'dieux', 'z'])("the warm-up gets what the spells of %s draw, kept and in no scene", (faction) => {
+it.each(['humains', 'isdaris', 'dieux', 'z'])("the warm-up gets what the spells of %s draw, in no scene", (faction) => {
   const samples = spellSamples(faction);
   expect(samples.length).toBeGreaterThan(0);
-  for (const o of samples) expect([o.parent, o.userData.keep]).toEqual([null, true]);
+  for (const o of samples) expect(o.parent).toBeNull();
 });
 
 it('each look a spell gives the catalogue is taken off again, nothing left changed', () => {
