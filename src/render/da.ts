@@ -40,8 +40,8 @@ export function daBiome(b: Biome): Biome {
   if (b.id === 'volcan')
     return {
       ...b,
-      sun: { color: 0xb4c6ff, intensity: 3.2 },
-      sky: { color: 0x3a4c7a, ground: 0x242a48, intensity: 1.4 },
+      sun: { color: 0xb4c6ff, intensity: 2.8 },
+      sky: { color: 0x3a4c7a, ground: 0x242a48, intensity: 3.2 },
       sunFrom: [-30, 26, 18],
       exposure: 1.15,
       warmShadows: 0,
