@@ -67,8 +67,13 @@ export function lavaRivers(map: GameMap): Point[][] {
 
 /** The river's point whose side lies nearest, and how far off that is (below 0: in the lava). */
 function nearest(map: GameMap, x: number, z: number): [d: number, at: Point] {
-  let [d, at]: [number, Point] = [Infinity, [0, 0, 0]];
-  for (const l of lavaRivers(map)) for (const p of l) { const e = Math.hypot(p[0] - x, p[1] - z) - p[2]; if (e < d) [d, at] = [e, p]; }
+  let d = Infinity, at: Point = [0, 0, 0];
+  for (const l of lavaRivers(map)) for (const p of l) {
+    const u = p[0] - x, v = p[1] - z, most = d + p[2];
+    if (u * u + v * v > most * most * 1.000001) continue; // surely further: Math.hypot is slow, and this was a third of Le Col's land
+    const e = Math.hypot(u, v) - p[2];
+    if (e < d) { d = e; at = p; }
+  }
   return [d, at];
 }
 
