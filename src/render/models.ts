@@ -398,7 +398,7 @@ const BLOOD_BEAT = 3.2;
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
 export const hasModel = (type: string): boolean => templates.has(type) || rigged.has(type);
-const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'modobservatoire', 'modpyramide', 'modautel', 'modminiportail', 'modcuvegenetique', 'modlaboratoire', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
+const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'modobservatoire', 'modpyramide', 'modautel', 'modminiportail', 'modcuvegenetique', 'modlaboratoire', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'hautsfourneaux', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
   // the Minotaure Roi « couronne labyrinthe » (board C, the user 07/12): Meshy 7.1 from its face, side and back views
@@ -755,7 +755,9 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
-const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie'];
+const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux'];
+/** Whose dress a type wears when not its own: the Hauts Fourneaux keep the Métallurgie's energy tube, gear and copper balls. */
+const DRESS_OF: Record<string, string> = { hautsfourneaux: 'metallurgie' };
 /** Turn (radians) to face +Z, for static Meshy models that came out facing another way. The Bourdon's bow, its gun in it, is
  * -x: it flew stern first, its gun away from its foes. */
 const STATIC_YAW: Record<string, number> = { bourdon: Math.PI / 2, dirigeable: -Math.PI / 2 };
@@ -1092,6 +1094,8 @@ const VATS: Record<string, Vat> = {
   forge: { box: { min: [-1.05, -0.95, 0.35], max: [-0.3, 0.05, 0.9] }, mask: WARM_GLASS, light: 'vec3(1.0, 0.62, 0.18)', gain: 1.3, dim: 0.75, motes: '', n: 0, size: 0, speed: 0, flow: true },
   // its copper vat with its amber window, at its right end
   metallurgie: { box: { min: [0.3, -0.35, -0.55], max: [1.05, 0.7, 0.3] }, mask: WARM_GLASS, light: 'vec3(1.0, 0.58, 0.16)', gain: 1.3, dim: 0.75, motes: '', n: 0, size: 0, speed: 0, flow: true },
+  // the same vat, kept as it was under the two furnaces
+  hautsfourneaux: { box: { min: [0.3, -0.35, -0.55], max: [1.05, 0.7, 0.3] }, mask: WARM_GLASS, light: 'vec3(1.0, 0.58, 0.16)', gain: 1.3, dim: 0.75, motes: '', n: 0, size: 0, speed: 0, flow: true },
   // a green looser than lifeGlow's: the vat's glass is dark and little saturated
   // its top under the lid (0.75 up; the user: the light ran over it): the green glass reaches 0.72
   caserne: { box: { min: [-0.05, 0.5, -0.55], max: [0.55, 0.74, 0.0] }, mask: 'smoothstep(0.02, 0.08, paint.g - max(paint.r, paint.b)) * smoothstep(0.15, 0.3, paint.g)', light: 'vec3(0.35, 1.0, 0.4)', gain: 1.0, dim: 0.25, motes: 'vec3(0.6, 1.0, 0.6)', n: 10, size: 0.05, speed: 0.15 },
@@ -2399,7 +2403,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
-              const dress = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-dress.glb`)).scene;
+              const dress = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${DRESS_OF[type] ?? type}-dress.glb`)).scene;
               mergePlain(dress);
               gltf.scene.add(dress);
             } catch {
@@ -3649,7 +3653,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
-      const tube = type === 'metallurgie';
+      const tube = type === 'metallurgie' || type === 'hautsfourneaux';
       o.material = tube ? tubeGlow : teamGlow[ti];
       veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
     }
