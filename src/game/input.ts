@@ -23,6 +23,8 @@ export const PICK_MIN_PX = 34;
 const BONE_PAD = 0.14;
 /** Shape-keyed meshes are measured on one vertex in this many (the Drake: some 3 300, a dozen picks a tap). */
 const MORPH_STRIDE = 3;
+/** The same for a walking Branche (44 000 vertices), read through its bones. */
+const BAKED_STRIDE = 32;
 const DOUBLE_TAP_MS = 350;
 /** A god's catch zone on the ground, as a share of its selection circle's radius: its feet, its trunk (UnitDef.pickFeet
  * for one god apart). */
@@ -1125,7 +1127,10 @@ export class Input {
         if (inEllipse(x, y, r)) catches.push({ e, r, margin: 0, min: 0 });
         continue;
       }
-      const r = (root && this.modelRect(root)) ?? { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
+      const drawn = root && this.modelRect(root);
+      const r = drawn ?? { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
+      // A walking Branche, all crown and roots round a thin trunk: not by its box's empty corners.
+      if (e.type === 'branchemob' && drawn && !this.nearParts(root!, x, y, r)) continue;
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
     return godOrNearer(x, y, catches, god);
@@ -1153,15 +1158,22 @@ export class Input {
 
   /**
    * The parts of an entity's drawn model (rings, halos and other see-through parts left out): each bone of a skinned
-   * mesh (`bone`, a shared vector), the world box of each other mesh (`solid`, a shared box).
+   * mesh (`bone`, a shared vector), the world box of each other mesh or a walking Branche's points (`solid`, a shared box).
    */
   private eachPart(root: Object3D, bone: (p: Vector3) => void, solid: (b: Box3) => void): void {
     const v = new Vector3();
     const walk = (o: Object3D): void => {
       if (!o.visible || o.userData.noPick) return;
       const skin = o as SkinnedMesh;
-      // (a Branche's, walking or slapping, are bare matrices, bakedbones.ts: its box, as when still)
-      if (skin.isSkinnedMesh && skin.skeleton.bones[0]?.isObject3D) {
+      if (skin.isSkinnedMesh && skin.userData.baked) {
+        // A walking Branche's bones are bare matrices, not places (bakedbones.ts), and its geometry's box, turned with
+        // it, stood nearly twice as wide as drawn: its vertices as its bones hold them now, nothing round them.
+        const count = skin.geometry.getAttribute('position').count;
+        for (let i = 0; i < count; i += BAKED_STRIDE) {
+          skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld);
+          solid(scratch.set(v, v));
+        }
+      } else if (skin.isSkinnedMesh && skin.skeleton.bones[0]?.isObject3D) {
         // Its geometry's box is the rest pose; the bones are where the animation has put it.
         // A detached skeleton (the Dieux's godrig) has its bones out of the scene, in the mesh's own frame: brought
         // into the world by the mesh's matrix, or its box sat at the map's corner (QA 0.9.225, G1).
@@ -1238,6 +1250,16 @@ export class Input {
       grow(s.x0, s.y0, s.x1, s.y1);
     });
     return r.x0 > r.x1 ? null : r;
+  }
+
+  /** Is the point within a margin and a half of a part of the drawn model (`r`: its screen box)? A half more, as a walking
+   * Branche's points are some way apart (BAKED_STRIDE). */
+  private nearParts(root: Object3D, x: number, y: number, r: Catch['r']): boolean {
+    const off = (s: Catch['r']) => Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - y, 0, y - s.y1));
+    if (off(r) > PICK_MARGIN_PX * 1.5) return false;
+    let near = false;
+    this.eachPart(root, () => {}, (b) => (near ||= off(this.rectOf(b)) <= PICK_MARGIN_PX * 1.5));
+    return near;
   }
 
   /** The screen box of a world box. */

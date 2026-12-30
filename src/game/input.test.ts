@@ -437,15 +437,46 @@ describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225,
   });
 });
 
-it('catches the walking Branche by its box at rest: its bones are bare matrices', () => {
-  const skin = new SkinnedMesh(new BoxGeometry(2, 3, 2).translate(0, 1.5, 0), new MeshBasicMaterial());
-  skin.bind(new BakedBones(readBaked(new Uint8Array(readFileSync('public/models/branche-clips.bin')).buffer)), new Matrix4());
+it('catches the walking Branche by its points as its bones hold them now, not by its box at rest', () => {
+  const bones = new BakedBones(readBaked(new Uint8Array(readFileSync('public/models/branche-clips.bin')).buffer));
+  // One bone carries the whole box, 5 along x from where it was made; no other counts.
+  bones.m.fill(0);
+  for (const [k, n] of [[0, 1], [5, 1], [10, 1], [15, 1], [12, 5]]) bones.m[k] = n;
+  const geometry = new BoxGeometry(2, 3, 2, 8, 8, 8).translate(0, 1.5, 0);
+  const n = geometry.getAttribute('position').count;
+  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(n * 4), 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => +(i % 4 === 0)), 4));
+  const skin = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  skin.bind(bones, new Matrix4());
   skin.bindMode = 'detached';
+  skin.userData.baked = true;
   const root = new Group();
   root.position.set(14, 0, 28);
   root.add(skin);
   root.updateMatrixWorld(true);
-  expect((bare({}).modelBox(root) as Box3).getCenter(new Vector3()).toArray()).toEqual([14, 1.5, 28]);
+  const box = bare({}).modelBox(root) as Box3;
+  expect(box.min.x).toBeGreaterThanOrEqual(18); // 14 + 5 - 1
+  expect(box.max.x).toBeLessThanOrEqual(20);
+  expect(box.getSize(new Vector3()).y).toBeGreaterThan(2.5);
+});
+
+it('does not catch a walking Branche by the empty corner of its box', () => {
+  vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 1000 });
+  try {
+    const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 100); // 100 px a tile, seen from the front
+    camera.position.set(0, 0, 50);
+    camera.updateMatrixWorld(true);
+    // A thin trunk under a wide crown.
+    const root = new Group().add(new Mesh(new BoxGeometry(0.2, 4, 0.2)), new Mesh(new BoxGeometry(4, 0.5, 0.2).translate(0, 1.75, 0)));
+    root.updateMatrixWorld(true);
+    const input = bare({ hooks: { camera: () => camera } });
+    const near = (x: number, y: number) => input.nearParts(root, x, y, input.measureRect(root));
+    expect(near(500, 600)).toBe(true); // its trunk
+    expect(near(350, 325)).toBe(true); // its crown
+    expect(near(350, 600)).toBe(false); // beside its trunk, under its crown
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('still catches a Z machine by its bones, plain nodes and no Bone (models.ts rigidSkin)', () => {
