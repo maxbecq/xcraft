@@ -73,3 +73,18 @@ it("the Z Espion's eye glows faintly and slowly, goes out with it, and is not dr
     setFxLite(false);
   }
 });
+
+it("a fallen tree's bark stays lighter than its leaves (toCorpse's `wood`), other corpses as dark as before", () => {
+  const tree = () => {
+    const g = new Group();
+    for (const name of ['meshy', 'branche_feuilles']) g.add(new Mesh(new BoxGeometry(), Object.assign(new MeshStandardMaterial({ color: 0xffffff }), { name })));
+    return g;
+  };
+  const red = (g: Group) => g.children.map((o) => ((o as Mesh).material as MeshStandardMaterial).color.r);
+  const plain = tree(), felled = tree();
+  toCorpse(plain);
+  toCorpse(felled, 3);
+  expect(red(plain)[0]).toBeCloseTo(red(plain)[1]);
+  expect(red(felled)[0]).toBeCloseTo(3 * red(plain)[0]);
+  expect(red(felled)[1]).toBeCloseTo(red(plain)[1]);
+});

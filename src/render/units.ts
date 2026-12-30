@@ -1191,6 +1191,10 @@ function throwSpear(v: View, id: number, world: World, dt: number): void {
   for (const o of ud.lance as Object3D[]) o.visible = ud.thrown >= SPEAR_GONE_MS;
 }
 const FALL_FLAT = new Map([['soigneur', 1], ['alchimiste', 1], ['discobole', 1]]); // which way: +1 face down, -1 on the back
+/** Trees that fall rather than slump: how far over they go (rad), how much of their height they lose, how much
+ * lighter their bark stays than a corpse's (views.ts toCorpse). A tall thin spire
+ * squashed where it stood was a small dark lump (the user 30/12: its corpse taken up again before the push). */
+const FELLED = new Map([['protecteurmob', [1.1, 0.2, 3]]]);
 /** Characters whose fall ends lying down, their body laid along the ground, a slope's too; and how far its clip leaves it
  * under the ground (world units), raised by that as it falls. */
 const LIES = new Map([['creature', 0.2], ['assassin', 0]]);
@@ -5529,7 +5533,7 @@ export class EntityRenderer {
           v.zshell = undefined;
           this.footDiscs(v);
           // The Golem's stones keep their own colour as they fall, not the corpse's (render/godrig.ts crumble).
-          if (!v.rig?.stones?.length) toCorpse(v.model);
+          if (!v.rig?.stones?.length) toCorpse(v.model, FELLED.get(v.type)?.[2]);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1, lay: LIES.has(v.type) ? this.layOn(v.root) : undefined });
@@ -5673,8 +5677,9 @@ export class EntityRenderer {
         // The others give way: they slump, flatten and tilt in a fifth of a second.
         const f = Math.min(1, d.age / 0.2);
         const e = 1 - (1 - f) * (1 - f);
-        d.v.model.rotation.z = d.side * 0.4 * e;
-        d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.55 * e);
+        const [over, low] = FELLED.get(d.v.type) ?? [0.4, 0.55];
+        d.v.model.rotation.z = d.side * over * e;
+        d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - low * e);
         // Flyers drop out of the sky first, fast.
         const alt: number = (d.v.model.userData.alt ??= d.v.model.position.y);
         const air = alt > 0.5 ? Math.max(0, alt - 14 * d.age * d.age) : 0;

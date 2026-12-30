@@ -306,7 +306,7 @@ const NO_RIM = [0, 0, 0];
  * glow and emissive lights put out, and glowing parts hidden. The copies keep the living unit's shader hooks and
  * cache key, so the compiled programs are reused: no shader compiles in the middle of a battle.
  */
-export function toCorpse(root: Object3D): void {
+export function toCorpse(root: Object3D, wood = 1): void {
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const dull = (m: Material): Material => {
@@ -329,7 +329,8 @@ export function toCorpse(root: Object3D): void {
       const k = c as MeshStandardMaterial;
       // Grey (Z machines carry their team colour as plain paint), at about a third of the brightness on screen.
       if (k.color) {
-        const l = 0.12 * (k.color.r * 0.3 + k.color.g * 0.59 + k.color.b * 0.11);
+        // (`wood`: a fallen tree's bark that much lighter than its leaves, its roots read on the ground)
+        const l = 0.12 * (m.name === 'meshy' ? wood : 1) * (k.color.r * 0.3 + k.color.g * 0.59 + k.color.b * 0.11);
         k.color.setRGB(l, l * 0.95, l * 0.9);
       }
       k.emissive?.setRGB(0, 0, 0);
