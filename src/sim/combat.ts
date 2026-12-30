@@ -65,6 +65,14 @@ export function nearCouncil(this: World, e: Entity): boolean {
   return false;
 }
 
+/** Under its side's Conseil Itinérant's Présence galvanisante: a unit of class I, IL, M or MM within its reach. */
+export function galvanised(this: World, e: Entity): boolean {
+  if (e.def.kind !== 'unit' || !['BL', 'BA', 'M', 'MM'].includes(clsOf(e))) return false;
+  const r = toFp(BALANCE.rules.upgrades.galvanisante.radius);
+  for (const b of this.listed().rovers) if (b.owner === e.owner && b !== e && b.hp > 0 && dist(b.x, b.y, e.x, e.y) <= r) return true;
+  return false;
+}
+
 /** Which attack upgrade line a weapon follows: Forge melee or ranged (Humans), Portail melee or ranged, or Assembleur (Isdaris). */
 export function attackLine(this: World, e: Entity, a: Attack): UpgradeLine {
   if (this.players[e.owner].faction === 'isdaris') return (e.def as UnitDef).mechanical ? 'assembleuratk' : isMelee(a) ? 'portailatk' : 'portaildist';
@@ -929,7 +937,9 @@ export function strike(this: World, e: Entity, t: Entity): void {
   // Adrien 20/12: the Béhémoth's three rays. Its target named by the player takes all three; otherwise (A-move, or no
   // order) the two other rays go to the next nearest enemies in reach, units or buildings, all round. Short of them,
   // the rays left fall on its target too (the mail does not say).
-  if (e.type === 'behemoth') {
+  // The Conseil Itinérant's four projectiles likewise (Adrien, mail of 29/12; each on its own target, his answer of 30/12, Q134).
+  const rays = e.type === 'behemoth' ? 2 : (a.barrels ?? 1) - 1;
+  if (rays > 0) {
     const named = e.order?.kind === 'attack' && !e.order.auto;
     const reach = toFp(a.range);
     const more = named ? [] : [...this.entities.values()]
@@ -938,8 +948,8 @@ export function strike(this: World, e: Entity, t: Entity): void {
         return this.gap(e, o) <= reach && !tooNear(this, e, o, a);
       })
       .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
-      .slice(0, 2);
-    for (let i = 0; i < 2; i++) {
+      .slice(0, rays);
+    for (let i = 0; i < rays; i++) {
       const o = more[i] ?? t;
       if (o.hp > 0) this.hit(e, o, a);
     }
@@ -991,7 +1001,10 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   if (e.type === 'moissonneur') upgrade += this.level(e.owner, 'robots') * U.robots;
   // The Échevins' presence (2010 sheet): +1 to the attack of the units within 13 of one of their Conseils.
   if (e.def.kind === 'unit' && this.nearCouncil(e)) upgrade += U.conseilAura.damage;
-  return base + bonus + upgrade;
+  const value = base + bonus + upgrade;
+  // Présence galvanisante (Adrien, mail of 29/12): 10 % more for its side's I, IL, M and MM units within 16 of its
+  // Conseil Itinérant (itself of class S).
+  return this.galvanised(e) ? value + idiv(value * U.galvanisante.damage, 100) : value;
 }
 
 /** An attack's base value against a class (index in CLASSES); Munitions alchimiques (ex-Char lourd, Adrien 20/12): the Pégase on the ground 60 to all. */
@@ -1201,9 +1214,10 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     }
   }
   // Area weapons splash, half damage, on the ground units round the target. No Armes chimiques any more (Adrien, mail of
-  // 29/12): the Alchimiste, the Tour alchimistique and the Char Pégase's Munitions alchimiques hit their target alone.
-  // PROVISIONAL for the Char Pégase on the ground (Q138: no zone left).
-  const splash = a.splash;
+  // 29/12): the Alchimiste and the Tour alchimistique hit their target alone. The Char Pégase on the ground has no zone
+  // of its own: its Munitions alchimiques give it one (his answer of 30/12, Q137). PROVISIONAL: he gives no radius, so
+  // the one the Armes chimiques gave it till now (chemicalSplash).
+  const splash = e.type === 'pegase' && !e.airborne && this.level(e.owner, 'charlourd') > 0 ? Math.max(a.splash ?? 0, U.chemicalSplash) : a.splash;
   // The Baliste plasma's and the Drake's (équilibreur 01/12) hurt allies too.
   const allies = a.allies;
   if (splash) {

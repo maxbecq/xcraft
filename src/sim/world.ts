@@ -494,6 +494,8 @@ interface Lists {
   dropoffs: Entity[];
   fields: Entity[];
   councils: Entity[];
+  /** Conseils Itinérants (Présence galvanisante: Adrien, mail of 29/12). */
+  rovers: Entity[];
   athenas: Entity[];
   /** Transporteurs, whose Zone de protection guards what stands round them (Adrien 20/12). */
   guards: Entity[];
@@ -966,7 +968,7 @@ export class World {
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
         const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : s.type === 'dirigeable' && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : s.type === 'alchimiste' && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettesAlchimiste : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : s.arts.includes('artperception') ? this.sightRadius(s) : 0);
-        // The Alchimiste with the Lunettes alchimistiques only (Adrien, mail of 29/12); its range of 9, its old one, is PROVISIONAL (Q139).
+        // The Alchimiste with the Lunettes alchimistiques only (Adrien, mail of 29/12); its range of 9, its old one (his answer of 30/12, Q139).
         // The gods detect only with the Artefacterie's Perception, over all they see (Adrien 21/12, Q59).
         // A Double énergétique detects nothing (équilibreur 11/12, Q2 B: no passive).
         return r && s.buildLeft === 0 && s.hp > 0 && !s.illusion ? [[s, r]] : [];
@@ -1197,7 +1199,11 @@ export class World {
     for (const e of rising.length ? [...this.entities.values(), ...rising] : this.entities.values()) {
       if (e.owner !== player) continue;
       // A Jeune Drake in its cocoon already counts as the Drake géant it becomes (Adrien 06/12).
-      if (e.def.kind === 'unit') used += counts(e.type === 'drake' && e.evolving > 0 ? 'drakegeant' : e.type);
+      if (e.def.kind === 'unit') {
+        used += counts(e.type === 'drake' && e.evolving > 0 ? 'drakegeant' : e.type);
+        // A flying building still: the Conseil Itinérant keeps the room its Grand Conseil gave (he does not say; question put to him).
+        if (e.type === 'conseilitinerant') max += (DEFS.grandconseil as BuildingDef).supply;
+      }
       else if (e.def.kind === 'building') {
         if (e.def.supply < 0) used -= e.def.supply;
         else if (e.buildLeft === 0) max += e.def.supply;
@@ -1380,7 +1386,7 @@ export class World {
   private lists: Lists | null = null;
   listed(): Lists {
     if (this.lists) return this.lists;
-    const l: Lists = { dropoffs: [], fields: [], councils: [], athenas: [], guards: [], gates: [], shielded: [], powers: [] };
+    const l: Lists = { dropoffs: [], fields: [], councils: [], rovers: [], athenas: [], guards: [], gates: [], shielded: [], powers: [] };
     for (const e of this.entities.values()) {
       if ((e.def as BuildingDef).dropoff) l.dropoffs.push(e);
       if ((e.def as BuildingDef).power) l.powers.push(e);
@@ -1391,6 +1397,7 @@ export class World {
       }
       if (e.type === 'minerai') l.fields.push(e);
       else if (e.type === 'conseil' || e.type === 'grandconseil') l.councils.push(e);
+      else if (e.type === 'conseilitinerant') l.rovers.push(e);
       else if (e.type === 'athena') l.athenas.push(e);
       else if (e.type === 'transporteur') l.guards.push(e);
       else if (e.type === 'portetemporelle') l.gates.push(e);

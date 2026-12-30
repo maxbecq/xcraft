@@ -515,7 +515,9 @@ export function apply(this: World, c: Command): void {
       const ready = (b: Entity, name: string) => abilitiesOf(b.def as BuildingDef).includes(name) && cdOf(b, name, this.tick) === 0;
       // Not one under a Silence des ions if another can (Codex 13/12).
       const free = (b: Entity) => !ABILITIES[c.name!] || !this.hushed(b, ABILITIES[c.name!], c.name);
-      const named = c.name && (buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!) && free(b)) ?? buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? buildings.find((b) => ready(b, c.name!)));
+      // The Refuge of a flying building too (the Conseil Itinérant: Adrien, mail of 29/12).
+      const holders = c.name === 'refuge' ? [...buildings, ...units.filter((u) => u.type === 'conseilitinerant')] : buildings;
+      const named = c.name && (holders.find((b) => ready(b, c.name!) && unlocked(b, c.name!) && free(b)) ?? holders.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? holders.find((b) => ready(b, c.name!)));
       if (c.name && !named) {
         // A named unit ability: aimed ones by the ready caster nearest the point, the others by every ready caster.
         const ab = ABILITIES[c.name];

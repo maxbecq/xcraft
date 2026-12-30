@@ -233,3 +233,147 @@ describe('Adrien 29/12', () => {
     expect(seth.hp).toBeLessThan(hp);
   });
 });
+
+describe('Adrien 29/12, the Conseil Itinérant', () => {
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  /** A Grand Conseil grown at once into its Conseil Itinérant, at (x, y). */
+  const rover = (w: World, x = 60, y = 60) => {
+    w.spawn('grandealchimisterie', 0, 20 * FP, 20 * FP);
+    const g = w.spawn('grandconseil', 0, x * FP, y * FP);
+    Object.assign(w.players[0], { minerals: 5000, energy: 5000 });
+    w.step([{ player: 0, kind: 'train', ids: [g.id], type: 'conseilitinerant' }]);
+    g.trainLeft = 1;
+    run(w, 0.2);
+    expect(g.type).toBe('conseilitinerant');
+    return g;
+  };
+
+  it('its numbers: 750 and 375, 80 s; 4500 HP, armour 7, class S, speed 2.1, sight 14; four projectiles, ground and air, 24 / 18 / 24 / 18 / 12 / 12', () => {
+    expect(DEFS.conseilitinerant).toMatchObject({
+      kind: 'unit', flying: true, unique: true, cost: { minerals: 750, energy: 375 }, buildTime: 80, hp: 4500, armor: 7, cls: 'S', speed: 2.1, sight: 14,
+      attack: { vs: [24, 18, 24, 18, 12, 12], air: true, barrels: 4 }, requiresAny: { of: ['grandealchimisterie', 'hautsfourneaux'], count: 1 },
+    });
+    expect((DEFS.conseilitinerant as UnitDef).attack!.ground).not.toBe(false);
+  });
+
+  it('grown from a Grand Conseil with a Grande Alchimisterie or the Hauts Fourneaux; loads still brought while it grows; one per player; made again once it has fallen', () => {
+    const w = field();
+    Object.assign(w.players[0], { minerals: 5000, energy: 5000 });
+    const [g, other] = [w.spawn('grandconseil', 0, 60 * FP, 60 * FP), w.spawn('grandconseil', 0, 80 * FP, 60 * FP)];
+    const grow = (b: { id: number }) => w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'conseilitinerant' }]);
+    const room = w.supply(0).max;
+    grow(g);
+    expect(g.queue).toEqual([]);
+    const forge = w.spawn('metallurgie', 0, 20 * FP, 20 * FP);
+    w.retype(forge, 'hautsfourneaux');
+    grow(g);
+    expect(g.queue).toEqual(['conseilitinerant']);
+    expect([w.players[0].minerals, w.players[0].energy]).toEqual([4250, 4625]);
+    // The others have it no more, from the order on.
+    grow(other);
+    expect(other.queue).toEqual([]);
+    // 80 s, whatever the Planification; a Grand Conseil meanwhile, where loads are brought.
+    expect(g.trainLeft).toBeGreaterThan(ticks(79.5));
+    run(w, 40);
+    expect([g.type, (g.def as BuildingDef).dropoff]).toEqual(['grandconseil', true]);
+    expect(w.listed().dropoffs).toContain(g);
+    run(w, 40.5);
+    expect([g.type, g.def.kind, g.maxHp]).toEqual(['conseilitinerant', 'unit', 4500]);
+    expect(w.listed().dropoffs).not.toContain(g);
+    // Its tiles free again; still a Grand Conseil for what needs one, its room in the supply kept.
+    expect(w.grid.blocked[Math.floor(g.y / FP) * w.grid.width + Math.floor(g.x / FP)]).toBe(0);
+    expect(w.builtCounts(0).get('grandconseil')).toBe(2);
+    expect(w.lacks(0, 'marche')).toBe('');
+    expect(w.supply(0).max).toBe(room);
+    grow(other);
+    expect(other.queue).toEqual([]);
+    w.remove(g);
+    grow(other);
+    expect(other.queue).toEqual(['conseilitinerant']);
+  });
+
+  it('flies at 2.1, plans the production as a Grand Conseil, detects at 14', () => {
+    const w = field();
+    const g = rover(w);
+    const caserne = w.spawn('caserne', 0, 30 * FP, 30 * FP);
+    expect(w.trainTime(caserne, 'auxiliaire')).toBe(Math.floor((ticks((DEFS.auxiliaire as UnitDef).buildTime) * 100) / 110));
+    const hidden = w.spawn('assassin', 1, 73 * FP, 60 * FP);
+    hidden.frozen = ticks(60);
+    run(w, 0.5);
+    expect(w.detected[0].has(hidden.id)).toBe(true);
+    w.remove(hidden);
+    const x = g.x;
+    w.step([{ player: 0, kind: 'move', ids: [g.id], x: 90 * FP, y: 60 * FP }]);
+    run(w, 5);
+    expect((g.x - x) / FP).toBeGreaterThan(9);
+    expect((g.x - x) / FP).toBeLessThan(11.5);
+  });
+
+  it('a volley of four projectiles, each on its own enemy; all four on one alone', () => {
+    const w = field();
+    rover(w);
+    const foes = [0, 1, 2, 3, 4].map((i) => Object.assign(w.spawn(i === 4 ? 'bourdon' : 'nain', 1, 64 * FP, (56 + 2 * i) * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60), held: ticks(60) }));
+    const lost = () => foes.map((f) => 9000 - f.hp);
+    const total = () => lost().reduce((a, b) => a + b, 0);
+    const volley = () => {
+      const was = total();
+      for (let i = 0; i < ticks(3) && total() === was; i++) w.step([]);
+    };
+    volley();
+    // One volley: four of the five hurt, once each, on the ground or in the air.
+    expect(lost().filter((d) => d > 0)).toHaveLength(4);
+    expect(Math.max(...lost())).toBeLessThanOrEqual(24);
+    const left = foes.find((f) => f.type === 'nain')!;
+    for (const f of foes) if (f !== left) w.remove(f);
+    const before = 9000 - left.hp;
+    volley();
+    const one = 24 - (DEFS.nain as UnitDef).armor;
+    expect(9000 - left.hp - before).toBe(4 * one);
+    // A volley every 1.5 s (his answer of 30/12, Q134).
+    const t = 9000 - left.hp;
+    run(w, 3.5);
+    expect((9000 - left.hp - t) / (4 * one)).toBe(2);
+  });
+
+  it('Présence galvanisante: 10 % more for its side\'s I, IL, M and MM within 16, not itself nor farther', () => {
+    const w = field();
+    const aux = w.spawn('legionnaire', 0, 30 * FP, 30 * FP);
+    const foe = w.spawn('nain', 1, 31 * FP, 30 * FP);
+    const a = w.weapon(aux)!;
+    const plain = w.blow(aux, foe, a);
+    const g = rover(w, 40, 28);
+    expect(dist(g, aux) / FP).toBeLessThan(16);
+    expect(w.blow(aux, foe, a)).toBe(plain + Math.floor(plain / 10));
+    expect(w.galvanised(g)).toBe(false);
+    // An enemy's or one out of reach gets nothing.
+    expect(w.galvanised(foe)).toBe(false);
+    [aux.x, aux.y] = [25 * FP, 30 * FP];
+    expect(w.blow(aux, foe, a)).toBe(plain);
+  });
+
+  it('still trains Serfs, set down on the ground, and stays 1 s where it is as each steps out; its Refuge takes four of them', () => {
+    const w = field();
+    const g = rover(w);
+    w.spawn('grenier', 0, 30 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'train', ids: [g.id], type: 'serf' }]);
+    expect(g.queue).toEqual(['serf']);
+    const serfs = () => [...w.entities.values()].filter((e) => e.type === 'serf' && !e.inside);
+    for (let i = 0; i < ticks(40) && !serfs().length; i++) w.step([]);
+    const [serf] = serfs();
+    expect(serf).toBeDefined();
+    expect(dist(serf, g) / FP).toBeLessThan(4);
+    expect(g.rooted).toBeGreaterThan(ticks(0.8));
+    const x = g.x;
+    w.step([{ player: 0, kind: 'move', ids: [g.id], x: 90 * FP, y: g.y }]);
+    run(w, 0.8);
+    expect(g.x).toBe(x);
+    run(w, 2);
+    expect(g.x).toBeGreaterThan(x + FP);
+    // Refuge: the Serfs round it go in, four at most.
+    w.step([{ player: 0, kind: 'stop', ids: [g.id] }]);
+    for (let i = 0; i < 5; i++) w.spawn('serf', 0, g.x + (i - 2) * FP, g.y + 2 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [g.id], name: 'refuge' }]);
+    run(w, 6);
+    expect(w.load(g)).toBe(4);
+  });
+});

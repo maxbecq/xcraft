@@ -1741,6 +1741,8 @@ export class AI {
         // Humains: one Caserne volante, early with two Casernes for its rush (flyBarracks), else late.
         if (m === 'casernevolante') return have === 0 && (minute > 15 || (this.hard && this.rushes && minute >= RUSH_FROM && buildings.filter((o) => o.type === 'caserne' && o.buildLeft === 0).length >= 2));
         if (m === 'grandconseil' || m === 'grandealchimisterie') return minute > 12 && have === 0;
+        // The Conseil Itinérant is not the AI's to play yet: its Grand Conseil, where its Serfs bring their load, stays on the ground.
+        if (m === 'conseilitinerant') return false;
         return d.energyRate ? minute > 6 && have === 0 : f.gods ? minute > 6 && have < 4 : minute > 9 && have < 2;
       });
       if (!into || saving) continue;

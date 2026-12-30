@@ -252,15 +252,20 @@ export function parseReplay(text: string): Replay | string {
 // 70: Adrien's mail of 29/12, first batch: the Alchimisterie at 2200 HP, the Grande Alchimisterie at 2400 and 60 s, the
 //     Métallurgie at 2800; Festin needs the Grand Conseil; the Tour alchimistique at 27 against the air, every class;
 //     the Explosion suicidaire hurts allied buildings too; an Observateur's energy comes back while it holds a Porte
-//     temporelle; the Orbe plasma no longer drifts (provisional, Q137: its Redéploiement kept).
+//     temporelle; the Orbe plasma no longer drifts (its Redéploiement kept, Q138).
 //     Second batch: the Hauts Fourneaux (the Métallurgie grown: the Char Pégase, Décollage and the Munitions alchimiques
 //     only there); no Armes chimiques; the Observatoire each Tour's own (75 and 75, 25 s, radius 6), off the Forge; the
 //     Lunettes alchimistiques at the Forge, the Alchimiste a detector with them only.
 //     The Réservoir de substances at 370 HP and 1 of armour, its shot whole over a radius of 2, allies too, a puddle of
-//     acid left 3 s (provisional, Q135 and Q136); its Acide anti-structure at 25 of energy for 150, armour ignored, again
+//     acid left 3 s (Q136); its Acide anti-structure at 25 of energy for 150, armour ignored, again
 //     every 2 s till an order or the energy's end.
-//     Several Grands Conseils, their Planification adding up to 50 % (provisional, Q139: 10 % each). The Flamboiement
+//     Several Grands Conseils, their Planification adding up to 50 % (10 % each, Q139). The Flamboiement
 //     d'Amon-Râ falls 3 s after its cast, radius 6, on I, IL, M and MM only: no attack, but they move and cast.
+//     The Conseil Itinérant (a Grand Conseil grown once a Grande Alchimisterie or the Hauts Fourneaux stand, 750 and
+//     375, 80 s, one per player): a flying unit of 4500 HP at 2.1, four projectiles of 24 a volley, Serfs trained in
+//     flight (1 s still as each steps out), Refuge, the Planification, the Présence galvanisante (+10 % of damage at
+//     16) and a detector (his answers of 30/12, Q134 and Q135: range 8, a volley every 1.5 s, detection at 14). The Char
+//     Pégase on the ground: no zone of its own, one of 1 with the Munitions alchimiques (Q137; the radius provisional).
 export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

@@ -61,6 +61,9 @@ export interface Attack {
   burst?: number;
   /** Z Arc électrique: this many targets in all, the bolt leaping from each to the enemy nearest it (Adrien 20/12). */
   targets?: number;
+  /** So many projectiles a volley (the Conseil Itinérant's four: Adrien, mail of 29/12): beyond the first, each on the
+   * next nearest enemy in reach, as the Béhémoth's rays; short of enemies, on the first. */
+  barrels?: number;
   /** Each blow is this spell cast: its energy, its rest (Z Accumulateur, Adrien 27/12). */
   spell?: string;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
@@ -454,6 +457,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   // Balance designer 2026-11-22: the Soin heals by itself, switched off and on again from this button.
   // Équilibreur 05/12: the Corbeau's detection shown, as the Tour's; the Walkyrie's two passives.
+  detecteurconseil: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.conseilitinerant.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  presencegalvanisante: { name: 'Présence galvanisante', effect: `Effet permanent : votre infanterie et vos machines (I, IL, M, MM) à ${BALANCE.rules.upgrades.galvanisante.radius} cases du Conseil Itinérant infligent ${BALANCE.rules.upgrades.galvanisante.damage} % de dégâts en plus.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   mortauxfaibles: { name: 'Mort aux faibles', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -702,7 +707,14 @@ const BASE: Record<string, object> = {
   conseil: { kind: 'building', name: 'Conseil des Échevins', size: 4, passives: ['presenceechevins'], trains: ['serf'], dropoff: true, morphs: ['grandconseil'], abilities: ['refuge'], faction: 'humains', hotkey: 'C' },
   // Notice: « Grand Conseil », the planning office: while it stands, every unit is produced faster. Several allowed, their
   // Planification adding up (Adrien, mail of 29/12).
-  grandconseil: { kind: 'building', name: 'Grand Conseil', size: 4, passives: ['presenceechevins', 'planificationindustrielle'], trains: ['serf'], dropoff: true, morphOnly: true, abilities: ['refuge'], requires: { caserne: 1 }, requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'G' },
+  grandconseil: { kind: 'building', name: 'Grand Conseil', size: 4, passives: ['presenceechevins', 'planificationindustrielle'], trains: ['serf'], dropoff: true, morphOnly: true, morphs: ['conseilitinerant'], abilities: ['refuge'], requires: { caserne: 1 }, requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'G' },
+  // Adrien, mail of 29/12: « Conseil Itinérant », the Grand Conseil grown into a flying building (750 and 375, 80 s, with a
+  // Grande Alchimisterie or the Hauts Fourneaux), one per player: no resources brought to it any more; it still counts as
+  // a Grand Conseil, shelters Serfs, plans the production and trains Serfs, set down on the ground; four projectiles a
+  // volley, a detector, and its Présence galvanisante. A unit, as the Caserne volante aloft; drawn as the Grand Conseil
+  // for now (LOOKS). His answers of 30/12 (Q134, Q135): its range of 8, a volley every 1.5 s, each projectile on its own
+  // target, its detection of 14 (balance.json); it never lands; made again if it falls.
+  conseilitinerant: { kind: 'unit', name: 'Conseil Itinérant', radius: 1.85, flying: true, mechanical: true, trains: ['serf'], unique: true, abilities: ['refuge'], passives: ['planificationindustrielle', 'presencegalvanisante', 'detecteurconseil'], requiresAny: { of: ['grandealchimisterie', 'hautsfourneaux'], count: 1 }, faction: 'humains', hotkey: 'I' },
   grenier: { kind: 'building', name: 'Grenier', size: 2, morphs: ['silo'], faction: 'humains', hotkey: 'G' },
   // The balancer (2026-11-22): each Grenier may become a Grenier à silo, no research needed: +200 HP, +5 supply.
   silo: { kind: 'building', name: 'Grenier à silo', size: 2, morphOnly: true, faction: 'humains', hotkey: 'S' },
@@ -748,7 +760,7 @@ const BASE: Record<string, object> = {
   },
   // Notice: « Réservoir de substances », a heavy vat carried by serfs, its master alchemist throwing area bombs (mod « Cuve à efférents »).
   // Adrien, mail of 29/12: 370 HP, armour 1; its shot at full strength over a radius of 2, a puddle of acid left 3 s
-  // (balance.json). PROVISIONAL (Q135, Q136): allies hurt by the shot too, the puddle of radius 2, on units only, not adding up.
+  // (balance.json). His answer of 30/12 (Q136): allies hurt by the shot too, the puddle of radius 2, on units only, not adding up.
   /** Laid by a Char Pégase, never trained. */
   minechimique: { kind: 'unit', name: 'Mine chimique', radius: 0.3, cloaked: true, mechanical: true, faction: 'humains', hotkey: 'M' },
   /** Dropped by a Bourdon, never trained: in sight, it goes off when its fuse runs out. */
@@ -800,7 +812,7 @@ const BASE: Record<string, object> = {
   festin: research('Festin', 'F', "Les Allosaures peuvent utiliser le Festin : dévorer une infanterie légère pour se soigner.", { grandconseil: 1 }),
   // Adrien 23/12.
   helicoides: research('Hélicoïdes perfectionnés', 'U', 'Les Casernes volantes se déplacent deux fois plus vite.', { grandconseil: 1 }),
-  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles.', { grandconseil: 1 }),
+  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles, en zone.', { grandconseil: 1 }),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),
@@ -1365,7 +1377,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', conseilitinerant: 'grandconseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
 /** Types with a model of their own but no icon yet: the icon of the type they looked like before (the Transporteur, point 412; the Porte temporelle, point 415). */
 export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', portetemporelle: 'emetteur', balisecreep: 'vacarme' };
 /** Size of those stand-in models against the original's. */

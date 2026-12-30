@@ -462,7 +462,7 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // shooters fire from it (shelter).
   if (b.type === 'fortin') return !d.mechanical && !d.beast && !flies(e);
   // Refuge of the Caserne and the Caserne volante (Adrien 20/12): its Serfs only, four of them, as in the Conseil.
-  if (b.def.kind === 'building' && abilitiesOf(b.def as BuildingDef).includes('refuge')) return !!d.worker;
+  if ((b.def.kind === 'building' || b.type === 'conseilitinerant') && abilitiesOf(b.def as BuildingDef).includes('refuge')) return !!d.worker;
   if (d.worker || d.mechanical || d.beast) return false;
   return (this.fightsWith(e)?.range ?? 0) > 1;
 }
@@ -483,8 +483,8 @@ export function levelOffer(this: World, g: Entity): { cost: Cost; seconds: numbe
   return { cost: { minerals: cut(cost.minerals), energy: cut(cost.energy) }, seconds: cut(seconds) };
 }
 
-/** What plans the Humains' production (Planification industrielle): each Grand Conseil. */
-const PLANNERS = ['grandconseil'];
+/** What plans the Humains' production (Planification industrielle): each Grand Conseil, the Conseil Itinérant too. */
+const PLANNERS = ['grandconseil', 'conseilitinerant'];
 
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
 export function trainTime(this: World, b: Entity, type: string): number {
@@ -493,14 +493,15 @@ export function trainTime(this: World, b: Entity, type: string): number {
   // A god summons in its base time divided by its level (XC.doc 2008); a building raised by Gaïa keeps her level only
   // to materialise faster.
   const t = idiv(ticks((DEFS[type] as UnitDef | UpgradeDef).buildTime), b.def.kind === 'unit' ? b.lvl : 1);
-  if (DEFS[type].kind !== 'unit') return t;
+  // Not a building's own growth, a unit or not (the Conseil Itinérant's 80 s).
+  if (DEFS[type].kind !== 'unit' || (b.def as BuildingDef).morphs?.includes(type)) return t;
   let speedup = b.type === 'caserne' && this.level(b.owner, 'entrainementgroupe') ? BALANCE.rules.upgrades.entrainementSpeedup : 0;
   // Z.doc: the Intelligence suprême turns drones out in 75 % of their time (Production accélérée).
   if (b.type === 'supreme') speedup += BALANCE.rules.z.supremeSpeedup;
   const time = idiv(t * (100 - speedup), 100);
   // Planification industrielle (the balancer, 2026-11-22): while a Grand Conseil stands, every unit but the Serf is made
   // 10 % faster (its speed, so its time divided by 1.1). Adrien, mail of 29/12: several Grands Conseils add up, to 50 % at
-  // most. PROVISIONAL (Q139): 10 % each, so five of them at most count.
+  // most; 10 % each, so five of them at most count (his answer of 30/12, Q139).
   if (type === 'serf') return time;
   const U = BALANCE.rules.upgrades;
   let councils = 0;
@@ -511,7 +512,7 @@ export function trainTime(this: World, b: Entity, type: string): number {
 /** What a site does once it stands finished, however it got there (built, or at once in Bac à sable: World.hurry). */
 export function completed(this: World, b: Entity): void {
   // Équilibreur 26/11: the Orbe plasma, once there, floats free. Adrien, mail of 29/12: it no longer moves by itself
-  // (speed 0 in balance.json). PROVISIONAL (Q137): only the slow drift goes, its Redéploiement is kept.
+  // (speed 0 in balance.json). Only the slow drift goes, its Redéploiement is kept (his answer of 30/12, Q138).
   if (b.type === 'orbe') this.transmute(b, 'orbemob');
   if (REHOOK_HOSTS.includes(b.type)) this.rehook(b);
 }
@@ -706,6 +707,12 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
     if (type === 'niveau') return this.ascend(b);
     const up = DEFS[type];
     if (up.kind === 'building') return this.morph(b, type);
+    // A building grown into a flying one (the Conseil Itinérant: Adrien, mail of 29/12): it leaves the ground where it
+    // stood, its Serfs in shelter aboard, as a Caserne volante taking off.
+    if (up.kind === 'unit' && (b.def as BuildingDef).morphs?.includes(type)) {
+      this.transmute(b, type);
+      return void this.say(b.owner, `Transformation terminée : ${up.name}.`, 'done');
+    }
     if (up.kind === 'upgrade' && up.host) {
       // An extension: onto this building, its own. An Isdaris one adds to the building's hit points and shield (équilibreur
       // 01/12); the Humains' Forge céleste none (équilibreur 06/12).
@@ -768,6 +775,8 @@ export function next(this: World, b: Entity, carried = b.trainLeft2): void {
 /** A unit trained: out beside its producer, to the rally point. */
 export function deliver(this: World, b: Entity, type: string, kit: string): void {
   const u = this.spawnBeside(type, b);
+  // The Conseil Itinérant stays where it is 1 s as its Serf steps out on the ground (Adrien, mail of 29/12).
+  if (b.type === 'conseilitinerant') b.rooted = Math.max(b.rooted, ticks(BALANCE.rules.upgrades.conseilItinerantRest));
   u.kit = kit;
   // Z Réparateur, Accumulateur: their energy, half full (shortcut: no source gives a start, the mod's casters start at half).
   const mana = this.manaOf(u);

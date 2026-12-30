@@ -101,7 +101,7 @@ describe('Adrien 20/12, Humains', () => {
     expect(hit('golem')).toBe(['BL', 'BA', 'D'].includes(u('golem').cls!));
   });
 
-  it('the Char pégase’s Munitions alchimiques: 60 to all on the ground, no zone any more (Adrien 29/12, provisional Q138)', () => {
+  it('the Char pégase’s Munitions alchimiques: 60 to all on the ground and its zone, none without them (Adrien 30/12, Q137)', () => {
     const splash = (charlourd: number) => {
       const w = match();
       Object.assign(w.players[0].upgrades, { charlourd, armeschimiques: 1 });
@@ -111,7 +111,7 @@ describe('Adrien 20/12, Humains', () => {
       w.hit(p, t, w.weapon(p)!);
       return [9999 - t.hp > 0, by.hp < 9999];
     };
-    expect(splash(1)).toEqual([true, false]);
+    expect(splash(1)).toEqual([true, true]);
     expect(splash(0)).toEqual([true, false]);
   });
 });
