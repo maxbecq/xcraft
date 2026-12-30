@@ -161,7 +161,7 @@ async function readSource() {
   await bundle.write({ file: join(tmp, 'data.mjs'), format: 'esm', codeSplitting: false });
   const data = await import(join(tmp, 'data.mjs'));
   const units = show('src/render/units.ts');
-  const read = (n) => units.match(new RegExp(`\\nconst ${n}(?:: [^=]+)? = (.+);`))[1];
+  const read = (n) => units.match(new RegExp(`\\n(?:export )?const ${n}(?:: [^=]+)? = (.+);`))[1];
   const tables = new Function('LOOK_SCALE', `const Z_RING = ${read('Z_RING')}; return { ${['RING_RADIUS', 'RING_OFFSET', 'RING_LIFT', 'RING_AHEAD'].map((n) => `${n}: ${read(n)}`).join(', ')} };`)(data.LOOK_SCALE);
   // The small units' bars, from the folder's own overlay.ts.
   const bars = readFileSync(join(ROOT, 'src/render/overlay.ts'), 'utf8').match(/\nexport const SMALL_BAR: [^=]+ = (\{[^}]+\});/)[1];
