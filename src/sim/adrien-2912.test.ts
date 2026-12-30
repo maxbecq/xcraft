@@ -401,6 +401,32 @@ describe('Adrien 29/12, the review of the batch', () => {
       expect([lost(), c.acid]).toEqual([before, 0]);
     });
 
+    it('walking or not is not a matter of who was made first: refused on an Yggdrasill under way, made after the Réservoir too', () => {
+      const w = field(['humains', 'dieux']);
+      w.players[0].upgrades.acide = 1;
+      const c = Object.assign(w.spawn('cuve', 0, 57 * FP, 62 * FP), { mana: 200 * FP, cooldown: ticks(900) });
+      const b = Object.assign(w.spawn('branchemob', 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000 });
+      expect(b.id).toBeGreaterThan(c.id);
+      w.step([{ player: 1, kind: 'move', ids: [b.id], x: 60 * FP, y: 110 * FP }]);
+      run(w, 1);
+      for (let i = 0; i < 20; i++) {
+        c.abilityCd = 0;
+        w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y }]);
+        w.step([]);
+      }
+      expect([90000 - b.hp, c.acid, c.mana]).toEqual([0, 0, 200 * FP]);
+    });
+
+    it('an order given with Shift to a Réservoir with nothing else to do is taken at once, and ends the acid', () => {
+      const { w, b, c, cast, lost } = scene('branche');
+      cast();
+      expect([c.acid, c.order]).toEqual([b.id, null]);
+      w.step([{ player: 0, kind: 'move', ids: [c.id], x: 30 * FP, y: 62 * FP, queue: true }]);
+      expect([c.acid, c.order?.kind]).toEqual([0, 'move']);
+      run(w, 5);
+      expect(lost()).toBe(150);
+    });
+
     it('an Orbe plasma that redeploys: it goes on while the Orbe is still there, and ends as it is gone', () => {
       const { w, b, c, cast, lost } = scene('orbemob', ['humains', 'isdaris']);
       cast();

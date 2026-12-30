@@ -54,7 +54,7 @@ export const MAX_QUEUED = 20;
 export const QUEUE_FULL = `File d'ordres pleine (${MAX_QUEUED + 1} ordres).`;
 const STILL = new Set(['move', 'attack', 'attackMove', 'follow', 'enter', 'build', 'cast']);
 /** What a Sphinx in stone cannot do: walk (Adrien 06/12); it still fires at what is in reach. */
-const WALKS = new Set(['move', 'attackMove', 'follow', 'enter']);
+export const WALKS = new Set(['move', 'attackMove', 'follow', 'enter']);
 
 /**
  * A god other than Gaïa summoning, going up a level, or raising a building: it neither moves nor fights till that is
@@ -815,6 +815,8 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   }
   // A Sphinx in stone walks nowhere: the order given is refused, one waiting in its list skipped (Fable 06/12).
   if (order && e.statue > 0 && WALKS.has(order.kind)) return;
+  // Given with Shift to a unit with nothing else to do, it is taken at once: the Réservoir's Acide ends there too.
+  if (order && this.queueing) e.acid = 0;
   // An order done (or dropped): the next one in the list, if any.
   // An order waiting in its list is an order too: the Réservoir's Acide ends as it begins (Adrien, mail of 29/12).
   if (!order && e.next.length) {

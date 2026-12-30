@@ -6,6 +6,7 @@ import { standsOn } from './movement';
 import { startSite } from './setup';
 import { flies, jolted, soars, type Entity, type Order, type World } from './world';
 import { clsOf, type FuseImpact, kitLevel, netted } from './combat';
+import { WALKS } from './commands';
 
 /**
  * An ability's cooldown, in ticks. One that costs no energy (neither the caster's nor the player's) starts it only once
@@ -848,8 +849,11 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   return true;
 }
 
-/** What the Acide anti-structure may be cast on: a building, or a class S unit on the ground that stands still. */
-const acidTarget = (t: Entity): boolean => t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && t.x === t.px && t.y === t.py);
+/**
+ * What the Acide anti-structure may be cast on: a building, or a class S unit on the ground that stands still. Still by
+ * what it is doing (its order, its goal), not by where it was a tick ago: who thinks first in the tick must not settle it.
+ */
+const acidTarget = (t: Entity): boolean => t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && !t.goal && !(t.order && WALKS.has(t.order.kind)));
 
 /**
  * The Réservoir's Acide anti-structure going on (Adrien, mail of 29/12): every 2 s, 25 more of its energy (which keeps
