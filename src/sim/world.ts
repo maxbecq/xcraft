@@ -303,6 +303,9 @@ export interface Entity {
   dome: number;
   /** Observateur: the Porte temporelle it holds open, or 0 (Adrien 20/12). */
   gate: number;
+  /** Réservoir: the building its Acide anti-structure goes on dissolving, or 0, and the tick of its next dose (Adrien, mail of 29/12). */
+  acid: number;
+  acidAt: number;
   /** Ticks left blinded by Amon-Râ: it sees only what touches it. */
   blind: number;
   /** Fantôme of the Armée des enfers: damage dealt so far (it vanishes past rules.upgrades.fantomeDamage). */
@@ -552,7 +555,7 @@ export class World {
   /** Tempêtes de sable (Seth): zones where the owner's enemies cannot shoot, until a tick. */
   storms: { owner: number; x: number; y: number; r: number; until: number }[] = [];
   /** Explosifs toxiques: clouds that hurt every enemy unit in them, once a second, `hits` more times from tick `next`. */
-  clouds: { owner: number; x: number; y: number; r: number; damage: number; hits: number; next: number }[] = [];
+  clouds: { owner: number; x: number; y: number; r: number; damage: number; hits: number; next: number; /** A puddle (the Réservoir's acid): nothing to those that fly. */ ground?: boolean }[] = [];
   /** Pluies de feu (équilibreur 26/11): `hits` waves more, the next at tick `next`, then every `gap` ticks; friend and foe
    * alike, buildings at `building` percent. */
   rains: { owner: number; x: number; y: number; r: number; damage: number; building: number; hits: number; next: number; gap: number }[] = [];
@@ -625,7 +628,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, detourAt: 0, squeeze: 0, round: 0, barredUntil: 0, dropAt: 0, barrier: 0, inside: 0, ignore: 0, ignoreUntil: 0, behind: 0, behindUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, stalled: false, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, autoShot: false, shocks: [], abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, guard: 0, guardArmor: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, lookX: 0, lookY: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, rooted: 0, dome: 0, gate: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, autoShot: false, shocks: [], abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, guard: 0, guardArmor: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, lookX: 0, lookY: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, rooted: 0, dome: 0, gate: 0, acid: 0, acidAt: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     e.mana = toFp(this.manaOf(e)?.[1] ?? 0);
     if (size) {
@@ -774,6 +777,7 @@ export class World {
         const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
         e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
       }
+      if (e.acid) this.acidDose(e);
       if (e.held > 0) e.held--;
       if (e.camo > 0) e.camo--;
       if (e.phased > 0) e.phased--;

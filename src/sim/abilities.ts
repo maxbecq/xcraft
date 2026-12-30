@@ -753,8 +753,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // A torrent of acid on the enemy building nearest the point.
     const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + halfOf(t.def as BuildingDef))).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
     if (!b || targetHushed(b)) return false;
-    this.hurt(b, ab.damage!, e.owner);
+    // Adrien, mail of 29/12: its armour counts for nothing, and the acid goes on by itself (acidDose).
+    this.hurt(b, ab.damage!, e.owner, true);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
+    [e.acid, e.acidAt] = [b.id, this.tick + ticks(ab.repeat!)];
   } else if (name === 'regenerant') {
     // One living ally, the one under the spot (équilibreur 01/12: a single target, no zone any more).
     const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
@@ -831,6 +833,23 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   return true;
 }
 
+/**
+ * The Réservoir's Acide anti-structure going on (Adrien, mail of 29/12): every 2 s, 25 more of its energy (which keeps
+ * coming back meanwhile) for 150 more to the building, armour or not. Over when the energy runs short, when the building
+ * falls or is no enemy's any more, or at any order given to the Réservoir (commands.ts); each Réservoir its own.
+ */
+export function acidDose(this: World, e: Entity): void {
+  const ab = ABILITIES.acidedissolvant;
+  const b = this.entities.get(e.acid);
+  if (!b || b.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner)) return void (e.acid = 0);
+  if (this.tick < e.acidAt) return;
+  if (e.mana < toFp(ab.mana!)) return void (e.acid = 0);
+  e.mana -= toFp(ab.mana!);
+  this.hurt(b, ab.damage!, e.owner, true);
+  this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
+  e.acidAt = this.tick + ticks(ab.repeat!);
+}
+
 /** Zone spells do not add up (équilibreur 03/12): what one of them hurt in the last second, no other hurts again. */
 export function zoneFree(this: World, t: Entity): boolean {
   if (this.tick - t.zoneHit < ticks(1)) return false;
@@ -858,7 +877,7 @@ export function poisonClouds(this: World): void {
   for (const c of this.clouds) {
     if (c.next > this.tick) continue;
     // Allies and enemies alike (the balancer, 2026-11-22).
-    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) {
+    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(c.ground && flies(t)) && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) {
       this.hurt(t, c.damage, c.owner);
     }
     c.hits--;

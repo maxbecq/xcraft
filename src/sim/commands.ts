@@ -106,6 +106,8 @@ export function apply(this: World, c: Command): void {
   if (!commandOk(c, true, true)) return;
   if (this.players[c.player]?.inert) return; // the Bac à sable's side not played gives no order
   const mine = this.owned(c);
+  // Any order to a Réservoir ends its Acide anti-structure (Adrien, mail of 29/12).
+  for (const e of mine) e.acid = 0;
   // Held by an Impulsion magnétique alone, it takes an order to go or fight for later (équilibreur 05/12); nothing that
   // acts at once (unload, evolve, cast).
   const later = c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'hold' || c.kind === 'build';

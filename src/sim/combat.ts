@@ -1210,9 +1210,11 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;
       if (allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
-      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash) && !this.sanded(e, o, a)) this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
+      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash) && !this.sanded(e, o, a)) this.hurt(o, a.full ? this.aside(e, o, a) : idiv(this.aside(e, o, a), 2), e.owner);
     }
   }
+  // The Réservoir's puddle of acid (Adrien, mail of 29/12), under what it hit on the ground: its first bite a second on.
+  if (a.puddle && !flies(t)) this.clouds.push({ owner: e.owner, x: t.x, y: t.y, r: toFp(a.puddle.radius), damage: a.puddle.damage, hits: a.puddle.seconds, next: this.tick + ticks(1), ground: true });
   this.finishHit(e, t, a, beamSweep, beamImpacts);
 }
 

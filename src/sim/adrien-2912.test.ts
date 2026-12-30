@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, FACTIONS, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, FACTIONS, type UnitDef, type UpgradeDef } from '../data';
 import { FP, ticks } from './fixed';
 import { noRegen } from './noregen';
 import { createMatch } from './setup';
@@ -117,5 +117,72 @@ describe('Adrien 29/12, first batch', () => {
     for (const t of ['bourdon', 'plesiosaure', 'pegase', 'cuve', 'belluaire', 'serf']) w.spawn(t, 0, 62 * FP, 60 * FP).frozen = ticks(60);
     run(w, 0.5);
     expect(w.detected[0].has(hidden.id)).toBe(false);
+  });
+
+  it('the Réservoir: 370 HP, armour 1, same blow and pace; full strength over a radius of 2, allies too; a puddle of 3 a second for 3 s on the ground', () => {
+    expect(DEFS.cuve).toMatchObject({ hp: 370, armor: 1, attack: { damage: 36, cooldown: 3.5, splash: 2, full: true, allies: true, puddle: { seconds: 3, damage: 3, radius: 2 } } });
+    const w = field();
+    const cuve = w.spawn('cuve', 0, 50 * FP, 60 * FP);
+    const big = (type: string, owner: number, x: number, y: number) => Object.assign(w.spawn(type, owner, x * FP, y * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60) });
+    const [t, near, ally, far, flyer] = [big('nain', 1, 56, 60), big('nain', 1, 57.5, 60), big('auxiliaire', 0, 56, 61.5), big('nain', 1, 59, 60), big('bourdon', 1, 56, 60.5)];
+    cuve.frozen = ticks(60);
+    w.hit(cuve, t, w.weapon(cuve)!);
+    const lost = (e: { hp: number }) => 9000 - e.hp;
+    expect(lost(t)).toBeGreaterThan(0);
+    // Full strength, not half: two bodies of a kind lose as much, the ally its own share.
+    expect(lost(near)).toBe(lost(t));
+    expect(lost(ally)).toBeGreaterThan(0);
+    expect([lost(far), lost(flyer)]).toEqual([0, 0]);
+    // The puddle: 3 bites, a second apart, on the ground only, friend or foe.
+    const [t0, a0] = [t.hp, ally.hp];
+    run(w, 0.5);
+    expect(t.hp).toBe(t0);
+    run(w, 3);
+    expect(t0 - t.hp).toBeGreaterThan(0);
+    expect(a0 - ally.hp).toBeGreaterThan(0);
+    expect(lost(flyer)).toBe(0);
+    const [t1] = [t.hp];
+    run(w, 3);
+    expect(t.hp).toBe(t1);
+    expect(w.clouds).toHaveLength(0);
+  });
+
+  it('the Acide anti-structure: 25 of energy for 150, armour or not, again every 2 s till the energy runs short or any order; each Réservoir its own', () => {
+    expect(ABILITIES.acidedissolvant).toMatchObject({ mana: 25, damage: 150, repeat: 2 });
+    const w = field();
+    w.players[0].upgrades.acide = 1;
+    const b = Object.assign(w.spawn('trone', 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+    expect((b.def as BuildingDef).armor).toBeGreaterThan(0);
+    // Its gun kept quiet, to count the acid alone.
+    const cuve = (y: number) => Object.assign(w.spawn('cuve', 0, 57 * FP, y * FP), { mana: 60 * FP, cooldown: ticks(900) });
+    const c = cuve(62);
+    const cast = (e: { id: number }) => ({ player: 0, kind: 'ability' as const, ids: [e.id], name: 'acidedissolvant', x: b.x, y: b.y });
+    w.step([cast(c)]);
+    run(w, 0.3);
+    expect(90000 - b.hp).toBe(150);
+    expect(c.acid).toBe(b.id);
+    // 60 of energy: 25 at once, 25 more 2 s on, then short of the third (it comes back at 0.5 a second meanwhile).
+    run(w, 2);
+    expect(90000 - b.hp).toBe(300);
+    run(w, 2.2);
+    expect(90000 - b.hp).toBe(300);
+    expect(c.acid).toBe(0);
+    // Any order ends it.
+    c.mana = 200 * FP;
+    w.step([cast(c)]);
+    run(w, 2.3);
+    expect(90000 - b.hp).toBe(600);
+    w.step([{ player: 0, kind: 'stop', ids: [c.id] }]);
+    expect(c.acid).toBe(0);
+    run(w, 4);
+    expect(90000 - b.hp).toBe(600);
+    // Two Réservoirs on the same building: each its own doses.
+    const d = cuve(58);
+    d.mana = 200 * FP;
+    w.step([cast(c), cast(d)]);
+    run(w, 0.3);
+    expect(90000 - b.hp).toBe(900);
+    run(w, 2);
+    expect(90000 - b.hp).toBe(1200);
   });
 });

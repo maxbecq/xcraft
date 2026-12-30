@@ -256,6 +256,9 @@ export function parseReplay(text: string): Replay | string {
 //     Second batch: the Hauts Fourneaux (the Métallurgie grown: the Char Pégase, Décollage and the Munitions alchimiques
 //     only there); no Armes chimiques; the Observatoire each Tour's own (75 and 75, 25 s, radius 6), off the Forge; the
 //     Lunettes alchimistiques at the Forge, the Alchimiste a detector with them only.
+//     The Réservoir de substances at 370 HP and 1 of armour, its shot whole over a radius of 2, allies too, a puddle of
+//     acid left 3 s (provisional, Q135 and Q136); its Acide anti-structure at 25 of energy for 150, armour ignored, again
+//     every 2 s till an order or the energy's end.
 export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

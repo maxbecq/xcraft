@@ -181,6 +181,7 @@ describe('simultaneous blasts', () => {
       const x = (turn ? w.map.width - 30.5 : 30.5) * FP;
       const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
       const cuve = w.spawn('cuve', seat(victim), x, y);
+      cuve.hp = 162; // the two blasts leave it 10 (370 HP and 1 of armour since Adrien 29/12)
       cuve.held = ticks(10);
       const healer = w.spawn('soigneur', seat(victim), x + (turn ? -3 : 3) * FP, y);
       healer.autoSkin = healer.autoOff = true;
@@ -215,6 +216,7 @@ describe('simultaneous blasts', () => {
         const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
         const dx = (turn ? -1 : 1) * FP;
         const cuve = w.spawn('cuve', victim, x, y);
+        cuve.hp = 162; // the two blasts leave it 10 (370 HP and 1 of armour since Adrien 29/12)
         const frigg = w.spawn('frigg', captor, x - 3 * dx, y);
         frigg.mana = toFp(150);
         const healer = w.spawn('soigneur', captor, x + 3 * dx, y);

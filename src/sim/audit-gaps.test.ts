@@ -64,8 +64,13 @@ describe('audit gaps', () => {
     w.players[0].upgrades.acide = 1;
     w.step([{ player: 0, kind: 'ability', ids: [cuve.id], name: 'acidedissolvant', x: foe.x, y: foe.y }]);
     expect(cuve.order?.kind).toBe('cast');
-    run(w, 10);
-    expect(hp - foe.hp - foe.shield).toBe(400);
+    // 150 at once, then 150 more every 2 s while its energy lasts (Adrien 29/12): a stop ends it.
+    for (let i = 0; i < ticks(10) && foe.hp + foe.shield === hp; i++) w.step([]);
+    expect(hp - foe.hp - foe.shield).toBe(150);
+    w.step([{ player: 0, kind: 'stop', ids: [cuve.id] }]);
+    run(w, 9);
+    expect(hp - foe.hp - foe.shield).toBeLessThanOrEqual(150); // no dose more; its shield mends a little
+    expect(hp - foe.hp - foe.shield).toBeGreaterThan(100);
 
     cuve.frozen = 0;
     const near = w.spawn('archer', 1, cuve.x + 2 * FP, cuve.y);

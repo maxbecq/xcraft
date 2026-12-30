@@ -46,6 +46,11 @@ export interface Attack {
   splash?: number;
   /** Its splash hurts allies too (the Baliste plasma and the Drake, équilibreur 01/12). */
   allies?: boolean;
+  /** Its splash at full damage, not half (the Réservoir de substances: Adrien, mail of 29/12). */
+  full?: boolean;
+  /** It leaves a puddle where it lands on the ground (the Réservoir's acid: Adrien, mail of 29/12): so many seconds,
+   * so much a second to every unit on the ground within its radius (tiles), friend or foe. */
+  puddle?: { seconds: number; damage: number; radius: number };
   /** Z Jet sonique: a band this wide (tiles) from the shooter to its target; every unit on it, friend or foe, is hurt too
    * (équilibreur 05/12: 1 wide, +0.2 a socle level); on a Tourelle or an Assimilateur, not its side's buildings (06/12). */
   line?: number;
@@ -332,6 +337,8 @@ export interface AbilityDef {
   vs?: number[];
   /** Gaz euphorisant: percent of their full health the allies give for it (équilibreur 23/11). */
   drain?: number;
+  /** Seconds between two doses of a power that goes on by itself (the Réservoir's Acide: Adrien, mail of 29/12). */
+  repeat?: number;
   /** Couloir temporel: the supply that may cross before it closes. */
   supply?: number;
   /** Most units it moves at once. */
@@ -496,7 +503,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   festin: { name: 'Festin', effect: 'Dévore l\'unité visée, alliée ou ennemie, si c\'est une infanterie légère de 1 de ravitaillement : elle meurt, l\'Allosaure gagne le tiers de ses PV restants, puis reste immobile 1,5 s ; recharge : la moitié de ces PV, en secondes.', hotkey: 'I', target: 'point', research: 'festin', ...(BALANCE.abilities.festin as object) } as AbilityDef,
   /** Réservoir de substances (notice; mod and 2010 sheet for the numbers): its three abilities. */
   gazeuphorisants: { name: 'Gaz euphorisants', effect: 'L\'infanterie de la zone, alliée comme ennemie, attaque et se déplace plus vite un moment, au prix d\'un cinquième de sa vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
-  acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
+  acidedissolvant: { name: 'Acide dissolvant', effect: `Un torrent d'acide sur un bâtiment ennemi : ${BALANCE.abilities.acidedissolvant.damage} dégâts, armure ignorée, puis autant toutes les ${BALANCE.abilities.acidedissolvant.repeat} s pour ${BALANCE.abilities.acidedissolvant.mana} d'énergie de plus, jusqu'à un nouvel ordre ou faute d'énergie.`, hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
   explosioncuve: { name: 'Explosion suicidaire', effect: 'La cuve explose : toutes les unités au sol et tous les bâtiments autour, alliés ou ennemis, sont gravement touchés.', hotkey: 'X', ...(BALANCE.abilities.explosioncuve as object) } as AbilityDef,
   // Équilibreur 01/12: one ally, not a zone, and no research any more.
   regenerant: { name: 'Régénérant', effect: "L'allié visé ne peut plus être blessé un moment, puis les toxines le laissent à 1 PV.", hotkey: 'G', target: 'point', ...BALANCE.abilities.regenerant },
@@ -737,6 +744,8 @@ const BASE: Record<string, object> = {
     kind: 'building', name: 'Grande Alchimisterie', size: 3, trains: ['alchimiste', 'cuve'], researches: ['cocktail', 'acide', 'scientisme'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'G',
   },
   // Notice: « Réservoir de substances », a heavy vat carried by serfs, its master alchemist throwing area bombs (mod « Cuve à efférents »).
+  // Adrien, mail of 29/12: 370 HP, armour 1; its shot at full strength over a radius of 2, a puddle of acid left 3 s
+  // (balance.json). PROVISIONAL (Q135, Q136): allies hurt by the shot too, the puddle of radius 2, on units only, not adding up.
   /** Laid by a Char Pégase, never trained. */
   minechimique: { kind: 'unit', name: 'Mine chimique', radius: 0.3, cloaked: true, mechanical: true, faction: 'humains', hotkey: 'M' },
   /** Dropped by a Bourdon, never trained: in sight, it goes off when its fuse runs out. */

@@ -181,7 +181,8 @@ describe('AI spells, each in a scene made for it', () => {
 
   it('Explosion suicidaire in the thick of the enemy', () => {
     const { w, ai, at } = arena(['humains', 'humains']);
-    at('cuve', 0, 0, 0);
+    // Its gun kept quiet: its shot over a radius of 2 (Adrien 29/12) would thin the crowd before the AI's turn.
+    at('cuve', 0, 0, 0).cooldown = ticks(60);
     crowd(at, 'auxiliaire', 6, 0.8, -0.8);
     expect(cast(orders(w, ai), 'explosioncuve')).toBe(true);
   });
