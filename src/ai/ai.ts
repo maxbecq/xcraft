@@ -612,6 +612,7 @@ export class AI {
     this.place(ctx);
     this.research(ctx);
     this.morph(ctx);
+    this.rove(ctx);
     // Before the units: a Caserne volante about to take off trains none (flyBarracks.leaving).
     this.flyBarracks(ctx);
     this.strikeOut(ctx);
@@ -1723,13 +1724,31 @@ export class AI {
     }
   }
 
+  /**
+   * The Conseil Itinérant (Adrien's mail of 29/12) flies with the wave that is out, else waits at the rally point: its
+   * Présence galvanisante and its detection where the army fights; it shoots as it flies (his answer of 30/12, Q147).
+   * PROVISIONAL (the AI's own rule).
+   */
+  private rove(ctx: Turn): void {
+    const g = ctx.mine.find((e) => e.type === 'conseilitinerant');
+    if (!g) return;
+    const wave = ctx.army.filter((u) => this.wave.has(u.id));
+    const [x, y] = wave.length ? [Math.round(wave.reduce((s, u) => s + u.x, 0) / wave.length), Math.round(wave.reduce((s, u) => s + u.y, 0) / wave.length)] : [ctx.rally.x, ctx.rally.y];
+    const o = g.order;
+    if (dist(g.x, g.y, x, y) <= 5 * FP || (o?.kind === 'move' && dist(o.x, o.y, x, y) <= 3 * FP)) return;
+    ctx.out.push({ player: this.player, kind: 'move', ids: [g.id], x, y });
+  }
+
   /** Buildings turned into others, the Marché, Fortin crews. */
   private morph(ctx: Turn): void {
     const { w, f, mine, army, buildings, minute, saving, unitReserve, gatewaysKeep } = ctx;
     // Isdaris turn buildings into defences: a Récepteur armé from mid-game, Pylônes sanglants when the tech allows.
+    // One of each a turn: nothing forbids a second Grand Conseil any more, and both Conseils asked for it at once.
+    const asked = new Set<string>();
     for (const b of buildings) {
       const into = (b.def as BuildingDef).morphs?.find((m) => {
         const d = DEFS[m] as BuildingDef;
+        if (asked.has(m)) return false;
         // The Caserne volante is a raiding tool the AI does not play: its casernes stay on the ground.
         // The Intelligence suprême comes before the energy kept for units: the Z tech waits on it.
         if (b.buildLeft > 0 || b.queue.length || w.lacks(this.player, m) || ctx.minerals - gatewaysKeep < d.cost.minerals || (d.cost.energy > 0 && ctx.energy - (m === 'supreme' ? 0 : unitReserve) < d.cost.energy)) return false;
@@ -1740,12 +1759,28 @@ export class AI {
         // Humans: one Caserne volante late, the Grand Conseil and the Grande Alchimisterie (its Cuves) mid-game.
         // Humains: one Caserne volante, early with two Casernes for its rush (flyBarracks), else late.
         if (m === 'casernevolante') return have === 0 && (minute > 15 || (this.hard && this.rushes && minute >= RUSH_FROM && buildings.filter((o) => o.type === 'caserne' && o.buildLeft === 0).length >= 2));
-        if (m === 'grandconseil' || m === 'grandealchimisterie') return minute > 12 && have === 0;
-        // The Conseil Itinérant is not the AI's to play yet: its Grand Conseil, where its Serfs bring their load, stays on the ground.
-        if (m === 'conseilitinerant') return false;
+        if (m === 'grandealchimisterie') return minute > 12 && have === 0;
+        // Adrien's mail of 29/12: several Grands Conseils, their Planification adding up. PROVISIONAL (the AI's own
+        // rule): the first after minute 12 as before, another after minute 16, one rising at a time; two for the
+        // normal AI, three for the hard one, the Conseil Itinérant among them.
+        if (m === 'grandconseil') {
+          const all = have + mine.filter((e) => e.type === 'conseilitinerant').length;
+          return minute > 12 && !buildings.some((o) => o.queue.includes(m)) && (all === 0 || (minute > 16 && all < (this.easy ? 1 : this.hard ? 3 : 2)));
+        }
+        // The Hauts Fourneaux (mail of 29/12) as soon as the Grand Conseil allows: the Char Pégase, Décollage and the
+        // Munitions alchimiques are theirs alone. One is enough.
+        if (m === 'hautsfourneaux') return have === 0;
+        // The Conseil Itinérant (mail of 29/12), normal and hard AI. PROVISIONAL (the AI's own rule): late, with two
+        // Grands Conseils, never the one at home (the Serfs still need where to bring their load), and the price of a
+        // Conseil to raise again on its site left in the bank.
+        if (m === 'conseilitinerant') {
+          return !this.easy && minute > 18 && b !== ctx.home && dist(b.x, b.y, ctx.home.x, ctx.home.y) > 10 * FP && this.settled(ctx.home)
+            && buildings.filter((o) => o.type === 'grandconseil' && o.buildLeft === 0).length >= 2 && ctx.minerals >= d.cost.minerals + (DEFS[f.hq] as BuildingDef).cost.minerals;
+        }
         return d.energyRate ? minute > 6 && have === 0 : f.gods ? minute > 6 && have < 4 : minute > 9 && have < 2;
       });
       if (!into || saving) continue;
+      asked.add(into);
       ctx.out.push({ player: this.player, kind: 'train', ids: [b.id], type: into });
       ctx.minerals -= (DEFS[into] as BuildingDef).cost.minerals;
       ctx.energy -= (DEFS[into] as BuildingDef).cost.energy;
@@ -2857,7 +2892,8 @@ export class AI {
     }
     // Each power's own building (the first one with any power was an Orbe plasma once the Obélisque was rebuilt: no
     // Rappel again).
-    const holder = (name: string) => buildings.find((b) => (b.def as BuildingDef).ability === name && b.buildLeft === 0 && b.abilityCd === 0);
+    // The Observatoire is each Tour's own (Adrien's mail of 29/12): a Tour that has it, not the first Tour.
+    const holder = (name: string) => buildings.find((b) => (b.def as BuildingDef).ability === name && b.buildLeft === 0 && b.abilityCd === 0 && (name !== 'observation' || w.hasExt(this.player, name, b)));
     let caster = holder('observation');
     if (caster && w.hasExt(this.player, 'observation', caster) && p.energy >= ABILITIES.observation.energy!) {
       // Observation céleste only where an undetected invisible unit just hit us from close by, not on far shooters.
@@ -3646,6 +3682,17 @@ export class AI {
     const around = (group: Entity[], x: number, y: number, r: number) => group.filter((e) => dist(e.x, e.y, x, y) <= r);
     const at = (u: Entity, name: string, t: Entity): Command => ({ player: this.player, kind: 'ability', ids: [u.id], name, x: t.x, y: t.y });
     const self = (u: Entity, name: string): Command => ({ player: this.player, kind: 'ability', ids: [u.id], name });
+    // The Réservoir's shot falls whole on its own side too (Adrien's mail of 29/12): off a target ours stand round, onto
+    // the nearest one in reach clear of them; none, it shoots on. PROVISIONAL (the AI's own rule).
+    for (const u of army) {
+      const a = u.type === 'cuve' && !u.acid && !u.inside ? w.weapon(u) : undefined;
+      const t = a?.splash && u.order?.kind === 'attack' ? w.entities.get(u.order.target) : undefined;
+      if (!a?.splash || !t) continue;
+      const crowded = (e: Entity) => army.some((o) => o !== u && !flies(o) && dist(o.x, o.y, e.x, e.y) <= toFp(a.splash!));
+      if (!crowded(t)) continue;
+      const clear = foes.filter((e) => e !== t && !flies(e) && w.gap(u, e) <= toFp(a.range) && !crowded(e)).sort((x, y) => w.gap(u, x) - w.gap(u, y) || x.id - y.id)[0];
+      if (clear) out.push({ player: this.player, kind: 'attack', ids: [u.id], x: clear.x, y: clear.y, target: clear.id });
+    }
     for (const u of army) {
       // Not a Double's decoy (it casts nothing) nor a god levelling up or summoning: the simulation refuses both, and the
       // order came back every think (QA 0.9.196: 2 475 « Double énergétique : rien à viser ici. » in 28 games).
@@ -3802,6 +3849,8 @@ export class AI {
           // Six enemies close by (the Accumulateur has no weapon: never 'engaged' in a fight of its own).
           if (around(near, u.x, u.y, 7 * FP).length >= 6) cmd = self(u, name);
         } else if (name === 'acidedissolvant') {
+          // It goes on by itself till an order or the energy's end (Adrien's mail of 29/12): not cast over itself.
+          if (u.acid) continue;
           // The enemy building in reach with the most hit points left.
           const pick = [...w.entities.values()]
             .filter((b) => b.def.kind === 'building' && b.hp > 0 && w.hostile(b.owner, this.player) && w.sees(this.player, b) && dist(b.x, b.y, u.x, u.y) <= reach + halfOf(b.def as BuildingDef) * FP)
