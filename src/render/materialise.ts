@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, LineBasicMaterial, LineSegments, Mesh, MeshDepthMaterial, Points, PointsMaterial,
-  Sphere, Vector3, type Intersection, type Material, type Raycaster, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
+  Sphere, Vector3, type Intersection, type Material, type MeshBasicMaterial, type Raycaster, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
 import { creases } from './creases';
 import { owned, SHARED, standsFor } from './models';
@@ -70,6 +70,8 @@ const isEffect = (o: Object3D) => {
 /** The marble cut at the front, a cyan band just under it, weaker on flat faces (a terrace lit all at once flared). */
 function cut(m: Material, front: { value: number }): Material {
   const c = standsFor(owned(m.clone()), m);
+  // An unlit glow (the Pylône sanglant's lines) has no normal to read: the cut never compiled, so it was not drawn. Out till the end, as before.
+  if ((m as MeshBasicMaterial).isMeshBasicMaterial) return Object.assign(c, { colorWrite: false, depthWrite: false });
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   c.side = DoubleSide; // the cut reads as solid, not hollow
