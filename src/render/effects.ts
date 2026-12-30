@@ -3588,7 +3588,9 @@ export class Effects {
     // A passenger shooting out of a Scarabée has no model shown: its hidden hand was where it boarded, the rounds fell
     // from there (équilibreur 01/12); they leave the carrier.
     const aboard = s.id !== undefined && !!world?.entities.get(s.id)?.inside;
-    if (ammo && this.munition(ammo, s, (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
+    // The Alchimiste's flask leaves his right hand where it is in his throw, as his spells' vials do (humanCast's palm).
+    const palm = s.type === 'alchimiste' && s.id !== undefined && !aboard ? this.bone(s.id, 'RightHand') : undefined;
+    if (ammo && this.munition(ammo, s, palm || (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
     const z = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'z' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     const isd = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
     if (isd && this.isShot(s.type!, s, from, to, world)) return;
