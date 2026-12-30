@@ -1,9 +1,10 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, SpotLight, UnsignedByteType, Vector2 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, SpotLight, UnsignedByteType, Vector2 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DA } from '../da';
 import type { Biome } from './biome';
 import { type GameMap, heightAt } from '../map';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * On trial (backlog 726, the user 30/12): another art direction, « dessin animé plus réaliste », after his two chosen
@@ -248,7 +249,7 @@ export function daTracks(map: GameMap, id: string, fogged: (m: Material) => void
     g.fillStyle = `rgba(52,34,30,${(a * Math.max(0, k + 0.35)).toFixed(3)})`;
     g.fillRect(x - w / 2 + 3 * Math.sin(y * 0.05), y, w, 1);
   }
-  const tex = new CanvasTexture(c);
+  const tex = new KeptTexture(c);
   tex.wrapT = RepeatWrapping;
   tex.colorSpace = SRGBColorSpace;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
