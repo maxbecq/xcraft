@@ -2,6 +2,7 @@ import { type Camera, type Line, type Material, type Mesh, type Object3D, type O
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { SMALL } from './gltf';
+import { DA, daPass } from './da';
 import { inkPass } from './ink';
 import { LightBloom } from './lightbloom';
 import { drawXray, XrayPass } from './xray';
@@ -20,7 +21,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 export function lightByRoom(renderer: WebGLRenderer, scene: Scene): void {
   const environment = () => new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = environment();
-  scene.environmentIntensity = 0.35;
+  scene.environmentIntensity = DA ? 0.12 : 0.35; // on trial (render/da.ts): the shade takes the sky's colour, not a grey room's
   // It lives in a render target, which comes back empty after a lost GPU context (a heavy job on the same GPU,
   // a driver reset): without it buildings and units turned flat dark grey. Baked again once the context is back.
   renderer.domElement.addEventListener('webglcontextrestored', () => {
@@ -151,7 +152,7 @@ export class Post {
     if (target) Object.assign(this.ao.depthTexture.image, { width: target.width, height: target.height });
     // `?noink` keeps the plain 3D look.
     if (!new URLSearchParams(location.search).has('noink')) {
-      this.ink = inkPass(this.ao.depthTexture, this.ao.normalTexture, camera as OrthographicCamera);
+      this.ink = DA ? daPass() : inkPass(this.ao.depthTexture, this.ao.normalTexture, camera as OrthographicCamera);
       this.ink.uniforms.resolution.value.set(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio());
       this.ink.uniforms.warmShadows.value = warmShadows;
       composer.addPass(this.ink);
