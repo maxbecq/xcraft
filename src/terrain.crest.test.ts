@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { BufferAttribute, Mesh } from 'three';
-import { buildTerrain, setBiome } from './terrain';
+import { buildTerrain, setBiome, withBorder } from './terrain';
 import { BIOMES } from './render/biome';
 import { LEVEL_HEIGHT } from './map';
 import { buildMap, MAPS } from './maps';
@@ -52,4 +52,14 @@ it('the river of lava is torn only where it falls sheer into its chasm, at the n
   }
   expect(torn).toBeGreaterThan(20);
   expect(high).toBeLessThan(LEVEL_HEIGHT + 0.5); // (no higher than its upper bed's lava)
+});
+
+it('another map played on the volcano wears the broken crest round its border\'s chasms alone', () => {
+  setBiome(BIOMES.volcan);
+  for (const [id, some] of [['ile-des-jumeaux', true], ['les-ponts', true], ['l-anneau-remastered', false]] as const) {
+    const map = buildMap(MAPS[id], 2, 'volcan'), big = withBorder(map), w = map.border!.width;
+    const crest = (big as { crest?: Uint8Array }).crest;
+    expect(!!crest, id).toBe(some);
+    crest?.forEach((v, i) => { if (v) expect(Math.min(i % big.width, Math.floor(i / big.width)) < w || Math.max(i % big.width, Math.floor(i / big.width)) >= map.width + w, `${id} ${i}`).toBe(true); });
+  }
 });

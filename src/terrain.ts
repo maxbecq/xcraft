@@ -3270,14 +3270,19 @@ export function withBorder(map: GameMap): GameMap {
       walled[i] = 1;
       if (riverBed(map, x - w, y - w)) { walled[i] = 2; big.level[i]--; }
     }
-    // Round its low chasm the brinks wear the heights' broken crest (lowCrest): the ground's rounded lip was drawn out down
-    // them (the user, 29/12). Never the playable land, whose look stays.
-    const crest = ((big as { crest?: Uint8Array }).crest = new Uint8Array(W * H));
+  }
+  if (B.ground === 'volcan' && big.chasm) {
+    // Round a low chasm of the border (a river's, or any on the volcano: another map played on it by an older link) the brinks
+    // wear the heights' broken crest (lowCrest): the ground's rounded lip was drawn out down them (the user, 29/12). Never the
+    // playable land, whose look stays.
+    const walled = (big as { walled?: Uint8Array }).walled;
+    const crest = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (walled[y * W + x] !== 1 || !big.chasm?.[y * W + x]) continue;
+      if (!big.chasm[y * W + x] || (walled ? walled[y * W + x] !== 1 : x >= w && y >= w && x < W - w && y < H - w)) continue;
       for (let Y = Math.max(0, y - 2); Y <= Math.min(H - 1, y + 2); Y++) for (let X = Math.max(0, x - 2); X <= Math.min(W - 1, x + 2); X++)
         if (!(X >= w && Y >= w && X < W - w && Y < H - w)) crest[Y * W + X] = X >= w - 1 && Y >= w - 1 && X <= W - w && Y <= H - w ? 2 : 1; // (2: the ground alone, a wall's would run on half a tile)
     }
+    if (crest.includes(1) || crest.includes(2)) (big as { crest?: Uint8Array }).crest = crest; // (none on a map whose border has no chasm: its look stays)
   }
   // What else the ground reads of a map: its arches, in the border's numbers; its base spots (the volcano's cooled ground).
   if (map.arch) {
