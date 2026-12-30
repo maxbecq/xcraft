@@ -1239,6 +1239,11 @@ const GUN_S = new Vector3();
 /** World rotations of an arm's parent, upper arm and forearm (fistOn). */
 const [ARM_P, ARM_U, ARM_F] = [new Quaternion(), new Quaternion(), new Quaternion()];
 const FIST_M = new Matrix4();
+/** The Réservoir's cannon (sources-3d marche.py): how far up its bone its mouth is; what layBore keeps of it. */
+const BORE_MOUTH = 0.601;
+type Bore = { rest: Quaternion; up: number; to?: Vector3; hold?: number };
+const [BORE_A, BORE_B, BORE_M, BORE_W] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+const [BORE_Q, BORE_P] = [new Quaternion(), new Quaternion()];
 /** The launcher in its own frame (sources-3d/humains-phalange-0304/armement/arme.py): the fist's middle on each grip and the way up it, its butt. */
 const PISTOL = { at: new Vector3(0, -0.062, 0.016), up: new Vector3(0, 0.968, 0.252) };
 const FOREGRIP = { at: new Vector3(0, -0.062, 0.335), up: new Vector3(0, 1, 0) };
@@ -2185,7 +2190,14 @@ export class EntityRenderer {
     // The Char Pégase's cannon (tools/meshy/engins612.mjs canon), else a turret's: its mouth.
     // The Réservoir's cannon, a bone of its skeleton laid along its bore (marche.py: its mouth 0.601 up its length).
     const bore = v?.type === 'cuve' ? v.model.getObjectByName('canon') : undefined;
-    if (bore) return bore.localToWorld(new Vector3(0, 0.601, 0));
+    if (bore && v && toward) {
+      // laid along this very shot before it leaves, and held there a moment (layBore)
+      const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
+      b.up = this.boreUp(bore, b, toward);
+      b.to = toward.clone();
+      b.hold = 0.9;
+    }
+    if (bore) return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
     const gun = v?.model.getObjectByName('zcanon') ?? v?.model.getObjectByName('zturret');
     if (gun && Array.isArray(gun.userData.tip)) return gun.localToWorld(new Vector3().fromArray(gun.userData.tip as number[]));
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye; the Drone
@@ -6319,6 +6331,7 @@ export class EntityRenderer {
           else v.stillSince ??= now / 1000;
         } else {
           this.animate(v, e, dt + (v.lag ?? 0));
+          if (v.type === 'cuve') this.layBore(v, dt);
           v.lag = 0;
         }
         if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
@@ -7145,6 +7158,52 @@ export class EntityRenderer {
   }
 
   /** Moves a skeleton on by `dt`, or, off screen, keeps the time for when it is seen again. */
+  /**
+   * The Réservoir's cannon tipped on its trunnions by `up` (rad) from where its clip leaves it: about the level axis across
+   * its bore, the way it faces kept.
+   */
+  private tipBore(bore: Object3D, b: Bore, up: number): void {
+    bore.quaternion.copy(b.rest);
+    bore.updateWorldMatrix(true, false);
+    const along = BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize();
+    const turn = BORE_Q.setFromAxisAngle(BORE_B.set(along.z, 0, -along.x).normalize(), -up); // about (along × up): raises it
+    const parent = bore.parent!.getWorldQuaternion(BORE_P);
+    bore.quaternion.copy(parent).invert().multiply(turn).multiply(parent).multiply(b.rest);
+    bore.updateWorldMatrix(false, false);
+  }
+
+  /**
+   * How far up (rad) its cannon tips so that its bore lies along the start of the arc its shot flies to `to` (effects.ts
+   * lobLaunch, from its mouth: the mouth moves as it tips, hence the few rounds); the cannon left tipped so.
+   */
+  private boreUp(bore: Object3D, b: Bore, to: Vector3): number {
+    let up = b.up;
+    for (let i = 0; i < 4; i++) {
+      this.tipBore(bore, b, up);
+      const way = lobLaunch('cuve', BORE_M.set(0, BORE_MOUTH, 0).applyMatrix4(bore.matrixWorld), to, BORE_W);
+      if (!way) break;
+      up += Math.asin(way.y) - Math.asin(BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize().y);
+    }
+    this.tipBore(bore, b, up);
+    return up;
+  }
+
+  /**
+   * The Réservoir's cannon follows its shot (the user 31/12: « Il faut que l'angle du canon s'adapte à l'angle de tir réel du
+   * projectile. »): raised along the arc to what it fights, or to where it last fired for a moment, then back down.
+   */
+  private layBore(v: View, dt: number): void {
+    const bore = v.model.getObjectByName('canon');
+    if (!bore || !this.inView(v.root.position.x, v.root.position.z)) return;
+    const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
+    b.hold = Math.max(0, (b.hold ?? 0) - dt);
+    const to = v.aimAt !== undefined && v.aimTo ? v.aimTo : b.hold ? b.to : undefined;
+    const up = b.up;
+    const want = to ? this.boreUp(bore, b, to) : 0;
+    b.up = up + (want - up) * (1 - Math.exp(-dt * (to ? 9 : 3)));
+    this.tipBore(bore, b, b.up);
+  }
+
   private pose(v: View, dt: number): void {
     if (!this.inView(v.root.position.x, v.root.position.z)) {
       v.idle = (v.idle ?? 0) + dt;
