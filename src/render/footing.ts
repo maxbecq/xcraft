@@ -11,8 +11,9 @@ const ROOT_TIPS = [
   [[-0.1, 0], [-0.39, 0.03], [0.42, 0.03], [-0.5, 0.125], [0.48, 0.125], [-0.35, 0.28]],
   [[-0.29, 0], [0.32, 0], [0.43, 0.03], [-0.48, 0.05], [0.5, 0.13], [-0.5, 0.15]],
 ];
-/** How far back on the ground a unit up a tree's card stands, as the camera sees it: the card's own lean (0.3) and the view's. */
-const TREE_BACK = Math.sin(0.3) + Math.cos(0.3) / Math.tan(PITCH);
+/** How far back on the ground a unit up a tree's card stands, as the camera sees it: the card's own lean and the view's. */
+const LEAN = 0.3;
+const TREE_BACK = Math.sin(LEAN) + Math.cos(LEAN) / Math.tan(PITCH);
 /** Where on the ground a tree's painted roots end, from its foot: the picture `kind`, `flip` -1 turned over, `tall` high. */
 export function rootSpots(kind: number, flip: number, tall: number): [number, number][] {
   return ROOT_TIPS[kind].map(([across, up]) => {
@@ -93,6 +94,19 @@ export class Footing {
       }
     }
     return null;
+  }
+
+  /** Whether a tree's card `tall` high, leaning back from its foot, clears the cliff behind it: its trunk would go into the rock. */
+  leans(x: number, z: number, y: number, tall: number): boolean {
+    for (let t = 0.05; t < 1; t += 0.05) {
+      const wide = t < 0.2 || t > 0.45 ? 0.42 : 0.2; // its roots and its crown, or its trunk
+      const [up, back] = [t * tall * Math.cos(LEAN), t * tall * Math.sin(LEAN)];
+      for (const i of [-1, 0, 1]) {
+        const u = i * wide * tall;
+        if (heightAt(this.map, x + u * Math.cos(YAW) - back * Math.sin(YAW), z - u * Math.sin(YAW) - back * Math.cos(YAW)) > y + up + 0.1) return false;
+      }
+    }
+    return true;
   }
 
   /** Where a piece `r` tiles either side of its middle, meant for (x, z), stands whole: there if it can. */

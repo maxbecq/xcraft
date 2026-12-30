@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Box3, type BufferGeometry, DataTexture, Euler, type Material, Matrix4, Quaternion, Texture, Vector3 } from 'three';
 import { YAW } from '../camera';
 import { createMatch } from '../sim/setup';
-import { LEVEL_HEIGHT, STEP } from '../map';
+import { heightAt, LEVEL_HEIGHT, STEP } from '../map';
 import { setBiome, terrainSteps } from '../terrain';
 import { MAPS } from '../maps';
 import { walkedTiles } from '../gateways';
@@ -81,6 +81,8 @@ describe("the sanctuary's scenery stands on the ground as drawn", () => {
           if (kind < 0) continue;
           trees++;
           if (rootSpots(kind, p.getX(0) < 0 ? 1 : -1, tall).some(([i, j]) => !footing.carries(middle.x + i, middle.z + j, middle.y))) out.push(`tree at ${middle.x.toFixed(1)},${middle.z.toFixed(1)}`);
+          // nor its trunk, leaning back, in the cliff behind it
+          if (Array.from({ length: 19 }, (_, i) => new Vector3(0, (i + 1) * 0.05 * tall, 0).applyMatrix4(at)).some((v) => heightAt(map, v.x, v.z) > v.y + 0.15)) out.push(`trunk at ${middle.x.toFixed(1)},${middle.z.toFixed(1)}`);
         }
         // a patch of grass or moss: none of it out over the void
         if (mat.polygonOffset && mat.transparent) {

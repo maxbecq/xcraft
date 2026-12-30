@@ -229,12 +229,12 @@ export class Sanctuary {
       s = Math.min(s, (CEILING - h(x, z)) / 4.6);
       const flip = rand() < 0.5 ? -1 : 1;
       // every painted root on the ground (the user, 30/12: « arbre qui a ses racines dans le vide »): the nearest place that
-      // carries them all, a smaller tree where none does
+      // carries them all, its trunk clear of the cliff behind, a smaller tree where none does
       for (const k of [1, 0.85, 0.7, 0.55]) {
         const hgt = 4.6 * s * k;
         const roots = rootSpots(kind, flip, hgt);
-        const free = (a: number, c: number) => (a === x && c === z) || !houses.some(([x0, z0, x1, z1]) => [[0, 0], ...roots].some(([i, j]) => a + i > x0 - 0.4 && a + i < x1 + 0.4 && c + j > z0 - 0.4 && c + j < z1 + 0.4));
-        const at = footing.near(x, z, 2, (a, c, y) => roots.every(([i, j]) => footing.carries(a + i, c + j, y)) && free(a, c));
+        const free = (a: number, c: number) => (a === x && c === z) || fires.every(([i, j]) => Math.hypot(a - i, c - j) > 2.1) && !houses.some(([x0, z0, x1, z1]) => [[0, 0], ...roots].some(([i, j]) => a + i > x0 - 0.4 && a + i < x1 + 0.4 && c + j > z0 - 0.4 && c + j < z1 + 0.4));
+        const at = footing.near(x, z, 2, (a, c, y) => roots.every(([i, j]) => footing.carries(a + i, c + j, y)) && footing.leans(a, c, y, hgt) && free(a, c));
         if (!at) continue;
         const g = new PlaneGeometry(hgt * TREE_ASPECT[kind], hgt).translate(0, hgt / 2 - 0.12 * s * k, 0);
         if (flip < 0) g.scale(-1, 1, 1);
@@ -1079,21 +1079,33 @@ export class Sanctuary {
             if (r < 0.07) continue;
             const tall = r < 0.2 ? 0.25 + rand() * 0.2 : 0.55;
             const top = h(tx + 0.5, ty + 0.5);
-            // along the rim as drawn, from one end of the tile to the other
-            const [e0, e1] = [0, 1].map((s) => footing.setBack(ex ? tx + 0.5 + ex * 0.5 : tx + s, ey ? ty + 0.5 + ey * 0.5 : ty + s, ex, ey, top));
-            const back = (e0 + e1) / 2;
-            const turn = e0 === e1 ? 0 : (ex ? ex : -ey) * Math.atan2(e1 - e0, 1);
-            const [ux, uz] = ex ? [Math.sin(turn), Math.cos(turn)] : [Math.cos(turn), -Math.sin(turn)];
-            // as long as the rim runs straight: shorter where it turns away
-            const held = [-0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5].filter((s) => footing.carries(tx + 0.5 + ex * (0.5 + back) + ux * s, ty + 0.5 + ey * (0.5 + back) + uz * s, top));
-            const [from, to] = [held[0] ?? 0, held[held.length - 1] ?? 0];
-            const [long, mid] = [to - from, (from + to) / 2];
-            const [px, pz] = [tx + 0.5 + ex * (0.4 + back) + ux * mid, ty + 0.5 + ey * (0.4 + back) + uz * mid];
+            // along the rim as drawn: one block where it runs straight on the tile's edge, short ones round its bends (where it
+            // turns away steeper, the next edge's follow it)
+            const rim = [0, 0.25, 0.5, 0.75, 1].map((s) => {
+              const [x, z] = [ex ? tx + 0.5 + ex * 0.5 : tx + s, ey ? ty + 0.5 + ey * 0.5 : ty + s];
+              const back = footing.setBack(x, z, ex, ey, top);
+              return { x: x + ex * back, z: z + ey * back, back };
+            });
+            const straight = rim.every(({ x, z, back }) => back === 0 && footing.carries(x - ex * 0.04, z - ey * 0.04, top));
+            const runs = straight ? [[rim[0], rim[4]]]
+              : rim.slice(1).map((to, i) => [rim[i], to]).filter(([from, to]) => Math.min(from.back, to.back) > -0.95 && Math.abs(to.back - from.back) < 0.35);
+            const tilt = tall > 0.5 ? (rand() - 0.5) * 0.04 : 0;
+            for (const [from, to] of runs) {
+              const [dx, dz] = [to.x - from.x, to.z - from.z];
+              const long = Math.hypot(dx, dz);
+              const turn = ex ? Math.atan2(dx, dz) : Math.atan2(-dz, dx);
+              const [nx, nz] = ex ? [(ex * dz) / long, (-ex * dx) / long] : [(-ey * dz) / long, (ey * dx) / long];
+              if (![from, to].every((p) => [0.08, 0.3].every((d) => footing.carries(p.x - nx * d, p.z - nz * d, top)))) continue;
+              const inn = straight ? 0.1 : 0.17; // round a bend its ends would stand out past the rim
+              const [px, pz] = [(from.x + to.x) / 2 - nx * inn, (from.z + to.z) / 2 - nz * inn];
+              hiding.add(bigBlocks(ex ? 0.3 : long + 0.02, tall, ex ? long + 0.02 : 0.3), stones[(tx + ty) % 3], px, top + tall / 2, pz, turn);
+              if (tall > 0.5) hiding.add(bigBlocks(ex ? 0.42 : long + 0.06, 0.12, ex ? long + 0.06 : 0.42), darkStone, px, top + tall + 0.06, pz, turn, tilt);
+            }
+            if (tall > 0.5) continue;
             const before: boolean = left;
-            left ||= long < 0.25;
-            hiding.add(bigBlocks(ex ? 0.3 : long + 0.02, tall, ex ? long + 0.02 : 0.3), stones[(tx + ty) % 3], px, top + tall / 2, pz, turn);
-            if (tall > 0.5) hiding.add(bigBlocks(ex ? 0.42 : long + 0.06, 0.12, ex ? long + 0.06 : 0.42), darkStone, px, top + tall + 0.06, pz, turn, (rand() - 0.5) * 0.04);
-            else stand(px + ex * 0.9, pz + ey * 0.9, 0.2, (x, z) => hiding.add(bigBlocks(0.4, 0.2, 0.3), stones[1], x, h(x, z) + 0.1, z, rand() * 6, 0.3)); // its fallen coping
+            left ||= !runs.length;
+            const [px, pz] = [rim[2].x - ex * 0.1, rim[2].z - ey * 0.1];
+            stand(px + ex * 0.9, pz + ey * 0.9, 0.2, (x, z) => hiding.add(bigBlocks(0.4, 0.2, 0.3), stones[1], x, h(x, z) + 0.1, z, rand() * 6, 0.3)); // its fallen coping
             left = before;
           }
         }
