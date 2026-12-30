@@ -92,8 +92,8 @@ const FROZEN: Record<string, number> = {
   // the art direction trial's two maps (backlog 726)
   'essai-crepuscule//1': 3841965037,
   'essai-crepuscule//2': 3841965037,
-  'essai-nuit//1': 3841965037,
-  'essai-nuit//2': 3841965037,
+  'essai-nuit//1': 3148247389,
+  'essai-nuit//2': 3148247389,
 };
 
 describe('map grids', () => {

@@ -1,3 +1,4 @@
+import { DA } from '../da';
 import { AdditiveBlending, BufferGeometry, type DataTexture, DataTexture as Data, DoubleSide, Float32BufferAttribute, Group, Mesh, NearestFilter, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
@@ -191,7 +192,7 @@ class Shape {
     const g = new BufferGeometry();
     for (const [name, values] of Object.entries(this.a)) g.setAttribute(name, new Float32BufferAttribute(values, name === 'look' || name === 'size' ? 4 : 3));
     g.setIndex(this.index);
-    const m = new ShaderMaterial({ uniforms, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, vertexShader: VERTEX, fragmentShader: FRAGMENT });
+    const m = new ShaderMaterial({ uniforms, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, vertexShader: VERTEX, fragmentShader: DA ? FRAGMENT.replace(/\}\s*$/, '  gl_FragColor.rgb *= 0.35; // on trial (render/da.ts): the veils of light fainter\n}') : FRAGMENT });
     const mesh = new Mesh(g, m);
     mesh.frustumCulled = false;
     mesh.renderOrder = 2;

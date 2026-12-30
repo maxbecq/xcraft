@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, type DataTexture, Group, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
+import { DA } from '../da';
 import { type BuildingDef, halfOf } from '../data';
 import { type GameMap, heightAt, tileAt } from '../map';
 import { FP } from '../sim/fixed';
@@ -322,6 +323,7 @@ export class Paving {
       )}`;
     };
     fogMaterial(m, this.fog, this.map);
+    if (DA) m.defines = { ...m.defines, DA_PAVING: '' }; // on trial (render/da.ts): quiet slate flags, not bright cobbles
     return (this.material = m);
   }
 

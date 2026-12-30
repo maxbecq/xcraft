@@ -1,7 +1,9 @@
-import { Color, ShaderChunk, Vector2 } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, SpotLight, UnsignedByteType, Vector2 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DA } from '../da';
 import type { Biome } from './biome';
+import { type GameMap, heightAt } from '../map';
+import { canvas2d } from './canvas';
 
 /**
  * On trial (backlog 726, the user 30/12): another art direction, « dessin animé plus réaliste », after his two chosen
@@ -33,22 +35,27 @@ export function daBiome(b: Biome): Biome {
       decorTint: new Color(0.8, 0.72, 0.62), // the pale trees and bushes brought down into the palette
       chasm: { ...b.chasm, floor: new Color(0x4a3440), void: new Color(0x0c0a14), mist: new Color(0x7a6a80) },
     };
-  // A clear blue night: faint moonlight from the upper left, deep blue never black; the lava the one strong light.
+  // A clear night: the ground a dark slate blue, never black; a pale moon from the upper left whose shadows show; the
+  // lava and the windows the strong lights (their glow on the ground and the walls: DaGlow below).
   if (b.id === 'volcan')
     return {
       ...b,
-      sun: { color: 0xa8c0ff, intensity: 3.8 },
-      sky: { color: 0x3a56a8, ground: 0x8a3a14, intensity: 1.05 },
+      sun: { color: 0xb4c6ff, intensity: 3.2 },
+      sky: { color: 0x3a4c7a, ground: 0x242a48, intensity: 1.4 },
       sunFrom: [-30, 26, 18],
-      exposure: 1.25,
+      exposure: 1.15,
       warmShadows: 0,
       decorTint: new Color(0.42, 0.42, 0.5),
-      veins: new Color(0xd04c10),
+      veins: new Color(0xc84a10),
+      chasm: { ...b.chasm, floor: new Color(0xff7a22), glow: new Color(0xff5a10) },
     };
   return b;
 }
 
 let patched = false;
+let nightMode = false;
+/** The trial's night (the volcano): its glow takes a picture's place in every material, the grey room's reflection gives its own up (render/post.ts). */
+export const daNight = (): boolean => nightMode;
 /**
  * Every lit material at once, through three's own shader chunks (before any material compiles): matte, hardly any
  * metal shine; and out of the direct light a surface shows its picture blurred to a quiet mass (a high mip of it),
@@ -57,8 +64,33 @@ let patched = false;
 export function daShaders(night = false): void {
   if (!DA || patched) return;
   patched = true;
-  // By night the volcano's near-black basalt is lifted to a blue one can read (« deep blue but never black »).
-  if (night) ShaderChunk.roughnessmap_fragment += '\n#ifdef DA_SCENERY\n  diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.72)) * 1.1;\n#else\n  diffuseColor.rgb *= 0.72; // the models sink into the night, marble too\n#endif\n';
+  nightMode = night;
+  // The scenery: the Humans' paving quiet slate flags; and the slopes one walks (the ramps) cut in steps, a dark riser
+  // at each (the user's picture of the desert: stairs hewn up the cliff).
+  ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifdef DA_PAVING
+    diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.55)) * vec3(0.4, 0.41, 0.47);
+  #endif
+  #if defined( DA_SCENERY ) && !defined( FLAT_SHADED )
+  {
+    mat3 daR = transpose(mat3(viewMatrix));
+    float daUp = (daR * normalize(vNormal)).y;
+    float daS = fract((daR * (-vViewPosition - viewMatrix[3].xyz)).y * 6.4);
+    float daRamp = smoothstep(0.995, 0.975, daUp) * smoothstep(0.86, 0.92, daUp);
+    diffuseColor.rgb *= 1.0 + daRamp * (0.1 * daS - 0.42 * smoothstep(0.82, 0.96, daS));
+  }
+  #endif
+  `;
+  // By night the volcano's ground, its near-black basalt and its pale slabs alike, is drawn together into one dark
+  // slate blue one can read (« deep blue but never black »); the models keep their colours under the moon.
+  if (night) ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifdef DA_SCENERY
+  {
+    vec3 daN = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.55)) * 0.42;
+    diffuseColor.rgb = mix(daN, dot(daN, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 0.9, 1.15), 0.6);
+  }
+  #endif
+  `;
   ShaderChunk.roughnessmap_fragment += '\nroughnessFactor = max(roughnessFactor, 0.92);\n';
   ShaderChunk.metalnessmap_fragment += '\nmetalnessFactor *= 0.3;\n';
   // The models (all but the scenery, which the fog of war marks: terrain.ts fogMaterial): their paint faded and worn,
@@ -74,6 +106,18 @@ export function daShaders(night = false): void {
       vec2 daP = vMapUv * 23.0;
       daC *= 1.0 + 0.07 * sin(daP.x + 1.7 * sin(daP.y * 0.7)) * sin(daP.y * 1.3 + 1.3 * sin(daP.x * 0.9));
     #endif
+    #ifndef FLAT_SHADED
+    {
+      // weather on the walls: streaks run down them, blotches lie on what faces the sky, dust gathers; no smooth plastic
+      mat3 daR = transpose(mat3(viewMatrix));
+      vec3 daW = daR * (-vViewPosition - viewMatrix[3].xyz);
+      float daUp = (daR * normalize(vNormal)).y;
+      vec2 daQ = mix(vec2((daW.x - daW.z) * 21.0 + 4.0 * sin(daW.y * 2.3 + daW.x), daW.y * 2.4), daW.xz * 9.0, smoothstep(0.5, 0.8, daUp));
+      float daN = sin(daQ.x + 2.1 * sin(daQ.y * 1.3 + 0.7)) * sin(daQ.x * 0.37 + 1.9 * sin(daQ.y * 0.61)) + 0.5 * sin(daQ.x * 2.9 + daQ.y * 1.7);
+      daC *= 1.0 + 0.14 * daN * smoothstep(0.12, 0.5, daL);
+      daC = mix(daC, daC * vec3(1.0, 0.93, 0.84), 0.5 * smoothstep(0.2, 0.9, daN)); // the pale paint yellowed where it weathers
+    }
+    #endif
     diffuseColor.rgb = daC + 0.035 * (1.0 - daL); // dark paint faded: a wall in the shade is a slate mass, not a black one
   }
   #endif
@@ -81,7 +125,14 @@ export function daShaders(night = false): void {
   ShaderChunk.lights_fragment_end += /* glsl */ `
   #ifndef DA_SCENERY
     // the lamps put out: warm ones (windows, lanterns) by half, cold ones (cyan lines, team glow) nearly whole
-    totalEmissiveRadiance *= mix(0.14, 0.5, smoothstep(-0.02, 0.08, totalEmissiveRadiance.r - totalEmissiveRadiance.b));
+    totalEmissiveRadiance *= mix(${night ? '0.3, 1.3' : '0.14, 0.5'}, smoothstep(-0.02, 0.08, totalEmissiveRadiance.r - totalEmissiveRadiance.b));
+  #endif
+  #if NUM_SPOT_LIGHT_MAPS > 0
+  {
+    // the night's glow (DaGlow): the lava's and the windows' light on whatever stands near, ground and walls
+    vec3 daGlow = texture2D(spotLightMap[0], vSpotLightCoord[0].xy / vSpotLightCoord[0].w).rgb;
+    reflectedLight.directDiffuse += daGlow * daGlow * (material.diffuseColor * 2.2 + 0.03);
+  }
   #endif
   #ifdef USE_MAP
   {
@@ -99,20 +150,124 @@ export function daShaders(night = false): void {
  */
 export function daPass(): ShaderPass {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float night; varying vec2 vUv;
       void main() {
         vec4 c = texture2D(tDiffuse, vUv);
         float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
         float lit = smoothstep(0.02, 0.3, l);
         c.rgb = mix(vec3(l), c.rgb, mix(0.92, 0.97, lit));
-        c.rgb *= mix(vec3(0.8, 0.92, 1.3), vec3(1.05, 1.0, 0.92), lit);
+        c.rgb *= mix(mix(vec3(0.8, 0.92, 1.3), vec3(0.9, 0.96, 1.14), night), mix(vec3(1.05, 1.0, 0.92), vec3(1.0), night), lit);
         c.rgb += vec3(0.011, 0.014, 0.028) * (1.0 - lit) * smoothstep(0.0, 0.01, l); // the dark past the map's edge stays black
         vec2 v = vUv - 0.5;
         c.rgb *= 1.0 - dot(v, v) * 0.3;
         gl_FragColor = c;
       }`,
   });
+}
+
+/** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour. */
+export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number];
+const LAVA: [number, number, number] = [1.0, 0.36, 0.07];
+/**
+ * The night's glow: the light the lava and the buildings' windows throw on the ground and the walls round them, as
+ * one small picture of the map (two texels a tile) every lit material reads. Carried to them all by a dark spotlight
+ * high over the map with the picture as its cookie: three then hands every material the picture and where it stands
+ * in it, and daShaders' chunk adds the light. Null without the trial key or by day.
+ */
+export class DaGlow {
+  readonly light = new SpotLight(0x000000, 0);
+  private readonly n: number;
+  private readonly lava: Float32Array;
+  private readonly tex: DataTexture;
+  private key = '';
+  constructor(map: GameMap) {
+    const side = Math.max(map.width, map.height), n = (this.n = side * 2), H = 400;
+    this.light.position.set(side / 2, H, side / 2);
+    this.light.target.position.set(side / 2, 0, side / 2);
+    this.light.angle = Math.atan(side / 2 / H);
+    this.light.shadow.camera.up.set(0, 0, -1); // looking straight down: the picture's top to the north
+    this.lava = new Float32Array(n * n * 3);
+    for (let i = 0; i < map.width * map.height; i++) if (map.chasm?.[i]) this.splat(this.lava, i % map.width + 0.5, Math.floor(i / map.width) + 0.5, 3.0, LAVA, 0.3);
+    this.tex = new DataTexture(new Uint8Array(n * n * 4), n, n, RGBAFormat, UnsignedByteType);
+    this.tex.magFilter = this.tex.minFilter = LinearFilter;
+    this.light.map = this.tex;
+    this.update([]);
+  }
+  private splat(to: Float32Array, x: number, z: number, reach: number, [r, g, b]: readonly number[], k = 1): void {
+    const n = this.n, R = Math.ceil(reach * 2);
+    for (let j = Math.max(0, Math.floor(z * 2) - R); j <= Math.min(n - 1, Math.floor(z * 2) + R); j++)
+      for (let i = Math.max(0, Math.floor(x * 2) - R); i <= Math.min(n - 1, Math.floor(x * 2) + R); i++) {
+        const d = Math.hypot((i + 0.5) / 2 - x, (j + 0.5) / 2 - z) / reach;
+        if (d >= 1) continue;
+        const f = k * (1 - d * d) ** 2, o = (j * n + i) * 3;
+        to[o] += r * f; to[o + 1] += g * f; to[o + 2] += b * f;
+      }
+  }
+  /** The buildings' lights as they stand now (only those the player sees); redrawn only when they change. */
+  update(glows: Glow[]): void {
+    const key = glows.join(';');
+    if (key === this.key && this.tex.version) return;
+    this.key = key;
+    const n = this.n, f = this.lava.slice(), px = this.tex.image.data as Uint8Array;
+    for (const [x, z, reach, ...c] of glows) this.splat(f, x, z, reach, c);
+    // (its square root kept: eight bits hold the faint end; the picture's rows run south to north)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const o = (j * n + i) * 3, k = 1 / Math.max(1, f[o], f[o + 1], f[o + 2]); // many lights together keep their colour
+      for (let c = 0; c < 3; c++) px[((n - 1 - j) * n + i) * 4 + c] = 255 * Math.sqrt(f[o + c] * k);
+    }
+    this.tex.needsUpdate = true;
+  }
+}
+
+/** Wheel tracks worn into the trial's desert map (the user's picture: ruts curving between the buildings): where they run, in tiles. */
+const TRACKS: [number, number][][] = [
+  [[18, 9], [22, 11], [24, 15], [23, 19], [26, 20], [31, 18], [36, 17], [41, 17.5], [45, 19], [49, 18]],
+  [[23, 19], [20, 23], [17.5, 28], [17, 33], [17, 39], [15.5, 43], [16, 48]],
+  [[41, 17.5], [44, 23], [43, 30], [46, 36], [50, 40], [50, 46], [46, 51], [45, 58]],
+];
+/**
+ * The ruts, as ribbons laid on the ground along TRACKS and their half-turn; null off the trial's desert map.
+ * `fogged`: the fog of war's hand on a material (terrain.ts fogMaterial).
+ */
+export function daTracks(map: GameMap, id: string, fogged: (m: Material) => void): Mesh | null {
+  if (!DA || id !== 'essai-crepuscule') return null;
+  const [c, g] = canvas2d(256);
+  // two ruts, broken here and there, a little dust thrown between
+  for (let y = 0; y < 256; y++) for (const [x, w, a] of [[72, 9, 0.7], [184, 9, 0.7], [128, 40, 0.1]] as const) {
+    const k = 0.55 + 0.45 * Math.sin(y * 0.11 + x) * Math.sin(y * 0.043 + x * 0.3);
+    g.fillStyle = `rgba(52,34,30,${(a * Math.max(0, k + 0.35)).toFixed(3)})`;
+    g.fillRect(x - w / 2 + 3 * Math.sin(y * 0.05), y, w, 1);
+  }
+  const tex = new CanvasTexture(c);
+  tex.wrapT = RepeatWrapping;
+  tex.colorSpace = SRGBColorSpace;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (const half of [false, true]) for (const line of TRACKS) {
+    const pts = line.map(([x, z]) => (half ? [map.width - x, map.height - z] : [x, z]));
+    let first = true, run = 0;
+    for (let i = 0; i + 1 < pts.length; i++) for (let t = 0; t < 1; t += 0.05) {
+      // Catmull-Rom through the points
+      const p = [0, 1].map((k) => { const [a, b, c2, d] = [pts[Math.max(0, i - 1)][k], pts[i][k], pts[i + 1][k], pts[Math.min(pts.length - 1, i + 2)][k]];
+        return [0.5 * (2 * b + (c2 - a) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (3 * b - a - 3 * c2 + d) * t ** 3), 0.5 * (c2 - a + 2 * (2 * a - 5 * b + 4 * c2 - d) * t + 3 * (3 * b - a - 3 * c2 + d) * t * t)]; });
+      const [x, z, dx, dz] = [p[0][0], p[1][0], p[0][1], p[1][1]], l = Math.hypot(dx, dz) || 1, [nx, nz] = [-dz / l * 0.55, dx / l * 0.55];
+      run += l * 0.05;
+      const n = pos.length / 3;
+      for (const s of [-1, 1]) { pos.push(x + nx * s, heightAt(map, x + nx * s, z + nz * s) + 0.04, z + nz * s); uv.push(s < 0 ? 0 : 1, run / 3); }
+      if (!first) idx.push(n - 2, n, n - 1, n - 1, n, n + 1);
+      first = false;
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  geo.setIndex(idx);
+  geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  const mat = new MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  fogged(mat);
+  const mesh = new Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
 }

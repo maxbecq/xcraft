@@ -67,7 +67,7 @@ import { baseMarks } from './render/basemarks';
 import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture, withBorder } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
-import { daBiome, daShaders } from './render/da';
+import { DA, DaGlow, daBiome, daShaders, daTracks, type Glow } from './render/da';
 import { Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
 import { tornGround } from './render/volcan-holes';
@@ -390,6 +390,11 @@ sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
 if (GFX.shadows && castDepth(biome) === undefined) thinShadowMap(sun.shadow);
 scene.add(sun, sun.target);
+// On trial (render/da.ts): by night the lava's and the windows' glow on what stands near.
+const daGlow = DA && biome.id === 'volcan' ? new DaGlow(map) : null;
+if (daGlow) scene.add(daGlow.light, daGlow.light.target);
+const daRuts = daTracks(map, MAP.id, (m) => fogMaterial(m, fog, map));
+if (daRuts) scene.add(daRuts);
 if (pools) pools.sunShadow = sun.shadow;
 await breathe();
 const audio = new Audio();
@@ -1405,6 +1410,11 @@ function start(): void {
     rain?.update(renderer.domElement.width, renderer.domElement.height);
     painted?.update(rig, aspect, renderer.domElement.height / rig.viewHeight, renderer);
     lavaTime.value += dt;
+    daGlow?.update([...world.entities.values()].flatMap((e): Glow[] => {
+      const d = e.def;
+      if (d.kind !== 'building' || e.buildLeft || !(world.players[e.owner]?.team === world.players[PLAYER].team || seenAt(e.x, e.y))) return [];
+      return d.faction === 'humains' ? [[e.x / FP, e.y / FP, 2.2 + d.size / 2, 0.55, 0.3, 0.1]] : d.faction === 'isdaris' ? [[e.x / FP, e.y / FP, 1.6 + d.size / 2, 0.08, 0.2, 0.3]] : [];
+    }));
     lap('scene');
     input.prune();
     // Our units answer when picked: once per selection that gains one of them (not when one dies out of it).

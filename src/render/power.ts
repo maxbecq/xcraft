@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Box3, type Camera, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { onPalette, TEAM_COLORS } from '../access';
+import { DA } from '../da';
 import { type BuildingDef, halfOf } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
@@ -195,7 +196,7 @@ export class PowerNet {
   /** By seat, each in its player's colour as the Z's creep (Adrien 25/12: « Mettre la zone de construction de la couleur
    * du joueur comme pour le creep Z »). Laid over the ground, not added to its light: golden light added to the pale
    * floors of Thermes or to snow was lost there. */
-  private readonly fieldMaterials = ((map) => TEAM_COLORS.map((color) => new MeshBasicMaterial({ map, transparent: true, depthWrite: false, color, side: DoubleSide })))(fieldMap());
+  private readonly fieldMaterials = ((map) => TEAM_COLORS.map((color) => new MeshBasicMaterial({ map, transparent: true, depthWrite: false, color, side: DoubleSide, opacity: DA ? 0.45 : 1 })))(fieldMap()); // (on trial, render/da.ts: fainter)
   /** Z: the same field, drawn as creep on the ground, by seat: each in its player's colour (Adrien 23/12, backlog 560). */
   private creepMaterials: MeshLambertMaterial[] = [];
   /** An enemy's creep, wires and plugs: cut away wherever the player has no vision now (fog of war). */
