@@ -13,7 +13,7 @@ const unit = (k: string) => DEFS[k] as UnitDef;
 describe("Adrien's mail of 23/12, the Humains", () => {
   it('the numbers', () => {
     expect([unit('casernevol').speed, unit('belluaire').speed, unit('plesiosaure').speed]).toEqual([1.2, 3, 3.1]);
-    expect(DEFS.grandealchimisterie).toMatchObject({ armor: 2, cost: { minerals: 250, energy: 350 }, buildTime: 50 });
+    expect(DEFS.grandealchimisterie).toMatchObject({ armor: 2, cost: { minerals: 250, energy: 350 }, buildTime: 60 }); // 60 s since his mail of 29/12
     expect(DEFS.helicoides).toMatchObject({ cost: { minerals: 250, energy: 250 }, buildTime: 50, requires: { grandconseil: 1 } });
     expect(DEFS.festin).toMatchObject({ cost: { minerals: 200, energy: 200 }, buildTime: 40 });
     expect(unit('allosaure').requires).toEqual({ grandconseil: 1 });

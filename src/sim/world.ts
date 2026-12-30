@@ -769,8 +769,8 @@ export class World {
       // A Normal second's regain spread exactly over its 20 / 1.4 ticks: each tick adds what the running total gained by
       // it, so no rounding is lost (36 a tick was 0.502 a second, 35 0.488).
       // A Double énergétique's energy does not come back either (équilibreur 11/12, Q2 B: no regeneration).
-      // Nor an Observateur's while it holds a Porte temporelle open (Adrien 20/12).
-      if (mana && !e.illusion && !e.gate && e.mana < toFp(mana[0])) {
+      // An Observateur's does while it holds a Porte temporelle open (Adrien, mail of 29/12, over his 20/12).
+      if (mana && !e.illusion && e.mana < toFp(mana[0])) {
         const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
         e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
       }

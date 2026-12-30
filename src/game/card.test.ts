@@ -369,3 +369,22 @@ it.each([['seen from the cast', true], ['first seen after the Cercle', false]])(
   expect(dial()).toBeGreaterThan(0.99);
   expect(dial()).toBeLessThanOrEqual(1);
 });
+
+// Adrien's mail of 29/12: the Humains' advanced list and the Créaturium's Festin, row by row (four a row on the classic console).
+describe('Adrien 29/12: rows of the classic console', () => {
+  const icons = (c: Button[]) => c.map((b) => (b.blank ? '' : (b.icon ?? b.type ?? b.label)));
+
+  it('Avancé: Forge, Alchimisterie, Marché on the first row, Créaturium and Métallurgie on the second', () => {
+    const w = createMatch(['humains', 'z']);
+    const serf = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'serf')!;
+    expect(icons(card(w, [serf], { buildMenu: 'advanced' })).slice(0, 6)).toEqual(['forge', 'alchimisterie', 'marche', '', 'creaturium', 'metallurgie']);
+  });
+
+  it('the Créaturium: Festin opens the second row', () => {
+    const w = createMatch(['humains', 'z']);
+    w.spawn('grandconseil', 0, 30 * FP, 30 * FP);
+    const list = icons(card(w, [w.spawn('creaturium', 0, 40 * FP, 40 * FP)]));
+    expect(list.indexOf('festin') % 4).toBe(0);
+    expect(list.indexOf('festin')).toBeGreaterThan(0);
+  });
+});

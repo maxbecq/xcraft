@@ -497,7 +497,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Réservoir de substances (notice; mod and 2010 sheet for the numbers): its three abilities. */
   gazeuphorisants: { name: 'Gaz euphorisants', effect: 'L\'infanterie de la zone, alliée comme ennemie, attaque et se déplace plus vite un moment, au prix d\'un cinquième de sa vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
   acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
-  explosioncuve: { name: 'Explosion suicidaire', effect: 'La cuve explose : toutes les unités au sol autour et les bâtiments ennemis sont gravement touchés.', hotkey: 'X', ...(BALANCE.abilities.explosioncuve as object) } as AbilityDef,
+  explosioncuve: { name: 'Explosion suicidaire', effect: 'La cuve explose : toutes les unités au sol et tous les bâtiments autour, alliés ou ennemis, sont gravement touchés.', hotkey: 'X', ...(BALANCE.abilities.explosioncuve as object) } as AbilityDef,
   // Équilibreur 01/12: one ally, not a zone, and no research any more.
   regenerant: { name: 'Régénérant', effect: "L'allié visé ne peut plus être blessé un moment, puis les toxines le laissent à 1 PV.", hotkey: 'G', target: 'point', ...BALANCE.abilities.regenerant },
   /** Alchimiste (notice): a living unit fallen near the point rises and fights for a while as a Cadavre réanimé. */
@@ -536,7 +536,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   tirobus: { name: 'Tir d\u2019obus énergétique', effect: `La Baliste s'immobilise ${BALANCE.abilities.tirobus.duration} s puis tire un obus : deux vagues de ${BALANCE.abilities.tirobus.damage} dégâts à ${BALANCE.abilities.tirobus.delay} s d'écart, réduits par l'armure, sur tout ce qui est dans la zone, alliés compris ; les machines (M, MM) survivantes sont immobilisées ${BALANCE.abilities.tirobus.duration} s. Portée ${BALANCE.abilities.tirobus.range}, au moins ${BALANCE.abilities.tirobus.min}.`, hotkey: 'O', target: 'point', research: 'obusenergetique', ...BALANCE.abilities.tirobus },
   feucirculaire: { name: 'Feu circulaire', effect: `Effet permanent : les unités ennemies à ${BALANCE.abilities.feucirculaire.radius} cases subissent ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde.`, hotkey: '', research: 'feucirculaire', ...BALANCE.abilities.feucirculaire },
   /** Observateur (Adrien 20/12): a Porte temporelle where it aims; the gates of a side share one hold. */
-  couloir: { name: 'Porte temporelle', effect: `Ouvre une Porte temporelle au point visé, sur un terrain praticable (${BALANCE.units.portetemporelle.cost.minerals} minerais et ${BALANCE.units.portetemporelle.cost.energy} gaz de plus) : l'Observateur ne bouge plus et ne récupère plus d'énergie tant qu'elle tient. Toutes vos Portes partagent une soute de ${BALANCE.abilities.couloir.supply} de ravitaillement : une unité entrée par l'une est en garnison dans toutes et sort par n'importe laquelle. Si toutes tombent, les unités dedans sont perdues.`, hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
+  couloir: { name: 'Porte temporelle', effect: `Ouvre une Porte temporelle au point visé, sur un terrain praticable (${BALANCE.units.portetemporelle.cost.minerals} minerais et ${BALANCE.units.portetemporelle.cost.energy} gaz de plus) : l'Observateur ne bouge plus tant qu'elle tient. Toutes vos Portes partagent une soute de ${BALANCE.abilities.couloir.supply} de ravitaillement : une unité entrée par l'une est en garnison dans toutes et sort par n'importe laquelle. Si toutes tombent, les unités dedans sont perdues.`, hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
   /** Voyageur (notice): a cloak of negative energy over itself and the allies round it. */
   manteau: { name: 'Manteau', effect: 'Un manteau d\'énergie négative sur le Voyageur et les alliés autour.', hotkey: 'M', research: 'manteau', ...BALANCE.abilities.manteau },
   /** Voyageur (notice): itself and the allies round it appear by the friendly building nearest the point. */
@@ -778,7 +778,7 @@ const BASE: Record<string, object> = {
   // No longer offered (Adrien 23/12: the Allosaure needs the Grand Conseil alone); kept for old replays.
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
   // Adrien 23/12; the Créaturium is ours (he names no building).
-  festin: research('Festin', 'F', "Les Allosaures peuvent utiliser le Festin : dévorer une infanterie légère pour se soigner."),
+  festin: research('Festin', 'F', "Les Allosaures peuvent utiliser le Festin : dévorer une infanterie légère pour se soigner.", { grandconseil: 1 }),
   // Adrien 23/12.
   helicoides: research('Hélicoïdes perfectionnés', 'U', 'Les Casernes volantes se déplacent deux fois plus vite.', { grandconseil: 1 }),
   charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques).', { grandconseil: 1 }),
@@ -1408,8 +1408,10 @@ export interface FactionDef {
   tech?: string;
   /** Buildings in the build menu, in order. */
   buildable: string[];
-  /** Those of them in the advanced build menu (tech buildings). */
+  /** Those of them in the advanced build menu (tech buildings), in that menu's order. */
   advanced: string[];
+  /** How many of them the advanced menu's first row holds, when it is not full (the classic console's four). */
+  advancedRow?: number;
   /** Army composition for the AI: [unit, weight]; units costing energy are only made when affordable. */
   army: [string, number][];
 }
@@ -1419,7 +1421,9 @@ export const FACTIONS: Record<Faction, FactionDef> = {
     name: 'Humains', worker: 'serf', hq: 'conseil', supply: 'grenier', barracks: 'caserne', extractor: 'mine',
     forge: 'forge', detector: 'tour', tech: 'creaturium',
     buildable: ['conseil', 'grenier', 'caserne', 'mine', 'fortin', 'tour', 'marche', 'forge', 'metallurgie', 'alchimisterie', 'creaturium'],
-    advanced: ['marche', 'forge', 'metallurgie', 'alchimisterie', 'creaturium'],
+    // Adrien, mail of 29/12: Forge, Alchimisterie and Marché on the first row, Créaturium and Métallurgie on the second.
+    advanced: ['forge', 'alchimisterie', 'marche', 'creaturium', 'metallurgie'],
+    advancedRow: 3,
     army: Object.entries(BALANCE.ai.army.humains),
   },
   isdaris: {

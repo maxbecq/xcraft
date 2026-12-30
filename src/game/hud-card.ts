@@ -155,6 +155,13 @@ export function buttonsFor(h: Hud): Button[] {
         const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(t) : undefined;
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || (resting ? MAT_RESTING : undefined), recharge, dial: restDial, action: () => (h.placing = t) };
       });
+    // The advanced list in its own order, its first row closed where the faction says (Adrien, mail of 29/12); the
+    // trees (alternative, touch) draw every building by its requirements and keep theirs.
+    if (h.buildMenu === 'advanced' && !h.alt && !h.mobile && !onlyOwn(h)) {
+      tree.sort((a, b) => f.advanced.indexOf(a.icon!) - f.advanced.indexOf(b.icon!));
+      const first = tree.filter((b) => f.advanced.indexOf(b.icon!) < (f.advancedRow ?? 4)).length;
+      if (first && first < tree.length) for (let i = first; i % 4; i++) tree.splice(i, 0, { label: '', key: '', blank: true, action: () => {} });
+    }
     // « Autres commandes » (the user's remark on 0.9.212: « Retour » said nothing of where it went): the worker's orders.
     // The touch interface's full screen tree closes on « Fermer », back to the worker's sheet.
     if (!obelisks) return [...tree, { label: h.mobile ? 'Fermer' : 'Autres commandes', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
@@ -445,7 +452,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // The Orbe de commandement (point 321, équilibreur 12/12): its extensions on the row under its research. The
     // Psycho-assembleur's under its units, on the classic console (point 533, équilibreur 22/12).
     const nextRow = () => {
-      if ((b.type !== 'orbecommandement' && (b.type !== 'nanoassembleur' || h.alt)) || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host)) return;
+      // The Créaturium's Festin opens its second row (Adrien, mail of 29/12).
+      const festin = b.type === 'creaturium' && t === 'festin' && !h.alt;
+      if (!festin && ((b.type !== 'orbecommandement' && (b.type !== 'nanoassembleur' || h.alt)) || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host))) return;
       const row = h.mobile || b.type === 'nanoassembleur' ? 5 : 4; // as the grid is drawn: five a row on the phone, and for the Psycho-assembleur's 12 to 14 commands
       // Its research all done: the first row left blank, the extensions keep their places and keys (Fable review 19/12).
       while (list.length % row || !list.length) list.push({ label: '', key: '', blank: true, action: () => {} });

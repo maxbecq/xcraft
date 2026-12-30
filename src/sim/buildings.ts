@@ -503,7 +503,8 @@ export function trainTime(this: World, b: Entity, type: string): number {
 
 /** What a site does once it stands finished, however it got there (built, or at once in Bac à sable: World.hurry). */
 export function completed(this: World, b: Entity): void {
-  // Équilibreur 26/11: the Orbe plasma, once there, floats free (slowly).
+  // Équilibreur 26/11: the Orbe plasma, once there, floats free. Adrien, mail of 29/12: it no longer moves by itself
+  // (speed 0 in balance.json). PROVISIONAL (Q137): only the slow drift goes, its Redéploiement is kept.
   if (b.type === 'orbe') this.transmute(b, 'orbemob');
   if (REHOOK_HOSTS.includes(b.type)) this.rehook(b);
 }

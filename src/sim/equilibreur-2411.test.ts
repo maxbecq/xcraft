@@ -397,7 +397,7 @@ describe('équilibreur, réponses du 26/11', () => {
     expect([w.healRate(o), w.healReach(o) / FP]).toEqual([12, 8]);
   });
 
-  it('an Orbe plasma, once materialised, floats at 0.2, shoots, still counts as an Orbe, and redeploys by teleport', () => {
+  it('an Orbe plasma, once materialised, floats where it is (no drift: Adrien 29/12), shoots, still counts as an Orbe, and redeploys by teleport', () => {
     const w = createMatch(['isdaris', 'humains']);
     w.players[0].minerals = 1000;
     const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
@@ -405,7 +405,7 @@ describe('équilibreur, réponses du 26/11', () => {
     site.buildLeft = 1;
     w.step([]);
     expect(site.type).toBe('orbemob');
-    expect((DEFS.orbemob as UnitDef).speed).toBe(0.2);
+    expect((DEFS.orbemob as UnitDef).speed).toBe(0);
     expect(w.weapon(site)).toBeDefined();
     expect(w.builtCounts(0).get('orbe')).toBe(1);
     const [x, y] = [ob.x - 8 * FP, ob.y];

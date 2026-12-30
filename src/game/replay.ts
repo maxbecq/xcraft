@@ -249,7 +249,11 @@ export function parseReplay(text: string): Replay | string {
 //     their outer sides (backlog 714, a trial of the rule, Q128 and Q129 put to Adrien).
 // 68: the Psycho-assembleur's and the Orbe de commandement's modules on the tiles they are drawn on, the Portail's (backlog 698).
 // 69: the Caserne volante rests 1 s after « Décoller » and after « Atterrir »; an order given meanwhile is ignored (Q133 C).
-export const REPLAY_RULES = 69;
+// 70: Adrien's mail of 29/12, first batch: the Alchimisterie at 2200 HP, the Grande Alchimisterie at 2400 and 60 s, the
+//     Métallurgie at 2800; Festin needs the Grand Conseil; the Tour alchimistique at 27 against the air, every class;
+//     the Explosion suicidaire hurts allied buildings too; an Observateur's energy comes back while it holds a Porte
+//     temporelle; the Orbe plasma no longer drifts (provisional, Q137: its Redéploiement kept).
+export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 

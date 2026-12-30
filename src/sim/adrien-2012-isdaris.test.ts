@@ -225,9 +225,9 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
     const left = a.mana;
     expect(left).toBeLessThan(21 * FP);
     expect(g.buildLeft).toBeGreaterThan(0);
-    // Its Observateur gets no energy back while it holds it.
+    // Its Observateur's energy comes back while it holds it (Adrien, mail of 29/12, over his 20/12).
     run(w, ticks(5));
-    expect(a.mana).toBe(left);
+    expect(a.mana).toBeGreaterThan(left);
     // Destructible while it rises; its Observateur free again.
     g.hp = 0;
     run(w, 2);

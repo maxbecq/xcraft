@@ -896,12 +896,12 @@ export function mineBlast(this: World, m: Entity, impacts?: FuseImpact[]): void 
   this.casts.push({ kind: 'minechimique', x: m.x, y: m.y });
 }
 
-/** The Réservoir's Explosion suicidaire, its fuse burnt: every unit on the ground around, friend or foe, and the enemy
- * buildings take the blast, armour or not. */
+/** The Réservoir's Explosion suicidaire, its fuse burnt: every unit on the ground and every building around, friend or
+ * foe, take the blast, armour or not (allied buildings too: Adrien, mail of 29/12). */
 export function cuveBlast(this: World, e: Entity, impacts: FuseImpact[]): void {
   const ab = ABILITIES.explosioncuve;
   for (const t of [...this.entities.values()]) {
-    if (t === e || t.def.kind === 'resource' || t.hp <= 0 || t.inside || (t.def.kind === 'unit' ? flies(t) : !this.hostile(t.owner, e.owner))) continue;
+    if (t === e || t.def.kind === 'resource' || t.hp <= 0 || t.inside || (t.def.kind === 'unit' && flies(t))) continue;
     if (this.gap(e, t) <= toFp(ab.radius!)) impacts.push({ source: e, target: t, damage: ab.damage! });
   }
   this.casts.push({ kind: 'explosioncuve', x: e.x, y: e.y });
