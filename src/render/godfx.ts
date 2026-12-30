@@ -418,8 +418,9 @@ export class Owls {
   private readonly live = new Map<unknown, Owl>();
   private static readonly SPAN = 2.3;
   private readonly quad = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  private model: Promise<GLTF> | null = null;
-  private letters: Texture | null = null;
+  /** Its file, once in: loaded with a Dieux match's models (load), so that the first watch waits for nothing. */
+  private static model: GLTF | null = null;
+  private static letters: Texture | null = null;
 
   /**
    * Greek letters laid round the watched zone, just inside its circle (the user 06/12 on run 3: « le cercle pourrait
@@ -427,7 +428,7 @@ export class Owls {
    */
   private lettering(R: number): Mesh<BufferGeometry, MeshBasicMaterial> {
     const N = 64;
-    if (!this.letters) {
+    if (!Owls.letters) {
       const [c, x] = canvas2d(N * 32, 64);
       x.font = 'bold 46px Georgia, "Times New Roman", serif';
       x.textAlign = 'center';
@@ -435,8 +436,8 @@ export class Owls {
       x.fillStyle = '#fff';
       const words = 'ΑΘΗΝΑ·ΓΛΑΥΞ·ΣΟΦΙΑ·ΠΑΛΛΑΣ·ΝΙΚΗ·ΠΑΡΘΕΝΟΣ·';
       for (let i = 0; i < N; i++) x.fillText(words[i % words.length], (i + 0.5) * 32, 34);
-      this.letters = new KeptTexture(c);
-      this.letters.wrapS = RepeatWrapping;
+      Owls.letters = new KeptTexture(c);
+      Owls.letters.wrapS = RepeatWrapping;
     }
     const SEG = 128, r0 = R - 0.78, r1 = R - 0.22;
     const around = Math.max(8, Math.round((6.2832 * (r0 + r1) * 0.5) / 0.56)); // letters round it
@@ -451,7 +452,7 @@ export class Owls {
     g.setAttribute('position', new Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    const m = new Mesh(g, new MeshBasicMaterial({ map: this.letters, color: 0xffe9b0, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
+    const m = new Mesh(g, new MeshBasicMaterial({ map: Owls.letters, color: 0xffe9b0, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
     m.userData.noPick = true;
     m.renderOrder = 5;
     this.ground.add(m);
@@ -479,9 +480,7 @@ export class Owls {
     bird.userData.noPick = glow.userData.noPick = true;
     this.ground.add(bird);
     const owl: Owl = { bird, mats: [body, halo], age: 0, a: Math.random() * 6.2832, k: 0, seen: true, at: new Vector3(), R: 1 };
-    this.model ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/chouette.glb`);
-    void this.model.then((gltf) => {
-      if (!bird.parent) return; // its watch ended before the file came
+    const fly = (gltf: GLTF) => {
       // The file's owl is 113 across, its head to +z. Each watch its own copy (its own flight); the geometry is shared.
       const root = gltf.scene.clone();
       root.scale.setScalar(Owls.SPAN / 113);
@@ -492,8 +491,14 @@ export class Owls {
       bird.add(root);
       owl.mixer = new AnimationMixer(root);
       owl.mixer.clipAction(gltf.animations[0]).play();
-    });
+    };
+    if (Owls.model) fly(Owls.model);
+    else void Owls.load().then(() => bird.parent && fly(Owls.model!), () => {}); // unless its watch ended before the file came
     return owl;
+  }
+
+  static async load(): Promise<void> {
+    Owls.model ??= await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/chouette.glb`);
   }
 
   /** The owl of this watch, kept while asked for each frame: the zone's centre on the ground and its reach. */

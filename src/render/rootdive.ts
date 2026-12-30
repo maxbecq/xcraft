@@ -146,6 +146,12 @@ function puffMaterial(): MeshLambertMaterial {
   m.customProgramCacheKey = () => 'rootdust';
   return m;
 }
+/** A puff of it for the warm-up to compile its program (render/prewarm.ts). */
+export function rootDust(): InstancedMesh {
+  const dust = new InstancedMesh(PUFF, puffMaterial(), 1);
+  dust.setColorAt(0, C); // coloured puff by puff in play: a program of its own
+  return dust;
+}
 const M = new Matrix4();
 const Q = new Quaternion();
 const S3 = new Vector3();

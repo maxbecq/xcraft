@@ -244,8 +244,9 @@ export class ZShots {
   /** One of each, for the warm-up to compile their programs (render/prewarm.ts). */
   samples(): Mesh[] {
     return (['flame', 'light', 'arc', 'beam'] as const).map((k) => {
-      const m = this.make(k);
-      m.userData.keep = true;
+      const m = this.make(k); // its strength, uK, at 0: nothing to see
+      Object.assign(m.userData, { keep: true, ownScene: true }); // in the effects' scene, as the shots are: fireaura.ts sample
+      this.fx.add(m);
       return m;
     });
   }

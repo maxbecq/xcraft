@@ -15,6 +15,7 @@ import { freeAsSeen } from './game/hud-place';
 import { Input } from './game/input';
 import { Minimap } from './minimap';
 import { Effects } from './render/effects';
+import { Owls } from './render/godfx';
 import { Marks } from './render/marks';
 import { Post } from './render/post';
 import { Paving } from './render/paving';
@@ -993,6 +994,7 @@ const loaded = VIDEO ? Promise.resolve([]) : Promise.all([
     bar(BAR.start + (BAR.models - BAR.start) * (done / total));
     perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
+  ...(factions.includes('dieux') ? [Owls.load().catch(() => {})] : []), // without it, its first watch loads it
   told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
   ...(borderDecor ? [borderDecor.load(scene, (m) => fogMaterial(m, fog, map))] : []),
   painted && told('Ville de nuit', painted.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`)))),

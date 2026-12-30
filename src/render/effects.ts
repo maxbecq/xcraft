@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Vector3 } from 'three';
 import { carreau } from './carreau';
 import { boltEnd } from './plesiobow';
 import { Particles, type Picture } from './particles';
@@ -13,6 +13,7 @@ import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, isMelee, KIT, LA
 import BALANCE from '../balance.json';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
+import { rootDust } from './rootdive';
 import { bumpsAt, currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
@@ -648,6 +649,50 @@ export const effectsRay = (): Raycaster => Object.assign(new Raycaster(), { came
  * Particle effects: muzzle flashes, tracers, sparks, heal glints, dust, explosions, smoke and fire.
  * Only what the player can see is spawned.
  */
+/** What the spells of `faction` draw with materials made at their cast, for the warm-up (Effects.samples): each laid
+ * once by the class that draws it in play, in a scene of its own. */
+export function spellSamples(faction: string): Object3D[] {
+  const s = new Scene();
+  const [o, up] = [new Vector3(), new Vector3(0, 1, 0)];
+  const holos = (...kinds: Parameters<Holos['put']>[1][]) => {
+    const h = new Holos(s);
+    for (const kind of kinds) h.put(kind, kind, o, 1, 1, 0);
+  };
+  if (faction === 'humains') new Nets(s).cast(0, up, o, 1, 1); // Filet
+  if (faction === 'isdaris') {
+    holos('phase', 'veil', 'sphere', 'mark'); // Porte de déphasage, Manteau, Renvoi, Ciblage
+    new SmokeWalls(s).put('', o, 1, 1, 0); // Bouclier plasma
+    const silence = new Scaffolds(s);
+    silence.put('', o, 1, 1);
+    silence.step(0); // its bars' colours: a program of its own
+  }
+  if (faction === 'z') {
+    holos('mark'); // Décharge
+    new Stasis(s).put(0, o, 1, 1, 0, true); // Gel électronique
+  }
+  if (faction === 'dieux') {
+    new Shafts(s).add(o, 1, 1, 1, 1, 0, 0); // Téléportation of Gaïa
+    const rays = new DeathBeams(s); // Rayon de la mort, Transfusion, Dissipation
+    rays.beam(up, o, 1, 1, 1);
+    rays.comet(up, o, 1, 1, 1);
+    rays.shaft(up, o, 1, 1);
+    rays.ribbon(o, 1, 1, 1, 1);
+    rays.shard(o, up, 1, 1, 1, 0, 1);
+    rays.shell(o, 1, 1);
+    new SandStorms(s).step([{ key: s, at: o, R: 1, left: 1, sky: true }], 0, true, () => {}); // Tempête
+    new FireSheets(s, 1); // Forme de feu
+    new Owls(s).put(s, o, 1); // Chouette
+    s.add(rootDust()); // Déraciner
+  }
+  const laid = [...s.children];
+  s.clear();
+  for (const root of laid) {
+    root.userData.keep = true;
+    root.traverse((x) => void (x.frustumCulled = false));
+  }
+  return laid;
+}
+
 export class Effects {
   /** Every particle, one draw call (render/particles.ts). */
   private readonly streaks = new Streaks(MAX_STREAKS);
@@ -1008,10 +1053,10 @@ export class Effects {
   }
 
   /** One particle, one streak and the ground stains, as the effects draw them, for the warm-up to compile their programs
-   * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. With `humans`
-   * (a Human player in the match), the Observation céleste's sky chart too: its pictures cost the load, not the first cast.
-   * With `isdaris`, the Canon orbital. */
-  samples(at: Vector3, humans = false, isdaris = false): Object3D[] {
+   * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. For each of the
+   * match's `factions`, what its spells draw too (spellSamples); with the Humans, the Observation céleste's sky chart
+   * (its pictures cost the load, not the first cast); with the Isdaris, the Canon orbital. */
+  samples(at: Vector3, factions: ReadonlySet<string>): Object3D[] {
     // The particles' own geometry and material (kept: the warm-up must not free them).
     const sprite = new Mesh(this.particles.mesh.geometry, this.particles.mesh.material);
     sprite.frustumCulled = false;
@@ -1035,9 +1080,10 @@ export class Effects {
     stain.position.copy(at);
     mark.position.copy(at);
     bit.position.copy(at);
-    const charts = humans ? this.charts.samples() : [];
-    const orbital = isdaris ? this.orbitals.samples() : [];
-    for (const c of [...charts, ...orbital]) c.position.copy(at);
+    const charts = factions.has('humains') ? this.charts.samples() : [];
+    const orbital = factions.has('isdaris') ? this.orbitals.samples() : [];
+    const spells = [...factions].flatMap(spellSamples);
+    for (const c of [...charts, ...orbital, ...spells]) c.position.copy(at);
     // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
     const fire = [...this.blasts.samples(), this.fireAuras.sample(), ...this.zShots.samples()];
     for (const o of fire) o.position.copy(at);
@@ -1045,7 +1091,7 @@ export class Effects {
     const shell = obusMesh();
     shell.userData.keep = true;
     shell.position.copy(at);
-    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...orbital, ...fire];
+    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...orbital, ...spells, ...fire];
   }
 
   /** Collects the effects of the tick that just ran. */
