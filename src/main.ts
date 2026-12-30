@@ -1133,7 +1133,7 @@ if (!ATTRACT) {
       const here = new Set([...world.entities.values()].map((e) => `${e.type}:${e.owner}`));
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
-      lateWarm = warmLater(portraits.filter(([t, o]) => !onMap(t, o)), [SPELLS, ...now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux')]); // the spells here: behind the loading screen, a first game's was 1 to 1.7 s longer
+      lateWarm = warmLater(portraits.filter(([t, o]) => !onMap(t, o)), [SPELLS, ...now.filter(([t]) => DEFS[t].kind === 'unit')]); // the spells, and the units' looks under them: behind the loading screen, a first game's was 1 to 3 s longer
       await breathe();
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples(), ...(factions.includes('isdaris') ? placeSamples() : []), ...(factions.includes('z') ? footSamples() : [])], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);

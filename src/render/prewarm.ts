@@ -553,8 +553,10 @@ const PASSES: ((c: PassContext) => void)[] = [
     }
   },
   // Every unit and building in each look a spell gives it (units.ts spellLooks): their programs, which the first such
-  // spell compiled in play. Kept before each look is taken off, which frees its materials.
-  ({ m, scene, shapes }) => {
+  // spell compiled in play. Kept before each look is taken off, which frees its materials. Not at loading, 1 to 3 s
+  // longer for it: those on the map are readied again in play (main.ts).
+  ({ m, scene, shapes, gods: inPlay }) => {
+    if (!inPlay) return;
     for (const _ of shapes.spellLooks()) {
       m.renderer.render(scene, m.rig.camera);
       keepPrograms(m.renderer);
