@@ -850,13 +850,15 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
 /**
  * The Réservoir's Acide anti-structure going on (Adrien, mail of 29/12): every 2 s, 25 more of its energy (which keeps
  * coming back meanwhile) for 150 more to the building, armour or not. Over when the energy runs short, when the building
- * falls or is no enemy's any more, or at any order given to the Réservoir (commands.ts); each Réservoir its own.
+ * falls or is no enemy's any more, or at any order given to the Réservoir (commands.ts); each Réservoir its own. Over
+ * too when the Réservoir falls, and under a Silence des ions, where the cast itself is refused (PROVISIONAL: he does not
+ * say); no dose while it is held or frozen.
  */
 export function acidDose(this: World, e: Entity): void {
   const ab = ABILITIES.acidedissolvant;
   const b = this.entities.get(e.acid);
-  if (!b || b.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner)) return void (e.acid = 0);
-  if (this.tick < e.acidAt) return;
+  if (!b || b.hp <= 0 || e.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner) || this.silenced(e.x, e.y)) return void (e.acid = 0);
+  if (this.tick < e.acidAt || e.held > 0 || e.frozen > 0) return;
   if (e.mana < toFp(ab.mana!)) return void (e.acid = 0);
   e.mana -= toFp(ab.mana!);
   this.hurt(b, ab.damage!, e.owner, true);

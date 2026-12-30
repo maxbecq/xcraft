@@ -1455,7 +1455,8 @@ export class World {
     // A god summons only while it stands still (even pushed onto a blocked tile, which it steps off without a goal);
     // Gaïa's Esprits come out as she walks (balance designer, 2026-11-22).
     if (e.paused) this.mayResume(e);
-    if (e.queue.length && (!e.goal || e.type === 'gaia') && e.held === 0 && !e.paused) this.produce(e);
+    // The Conseil Itinérant's Serfs too, as it flies (Adrien, mail of 29/12).
+    if (e.queue.length && (!e.goal || e.type === 'gaia' || e.type === 'conseilitinerant') && e.held === 0 && !e.paused) this.produce(e);
     // Caught under a new building (with or without orders): walk out first.
     if (!soars(e) && this.caught(e)) return this.evict(e);
     if (e.held > 0) return;

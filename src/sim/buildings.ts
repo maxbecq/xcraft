@@ -814,7 +814,8 @@ export function shelter(this: World, e: Entity): void {
   const a = this.weapon(e);
   // Drones in the Refuge only shelter.
   // Nor a melee fighter, in a Fortin for shelter only (équilibreur 06/12).
-  if (e.cooldown > 0 || !a || a.escort || a.range <= 1 || flies(b) || (e.def as UnitDef).worker) return;
+  // Nor one the Flamboiement d'Amon-Râ keeps from attacking (Adrien, mail of 29/12).
+  if (e.cooldown > 0 || e.muted > 0 || !a || a.escort || a.range <= 1 || flies(b) || (e.def as UnitDef).worker) return;
   // A Fortin's soldiers shoot one tile farther (mod; équilibreur 05/12), a Scarabée's not.
   const range = toFp(a.range + (b.def.kind === 'building' ? 1 : 0) + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
   // The target its Scarabée was given, an ally too, once in reach (Adrien 25/12); else what comes near.

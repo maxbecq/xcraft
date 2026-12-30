@@ -923,16 +923,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
     if (!this.ready(e, a.spell) || this.hushed(e, ABILITIES[a.spell], a.spell, t.x, t.y)) return;
     this.spendMana(e, a.spell);
   }
-  // With the Trébuchet, a blow every 3.2 s at class S, the others at their own pace (Adrien 23/12).
-  const every = trebuchetAt(this, e, t) ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
-  e.cooldown = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(every) * 2, 3) : ticks(every);
-  // Boost génétique: the Créature strikes every 0.9 s (équilibreur 24/11).
-  if (e.type === 'creature' && this.level(e.owner, 'boostgenetique')) e.cooldown = ticks(BALANCE.rules.upgrades.boost.cooldown);
-  // The Artefacterie's Agilité: each one a share off the time between blows.
-  const quick = e.arts.length ? e.arts.filter((x) => x === 'artagilite').length * BALANCE.rules.upgrades.artefacts.agilite : 0;
-  if (quick) e.cooldown = Math.max(1, idiv(e.cooldown * (100 - quick), 100));
-  if (e.statue > 0) e.cooldown = idiv(e.cooldown * BALANCE.rules.upgrades.statue.rate, 100);
-  if (e.pace > 0 || e.heavy > 0) e.cooldown = Math.max(1, idiv(e.cooldown * this.paceOf(e)[1], 100));
+  e.cooldown = this.reload(e, t, a);
   this.hit(e, t, a);
   // Adrien 20/12: the Baliste plasma may not move for 1.2 s after each shot.
   if (e.type === 'baliste') e.rooted = ticks(BALANCE.rules.balisteRoot);
@@ -968,6 +959,21 @@ export function strike(this: World, e: Entity, t: Entity): void {
   }
 }
 
+/** The time to `e`'s next blow after one at `t`, in ticks: its weapon's, and all that quickens or slows it. */
+export function reload(this: World, e: Entity, t: Entity, a: Attack): number {
+  // With the Trébuchet, a blow every 3.2 s at class S, the others at their own pace (Adrien 23/12).
+  const every = trebuchetAt(this, e, t) ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
+  let wait = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(every) * 2, 3) : ticks(every);
+  // Boost génétique: the Créature strikes every 0.9 s (équilibreur 24/11).
+  if (e.type === 'creature' && this.level(e.owner, 'boostgenetique')) wait = ticks(BALANCE.rules.upgrades.boost.cooldown);
+  // The Artefacterie's Agilité: each one a share off the time between blows.
+  const quick = e.arts.length ? e.arts.filter((x) => x === 'artagilite').length * BALANCE.rules.upgrades.artefacts.agilite : 0;
+  if (quick) wait = Math.max(1, idiv(wait * (100 - quick), 100));
+  if (e.statue > 0) wait = idiv(wait * BALANCE.rules.upgrades.statue.rate, 100);
+  if (e.pace > 0 || e.heavy > 0) wait = Math.max(1, idiv(wait * this.paceOf(e)[1], 100));
+  return wait;
+}
+
 /** After a blow at `t`: the Béhémoth's two other rays, the Conseil Itinérant's three other projectiles (see strike). */
 export function volley(this: World, e: Entity, t: Entity, a: Attack, named: boolean): void {
   const rays = e.type === 'behemoth' ? 2 : (a.barrels ?? 1) - 1;
@@ -997,7 +1003,7 @@ export function broadside(this: World, e: Entity): void {
   const a = this.weapon(e);
   const t = a && this.enemyNear(e, toFp(a.range), false, a);
   if (!t) return;
-  e.cooldown = ticks(a.cooldown);
+  e.cooldown = this.reload(e, t, a);
   this.hit(e, t, a);
   this.volley(e, t, a, false);
 }

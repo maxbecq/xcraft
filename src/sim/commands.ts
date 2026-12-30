@@ -809,7 +809,11 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   // A Sphinx in stone walks nowhere: the order given is refused, one waiting in its list skipped (Fable 06/12).
   if (order && e.statue > 0 && WALKS.has(order.kind)) return;
   // An order done (or dropped): the next one in the list, if any.
-  if (!order && e.next.length) order = e.next.shift()!;
+  // An order waiting in its list is an order too: the Réservoir's Acide ends as it begins (Adrien, mail of 29/12).
+  if (!order && e.next.length) {
+    order = e.next.shift()!;
+    e.acid = 0;
+  }
   while (order && ((STILL.has(order.kind) && this.busy(e)) || (e.statue > 0 && WALKS.has(order.kind)))) order = e.next.shift() ?? null;
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);

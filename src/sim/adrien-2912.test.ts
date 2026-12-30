@@ -289,6 +289,86 @@ describe('Adrien 30/12, his answers Q140 to Q149', () => {
   });
 });
 
+describe('Adrien 29/12, the review of the batch', () => {
+  it('the Conseil Itinérant trains its Serfs as it flies', () => {
+    const w = field();
+    Object.assign(w.players[0], { minerals: 1000 });
+    w.spawn('silo', 0, 20 * FP, 20 * FP);
+    const g = w.spawn('conseilitinerant', 0, 20 * FP, 60 * FP);
+    const serfs = () => [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'serf').length;
+    w.step([{ player: 0, kind: 'move', ids: [g.id], x: 110 * FP, y: 60 * FP }, { player: 0, kind: 'train', ids: [g.id], type: 'serf' }]);
+    run(w, (DEFS.serf as UnitDef).buildTime + 2);
+    expect(g.order?.kind).toBe('move');
+    expect(serfs()).toBe(1);
+  });
+
+  it('the Acide ends as an order waiting in the list begins, when the Réservoir falls, under a Silence des ions; no dose while it is held', () => {
+    const scene = () => {
+      const w = field();
+      w.players[0].upgrades.acide = 1;
+      const b = Object.assign(w.spawn('trone', 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+      const c = Object.assign(w.spawn('cuve', 0, 57 * FP, 62 * FP), { mana: 200 * FP, cooldown: ticks(900) });
+      return { w, b, c, cast: (queue?: boolean) => ({ player: 0, kind: 'ability' as const, ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y, queue }) };
+    };
+    // The cast, then a move waiting behind it: the move begins as the cast is done, and ends the acid.
+    let { w, b, c, cast } = scene();
+    w.step([cast(), { player: 0, kind: 'move', ids: [c.id], x: 40 * FP, y: 62 * FP, queue: true }]);
+    run(w, 5);
+    expect(90000 - b.hp).toBe(150);
+    expect(c.acid).toBe(0);
+    // Fallen.
+    ({ w, b, c, cast } = scene());
+    w.step([cast()]);
+    run(w, 0.3);
+    expect(c.acid).toBe(b.id);
+    c.hp = 0;
+    run(w, 5);
+    expect(90000 - b.hp).toBe(150);
+    // Under a Silence des ions.
+    ({ w, b, c, cast } = scene());
+    w.step([cast()]);
+    run(w, 0.3);
+    w.silences.push({ x: c.x, y: c.y, r: 3 * FP, until: w.tick + ticks(60) });
+    run(w, 5);
+    expect([90000 - b.hp, c.acid]).toEqual([150, 0]);
+    // Held: the doses wait, and come again after.
+    ({ w, b, c, cast } = scene());
+    w.step([cast()]);
+    run(w, 0.3);
+    c.held = ticks(5);
+    run(w, 4.5);
+    expect([90000 - b.hp, c.acid]).toEqual([150, b.id]);
+    run(w, 1.5);
+    expect(90000 - b.hp).toBe(300);
+  });
+
+  it('one the Flamboiement keeps from attacking shoots out of no Fortin', () => {
+    const w = field();
+    const fort = w.spawn('fortin', 0, 60 * FP, 60 * FP);
+    const man = w.spawn('auxiliaire', 0, 60 * FP, 60 * FP);
+    man.inside = fort.id;
+    const foe = Object.assign(w.spawn('nain', 1, 63 * FP, 60 * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60), held: ticks(60) });
+    man.muted = ticks(3);
+    run(w, 2.5);
+    expect(foe.hp).toBe(9000);
+    run(w, 3);
+    expect(foe.hp).toBeLessThan(9000);
+  });
+
+  it('a Conseil Itinérant slowed shoots as slowly as it flies on', () => {
+    const w = field();
+    w.spawn('grandealchimisterie', 0, 20 * FP, 20 * FP);
+    const g = w.spawn('conseilitinerant', 0, 40 * FP, 60 * FP);
+    Object.assign(w.spawn('nain', 1, 44 * FP, 62 * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60), held: ticks(60) });
+    Object.assign(g, { pace: ticks(60), paceMove: 100, paceAtk: 200 });
+    w.step([{ player: 0, kind: 'move', ids: [g.id], x: 90 * FP, y: 60 * FP }]);
+    let i = 0;
+    while (g.cooldown === 0 && i++ < ticks(3)) w.step([]);
+    expect(g.order?.kind).toBe('move');
+    expect(g.cooldown).toBeGreaterThan(ticks(1.5) * 2 - 3);
+  });
+});
+
 describe('Adrien 29/12, the Conseil Itinérant', () => {
   const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
   /** A Grand Conseil grown at once into its Conseil Itinérant, at (x, y). */
