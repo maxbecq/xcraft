@@ -461,7 +461,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   artpuissance: { name: 'Puissance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : ses coups frappent en zone, de rayon ${BALANCE.rules.upgrades.artefacts.puissance} (ou +${BALANCE.rules.upgrades.artefacts.puissance} à sa zone). Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'U', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artpuissance.cost } as AbilityDef,
   /** Z Centre K (Z.doc): takes control of an enemy machine for 50 s, until it dies or the Centre K falls. */
   // Équilibreur 05/12, Lunettes alchimistiques: the Dirigeable's detection (équilibreur 12/12), shown on their card.
-  lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.rules.upgrades.lunettes} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles (Dirigeable : ${BALANCE.rules.upgrades.lunettes} cases ; Alchimiste : ${BALANCE.rules.upgrades.lunettesAlchimiste}).`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   observation: { name: 'Observation céleste', effect: 'Le télescope révèle une zone et y détecte les unités invisibles.', hotkey: 'O', research: 'observation', ...BALANCE.abilities.observation },
   /**
    * Obélisque (mod « Rappel », a Prisme ability): after a 4 s channel, up to 8 army units within 5 tiles of
@@ -703,17 +703,21 @@ const BASE: Record<string, object> = {
   mine: { kind: 'building', name: 'Mine', size: 3, faction: 'humains', hotkey: 'M' },
   // Mod: « Guilde métallurgique » (the notice's Forge).
   forge: {
-    kind: 'building', name: 'Forge', size: 3, requires: { caserne: 1 }, ability: 'observation', faction: 'humains', hotkey: 'F',
-    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation', 'helicoides'],
+    kind: 'building', name: 'Forge', size: 3, requires: { caserne: 1 }, faction: 'humains', hotkey: 'F',
+    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'lunettes', 'helicoides'],
   },
   // Notice: « Marché », trade one resource for the other at a poor rate, and economic research (mod: « Guilde des dresseurs-marchands »).
   marche: { kind: 'building', name: 'Marché', size: 3, requires: { grandconseil: 1 }, researches: ['croissance', 'pillage'], faction: 'humains', hotkey: 'R' },
   // Mod: « Fortin », a bunker for four: soldiers inside are out of reach and shoot one tile farther.
   fortin: { kind: 'building', name: 'Fortin', size: 2, requires: { caserne: 1 }, faction: 'humains', hotkey: 'B' },
   // Mod: « Tour anti-air », a detector with a rocket launcher against flying units only (40, range 8).
-  tour: { kind: 'building', name: 'Tour alchimistique', size: 2, passives: ['detecteurtour'], requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'T' },
+  // Adrien, mail of 29/12: each Tour may research its own Observatoire (the Forge céleste, off the Forge) and then observe a zone.
+  tour: { kind: 'building', name: 'Tour alchimistique', size: 2, passives: ['detecteurtour'], ability: 'observation', researches: ['observation'], requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'T' },
   // Notice: « Métallurgie », the vehicle workshop (mod « Machinerie », needing the Guilde métallurgique, here the Forge).
-  metallurgie: { kind: 'building', name: 'Métallurgie', size: 3, requires: { forge: 1 }, trains: ['bourdon', 'dirigeable', 'scarabee', 'pegase'], researches: ['charlourd', 'decollage', 'scarabeassaut', 'lunettes'], faction: 'humains', hotkey: 'L' },
+  metallurgie: { kind: 'building', name: 'Métallurgie', size: 3, requires: { forge: 1 }, trains: ['bourdon', 'dirigeable', 'scarabee'], researches: ['scarabeassaut'], morphs: ['hautsfourneaux'], faction: 'humains', hotkey: 'L' },
+  // Adrien, mail of 29/12: « Hauts Fourneaux », the Métallurgie grown (Grand Conseil needed, +200 HP): only there are the
+  // Char Pégase trained, Décollage and the Munitions alchimiques researched. Drawn as the Métallurgie for now (LOOKS).
+  hautsfourneaux: { kind: 'building', name: 'Hauts Fourneaux', size: 3, trains: ['bourdon', 'dirigeable', 'scarabee', 'pegase'], researches: ['charlourd', 'decollage', 'scarabeassaut'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'H' },
   // Notice: « Scarabée », a slow amphibious armoured wagon: up to four Auxiliaires, Soigneurs, Phalangistes or Alchimistes
   // shelter and shoot from inside (mod « Transport scarabée »); with Scarabée d'assaut it has a gun of its own.
   scarabee: { kind: 'unit', name: 'Scarabée', radius: 0.8, mechanical: true, faction: 'humains', hotkey: 'S' },
@@ -725,12 +729,12 @@ const BASE: Record<string, object> = {
   // Notice: « Char Pégase », a massive tank whose « Incineratus » cannon wrecks vehicles and buildings (mod « Pegasus », ground mode).
   pegase: { kind: 'unit', name: 'Char Pégase', radius: 0.9, mechanical: true, ability: 'decollage', faction: 'humains', hotkey: 'P' },
   // Notice: « Alchimisterie », the alchemy tier: Alchimistes (mod: needs the Guilde alchimistique, here the Forge).
-  alchimisterie: { kind: 'building', name: 'Alchimisterie', size: 3, requires: { caserne: 1 }, trains: ['alchimiste'], researches: ['armeschimiques', 'cocktail', 'scientisme'], morphs: ['grandealchimisterie'], queuesMorph: true, faction: 'humains', hotkey: 'A' },
+  alchimisterie: { kind: 'building', name: 'Alchimisterie', size: 3, requires: { caserne: 1 }, trains: ['alchimiste'], researches: ['cocktail', 'scientisme'], morphs: ['grandealchimisterie'], queuesMorph: true, faction: 'humains', hotkey: 'A' },
   // Notice: « Alchimiste », a fragile support that detects hidden units; mod: cocktail instable, 15 (+5 against living targets).
   alchimiste: { kind: 'unit', name: 'Alchimiste', radius: 0.375, abilities: ['explosiftoxique', 'regenerant', 'reanimation'], faction: 'humains', hotkey: 'A' },
   // Notice: « Grande Alchimisterie », where the Réservoirs de substances are deployed.
   grandealchimisterie: {
-    kind: 'building', name: 'Grande Alchimisterie', size: 3, trains: ['alchimiste', 'cuve'], researches: ['armeschimiques', 'cocktail', 'acide', 'scientisme'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'G',
+    kind: 'building', name: 'Grande Alchimisterie', size: 3, trains: ['alchimiste', 'cuve'], researches: ['cocktail', 'acide', 'scientisme'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'G',
   },
   // Notice: « Réservoir de substances », a heavy vat carried by serfs, its master alchemist throwing area bombs (mod « Cuve à efférents »).
   /** Laid by a Char Pégase, never trained. */
@@ -764,14 +768,17 @@ const BASE: Record<string, object> = {
   scieassaut: research("Scie d'assaut", 'S', 'Légionnaires : +15 dégâts contre les bâtiments et les véhicules massifs, +1 armure.', { caserne: 1 }),
   // Équilibreur 05/12: needs the Alchimisterie, not the Créaturium.
   lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent l\'infanterie (I, IL) et les divinités (D), et frappent aussi les ennemis au contact devant eux (30°).', { alchimisterie: 1 }),
-  // Équilibreur 05/12: the Forge céleste is an extension of the Forge it is researched in, that one's alone.
-  observation: { ...(research('Forge céleste', 'B', 'Cette Forge peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'forge' },
+  // Équilibreur 05/12: the Forge céleste, an extension of the building it is researched in, that one's alone. Adrien, mail
+  // of 29/12: « Observatoire », each Tour alchimistique's own.
+  observation: { ...(research('Observatoire', 'B', 'Cette Tour peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'tour' },
   // Équilibreur 05/12: no prerequisite; Bourdons and Plésiosaures detect invisible units, a passive on their card.
-  lunettes: research('Lunettes alchimistiques', 'U', 'Les Dirigeables détectent les unités invisibles.'),
+  // Adrien, mail of 29/12: at the Forge; the Alchimistes too, who no longer detect without it.
+  lunettes: research('Lunettes alchimistiques', 'E', 'Les Dirigeables et les Alchimistes détectent les unités invisibles.'),
   croissance: research('Croissance économique', 'C', `Unités de la Caserne : +${BALANCE.rules.upgrades.croissanceHp} points de vie ; Serfs : +${BALANCE.rules.upgrades.croissanceSerfHp}.`),
   pillage: research('Pillage', 'P', 'Chaque bâtiment ennemi détruit rapporte une part de son coût.'),
   entrainementgroupe: research('Entraînement groupé', 'E', 'Unités de la Caserne formées 25 % plus vite.'),
-  armeschimiques: research('Armes chimiques', 'C', 'Alchimistes, Réservoirs et Tours alchimistiques : leurs tirs touchent une zone (rayon 1), alliés compris.'),
+  // No longer offered, and of no effect (Adrien, mail of 29/12: « Suppression de la recherche Armes chimiques »); kept for old replays.
+  armeschimiques: research('Armes chimiques', 'C', 'Sans effet.'),
   // The 2010 sheet's research (at the Guilde alchimistique, not in the game: here the Alchimisterie), the balancer's numbers.
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
@@ -781,7 +788,7 @@ const BASE: Record<string, object> = {
   festin: research('Festin', 'F', "Les Allosaures peuvent utiliser le Festin : dévorer une infanterie légère pour se soigner.", { grandconseil: 1 }),
   // Adrien 23/12.
   helicoides: research('Hélicoïdes perfectionnés', 'U', 'Les Casernes volantes se déplacent deux fois plus vite.', { grandconseil: 1 }),
-  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques).', { grandconseil: 1 }),
+  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles.', { grandconseil: 1 }),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),
@@ -1346,7 +1353,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
 /** Types with a model of their own but no icon yet: the icon of the type they looked like before (the Transporteur, point 412; the Porte temporelle, point 415). */
 export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', portetemporelle: 'emetteur', balisecreep: 'vacarme' };
 /** Size of those stand-in models against the original's. */

@@ -64,4 +64,58 @@ describe('Adrien 29/12, first batch', () => {
     run(w, 5);
     expect([orbe.x, orbe.y]).toEqual([60 * FP, 60 * FP]);
   });
+
+  it('Hauts Fourneaux: the Métallurgie grown for 300 and 300 in 60 s, Grand Conseil needed, +200 HP; the Char Pégase, Décollage and the Munitions alchimiques only there', () => {
+    expect(DEFS.hautsfourneaux).toMatchObject({ hp: (DEFS.metallurgie as BuildingDef).hp + 200, cost: { minerals: 300, energy: 300 }, buildTime: 60, requires: { grandconseil: 1 }, morphOnly: true });
+    const m = DEFS.metallurgie as BuildingDef, h = DEFS.hautsfourneaux as BuildingDef;
+    expect([m.trains, m.researches, m.morphs]).toEqual([['bourdon', 'dirigeable', 'scarabee'], ['scarabeassaut'], ['hautsfourneaux']]);
+    expect([h.trains, h.researches]).toEqual([['bourdon', 'dirigeable', 'scarabee', 'pegase'], ['charlourd', 'decollage', 'scarabeassaut']]);
+    const w = field();
+    Object.assign(w.players[0], { minerals: 5000, energy: 5000 });
+    const b = w.spawn('metallurgie', 0, 40 * FP, 40 * FP);
+    w.spawn('forge', 0, 50 * FP, 40 * FP);
+    // No Char Pégase from the Métallurgie; no Hauts Fourneaux without a Grand Conseil.
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'pegase' }, { player: 0, kind: 'train', ids: [b.id], type: 'hautsfourneaux' }]);
+    expect(b.queue).toEqual([]);
+    w.spawn('grandconseil', 0, 60 * FP, 40 * FP);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'hautsfourneaux' }]);
+    expect(b.queue).toEqual(['hautsfourneaux']);
+    expect(w.players[0].minerals).toBe(4700);
+    run(w, 60.5);
+    expect([b.type, b.maxHp]).toEqual(['hautsfourneaux', 3000]);
+    // Still a Métallurgie for what needs one (the vehicles' armour).
+    expect(w.builtCounts(0).get('metallurgie')).toBe(1);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'pegase' }]);
+    expect(b.queue).toEqual(['pegase']);
+  });
+
+  it('the Lunettes alchimistiques, at the Forge: Dirigeables and Alchimistes detect, and not before', () => {
+    const w = field();
+    const hidden = w.spawn('assassin', 1, 60 * FP, 60 * FP);
+    const alch = w.spawn('alchimiste', 0, 64 * FP, 60 * FP);
+    const blimp = w.spawn('dirigeable', 0, 60 * FP, 80 * FP);
+    run(w, 0.5);
+    expect(w.detected[0].has(hidden.id)).toBe(false);
+    w.players[0].upgrades.lunettes = 1;
+    run(w, 0.5);
+    expect(w.detected[0].has(hidden.id)).toBe(true);
+    w.remove(alch);
+    run(w, 0.5);
+    expect(w.detected[0].has(hidden.id)).toBe(false);
+    [blimp.x, blimp.y] = [66 * FP, 60 * FP];
+    run(w, 0.5);
+    expect(w.detected[0].has(hidden.id)).toBe(true);
+  });
+
+  it('the Humains detect with nothing else: the Tour and its Observatoire, the Dirigeable and the Alchimiste with their Lunettes', () => {
+    const humans = Object.keys(DEFS).filter((t) => (DEFS[t] as UnitDef).faction === 'humains' && (DEFS[t] as UnitDef).detector);
+    // The Conseil Itinérant joins them (third batch).
+    expect(humans.filter((t) => t !== 'conseilitinerant')).toEqual(['tour']);
+    const w = field();
+    Object.assign(w.players[0].upgrades, { oeilpercant: 0 });
+    const hidden = w.spawn('assassin', 1, 60 * FP, 60 * FP);
+    for (const t of ['bourdon', 'plesiosaure', 'pegase', 'cuve', 'belluaire', 'serf']) w.spawn(t, 0, 62 * FP, 60 * FP).frozen = ticks(60);
+    run(w, 0.5);
+    expect(w.detected[0].has(hidden.id)).toBe(false);
+  });
 });

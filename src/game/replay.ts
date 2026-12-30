@@ -253,6 +253,9 @@ export function parseReplay(text: string): Replay | string {
 //     Métallurgie at 2800; Festin needs the Grand Conseil; the Tour alchimistique at 27 against the air, every class;
 //     the Explosion suicidaire hurts allied buildings too; an Observateur's energy comes back while it holds a Porte
 //     temporelle; the Orbe plasma no longer drifts (provisional, Q137: its Redéploiement kept).
+//     Second batch: the Hauts Fourneaux (the Métallurgie grown: the Char Pégase, Décollage and the Munitions alchimiques
+//     only there); no Armes chimiques; the Observatoire each Tour's own (75 and 75, 25 s, radius 6), off the Forge; the
+//     Lunettes alchimistiques at the Forge, the Alchimiste a detector with them only.
 export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

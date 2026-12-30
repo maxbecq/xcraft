@@ -407,7 +407,7 @@ it('on every site and every evolution the scaffolding stands from the start to t
     for (const m of [type, from ?? type, ...siteFiles(type), ...siteFiles(from ?? type)]) templates.set(m, m.endsWith('-echafaudage') ? scaffolding() : part(m));
     const vats = type === 'grandealchimisterie' ? 1 : 0; // the dust at their foot, not the user's to change yet
     for (let k = 1; k < 100; k++) {
-      if (EVOLVED.has(type)) Object.assign(b, { queue: [type], trainLeft: Math.max(1, Math.round((1 - k / 100) * ticks(to.buildTime))) });
+      if (EVOLVED.has(type)) Object.assign(b, { queue: [type], trainLeft: Math.max(1, Math.floor((1 - k / 100) * ticks(to.buildTime))) });
       const { v, dusts } = draw(EVOLVED.has(type) ? 1 : k / 100), s = (v!.morph ?? v!.stages)!.scaffold!;
       expect(s.root.children.some((o) => o.visible && ['echafaudage', ''].includes(o.name)), `${type} ${k}`).toBe(true); // '': a piece on its way up
       expect(dusts, `${type} ${k}`).toBe(k >= 50 ? vats : 0);

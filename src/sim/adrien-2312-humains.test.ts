@@ -20,9 +20,9 @@ describe("Adrien's mail of 23/12, the Humains", () => {
     expect((DEFS.charlourd as UpgradeDef).requires).toEqual({ grandconseil: 1 });
   });
 
-  it('what is researched where: the Lunettes at the Métallurgie, no Dressage any more', () => {
+  it('what is researched where: the Lunettes at the Forge (Adrien 29/12), no Dressage any more', () => {
     const at = (t: string) => Object.keys(DEFS).filter((b) => (DEFS[b] as BuildingDef).researches?.includes(t));
-    expect(at('lunettes')).toEqual(['metallurgie']);
+    expect(at('lunettes')).toEqual(['forge']);
     expect(at('helicoides')).toEqual(['forge']);
     expect(at('festin')).toEqual(['creaturium']);
     expect(at('dressageallosaures')).toEqual([]);

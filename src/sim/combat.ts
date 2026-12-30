@@ -56,9 +56,6 @@ function aloft(a: Attack): Attack {
   return up;
 }
 
-/** The shooters Armes chimiques gives a zone to. */
-const CHEMICAL = ['alchimiste', 'cuve', 'tour'];
-
 /** What a Belluaire's Lame empoisonnée poisons (Adrien 20/12): units of class I, IL or D only. */
 const poisoned = (t: Entity): boolean => t.def.kind === 'unit' && ['BL', 'BA', 'D'].includes(clsOf(t));
 
@@ -1203,14 +1200,12 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
       if (poisoned(o)) o.poison = ticks(U.poison.seconds);
     }
   }
-  // Area weapons splash, half damage, on the ground units round the target. Armes chimiques (the balancer, 2026-11-22):
-  // the Alchimiste, the Réservoir and the Tour alchimistique hit a zone of radius 1, allies too, on the target's own
-  // level (the Tour shoots flyers).
-  // Adrien 20/12: the Char pégase's Munitions alchimiques too (on the ground), not its own gun.
-  const chemical = (CHEMICAL.includes(e.type) || (e.type === 'pegase' && !e.airborne && this.level(e.owner, 'charlourd') > 0)) && this.level(e.owner, 'armeschimiques') > 0;
-  const splash = chemical ? Math.max(a.splash ?? 0, U.chemicalSplash) : a.splash;
-  // The Baliste plasma's and the Drake's (équilibreur 01/12) hurt allies too, as the chemical weapons do.
-  const allies = chemical || a.allies;
+  // Area weapons splash, half damage, on the ground units round the target. No Armes chimiques any more (Adrien, mail of
+  // 29/12): the Alchimiste, the Tour alchimistique and the Char Pégase's Munitions alchimiques hit their target alone.
+  // PROVISIONAL for the Char Pégase on the ground (Q138: no zone left).
+  const splash = a.splash;
+  // The Baliste plasma's and the Drake's (équilibreur 01/12) hurt allies too.
+  const allies = a.allies;
   if (splash) {
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;

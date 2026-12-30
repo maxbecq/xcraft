@@ -247,15 +247,15 @@ it.each(RESTING_POWERS.flatMap(([type, power]) => [[type, power, 'tipPinned'], [
 
 // Backlog 720 (the user, 29/12: « Il faut le même code visuel pour tous les camps »): the building's powers at rest carry
 // their dial, drawn round the button as the time runs.
-const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']], ['artefacterie', dieuxDial, ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance']], ['forge', humainsDial, ['observation']]] as const;
+const DRAWN_DIALS = [['centrek', zDial, ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']], ['artefacterie', dieuxDial, ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance']], ['tour', humainsDial, ['observation']]] as const;
 it.each(DRAWN_DIALS)('the dial of a resting power is on each of its buttons, lit in proportion, and gone once ready (%s)', (type, draw, powers) => {
   const w = createMatch([(DEFS[type] as BuildingDef).faction as Faction, 'humains']);
-  const b = Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { exts: ['observation'] }); // the Forge's telescope
+  const b = Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { exts: ['observation'] }); // the Tour's telescope (its Observatoire)
   for (const [k, d] of Object.entries(DEFS)) if (d.kind === 'upgrade') w.players[0].upgrades[k] = 1;
   const hud = Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => [b] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, pressed: { key: '', at: 0, anim: '' }, issue: () => {}, alt: false });
   const dialled = () => ((hud.buttons = buttonsFor(hud)) as Button[]).filter((x) => buttonHtml(hud, x).includes('cd-dial')).map((x) => x.ability);
   expect(dialled()).toEqual([]);
-  const full = type === 'forge' ? 35 : 10;
+  const full = type === 'tour' ? 35 : 10;
   for (const left of [0.9, 0.5, 0.1].map((f) => f * full)) {
     b.abilityCd = ticks(left);
     expect(dialled().sort()).toEqual([...powers].sort());
@@ -292,7 +292,7 @@ it.each(['branche', 'protecteur', 'furieux'])('the dial of a tree just rooted ag
 // sim counts, cast for real, or it sticks at the start (720).
 const REAL_RESTS: [string, string, number, string[]?][] = [
   ['obelisque', 'rappel', 104], ['obelisque', 'rappel', 84, ['cercle']], ['obelisque', 'bouclierplasma', 110], ['orbecommandement', 'observatoire', 59],
-  ['forge', 'observation', 35, ['observation']],
+  ['tour', 'observation', 35, ['observation']],
   ['trone', 'canonorbital', 300], ['trone', 'portedephasage', 310], ['trone', 'murenergie', 165],
   ...['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'].map((k): [string, string, number] => ['centrek', k, 10]),
   ...['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance'].map((k): [string, string, number] => ['artefacterie', k, 10]),

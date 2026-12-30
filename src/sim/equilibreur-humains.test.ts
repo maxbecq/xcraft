@@ -96,7 +96,7 @@ describe('the balancer, Humains', () => {
     expect(w.blow(aux, foe, a) - base).toBe(2);
   });
 
-  it('Armes chimiques: the Tour alchimistique hits a zone of radius 1 round the flyer it shoots, allies too', () => {
+  it('no Armes chimiques any more (Adrien 29/12): the Tour alchimistique hits the flyer it shoots alone, researched or not', () => {
     const w = humans();
     const tour = put(w, 'tour');
     const target = w.spawn('bourdon', 1, tour.x + 3 * FP, tour.y);
@@ -106,8 +106,9 @@ describe('the balancer, Humains', () => {
     expect(ally.hp).toBe(ally.maxHp);
     w.players[0].upgrades.armeschimiques = 1;
     w.hit(tour, target, w.weapon(tour)!);
-    expect(ally.hp).toBeLessThan(ally.maxHp);
+    expect(ally.hp).toBe(ally.maxHp);
     expect(far.hp).toBe(far.maxHp);
+    expect(Object.keys(DEFS).filter((b) => (DEFS[b] as { researches?: string[] }).researches?.includes('armeschimiques'))).toEqual([]);
   });
 
   it('Scientisme: +25 mana for the Soigneur, +50 for the Alchimiste and the Réservoir', () => {

@@ -87,10 +87,11 @@ describe('AI', () => {
   it('scans only where an undetected invisible unit hits, not at shooters out of sight', () => {
     const w = createMatch(['humains', 'isdaris']);
     const ai = new AI(w, 0);
-    // The telescope is the Forge céleste, an extension of that Forge (équilibreur 05/12): without it the order is refused.
-    w.spawn('forge', 0, 20 * FP, 22 * FP).exts.push('observation');
     w.players[0].energy = 200;
     const serf = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'serf')!;
+    // The telescope is the Observatoire, an extension of that Tour (Adrien 29/12): without it the order is refused.
+    // Out of its own detector's reach of the serf, so the assassin stays unseen.
+    w.spawn('tour', 0, serf.x + 20 * FP, serf.y + 20 * FP).exts.push('observation');
     const scansAfter = (attacker: Entity) => {
       while (w.tick % 10 !== 0 || w.tick < 4) w.step([]);
       serf.lastHit = w.tick;

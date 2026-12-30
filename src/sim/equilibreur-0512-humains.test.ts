@@ -300,17 +300,19 @@ describe('équilibreur 05/12, Humains', () => {
     expect(bd.hp).toBeGreaterThan(0);
   });
 
-  it('the Forge céleste is its own Forge’s extension, and its Observation detects', () => {
+  it('the Observatoire (the Forge céleste, Adrien 29/12) is its own Tour’s extension, and its Observation detects', () => {
     const w = match();
-    const f1 = w.spawn('forge', 0, 20 * FP, 20 * FP);
-    const f2 = w.spawn('forge', 0, 26 * FP, 20 * FP);
-    expect(DEFS.observation).toMatchObject({ host: 'forge' });
+    const f1 = w.spawn('tour', 0, 20 * FP, 20 * FP);
+    const f2 = w.spawn('tour', 0, 26 * FP, 20 * FP);
+    expect(DEFS.observation).toMatchObject({ host: 'tour', name: 'Observatoire', cost: { minerals: 75, energy: 75 }, buildTime: 25 });
+    expect(BALANCE.rules.observation.radius).toBe(6); // 2 less than the Forge céleste's 8
+    w.players[0].minerals = w.players[0].energy = 500;
     w.step([{ player: 0, kind: 'train', ids: [f1.id], type: 'observation' }]);
     run(w, ticks(BALANCE.units.observation.buildTime) + 2);
     expect(f1.exts).toContain('observation');
     expect(f2.exts).not.toContain('observation');
-    // A Forge still, with no hit points more (équilibreur 06/12).
-    expect(f1.def.name).toBe('Forge');
+    // A Tour still, with no hit points more (équilibreur 06/12).
+    expect(f1.def.name).toBe('Tour alchimistique');
     expect(f1.maxHp).toBe(f2.maxHp);
     expect(w.needs(0, 'observation', f1)).toBeUndefined();
     expect(w.needs(0, 'observation', f2)).toBeDefined();
