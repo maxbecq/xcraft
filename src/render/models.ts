@@ -1217,6 +1217,18 @@ function humanSkin(m: MeshStandardMaterial): void {
   rimLight(m, 0.22);
 }
 
+/** How much of its painted colour the Observatoire's dome keeps under the game's light, to read as its validated picture
+ * (measured on the dome, game against Blender: sources-3d humains-observatoire-727/teinte.py). */
+const DOME_COLOUR: [keep: number, gain: number] = [0.68, 0.8];
+/** A painted piece whose colour is held back to `keep` of itself, towards its own grey, and dimmed to `gain`: no lift, no rim. */
+function paintedSkin(m: MeshStandardMaterial, [keep, gain]: [number, number]): void {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, ${keep.toFixed(3)}) * ${gain.toFixed(3)};`);
+  };
+  m.customProgramCacheKey = () => `painted-${keep}-${gain}`;
+}
+
 /**
  * The Grand Conseil's dome dressed (the user: its bare cyan tube): its parts animated (domeLight; the column and the
  * rings get their own copies of the cyan they share with the door), a soft sheath of light round the column with the
@@ -2455,7 +2467,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               const lit = (gltf.scene.getObjectByName('fx_cyan_porte') as Mesh | undefined)?.material as MeshStandardMaterial | undefined;
               added.traverse((o) => {
                 if (!(o instanceof Mesh)) return;
-                if (o.material.name === 'ajout') humanSkin(o.material as MeshStandardMaterial);
+                // (not the Observatoire's dome: its copper is painted as lit, and the lift turned it a bright orange; the user
+                // validated its painted picture, 30/12: the game's light alone still warms it, so its colour is held back)
+                if (o.material.name === 'ajout') node === 'ext_observation' ? paintedSkin(o.material as MeshStandardMaterial, DOME_COLOUR) : humanSkin(o.material as MeshStandardMaterial);
                 if (o.material.name === 'cyan' && lit) (o.material = lit.clone()), (o.userData.noShadow = true);
               });
               gltf.scene.add(added);
