@@ -530,7 +530,13 @@ export class AI {
     // A finished headquarters, a finished base, then a headquarters' site (the Porte's site taken before the Antre that
     // stood held every spending 90 s).
     const home = mine.find((e) => kin(e, this.faction.hq) && e.buildLeft === 0) ?? mine.find((e) => this.isBase(e) && e.buildLeft === 0) ?? mine.find((e) => kin(e, this.faction.hq)) ?? rebuild();
-    if (!home) return this.lastStand(mine);
+    if (!home) {
+      // Left with its Conseil Itinérant alone (a building for the defeat, Adrien 30/12, Q149) and a Serf's price: a Serf
+      // from it, to raise the Conseil again.
+      const g = mine.find((e) => e.type === 'conseilitinerant' && e.queue.length === 0);
+      const again = g && !mine.some((e) => (e.def as UnitDef).worker) && pays(this.faction.worker) ? [{ player: this.player, kind: 'train' as const, ids: [g.id], type: this.faction.worker }] : [];
+      return [...again, ...this.lastStand(mine)];
+    }
     const bank = w.players[this.player].minerals;
     if (bank > this.lastBank || !this.lastIncome) this.lastIncome = w.tick;
     this.lastBank = bank;
@@ -1670,6 +1676,8 @@ export class AI {
       if (saving || pressed || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
       // The Laboratoire's place kept on a Portail (two modules at most, backlog 708): the Druides and its research need it.
       if (t === 'cuvegenetique' && !w.hasExt(this.player, 'laboratoire') && w.researchable(this.player, 'laboratoire')) continue;
+      // The Observatoire is each Tour's own (Adrien's mail of 29/12) and the AI scans one spot at a time: two Tours at most (PROVISIONAL, the AI's own rule).
+      if (t === 'observation' && buildings.filter((b) => b.exts.includes(t) || b.queue.includes(t)).length >= 2) continue;
       // Z: Attaque de proximité only serves the flame thrower; the socles' tiers wait for the first weapon.
       if (t.startsWith('zproxi') && !w.level(this.player, 'lanceflammes')) continue;
       if ((DEFS[t] as UpgradeDef).level > 1 && /^r(quadripode|hexapode|coleoptere)$/.test((DEFS[t] as UpgradeDef).line) && !w.level(this.player, 'lanceroquettes')) continue;
@@ -4104,7 +4112,8 @@ export class AI {
 
   private lastStand(mine: Entity[]): Command[] {
     const army = mine.filter((e) => e.def.kind === 'unit' && !e.order);
-    const target = [...this.world.entities.values()].find((e) => this.world.hostile(e.owner, this.player) && e.def.kind === 'building' && e.type !== 'balisecreep');
+    // A Conseil Itinérant keeps its side in the game as a building does (Adrien 30/12, Q149).
+    const target = [...this.world.entities.values()].find((e) => this.world.hostile(e.owner, this.player) && (e.def.kind === 'building' || e.type === 'conseilitinerant') && e.type !== 'balisecreep');
     if (!army.length || !target) return [];
     return [{ player: this.player, kind: 'attack', ids: army.map((u) => u.id), x: target.x, y: target.y }];
   }
@@ -5377,13 +5386,15 @@ export class AI {
     if (held && held.hp > 0 && w.hostile(held.owner, this.player) && !this.shunned(held)) return held;
     // The enemy building that costs least to reach and take: its defences (armed buildings and soldiers we know of
     // round it), then distance; a headquarters counts as half defended, since its fall hurts most.
-    const known = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && (e.def.kind === 'building' || w.sees(this.player, e)));
+    // A Conseil Itinérant keeps its side in the game as a building does (Adrien 30/12, Q149): a goal as one, seen or not.
+    const stands = (e: Entity) => e.def.kind === 'building' || e.type === 'conseilitinerant';
+    const known = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && (stands(e) || w.sees(this.player, e)));
     const guard = known.filter((e) => (!!w.fightsWith(e) || (e.def.kind === 'building' && this.crew(e).length > 0)) && !(e.def as UnitDef).worker);
     let pick: Entity | undefined;
     let best = Infinity;
     for (const b of known) {
       // A Balise is no goal for a wave: alone, it would cost less than any base (backlog 514). Met on the way, it is shot.
-      if (b.def.kind !== 'building' || b.type === 'balisecreep') continue;
+      if (!stands(b) || b.type === 'balisecreep') continue;
       let defence = 0;
       for (const g of guard) if (dist(g.x, g.y, b.x, b.y) < 9 * FP) defence += g.hp + g.shield;
       if (kin(b, FACTIONS[w.players[b.owner].faction].hq)) defence /= 2;

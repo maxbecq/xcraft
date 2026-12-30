@@ -123,18 +123,67 @@ describe('the Humains’ AI, Adrien 29/12', () => {
     expect(asked(20, 4000, undefined, false)).toBe(0);
   });
 
-  it('its Conseil Itinérant waits at the rally point, counts among its Grands Conseils, and its home is not taken for lost', () => {
-    const { w, home } = game(20);
-    const s = side(home, w);
-    w.retype(home, 'grandconseil');
-    by(w, 'grandealchimisterie', home, 8 * s, 8);
-    const g = w.spawn('conseilitinerant', 0, home.x + 45 * s * FP, home.y);
-    const cmds = new AI(w, 0).think();
+  it('its Conseil Itinérant waits at the rally point and counts among its Grands Conseils', () => {
+    const scene = (level?: 'hard') => {
+      const { w, home } = game(20);
+      const s = side(home, w);
+      w.retype(home, 'grandconseil');
+      by(w, 'caserne', home, 8 * s, 8);
+      by(w, 'forge', home, 8 * s, -8);
+      by(w, 'conseil', home, 30 * s, 30);
+      const g = w.spawn('conseilitinerant', 0, home.x + 45 * s * FP, home.y);
+      return { g, cmds: new AI(w, 0, undefined, level).think() };
+    };
+    const { g, cmds } = scene();
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'move', ids: [g.id] }));
-    expect(trains(cmds, 'conseilitinerant')).toHaveLength(0);
-    expect(cmds.filter((c) => c.kind === 'build' && c.type === 'conseil' && Math.hypot(c.tx * FP - home.x, c.ty * FP - home.y) < 10 * FP)).toHaveLength(0);
-    by(w, 'conseil', home, 30 * s, 30);
-    // Two with it: the normal AI grows no third.
-    expect(trains(new AI(w, 0).think(), 'grandconseil')).toHaveLength(0);
+    // Two with it: the normal AI grows no third, the hard one does.
+    expect(trains(cmds, 'grandconseil')).toHaveLength(0);
+    expect(trains(scene('hard').cmds, 'grandconseil')).toHaveLength(1);
+  });
+
+  it('with its Conseil Itinérant and no Conseil left, it raises one again: its Serfs need where to bring their load', () => {
+    const { w, home } = game(20);
+    const g = w.spawn('conseilitinerant', 0, home.x, home.y - 12 * FP);
+    by(w, 'caserne', home, 8 * side(home, w), 8);
+    w.remove(home);
+    const cmds = new AI(w, 0).think();
+    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'build', type: 'conseil' }));
+    expect(trains(cmds, 'serf').some((c) => c.ids.includes(g.id))).toBe(false);
+  });
+
+  it('left with its Conseil Itinérant alone and a Serf’s price, it trains a Serf from it', () => {
+    const { w } = game(20, 150, 0);
+    for (const e of [...w.entities.values()]) if (e.owner === 0) w.remove(e);
+    const g = w.spawn('conseilitinerant', 0, 40 * FP, 40 * FP);
+    expect(new AI(w, 0).think()).toContainEqual(expect.objectContaining({ kind: 'train', ids: [g.id], type: 'serf' }));
+    w.players[0].minerals = 50;
+    expect(trains(new AI(w, 0).think(), 'serf')).toHaveLength(0);
+  });
+
+  it('an enemy left with its Conseil Itinérant alone is still a goal for the waves and the last stand', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    for (const e of [...w.entities.values()]) if (e.owner === 1) w.remove(e);
+    const g = w.spawn('conseilitinerant', 1, 80 * FP, 80 * FP);
+    w.tick = thinkTick(20);
+    const ai = new AI(w, 0);
+    expect((ai as unknown as { enemyTarget(home: Entity): Entity | undefined }).enemyTarget([...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!)).toBe(g);
+    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.def.kind === 'building') w.remove(e);
+    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'moissonneur') w.remove(e);
+    w.players[0].minerals = 0;
+    const archer = w.spawn('archer', 0, 20 * FP, 20 * FP);
+    expect(new AI(w, 0).think()).toEqual([expect.objectContaining({ kind: 'attack', ids: [archer.id], x: g.x, y: g.y })]);
+  });
+
+  it('the Observatoire on two Tours at most', () => {
+    const asked = (fitted: number) => {
+      const { w, home } = game(20);
+      const s = side(home, w);
+      by(w, 'forge', home, 8 * s, -8);
+      const tours = [0, 1, 2].map((i) => by(w, 'tour', home, 10 * s, 6 * i));
+      tours.slice(0, fitted).forEach((t) => t.exts.push('observation'));
+      return trains(new AI(w, 0).think(), 'observation').length;
+    };
+    expect(asked(1)).toBe(1);
+    expect(asked(2)).toBe(0);
   });
 });
