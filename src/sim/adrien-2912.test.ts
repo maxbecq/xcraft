@@ -342,6 +342,28 @@ describe('Adrien 29/12, the review of the batch', () => {
     expect(90000 - b.hp).toBe(300);
   });
 
+  it('the Acide ends for the Réservoir that takes an order only: not at a spell another of the group casts, nor at an order refused', () => {
+    const w = field();
+    Object.assign(w.players[0].upgrades, { acide: 1, cocktail: 1 });
+    const b = Object.assign(w.spawn('trone', 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+    const c = Object.assign(w.spawn('cuve', 0, 57 * FP, 62 * FP), { mana: 200 * FP, cooldown: ticks(900) });
+    const al = Object.assign(w.spawn('alchimiste', 0, 55 * FP, 62 * FP), { mana: 200 * FP, cooldown: ticks(900) });
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y }]);
+    run(w, 0.3);
+    expect(c.acid).toBe(b.id);
+    // Both picked, the Alchimiste's Explosif toxique: the Réservoir has no such spell, and was told nothing.
+    w.step([{ player: 0, kind: 'ability', ids: [c.id, al.id], name: 'explosiftoxique', x: 50 * FP, y: 62 * FP }]);
+    run(w, 0.3);
+    expect(w.clouds).toHaveLength(1);
+    expect(c.acid).toBe(b.id);
+    // A spell not researched: refused.
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'gazeuphorisants', x: 50 * FP, y: 62 * FP }]);
+    expect(c.acid).toBe(b.id);
+    // An order it takes.
+    w.step([{ player: 0, kind: 'stop', ids: [c.id, al.id] }]);
+    expect(c.acid).toBe(0);
+  });
+
   it('one the Flamboiement keeps from attacking shoots out of no Fortin', () => {
     const w = field();
     const fort = w.spawn('fortin', 0, 60 * FP, 60 * FP);

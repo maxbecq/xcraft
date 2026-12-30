@@ -106,8 +106,6 @@ export function apply(this: World, c: Command): void {
   if (!commandOk(c, true, true)) return;
   if (this.players[c.player]?.inert) return; // the Bac à sable's side not played gives no order
   const mine = this.owned(c);
-  // Any order to a Réservoir ends its Acide anti-structure (Adrien, mail of 29/12).
-  for (const e of mine) e.acid = 0;
   // Held by an Impulsion magnétique alone, it takes an order to go or fight for later (équilibreur 05/12); nothing that
   // acts at once (unload, evolve, cast).
   const later = c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'hold' || c.kind === 'build';
@@ -534,7 +532,11 @@ export function apply(this: World, c: Command): void {
         if (ab.target !== 'point' || (c.name === 'resurrection' && c.x === undefined)) {
           const permitted = casters.filter((e) => !hush(e));
           if (!permitted.length && casters.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
-          return void permitted.forEach((e) => this.cast(e, c.name));
+          // A spell cast at once is an order taken too (the Réservoir's Acide ends).
+          return void permitted.forEach((e) => {
+            e.acid = 0;
+            this.cast(e, c.name);
+          });
         }
         const namedAlly = c.name === 'peauderoc' && c.target !== undefined;
         const aimed = namedAlly ? this.rockSkinTarget(c.player, c.target!) : undefined;
@@ -796,7 +798,12 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   // Its number for good, kept as it waits in the list, turns round (a patrol) or moves up (unqueue names it).
   if (order && order.oid === undefined) order.oid = ++e.orderSeq;
   const c = this.commanding;
-  if (c && e.owner === c.player && Array.isArray(c.ids) && c.ids.includes(e.id)) e.next.splice(0);
+  if (c && e.owner === c.player && Array.isArray(c.ids) && c.ids.includes(e.id)) {
+    e.next.splice(0);
+    // An order the Réservoir itself takes ends its Acide anti-structure (Adrien, mail of 29/12): not one refused, nor
+    // one for others of its group. One put behind the others ends it as it begins (below).
+    e.acid = 0;
+  }
   if (order && this.queueing && (e.order || e.next.length)) {
     // A full list keeps what it has and says so, once a tick, rather than letting the order go unseen.
     if (e.next.length >= MAX_QUEUED) {
