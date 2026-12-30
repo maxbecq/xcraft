@@ -54,9 +54,7 @@ SOURCES = {
     'creature': 'tools/meshy/out/creature-b3.glb',
     'rayon': 'tools/meshy/out/arc-a2.glb',
     'marbre-isdaris': 'tools/hd/marbre_a.py',
-    # Z: the two models redone with TRELLIS.2 on this Mac, whose sources are 1024 px (twice the shipped 512); the
-    # others have no source above what ships.
-    'tourelle': '~/Documents/INFORMATIQUE/Xcraft/3d-local/queue/done/z-tourelle-tour-v2.glb',
+    # Z: the Espion's first source, 1024 px; the one that ships is set further down, as are the other Z models'
     'zespion': '~/Library/Application Support/Claude/side-session-notes/local_e63aee6d-4ca1-4eb8-a8b4-d79235446a7b/concepts-z/3d/espion-v2.glb',
 }
 # Z buildings repainted from their painted picture (the picture cast back onto the model from the game's camera, at
