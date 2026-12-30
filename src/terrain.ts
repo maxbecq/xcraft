@@ -3,6 +3,7 @@ import {
   type Object3D, RedFormat, RGBAFormat, RGFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
   Uint32BufferAttribute,
 } from 'three';
+import { DA } from './da';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { type Steps, whole } from './render/slices';
 import { weldSteps } from './render/weld';
@@ -3551,6 +3552,7 @@ export function updateBorderFog(map: GameMap, tiles: Uint8Array, eyes: [number, 
 export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void {
   if (mat.userData.fogged) return;
   mat.userData.fogged = true;
+  if (DA) mat.defines = { ...mat.defines, DA_SCENERY: '' }; // on trial: the scenery told from the models (render/da.ts)
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     prev?.call(mat, shader, r);

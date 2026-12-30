@@ -1,4 +1,5 @@
 import { type Faction, HQ_MINERAL_GAP } from './data';
+import { DA, DA_MAPS } from './da';
 import { IMPORTED, MAX_MAP_ID, mapPrint, parseMap } from './mapcheck';
 import type { Triggers } from './sim/triggers';
 import { type Border, type DecorKind, diagonal, type Dir, type GameMap, RAMP_DIRS, RAMP_LENGTH, type RampDir, RAMP_STEP, type Street, SUB, rampTiles, type Tiers, tiersTiles, turnDir, turnFootprint, turnTile } from './map';
@@ -157,8 +158,8 @@ export const MAPS: Record<string, MapFile> = Object.fromEntries(
     .sort((a, b) => (a.id === DEFAULT_MAP ? -1 : b.id === DEFAULT_MAP ? 1 : a.name.localeCompare(b.name, 'fr')))
     .map((m) => [m.id, m]),
 );
-/** The maps a player may pick: all but the retired ones. */
-export const offeredMaps = (): MapFile[] => Object.values(MAPS).filter((m) => !Object.hasOwn(RETIRED, m.id));
+/** The maps a player may pick: all but the retired ones, and the art direction trial's own maps without its key (da.ts). */
+export const offeredMaps = (): MapFile[] => Object.values(MAPS).filter((m) => !Object.hasOwn(RETIRED, m.id) && (DA || !DA_MAPS.includes(m.id)));
 
 /** Where an imported map is kept in this browser: one entry per map, its checked JSON. */
 const STORE = 'xcraft.carte:';

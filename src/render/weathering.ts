@@ -1,4 +1,5 @@
 import { type Material, type MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
+import { DA } from '../da';
 import { isLite, noiseTexture } from './textures';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
@@ -269,6 +270,7 @@ export function graffiti(): Texture[] {
  */
 export function rimLight(m: Material, strength = 0.35, color = [1.0, 0.95, 0.85]): void {
   const mat = m as MeshStandardMaterial;
+  if (DA) return; // on trial (render/da.ts): no pale edge round anything
   if (mat.userData.rim) return;
   mat.userData.rim = true;
   const key = mat.customProgramCacheKey?.() ?? '';

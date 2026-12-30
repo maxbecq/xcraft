@@ -1,0 +1,400 @@
+{
+ "format": 3,
+ "id": "essai-crepuscule",
+ "name": "Les Marches du couchant",
+ "description": "Carte d'essai de la direction artistique « dessin animé plus réaliste » : deux plateaux face à face, une plaine de sable entre des mesas.",
+ "size": 88,
+ "players": [
+  2
+ ],
+ "symmetry": "rot180",
+ "biome": "desert",
+ "terrain": [
+  {
+   "shape": "octagon",
+   "at": [
+    19,
+    19
+   ],
+   "half": 16,
+   "cut": 7,
+   "ragged": 11,
+   "level": 1
+  },
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     46,
+     0
+    ],
+    [
+     45,
+     2
+    ],
+    [
+     40,
+     3.5
+    ],
+    [
+     33,
+     2.5
+    ],
+    [
+     27,
+     4
+    ],
+    [
+     20,
+     3
+    ],
+    [
+     13,
+     4.5
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     4.5,
+     9
+    ],
+    [
+     3.5,
+     16
+    ],
+    [
+     4.5,
+     24
+    ],
+    [
+     3,
+     31
+    ],
+    [
+     4,
+     38
+    ],
+    [
+     0,
+     40
+    ]
+   ],
+   "level": 2
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    31,
+    31
+   ],
+   "half": 4,
+   "cut": 2,
+   "ragged": 12,
+   "level": 2
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    44,
+    44
+   ],
+   "half": 5,
+   "cut": 2,
+   "ragged": 13,
+   "level": 1
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    44,
+    44
+   ],
+   "half": 2,
+   "cut": 1,
+   "ragged": 14,
+   "level": 2
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    28,
+    50
+   ],
+   "half": 4,
+   "cut": 2,
+   "ragged": 15,
+   "level": 1
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    62,
+    9
+   ],
+   "half": 5,
+   "cut": 2,
+   "ragged": 16,
+   "level": 1
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    63,
+    8
+   ],
+   "half": 2,
+   "cut": 1,
+   "ragged": 17,
+   "level": 2
+  },
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     55,
+     27
+    ],
+    [
+     60,
+     25
+    ],
+    [
+     66,
+     26
+    ],
+    [
+     71,
+     24
+    ],
+    [
+     72,
+     26
+    ],
+    [
+     66,
+     28.5
+    ],
+    [
+     60,
+     28
+    ],
+    [
+     56,
+     29.5
+    ]
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "ramp",
+   "at": [
+    36,
+    17
+   ],
+   "up": "W",
+   "width": 5,
+   "level": 0
+  },
+  {
+   "shape": "ramp",
+   "at": [
+    17,
+    36
+   ],
+   "up": "N",
+   "width": 4,
+   "level": 0
+  }
+ ],
+ "bases": [
+  {
+   "name": "principale",
+   "start": true,
+   "hq": [
+    13,
+    13
+   ],
+   "workers": [
+    18,
+    15
+   ],
+   "minerals": [
+    [
+     8,
+     14
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     8,
+     12
+    ],
+    [
+     8,
+     11
+    ],
+    [
+     8,
+     10
+    ],
+    [
+     9,
+     9
+    ],
+    [
+     10,
+     8
+    ],
+    [
+     11,
+     8
+    ],
+    [
+     12,
+     8
+    ],
+    [
+     13,
+     8
+    ]
+   ],
+   "wells": [
+    [
+     18,
+     7
+    ],
+    [
+     7,
+     17
+    ]
+   ]
+  },
+  {
+   "name": "naturelle",
+   "hq": [
+    44,
+    14
+   ],
+   "minerals": [
+    [
+     53,
+     9
+    ],
+    [
+     54,
+     11
+    ],
+    [
+     54,
+     13
+    ],
+    [
+     55,
+     15
+    ],
+    [
+     54,
+     17
+    ],
+    [
+     53,
+     19
+    ],
+    [
+     52,
+     21
+    ],
+    [
+     50,
+     22
+    ],
+    [
+     48,
+     23
+    ],
+    [
+     46,
+     23
+    ]
+   ],
+   "wells": [
+    [
+     45,
+     7
+    ],
+    [
+     38,
+     22
+    ]
+   ]
+  },
+  {
+   "name": "troisième",
+   "hq": [
+    13,
+    46
+   ],
+   "minerals": [
+    [
+     7,
+     43
+    ],
+    [
+     6,
+     45
+    ],
+    [
+     6,
+     47
+    ],
+    [
+     6,
+     49
+    ],
+    [
+     7,
+     51
+    ],
+    [
+     8,
+     53
+    ],
+    [
+     10,
+     54
+    ],
+    [
+     12,
+     55
+    ],
+    [
+     14,
+     55
+    ],
+    [
+     16,
+     55
+    ]
+   ],
+   "wells": [
+    [
+     21,
+     44
+    ],
+    [
+     9,
+     39
+    ]
+   ]
+  }
+ ],
+ "thumb": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+}

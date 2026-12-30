@@ -1,20 +1,15 @@
 import { Color, ShaderChunk, Vector2 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { DA } from '../da';
 import type { Biome } from './biome';
 
 /**
  * On trial (backlog 726, the user 30/12): another art direction, « dessin animé plus réaliste », after his two chosen
  * pictures (a desert late in the afternoon, a volcano by night). Matte worn matter, no ink line, walls turned from
  * the light one quiet mass of coloured shade, details only where the light falls, a palette drawn together.
- * Behind `localStorage['xcraft.essai.da'] = '1'` (or `?da=1`); without it nothing here runs.
+ * Behind the trial key (src/da.ts); without it nothing here runs.
  */
-export const DA: boolean = (() => {
-  try {
-    return new URLSearchParams(location.search).get('da') === '1' || (new URLSearchParams(location.search).get('da') !== '0' && localStorage.getItem('xcraft.essai.da') === '1');
-  } catch {
-    return false; // no page (tests)
-  }
-})();
+export { DA };
 
 /** The trial's light and palette for the planets it draws; any other planet as it is. */
 export function daBiome(b: Biome): Biome {
@@ -23,17 +18,17 @@ export function daBiome(b: Biome): Biome {
   if (b.id === 'desert')
     return {
       ...b,
-      levels: [new Color(0xb9805a), new Color(0xb27c5e), new Color(0xc69a78)],
-      patch: new Color(0x80604e),
-      sand: new Color(0xd09c74),
-      ramp: new Color(0xc8926c),
+      levels: [new Color(0xc4a48e), new Color(0xbc9e8e), new Color(0xd0b8a4)],
+      patch: new Color(0x8a6c60),
+      sand: new Color(0xd2aa8c),
+      ramp: new Color(0xc8a084),
       rock: new Color(0xa87662),
       rockDark: new Color(0x3c3446),
       wall: b.wall && { ...b.wall, top: new Color(1.0, 0.88, 0.8), foot: new Color(0.3, 0.25, 0.3) },
-      sun: { color: 0xffb070, intensity: 4.2 },
-      sky: { color: 0x6078c0, ground: 0x4a3c50, intensity: 0.75 },
-      sunFrom: [-36, 21, 2],
-      exposure: 1.0,
+      sun: { color: 0xffcfa2, intensity: 4.4 },
+      sky: { color: 0x6c84cc, ground: 0x54465c, intensity: 0.85 },
+      sunFrom: [-30, 22, 18],
+      exposure: 1.08,
       warmShadows: 0,
       chasm: { ...b.chasm, floor: new Color(0x4a3440), void: new Color(0x0c0a14), mist: new Color(0x7a6a80) },
     };
@@ -41,12 +36,13 @@ export function daBiome(b: Biome): Biome {
   if (b.id === 'volcan')
     return {
       ...b,
-      sun: { color: 0x9db8ff, intensity: 1.7 },
-      sky: { color: 0x34509c, ground: 0x5a2812, intensity: 1.0 },
-      sunFrom: [-34, 26, 0],
-      exposure: 1.15,
+      sun: { color: 0xa8c0ff, intensity: 2.6 },
+      sky: { color: 0x3a56a8, ground: 0x5a2812, intensity: 1.4 },
+      sunFrom: [-30, 26, 18],
+      exposure: 1.25,
       warmShadows: 0,
       decorTint: new Color(0.42, 0.42, 0.5),
+      veins: new Color(0x9a3208), // the cracks' glow kept low: the lava river is the strong light
     };
   return b;
 }
@@ -62,7 +58,22 @@ export function daShaders(): void {
   patched = true;
   ShaderChunk.roughnessmap_fragment += '\nroughnessFactor = max(roughnessFactor, 0.78);\n';
   ShaderChunk.metalnessmap_fragment += '\nmetalnessFactor *= 0.3;\n';
+  // The models (all but the scenery, which the fog of war marks: terrain.ts fogMaterial): their paint faded and worn,
+  // a little paler, with slow stains.
+  ShaderChunk.map_fragment += /* glsl */ `
+  #if defined(USE_MAP) && !defined(DA_SCENERY)
+  {
+    vec3 daC = pow(diffuseColor.rgb, vec3(0.86));
+    vec2 daP = vMapUv * 23.0;
+    float daStain = sin(daP.x + 1.7 * sin(daP.y * 0.7)) * sin(daP.y * 1.3 + 1.3 * sin(daP.x * 0.9));
+    diffuseColor.rgb = mix(daC, vec3(dot(daC, vec3(0.3, 0.6, 0.1))) * vec3(1.04, 1.0, 0.94), 0.2) * (1.0 + 0.07 * daStain);
+  }
+  #endif
+  `;
   ShaderChunk.lights_fragment_end += /* glsl */ `
+  #ifndef DA_SCENERY
+    totalEmissiveRadiance *= 0.38; // the lamps put out by half: the light is the sun's
+  #endif
   #ifdef USE_MAP
   {
     float daLit = smoothstep(0.04, 0.32, dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1)) / max(dot(material.diffuseColor, vec3(0.3, 0.6, 0.1)), 0.02));
