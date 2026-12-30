@@ -13,7 +13,6 @@ import { HD_KEY, wantsHd } from '../render/hd';
 import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
-import { TOUCH } from './config';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
 import { readPrint } from '../netmulti';
 import { CHAT_HEAR, ChatRate, readChat } from '../chat';
@@ -172,7 +171,7 @@ function showOptions(menu: HTMLElement): void {
         .map(([v, label]) => `<option value="${v}"${v === before ? ' selected' : ''}>${label}</option>`)
         .join('')}</select></label>
       <label><input type="checkbox" data-k="hd"${wantsHd() ? ' checked' : ''}> Graphismes HD</label>
-      ${TOUCH ? '' : `<label><input type="checkbox" data-k="da"${daAsked() ? ' checked' : ''}> Style « dessin animé » (à l’essai) : la page se recharge au retour</label>`}
+      <label><input type="checkbox" data-k="da"${daAsked() ? ' checked' : ''}> Style « dessin animé » (à l’essai) : la page se recharge au retour</label>
       ${document.fullscreenEnabled ? `<label><input type="checkbox" data-k="fullscreen"${wantsFullscreen() ? ' checked' : ''}> Jouer en plein écran</label>` : ''}
     </fieldset>
     ${controlFields(false)}
