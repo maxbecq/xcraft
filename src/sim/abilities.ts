@@ -851,9 +851,11 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
 
 /**
  * What the Acide anti-structure may be cast on: a building, or a class S unit on the ground that stands still. Still by
- * what it is doing (its order, its goal), not by where it was a tick ago: who thinks first in the tick must not settle it.
+ * what it is doing (its order to walk, its goal), not by where it was a tick ago. One that cannot move (the Orbe plasma
+ * afloat, speed 0) is still whatever order or goal it was given.
  */
-const acidTarget = (t: Entity): boolean => t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && !t.goal && !(t.order && WALKS.has(t.order.kind)));
+const acidTarget = (t: Entity): boolean =>
+  t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && ((t.def as UnitDef).speed === 0 || (!t.goal && !(t.order && WALKS.has(t.order.kind)))));
 
 /**
  * The Réservoir's Acide anti-structure going on (Adrien, mail of 29/12): every 2 s, 25 more of its energy (which keeps

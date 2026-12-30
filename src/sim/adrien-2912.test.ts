@@ -427,6 +427,16 @@ describe('Adrien 29/12, the review of the batch', () => {
       expect(lost()).toBe(150);
     });
 
+    it('an Orbe plasma afloat cannot move: told to move, it is still a target', () => {
+      const { w, b, c, cast, lost } = scene('orbemob', ['humains', 'isdaris']);
+      w.step([{ player: 1, kind: 'move', ids: [b.id], x: 80 * FP, y: 60 * FP }]);
+      run(w, 1);
+      expect([b.order?.kind, b.x]).toEqual(['move', 60 * FP]);
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([150, b.id]);
+    });
+
     it('an Orbe plasma that redeploys: it goes on while the Orbe is still there, and ends as it is gone', () => {
       const { w, b, c, cast, lost } = scene('orbemob', ['humains', 'isdaris']);
       cast();
