@@ -1431,8 +1431,9 @@ export function riseTilt(rise: { at: number; side: number }, now: number): { rol
 }
 
 /** Flyers that keep level as they go, no nose-down lean nor bank in turns (the Chimère, the user 15/12: « ne pas pencher le
- * vaisseau lorsqu'il avance », then « elle doit rester à plat »). */
-const LEVEL = new Set(['chimere']);
+ * vaisseau lorsqu'il avance », then « elle doit rester à plat »; the Conseil Itinérant, the user 30/12: « Ne pas pencher le
+ * bâtiment quand il se déplace »). */
+const LEVEL = new Set(['chimere', 'conseilitinerant']);
 /** Unrigged models with weight: their drift rate (drift; the Chimère, the user 15/12: « ajouter de l'inertie »). */
 const WEIGHTY: Record<string, number> = { chimere: 2.5 };
 /** How far a drifting body may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
@@ -7432,7 +7433,7 @@ export class EntityRenderer {
     const heavy = e.type === 'mastodonte' ? 1 : 0;
     // A walker on knees rides its legs: a slight nose-down, rocking with each step the legs take, not a set lean.
     const legged = !!v.limbs.insect?.[0]?.ik;
-    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !v.baked && !LEVEL.has(e.type) ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee ? 0.06 : 0, mining ? 0.5 : 0.15);
+    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !v.baked && !LEVEL.has(e.type) ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee && e.type !== 'conseilitinerant' ? 0.06 : 0, mining ? 0.5 : 0.15);
     if (heavy && flying) body.rotation.x += (Math.sin(t * 0.6 + e.id * 2) * 0.035 - (moving ? 0.06 : 0)) * 0.15; // nose down as it flies off
     if (moving && TRACKED.has(e.type) && !flying) body.rotation.x += Math.sin(t * 4.5 + e.id) * 0.03 * 0.4; // rocking fore and aft
     // Flyers bank into their turns instead of swaying.
