@@ -70,17 +70,18 @@ const isEffect = (o: Object3D) => {
 /** The marble cut at the front, a cyan band just under it, weaker on flat faces (a terrace lit all at once flared). */
 function cut(m: Material, front: { value: number }): Material {
   const c = standsFor(owned(m.clone()), m);
-  // An unlit glow (the Pylône sanglant's lines) has no normal to read: the cut never compiled, so it was not drawn. Out till the end, as before.
-  if ((m as MeshBasicMaterial).isMeshBasicMaterial) return Object.assign(c, { colorWrite: false, depthWrite: false });
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
-  c.side = DoubleSide; // the cut reads as solid, not hollow
+  // An unlit glow (the Pylône sanglant's red lines) has no normal nor emission: cut at the front as the marble is, no band
+  // (the user, 30/12: its lines rise with the marble).
+  const unlit = !!(m as MeshBasicMaterial).isMeshBasicMaterial;
+  if (!unlit) c.side = DoubleSide; // the cut reads as solid, not hollow
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
     prev(sh, r);
     sh.uniforms.uFront = front;
     sh.vertexShader = `varying vec3 vMatW;\nvarying vec3 vMatN;\n${sh.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
       vMatW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-      vMatN = normalize(mat3(modelMatrix) * objectNormal);`);
+      vMatN = ${unlit ? 'vec3(0.0)' : 'normalize(mat3(modelMatrix) * objectNormal)'};`);
     sh.fragmentShader = `uniform float uFront;\nvarying vec3 vMatW;\nvarying vec3 vMatN;\n${sh.fragmentShader}`
       .replace('void main() {', 'void main() {\n  if (vMatW.y > uFront) discard;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

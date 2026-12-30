@@ -17,16 +17,16 @@ describe('a building materialising takes clicks only where it is built', () => {
   });
 });
 
-it('an unlit glow keeps out of the cut: its shader has no normal to read (the Pylône sanglant, 0.9.309)', () => {
+it('an unlit glow is cut at the front too, without the normal its shader has not (the Pylône sanglant, 0.9.309)', () => {
   const [stone, glow] = [new Mesh(new BoxGeometry(), new MeshStandardMaterial()), new Mesh(new BoxGeometry(), new MeshBasicMaterial())];
   const body = new Group().add(stone, glow);
   materialise(body, new Group().add(body));
   const built = (m: Mesh, lib: { vertexShader: string; fragmentShader: string }) => {
     const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
     (m.material as Material).onBeforeCompile(sh as never, undefined as never);
-    return sh.vertexShader;
+    return sh.vertexShader + sh.fragmentShader;
   };
   expect(built(stone, ShaderLib.standard)).toContain('objectNormal');
   expect(built(glow, ShaderLib.basic)).not.toContain('objectNormal');
-  expect((glow.material as Material).colorWrite).toBe(false);
+  expect(built(glow, ShaderLib.basic)).toContain('if (vMatW.y > uFront) discard;');
 });
