@@ -60,13 +60,18 @@ export function daShaders(): void {
   ShaderChunk.metalnessmap_fragment += '\nmetalnessFactor *= 0.3;\n';
   // The models (all but the scenery, which the fog of war marks: terrain.ts fogMaterial): their paint faded and worn,
   // a little paler, with slow stains.
-  ShaderChunk.map_fragment += /* glsl */ `
-  #if defined(USE_MAP) && !defined(DA_SCENERY)
+  // (in the roughness chunk: after the models' own repainting of their picture, the team colour's too)
+  ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifndef DA_SCENERY
   {
-    vec3 daC = pow(diffuseColor.rgb, vec3(0.86));
-    vec2 daP = vMapUv * 23.0;
-    float daStain = sin(daP.x + 1.7 * sin(daP.y * 0.7)) * sin(daP.y * 1.3 + 1.3 * sin(daP.x * 0.9));
-    diffuseColor.rgb = mix(daC, vec3(dot(daC, vec3(0.3, 0.6, 0.1))) * vec3(1.04, 1.0, 0.94), 0.2) * (1.0 + 0.07 * daStain);
+    vec3 daC = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.86)); // (a repainted picture can dip under zero: a NaN would black the whole frame out)
+    float daL = dot(daC, vec3(0.3, 0.6, 0.1));
+    daC = mix(daC, vec3(daL) * vec3(1.04, 1.0, 0.94), 0.2) / (1.0 + 0.4 * daL); // whites held under the sun's colour, not burnt out
+    #ifdef USE_MAP
+      vec2 daP = vMapUv * 23.0;
+      daC *= 1.0 + 0.07 * sin(daP.x + 1.7 * sin(daP.y * 0.7)) * sin(daP.y * 1.3 + 1.3 * sin(daP.x * 0.9));
+    #endif
+    diffuseColor.rgb = daC;
   }
   #endif
   `;
