@@ -765,7 +765,8 @@ const BASE: Record<string, object> = {
   minechimique: { kind: 'unit', name: 'Mine chimique', radius: 0.3, cloaked: true, mechanical: true, faction: 'humains', hotkey: 'M' },
   /** Dropped by a Bourdon, never trained: in sight, it goes off when its fuse runs out. */
   minealchimique: { kind: 'unit', name: 'Mine alchimique', radius: 0.3, mechanical: true, faction: 'humains', hotkey: 'M' },
-  cuve: { kind: 'unit', name: 'Réservoir de substances', radius: 0.7, mechanical: true, abilities: ['gazeuphorisants', 'acidedissolvant', 'explosioncuve'], faction: 'humains', hotkey: 'V' },
+  // His answer of 30/12 (Q142): the Char Pégase's size and collision, 4 of supply.
+  cuve: { kind: 'unit', name: 'Réservoir de substances', radius: 0.9, mechanical: true, abilities: ['gazeuphorisants', 'acidedissolvant', 'explosioncuve'], faction: 'humains', hotkey: 'V' },
   // Notice: a fallen living unit raised by an Alchimiste, fighting for its side for a while (mod « Cadavre réanimé »).
   cadavre: { kind: 'unit', name: 'Cadavre réanimé', radius: 0.375, faction: 'humains', hotkey: 'Z' },
   // Notice: « Créaturium », where the belluaires train saurians (mod: needs the Guilde des dresseurs-marchands, here a Caserne).
@@ -812,7 +813,7 @@ const BASE: Record<string, object> = {
   festin: research('Festin', 'F', "Les Allosaures peuvent utiliser le Festin : dévorer une infanterie légère pour se soigner.", { grandconseil: 1 }),
   // Adrien 23/12.
   helicoides: research('Hélicoïdes perfectionnés', 'U', 'Les Casernes volantes se déplacent deux fois plus vite.', { grandconseil: 1 }),
-  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles, en zone.', { grandconseil: 1 }),
+  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles, en zone, alliés compris.', { grandconseil: 1 }),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),

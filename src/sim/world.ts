@@ -1174,7 +1174,7 @@ export class World {
    * the game (Adrien 20/12, Q26 B, backlog 395), nor does an Espion's Balise (backlog 514). */
   private judge(): void {
     if (this.winner !== null || this.solo) return;
-    const alive = this.players.filter((p) => !p.resigned && [...this.entities.values()].some((e) => e.owner === p.id && e.def.kind === 'building' && e.type !== 'balisecreep' && !this.unplugged(e)));
+    const alive = this.players.filter((p) => !p.resigned && [...this.entities.values()].some((e) => e.owner === p.id && (e.def.kind === 'building' || e.type === 'conseilitinerant') && e.type !== 'balisecreep' && !this.unplugged(e)));
     if (alive.length === 0) this.winner = -1;
     else if (alive.every((p) => p.team === alive[0].team)) this.winner = alive[0].id;
     // The match goes on (an ally still stands): a side that gave up leaves the field, as a player who quits, so its
@@ -1201,7 +1201,7 @@ export class World {
       // A Jeune Drake in its cocoon already counts as the Drake géant it becomes (Adrien 06/12).
       if (e.def.kind === 'unit') {
         used += counts(e.type === 'drake' && e.evolving > 0 ? 'drakegeant' : e.type);
-        // A flying building still: the Conseil Itinérant keeps the room its Grand Conseil gave (he does not say; question put to him).
+        // A flying building still: the Conseil Itinérant keeps the room its Grand Conseil gave (his answer of 30/12, Q146).
         if (e.type === 'conseilitinerant') max += (DEFS.grandconseil as BuildingDef).supply;
       }
       else if (e.def.kind === 'building') {
@@ -1461,6 +1461,7 @@ export class World {
     if (e.held > 0) return;
     // Z Réparateur: mends round it whatever it does (équilibreur 05/12).
     this.mendAround(e);
+    if (e.type === 'conseilitinerant') this.broadside(e);
     // Célérité naine: a Nain leaps at the enemy it goes for.
     if (e.type === 'nain' && e.order?.kind === 'attack' && e.abilityCd === 0 && e.boost === 0 && this.level(e.owner, 'celerite')) {
       const C = BALANCE.rules.upgrades.celerite;

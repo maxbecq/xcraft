@@ -265,7 +265,10 @@ export function parseReplay(text: string): Replay | string {
 //     375, 80 s, one per player): a flying unit of 4500 HP at 2.1, four projectiles of 24 a volley, Serfs trained in
 //     flight (1 s still as each steps out), Refuge, the Planification, the Présence galvanisante (+10 % of damage at
 //     16) and a detector (his answers of 30/12, Q134 and Q135: range 8, a volley every 1.5 s, detection at 14). The Char
-//     Pégase on the ground: no zone of its own, one of 1 with the Munitions alchimiques (Q137; the radius provisional).
+//     Pégase on the ground: no zone of its own, one of 1 with the Munitions alchimiques, whole and on allies too (Q137, Q145).
+//     His answers of 30/12, Q140 to Q149: the puddle of acid bites whatever the armour; the Réservoir as wide as the Char
+//     Pégase, 4 of supply, and silent while its Acide goes on; the Char Pégase at 650 and 300; the Conseil Itinérant let
+//     off the flyers' least distance, shooting as it flies on, and a building for the defeat.
 export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

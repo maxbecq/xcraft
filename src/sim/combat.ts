@@ -36,7 +36,8 @@ export const against = (a: Attack, t: Entity): Attack => (a.second && !hitsOne(a
 /** The least reach of a blow at this target, in tiles: too near, the attacker steps back. The Golem's blocks have theirs;
  * every flyer keeps `flyerMin` from what is on the ground (Adrien 24/12, Q88 B: the same rule for all, on trial; he gave
  * no figure, 1 is provisional). 0 in balance.json takes the rule away. */
-const leastReach = (e: Entity, t: Entity, a: Attack): number => a.min ?? (flies(e) && !flies(t) && !a.escort && !isMelee(a) ? BALANCE.rules.flyerMin : 0);
+// The Conseil Itinérant is let off it (Adrien 30/12, Q147).
+const leastReach = (e: Entity, t: Entity, a: Attack): number => a.min ?? (flies(e) && !flies(t) && !a.escort && !isMelee(a) && e.type !== 'conseilitinerant' ? BALANCE.rules.flyerMin : 0);
 
 /** Whether that target is nearer than the least reach. Without one, never: even a flyer it overlaps, their gap below 0. */
 const tooNear = (w: World, e: Entity, t: Entity, a: Attack): boolean => {
@@ -913,7 +914,8 @@ export function strike(this: World, e: Entity, t: Entity): void {
     this.hit(e, t, a);
     if (t.hp <= 0 || e.hp <= 0) return;
   }
-  if (e.cooldown > 0 || e.frozen > 0 || e.muted > 0) return;
+  // A Réservoir shoots nothing while its Acide anti-structure goes on (Adrien 30/12, Q143).
+  if (e.cooldown > 0 || e.frozen > 0 || e.muted > 0 || e.acid) return;
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
   if (sanded) return;
@@ -938,22 +940,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
   // order) the two other rays go to the next nearest enemies in reach, units or buildings, all round. Short of them,
   // the rays left fall on its target too (the mail does not say).
   // The Conseil Itinérant's four projectiles likewise (Adrien, mail of 29/12; each on its own target, his answer of 30/12, Q134).
-  const rays = e.type === 'behemoth' ? 2 : (a.barrels ?? 1) - 1;
-  if (rays > 0) {
-    const named = e.order?.kind === 'attack' && !e.order.auto;
-    const reach = toFp(a.range);
-    const more = named ? [] : [...this.entities.values()]
-      .filter((o) => {
-        if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o) || this.sanded(e, o, a)) return false;
-        return this.gap(e, o) <= reach && !tooNear(this, e, o, a);
-      })
-      .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
-      .slice(0, rays);
-    for (let i = 0; i < rays; i++) {
-      const o = more[i] ?? t;
-      if (o.hp > 0) this.hit(e, o, a);
-    }
-  }
+  this.volley(e, t, a, e.order?.kind === 'attack' && !e.order.auto);
   // Z Arc électrique (Adrien 20/12): the bolt leaps from the target to the enemy unit or building nearest it, then once
   // more, three targets in all, each leap within the shooter's range; no enemy that near, no leap. Fired at one of its
   // own, it leaps to enemies only.
@@ -979,6 +966,40 @@ export function strike(this: World, e: Entity, t: Entity): void {
       from = next;
     }
   }
+}
+
+/** After a blow at `t`: the Béhémoth's two other rays, the Conseil Itinérant's three other projectiles (see strike). */
+export function volley(this: World, e: Entity, t: Entity, a: Attack, named: boolean): void {
+  const rays = e.type === 'behemoth' ? 2 : (a.barrels ?? 1) - 1;
+  if (rays > 0) {
+    const reach = toFp(a.range);
+    const more = named ? [] : [...this.entities.values()]
+      .filter((o) => {
+        if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o) || this.sanded(e, o, a)) return false;
+        return this.gap(e, o) <= reach && !tooNear(this, e, o, a);
+      })
+      .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
+      .slice(0, rays);
+    for (let i = 0; i < rays; i++) {
+      const o = more[i] ?? t;
+      if (o.hp > 0) this.hit(e, o, a);
+    }
+  }
+}
+
+/**
+ * The Conseil Itinérant shoots as it flies on, at what comes within its reach, as a Scarabée's passengers do (Adrien
+ * 30/12, Q147): under any order but an attack, which strike sees to.
+ */
+export function broadside(this: World, e: Entity): void {
+  const k = e.order?.kind;
+  if (!k || k === 'attack' || k === 'attackMove' || k === 'heal' || e.cooldown > 0 || e.frozen > 0 || e.muted > 0 || e.phased > 0) return;
+  const a = this.weapon(e);
+  const t = a && this.enemyNear(e, toFp(a.range), false, a);
+  if (!t) return;
+  e.cooldown = ticks(a.cooldown);
+  this.hit(e, t, a);
+  this.volley(e, t, a, false);
 }
 
 /**
@@ -1215,16 +1236,17 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   }
   // Area weapons splash, half damage, on the ground units round the target. No Armes chimiques any more (Adrien, mail of
   // 29/12): the Alchimiste and the Tour alchimistique hit their target alone. The Char Pégase on the ground has no zone
-  // of its own: its Munitions alchimiques give it one (his answer of 30/12, Q137). PROVISIONAL: he gives no radius, so
-  // the one the Armes chimiques gave it till now (chemicalSplash).
-  const splash = e.type === 'pegase' && !e.airborne && this.level(e.owner, 'charlourd') > 0 ? Math.max(a.splash ?? 0, U.chemicalSplash) : a.splash;
+  // of its own: its Munitions alchimiques give it one (his answer of 30/12, Q137), whole over a radius of 1,
+  // allies too (Q145; chemicalSplash).
+  const munitions = e.type === 'pegase' && !e.airborne && this.level(e.owner, 'charlourd') > 0;
+  const splash = munitions ? Math.max(a.splash ?? 0, U.chemicalSplash) : a.splash;
   // The Baliste plasma's and the Drake's (équilibreur 01/12) hurt allies too.
-  const allies = a.allies;
+  const allies = a.allies || munitions;
   if (splash) {
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;
       if (allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
-      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash) && !this.sanded(e, o, a)) this.hurt(o, a.full ? this.aside(e, o, a) : idiv(this.aside(e, o, a), 2), e.owner);
+      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash) && !this.sanded(e, o, a)) this.hurt(o, a.full || munitions ? this.aside(e, o, a) : idiv(this.aside(e, o, a), 2), e.owner);
     }
   }
   // The Réservoir's puddle of acid (Adrien, mail of 29/12), under what it hit on the ground: its first bite a second on.

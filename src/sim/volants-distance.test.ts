@@ -41,7 +41,8 @@ function look(w: World, e: Entity): void {
 // Every flyer whose weapon strikes the ground, of the four sides.
 const FLYERS = Object.keys(DEFS).filter((type) => {
   const d = DEFS[type];
-  if (d.kind !== 'unit' || !d.flying) return false;
+  // The Conseil Itinérant is let off the rule (Adrien 30/12, Q147).
+  if (d.kind !== 'unit' || !d.flying || type === 'conseilitinerant') return false;
   const w = world();
   const a = w.weapon(w.spawn(type, 0, 30 * FP, 30 * FP));
   return !!a && !a.escort && a.ground !== false;
@@ -49,7 +50,7 @@ const FLYERS = Object.keys(DEFS).filter((type) => {
 
 describe('flyers keep a least distance from the ground they shoot at (Adrien 24/12, Q88 B)', () => {
   it('touches these units, and no other', () => {
-    expect(FLYERS.sort()).toEqual(['behemoth', 'chimere', 'coleoptere', 'conseilitinerant', 'dragon', 'drake', 'drakegeant', 'elemeau', 'mastodonte', 'plesiosaure', 'walkyrie']);
+    expect(FLYERS.sort()).toEqual(['behemoth', 'chimere', 'coleoptere', 'dragon', 'drake', 'drakegeant', 'elemeau', 'mastodonte', 'plesiosaure', 'walkyrie']);
   });
 
   it.each(FLYERS)('%s backs off from a foe right below, then shoots, and stays there', (type) => {

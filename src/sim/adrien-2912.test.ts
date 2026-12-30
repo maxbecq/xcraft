@@ -123,7 +123,7 @@ describe('Adrien 29/12', () => {
     expect(DEFS.cuve).toMatchObject({ hp: 370, armor: 1, attack: { damage: 36, cooldown: 3.5, splash: 2, full: true, allies: true, puddle: { seconds: 3, damage: 3, radius: 2 } } });
     const w = field();
     const cuve = w.spawn('cuve', 0, 50 * FP, 60 * FP);
-    const big = (type: string, owner: number, x: number, y: number) => Object.assign(w.spawn(type, owner, x * FP, y * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60) });
+    const big = (type: string, owner: number, x: number, y: number) => Object.assign(w.spawn(type, owner, x * FP, y * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60), held: ticks(60) });
     const [t, near, ally, far, flyer] = [big('nain', 1, 56, 60), big('nain', 1, 57.5, 60), big('auxiliaire', 0, 56, 61.5), big('nain', 1, 59, 60), big('bourdon', 1, 56, 60.5)];
     cuve.frozen = ticks(60);
     w.hit(cuve, t, w.weapon(cuve)!);
@@ -138,8 +138,10 @@ describe('Adrien 29/12', () => {
     run(w, 0.5);
     expect(t.hp).toBe(t0);
     run(w, 3);
-    expect(t0 - t.hp).toBeGreaterThan(0);
-    expect(a0 - ally.hp).toBeGreaterThan(0);
+    // 3 a bite whatever the armour (his answer of 30/12, Q140).
+    expect((DEFS.nain as UnitDef).armor).toBeGreaterThan(0);
+    expect(t0 - t.hp).toBe(9);
+    expect(a0 - ally.hp).toBe(9);
     expect(lost(flyer)).toBe(0);
     const [t1] = [t.hp];
     run(w, 3);
@@ -231,6 +233,59 @@ describe('Adrien 29/12', () => {
     // Once it is over they strike again.
     run(w, 12);
     expect(seth.hp).toBeLessThan(hp);
+  });
+});
+
+describe('Adrien 30/12, his answers Q140 to Q149', () => {
+  it('the Réservoir as wide as the Char Pégase, 4 of supply; the Char Pégase at 650 and 300 (Q142)', () => {
+    expect([(DEFS.cuve as UnitDef).radius, (DEFS.cuve as UnitDef).supply]).toEqual([(DEFS.pegase as UnitDef).radius, 4]);
+    expect((DEFS.pegase as UnitDef).cost).toEqual({ minerals: 650, energy: 300 });
+  });
+
+  it('the Réservoir shoots nothing while its Acide goes on, and again once it ends (Q143)', () => {
+    const w = field();
+    w.players[0].upgrades.acide = 1;
+    const b = Object.assign(w.spawn('trone', 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+    const c = Object.assign(w.spawn('cuve', 0, 57 * FP, 62 * FP), { mana: 200 * FP });
+    const foe = Object.assign(w.spawn('nain', 1, 55 * FP, 64 * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60) });
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y }]);
+    run(w, 5);
+    expect(c.acid).toBe(b.id);
+    expect(foe.hp).toBe(9000);
+    w.step([{ player: 0, kind: 'attack', ids: [c.id], x: foe.x, y: foe.y, target: foe.id }]);
+    run(w, 1);
+    expect(c.acid).toBe(0);
+    expect(foe.hp).toBeLessThan(9000);
+  });
+
+  it('the Conseil Itinérant shoots what is right below it, and as it flies on under a move order (Q147)', () => {
+    const w = field();
+    w.spawn('grandealchimisterie', 0, 20 * FP, 20 * FP);
+    const g = w.spawn('conseilitinerant', 0, 40 * FP, 60 * FP);
+    const below = Object.assign(w.spawn('nain', 1, 40 * FP + 50, 60 * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60), held: ticks(60) });
+    const onWay = Object.assign(w.spawn('nain', 1, 60 * FP, 63 * FP), { hp: 9000, maxHp: 9000, frozen: ticks(60), held: ticks(60) });
+    w.step([{ player: 0, kind: 'attack', ids: [g.id], x: below.x, y: below.y, target: below.id }]);
+    const x = g.x;
+    run(w, 2);
+    expect(below.hp).toBeLessThan(9000);
+    expect(g.x).toBe(x);
+    w.remove(below);
+    w.step([{ player: 0, kind: 'move', ids: [g.id], x: 90 * FP, y: 60 * FP }]);
+    run(w, 25);
+    expect(onWay.hp).toBeLessThan(9000);
+    expect(g.order).toBeNull();
+    expect(Math.abs(g.x - 90 * FP)).toBeLessThan(2 * FP);
+  });
+
+  it('a player left with a Conseil Itinérant alone is not defeated (Q149)', () => {
+    const w = field();
+    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.def.kind === 'building') w.remove(e);
+    const g = w.spawn('conseilitinerant', 0, 40 * FP, 60 * FP);
+    run(w, 1);
+    expect(w.winner).toBeNull();
+    w.remove(g);
+    run(w, 1);
+    expect(w.winner).toBe(1);
   });
 });
 

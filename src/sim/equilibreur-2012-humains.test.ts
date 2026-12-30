@@ -101,17 +101,18 @@ describe('Adrien 20/12, Humains', () => {
     expect(hit('golem')).toBe(['BL', 'BA', 'D'].includes(u('golem').cls!));
   });
 
-  it('the Char pégase’s Munitions alchimiques: 60 to all on the ground and its zone, none without them (Adrien 30/12, Q137)', () => {
+  it('the Char pégase’s Munitions alchimiques: 60 to all on the ground, whole over a radius of 1, allies too; no zone without them (Adrien 30/12, Q137 and Q145)', () => {
     const splash = (charlourd: number) => {
       const w = match();
       Object.assign(w.players[0].upgrades, { charlourd, armeschimiques: 1 });
       const p = w.spawn('pegase', 0, 30 * FP, 30 * FP);
       const t = Object.assign(w.spawn('nain', 1, 34 * FP, 30 * FP), { hp: 9999, maxHp: 9999 });
       const by = Object.assign(w.spawn('nain', 1, 34 * FP, 30.8 * FP), { hp: 9999, maxHp: 9999 });
+      const own = Object.assign(w.spawn('nain', 0, 34 * FP, 29.2 * FP), { hp: 9999, maxHp: 9999 });
       w.hit(p, t, w.weapon(p)!);
-      return [9999 - t.hp > 0, by.hp < 9999];
+      return [9999 - t.hp > 0, by.hp === t.hp, own.hp === t.hp, by.hp < 9999];
     };
-    expect(splash(1)).toEqual([true, true]);
-    expect(splash(0)).toEqual([true, false]);
+    expect(splash(1)).toEqual([true, true, true, true]);
+    expect(splash(0)).toEqual([true, false, false, false]);
   });
 });

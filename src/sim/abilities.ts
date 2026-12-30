@@ -366,8 +366,8 @@ export function zeusStrike(this: World, z: World['zeus'][number]): void {
 
 /**
  * The Flamboiement d'Amon-Râ falls (Adrien, mail of 29/12, over the équilibreur's 05/12): the enemy units of class I, IL,
- * M or MM in the zone can no longer attack for its length (`muted`); they still move and cast. Still blinded: he does
- * not say (question put to him). Who left the zone meanwhile is spared.
+ * M or MM in the zone can no longer attack for its length (`muted`); they still move and cast. Still blinded (his
+ * answer of 30/12, Q141). Who left the zone meanwhile is spared.
  */
 export function amonRaFlare(this: World, f: World['flares'][number]): void {
   const ab = ABILITIES.amonra;
@@ -892,7 +892,8 @@ export function poisonClouds(this: World): void {
     if (c.next > this.tick) continue;
     // Allies and enemies alike (the balancer, 2026-11-22).
     for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(c.ground && flies(t)) && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) {
-      this.hurt(t, c.damage, c.owner);
+      // The puddle of acid bites whatever the armour (Adrien 30/12, Q140).
+      this.hurt(t, c.damage, c.owner, !!c.ground);
     }
     c.hits--;
     c.next = this.tick + ticks(1);
