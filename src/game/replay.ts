@@ -1,4 +1,5 @@
 /** Replays: a game kept as the commands the simulation took, saved, opened from a file and played back. */
+import { keepDa } from '../da';
 import { type Faction, FACTIONS } from '../data';
 import { FIRST_MAP, mapFile, MAPS, type MapFile } from '../maps';
 import { checkMap } from '../mapcheck';
@@ -341,7 +342,7 @@ export function saveReplay(r: Replay): boolean {
 
 /** `file`: the opened file's key in IndexedDB, kept in the address so a reload plays that file, whatever other tabs opened since. */
 export function playReplay(r: Replay | null, source: ReplaySource, file?: string): void {
-  if (r) location.search = `?replay=${source}${file ? `&file=${file}` : ''}&speed=2&biome=${r.biome}`;
+  if (r) location.search = keepDa(`?replay=${source}${file ? `&file=${file}` : ''}&speed=2&biome=${r.biome}`);
 }
 
 /** A replay as its file was, to save again: whole, with its own map's id (even one this version lacks). */

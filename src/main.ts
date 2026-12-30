@@ -31,6 +31,7 @@ import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
 import { setSmallTexture } from './render/gltf';
+import { keepDa } from './da';
 import { type BuildingDef, DEFS, depthOf, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch, sandboxSides } from './sim/setup';
@@ -921,7 +922,7 @@ document.addEventListener('click', (e) => {
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
     page.leaving = true;
-    location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`;
+    location.search = keepDa(`?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`);
   }
 });
 // Captured first: while paused, game hotkeys do nothing; F1, F10 and Escape close the menu.
@@ -1041,7 +1042,7 @@ function loadFailed(why: string): void {
     const l = (e.target as HTMLElement).closest<HTMLElement>('[data-l]')?.dataset.l;
     page.leaving = true;
     if (l === 'retry') location.reload();
-    else if (l === 'menu') location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`;
+    else if (l === 'menu') location.search = keepDa(`?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`);
   });
   document.body.append(d);
 }

@@ -1,4 +1,5 @@
 /** The title screen's menus: home, options, match setup, joining a friend, the friends' lobby; a match starts by loading its URL. */
+import { keepDa } from '../da';
 import type { Faction } from '../data';
 import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, playedMap, receiveMap, removeMap } from '../maps';
 import { MAP_MAX_CHARS, mapPrint, parseMap } from '../mapcheck';
@@ -690,7 +691,7 @@ function launch(s: Setup, sandbox = false): void {
     // the URL carries it all
   }
   const keep = `camp=${a.faction}&adversaire=${sandbox && s.noFoe ? NO_FOE : b.faction}&map=${s.map}`;
-  if (sandbox) return void (location.search = `?sandbox&${keep}${sandboxPicked.size ? `&outils=${[...sandboxPicked].join(',')}` : ''}`);
+  if (sandbox) return void (location.search = keepDa(`?sandbox&${keep}${sandboxPicked.size ? `&outils=${[...sandboxPicked].join(',')}` : ''}`));
   const p = encodeSeats(sides.filter((x) => x.control !== 'none'));
-  location.search = a.control === 'you' ? `?play&p=${p}&${keep}` : `?spectate&speed=${s.speed}&p=${p}&${keep}`;
+  location.search = keepDa(a.control === 'you' ? `?play&p=${p}&${keep}` : `?spectate&speed=${s.speed}&p=${p}&${keep}`);
 }
