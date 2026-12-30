@@ -36,7 +36,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars, type Shot } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { branchSlap, slapEnd } from './branchslap';
+import { branchSlap, slapEnd, treeShot } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentSkins, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, holdShield, showResearched, turnBone, standsFor } from './models';
 import { type BakedBones, bakedOf } from './bakedbones';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
@@ -1475,6 +1475,8 @@ const PART = new Box3();
 const PRECISE_VERTS = 600;
 const VERT = new Vector3();
 /** How far a god's tree's roots go from its middle, in tiles. */
+/** The trees that take root and pull themselves up as one movement of their roots (rootdive.ts), and what each is planted. */
+const DIVES: Record<string, string | undefined> = { branchemob: 'branche', protecteurmob: 'protecteur' };
 const ROOTS: Record<string, number | undefined> = { branche: 0.7, protecteur: 0.95, furieux: 0.95 };
 /** How high a building's flames burn against the others' (the user 29/12: the Émetteur's family « beaucoup plus grosses », « pas de flamme pour l'orbe »); the modules' (foot.ts BODIES) twice as high (he picked it the same day), three narrow ones two tiles wide no higher than the Totem's (« A pour l'assembleur inférieur, B pour les autres »). */
 const FLAMES: Record<string, number | undefined> = { emetteur: 2.2, pylonesanglant: 2.2, deflecteur: 2.2, orbe: 0, modobservatoire: 1, modpyramide: 1, modautel: 1 };
@@ -5739,7 +5741,7 @@ export class EntityRenderer {
       const uprooting = !!old && !old.ghost && old.owner === e.owner && `${old.type}mob` === e.type;
       let uprootFrom: Object3D | undefined;
       // The Branche taking root or pulling itself up: one movement of its roots, into the ground or out (rootdive).
-      const diving = (uprooting && e.type === 'branchemob') || (!!old && !old.ghost && old.owner === e.owner && old.type === 'branchemob' && e.type === 'branche');
+      const diving = (uprooting && !!DIVES[e.type]) || (!!old && !old.ghost && old.owner === e.owner && DIVES[old.type] === e.type);
       let diveFrom: { model: Object3D; bones?: BakedBones; at: Vector3 } | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
@@ -5840,7 +5842,7 @@ export class EntityRenderer {
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
       if (shell) v.hatch = this.hatchStart(v, shell);
       if (diveFrom) {
-        const down = e.type === 'branche';
+        const down = !DIVES[e.type];
         const bones = down ? diveFrom.bones : v.baked;
         const walker = down ? diveFrom.model : v.model;
         const planted = down ? v.model : diveFrom.model;
@@ -6320,6 +6322,8 @@ export class EntityRenderer {
         furieuxStrike(v, e.id, dt);
       } else if (e.type === 'branche' && !v.ahead) {
         branchSlap(v.model, e.id, LUNGES, dt);
+      } else if (e.type === 'protecteur' && !v.ahead) {
+        treeShot(v.model, e.id, LUNGES, dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, dt);
       } else if (v.weapon?.rings) {

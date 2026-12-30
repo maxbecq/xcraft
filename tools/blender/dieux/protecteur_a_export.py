@@ -1,6 +1,7 @@
 # Yggdrasill protecteur (589, option A at 3.30 tiles, validated in Blender 30/12): the game's model out of v8-h328.blend.
 # The Branche's export (branche_v7_export.py) with this tree's own parts: a sash of 15 rings, a frayed end 13 points wide,
-# four rune stones (their flat faces closed onto a point, to be strips like the rest) and their glyphs. No bones: it stands still.
+# four rune stones (their flat faces closed onto a point, to be strips like the rest) and their glyphs. Its bones and its
+# planted shape: protecteur_a_poses.py, protecteur_a_squelette.py, then branche_v7_habiller.mjs.
 #   blender -b ../rendus/v8-h328.blend --python export.py -- OUT.glb [tris of wood and cloth] [px] [mesh]     (mesh: no bake, the counts alone)
 import bpy, sys, os, math, json
 import numpy as np

@@ -5,7 +5,7 @@ import { boltEnd } from './plesiobow';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { KitSparks } from './kitsparks';
-import { SLAP_HIT } from './branchslap';
+import { SHOT_HIT, SLAP_HIT } from './branchslap';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
@@ -187,7 +187,7 @@ export const AURA = new Map<number, number>();
 export const MIASMA = new Map<number, Blade>();
 /** The Furieux striking (the user, 09/12): the way to its foe (world x, z, unit length) and seconds since, by id (render/units.ts
  * leans it and plunges its branch into the ground). */
-export const LUNGES = new Map<number, { x: number; z: number; t: number }>();
+export const LUNGES = new Map<number, { x: number; z: number; t: number; k?: number }>();
 /** Seconds the Furieux's branch takes to reach down into the ground, before its liana sets off under it. */
 export const BRANCH_S = 0.3;
 /** When a kit from the Centre K lands on its socle (performance.now() seconds), by "id:kit": what it shows waits for it
@@ -499,7 +499,8 @@ export function deathChain(casts: readonly { kind: string; x: number; y: number 
  */
 /** Share of BLOOM_S already gone when a Branche's morph ends, its tree drawn whole by then (treeMotes). */
 const TREE_DONE = 0.5;
-const AHEAD: Record<string, number> = { branche: SLAP_HIT, protecteur: 0.3, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
+// (the Protecteur: its spire drawn back and thrown, SHOT_HIT, then its thorns' flight, 589)
+const AHEAD: Record<string, number> = { branche: SLAP_HIT, protecteur: SHOT_HIT + 0.5, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
 /** A missile in flight, as the lobs and the burrowing roots both are. */
 type Flying = { age: number; flight: number; to: Vector3; solid?: Object3D };
 
@@ -3464,6 +3465,8 @@ export class Effects {
       // The last of the volley (a thorn waits its turn: age below 0) lands as the cooldown runs out.
       const k = (e.cooldown * this.tickLen) / Math.max(...items.map((f) => f.flight - Math.min(0, f.age)));
       for (const f of items) [f.age, f.flight] = [f.age * k, f.flight * k];
+      const l = e.type === 'protecteur' ? LUNGES.get(e.id) : undefined;
+      if (l) l.k = k; // its gesture at the volley's pace: thrown as the first thorn leaves
       this.ahead.set(e.id, { target: t.id, due: world.tick + e.cooldown, at: this.at(t.x, t.y, 0.5 + (flies(t) ? this.air(t.x, t.y) : 0)), items });
     }
   }
@@ -3480,8 +3483,8 @@ export class Effects {
     if (p) this.ground(p.items);
     // Unforeseen (a defence that waited for a foe to come in reach): its damage is dealt, so the volley is quick.
     for (const f of this.flying(() => this.shot(s, world))) [f.age, f.flight] = [0, Math.min(f.flight, 0.12)];
-    const l = s.type === 'branche' ? LUNGES.get(s.id!) : undefined;
-    if (l) l.t = SLAP_HIT - 0.12; // its arm already up
+    const l = s.type === 'branche' || s.type === 'protecteur' ? LUNGES.get(s.id!) : undefined;
+    if (l) l.t = s.type === 'branche' ? SLAP_HIT - 0.12 : SHOT_HIT - 0.05; // its arm already up, its spire already drawn back
   }
 
   /** A unit's shot drawn and heard, its own way. */
@@ -4133,13 +4136,16 @@ export class Effects {
         this.lobs.push({ ammo: 'gifle', from: to.clone(), to: to.clone(), age: 0, flight: SLAP_HIT, arc: 0, chem: false, spill: 0, solid: new Group() });
         return true;
       }
-      case 'protecteur': // a volley of wooden thorns from its boughs, stuck in the foe a moment
+      case 'protecteur': { // its spire drawn back and thrown at its foe (render/branchslap.ts treeShot): a volley of wooden thorns leaves its boughs, stuck in the foe a moment
+        const way = to.clone().sub(from).setY(0).normalize();
+        LUNGES.set(e.id, { x: way.x, z: way.z, t: 0 });
         for (let k = 0; k < 5; k++) {
           const th = new Mesh(this.thornGeo, this.thornMat);
           th.scale.setScalar(1 + Math.random() * 0.4);
-          this.lobs.push({ ammo: 'epine', from: from.clone().add(rnd(0.35)), to: to.clone().add(rnd(0.25)).setY(to.y + Math.random() * 0.3), age: -k * 0.05, flight: Math.max(0.25, dist * 0.06), arc: Math.max(0.3, dist * 0.08), chem: false, spill: 0, solid: th });
+          this.lobs.push({ ammo: 'epine', from: from.clone().add(rnd(0.35)), to: to.clone().add(rnd(0.25)).setY(to.y + Math.random() * 0.3), age: -SHOT_HIT - k * 0.05, flight: Math.max(0.25, dist * 0.06), arc: Math.max(0.3, dist * 0.08), chem: false, spill: 0, solid: th });
         }
         return true;
+      }
       case 'furieux': {
         // A branch reaching down from its trunk into the ground (render/units.ts, with its lean), a liana burrowing under
         // the ground from there to the foe, then winding up round it out of the ground under it, a flier too (the user, 09/12).

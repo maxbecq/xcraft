@@ -1,5 +1,5 @@
 import { BufferGeometry, type Material, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three';
-import { BAKED, BakedBones, type Layer } from './bakedbones';
+import { BAKED, BAKEDS, type Baked, BakedBones, type Layer } from './bakedbones';
 import type { LUNGES } from './effects';
 import { depthFor } from './shadowdepth';
 
@@ -28,6 +28,10 @@ type Slap = { lunge: object; aim: number; rest: number; parts: Part[]; bones: Ba
 const SLAPS = new WeakMap<Object3D, Slap>();
 /** Bones no tree uses now, their pictures kept on the graphics chip for the next slap. */
 const SPARE: BakedBones[] = [];
+const spare = (of: Baked): BakedBones => {
+  const i = SPARE.findIndex((b) => b.baked === of);
+  return i < 0 ? new BakedBones(of) : SPARE.splice(i, 1)[0];
+};
 const GROWING = new WeakMap<Object3D, BakedBones>();
 /** Growing, its creepers show from here on: before, they stood as specks in the air round its arm. */
 const CREEPERS = 0.9;
@@ -91,7 +95,7 @@ export function branchGrow(model: Object3D, p: number): boolean {
   if (!BAKED?.at.construction) return false;
   let bones = GROWING.get(model);
   if (!bones) {
-    bones = SPARE.pop() ?? new BakedBones(BAKED);
+    bones = spare(BAKED);
     GROWING.set(model, bones);
     skin(model, bones);
   }
@@ -120,6 +124,11 @@ export function slapReady(model: Object3D): void {
   branchSlap(model, 0, new Map([[0, { x: 1, z: 0, t: 0 }]]), 0);
 }
 
+/** The warm-up's: `model`, a planted Protecteur, as while it shoots, at rest, until slapEnd. */
+export function shotReady(model: Object3D): void {
+  treeShot(model, 0, new Map([[0, { x: 0, z: 1, t: 0 }]]), 0);
+}
+
 /** Every frame: the slap `lunge` asks for (effects.ts LUNGES), `model` the planted tree. */
 export function branchSlap(model: Object3D, id: number, lunges: typeof LUNGES, dt: number): void {
   const l = lunges.get(id);
@@ -127,7 +136,7 @@ export function branchSlap(model: Object3D, id: number, lunges: typeof LUNGES, d
   let s = SLAPS.get(model);
   if (!l || l.t > SLAP_END) return slapEnd(model);
   if (s?.lunge !== l) {
-    const bones = s?.bones ?? SPARE.pop() ?? (BAKED && new BakedBones(BAKED));
+    const bones = s?.bones ?? (BAKED && spare(BAKED));
     const parts = s?.parts ?? (bones ? skin(model, bones) : []);
     if (!bones || !parts.length) return;
     // the way to its foe in its own frame
@@ -144,4 +153,30 @@ export function branchSlap(model: Object3D, id: number, lunges: typeof LUNGES, d
   const layers: Layer[] = [['claque', s.at, k]];
   if (k < 1) layers.push(['claque', s.from!.at, 1 - k]);
   s.bones.play(layers, k < 1 ? MathUtils.lerp(s.from!.turn, s.turn, k) : s.turn, k < 1 ? MathUtils.lerp(s.from!.whole, s.whole, k) : s.whole);
+}
+
+/** When the planted Protecteur's thorns leave its boughs (s from the start of its gesture; `coup` in protecteur-clips.bin). */
+export const SHOT_HIT = 0.74;
+
+/**
+ * Every frame: the planted Yggdrasill protecteur's volley (589, the user 30/12 « OK » on its film): its spire drawn back,
+ * its tiers closing, then thrown at its foe, the tiers flung open as the thorns leave (effects.ts, LUNGES; `k` the pace
+ * the volley was set to, to land on the blow's tick). Made in Blender on a foe in front; for one elsewhere the same
+ * gesture turned about the trunk, no root moved. Drawn skinned for that time only, as the Branche's slap.
+ */
+export function treeShot(model: Object3D, id: number, lunges: typeof LUNGES, dt: number): void {
+  const baked = BAKEDS.protecteur, times = baked?.at.tir?.t, l = lunges.get(id);
+  const at = l ? (l.t += dt) / (l.k ?? 1) : 0;
+  if (l && (!times || at > times[times.length - 1])) lunges.delete(id);
+  let s = SLAPS.get(model);
+  if (!l || !baked || !times || at > times[times.length - 1]) return slapEnd(model);
+  if (s?.lunge !== l) {
+    const bones = s?.bones ?? spare(baked);
+    const parts = s?.parts ?? skin(model, bones);
+    if (!parts.length) return;
+    const { x, z } = V.set(l.x, 0, l.z).applyQuaternion(parts[0].mesh.parent!.getWorldQuaternion(Q).invert());
+    SLAPS.set(model, (s = { lunge: l, aim: Math.atan2(x, z), rest: 0, parts, bones, at: 0, turn: 0, whole: 0, since: 0 }));
+  }
+  s.at = at;
+  s.bones.play([['tir', at, 1]], 0, 0, s.aim);
 }

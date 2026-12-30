@@ -4,9 +4,10 @@ import { type Bone, BufferAttribute, type BufferGeometry, DataTexture, FloatType
  * The Branche d'Yggdrasill's movements (589), made in Blender on its full model and approved there: here the same model,
  * lighter, on bones whose matrices were worked out from them (sources-3d/branche-d-2812/jeu/squelette.py), picture by
  * picture, and played as they are. At rest its shape is the planted tree; `branche-clips.bin` holds, for each movement,
- * each bone's turn and place.
+ * each bone's turn and place. The Yggdrasill protecteur of 589 likewise (sources-3d/protecteur-a-3012/jeu), its own file.
  */
-export type Clip = 'marche' | 'deracinement' | 'enracinement' | 'claque' | 'construction';
+export type Clip = 'marche' | 'deracinement' | 'enracinement' | 'claque' | 'construction' | 'tir';
+export type Tree = 'branche' | 'protecteur';
 interface Head {
   os: number;
   /** ground covered in one cycle of its walk, tiles */
@@ -23,14 +24,20 @@ interface Head {
   haut?: number[];
   /** where its creepers' points stand at rest: they come out last as it grows (branchslap.ts) */
   tard?: [number, number, number][];
+  /** the Protecteur's volley: when its thorns leave (s in `tir`) */
+  coup?: number;
+  /** of the Branche's earth, what each of its roots throws (rootdive.ts) */
+  terre?: number;
 }
 export interface Baked extends Head {
   centre: Float32Array;
   data: Int16Array;
   at: Partial<Record<Clip, { first: number; t: number[] }>>;
 }
-/** The movements, once loaded with the model. */
+/** The Branche's movements, once loaded with the model. */
 export let BAKED: Baked | undefined;
+/** Each tree's. */
+export const BAKEDS: Partial<Record<Tree, Baked>> = {};
 
 export function readBaked(buffer: ArrayBuffer): Baked {
   const n = new Uint32Array(buffer, 0, 1)[0];
@@ -41,11 +48,12 @@ export function readBaked(buffer: ArrayBuffer): Baked {
   return { ...head, at, centre: new Float32Array(buffer, 4 + n, head.os * 3), data: new Int16Array(buffer, 4 + n + head.os * 12, first * head.os * 12) };
 }
 
-export async function loadBaked(): Promise<void> {
-  if (BAKED) return;
-  const res = await fetch(`${import.meta.env.BASE_URL}models/branche-clips.bin`);
-  if (!res.ok) throw new Error(`branche-clips.bin: ${res.status}`);
-  BAKED = readBaked(await res.arrayBuffer());
+export async function loadBaked(tree: Tree = 'branche'): Promise<void> {
+  if (BAKEDS[tree]) return;
+  const res = await fetch(`${import.meta.env.BASE_URL}models/${tree}-clips.bin`);
+  if (!res.ok) throw new Error(`${tree}-clips.bin: ${res.status}`);
+  BAKEDS[tree] = readBaked(await res.arrayBuffer());
+  if (tree === 'branche') BAKED = BAKEDS[tree];
 }
 
 /** One movement at `t` (s; the walk: its phase, 0 to 1, going round), counting for `w`. */
@@ -91,8 +99,10 @@ export class BakedBones extends Skeleton {
     const c = this.baked.at.deracinement!;
     this.play([['deracinement', c.t[c.t.length - 1], 1]]);
   }
-  /** `aim`: its trunk twisted that much more (rad), from its foot up, on its still roots; `whole`: the tree turned with its roots. */
-  play(layers: Layer[], aim = 0, whole = 0): void {
+  /** `aim`: its trunk twisted that much more (rad), from its foot up, on its still roots; `whole`: the tree turned with its roots;
+   * `about`: the movement itself turned that much about the trunk, the tree at rest where it stands (the Protecteur's volley,
+   * made on a foe in front: thrown at one elsewhere, no root moved). */
+  play(layers: Layer[], aim = 0, whole = 0, about = 0): void {
     const { data, centre, os, at, haut } = this.baked, { m, sum } = this;
     const reads: [number, number][] = [];
     for (const [clip, t, w] of layers) {
@@ -125,6 +135,7 @@ export class BakedBones extends Skeleton {
       for (let k = 0; k < 3; k++) (m[o + k * 4] = sum[k * 3]), (m[o + k * 4 + 1] = sum[k * 3 + 1]), (m[o + k * 4 + 2] = sum[k * 3 + 2]);
       for (let k = 0; k < 3; k++) m[o + 12 + k] = sum[9 + k] - sum[k] * x - sum[3 + k] * y - sum[6 + k] * z;
       m[o + 15] = 1;
+      if (about) turnAbout(m, o, Math.cos(about), Math.sin(about));
     }
     this.boneTexture!.needsUpdate = true;
   }
@@ -141,9 +152,23 @@ export class BakedBones extends Skeleton {
   }
 }
 
+/** The matrix at `o` (column-major, as three's), M, made R M R⁻¹: R a turn about the vertical, of cosine `c` and sine `s`. */
+export function turnAbout(m: Float32Array, o: number, c: number, s: number): void {
+  for (let r = 0; r < 3; r++) {
+    // M R⁻¹: its columns x and z
+    const u = m[o + r], v = m[o + 8 + r];
+    m[o + r] = u * c + v * s, m[o + 8 + r] = v * c - u * s;
+  }
+  for (let k = 0; k < 16; k += 4) {
+    // R (M R⁻¹): its rows x and z
+    const u = m[o + k], v = m[o + k + 2];
+    m[o + k] = u * c + v * s, m[o + k + 2] = v * c - u * s;
+  }
+}
+
 /** The walking tree's template out of its planted shape: its meshes skinned, their bounds as wide as its movements. */
-export function bakedTemplate(scene: Group): void {
-  const bones = new BakedBones(BAKED!);
+export function bakedTemplate(scene: Group, tree: Tree = 'branche'): void {
+  const bones = new BakedBones(BAKEDS[tree]!);
   const meshes: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && o.geometry.getAttribute('skinIndex') && meshes.push(o));
   for (const o of meshes) {

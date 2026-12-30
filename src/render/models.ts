@@ -1,6 +1,6 @@
 import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
-import { blenderLeaves, ownLeaves, plantedLeaves, runeRing } from './leaves';
+import { blenderLeaves, ownLeaves, plantedLeaves } from './leaves';
 import { oneLayer } from './onelayer';
 import { gaiaDress } from './gaia';
 import { hammerAura, hammerHead } from './thorhammer';
@@ -2424,17 +2424,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'modrelais') liftBeam(gltf.scene);
           // after fableLights, which would light its leaves
           // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)
-          // (and the planted Protecteur of 589, option A: its own tiers of leaves, its four rune stones in its mesh)
-          if (type === 'protecteur') ownLeaves(gltf.scene, 'branche_feuilles');
-          else if (YGG.includes(type) && !type.startsWith('branche')) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
-          else if (type.startsWith('branche')) {
-            ownLeaves(gltf.scene, 'branche_feuilles'); // they grow with the tree (grow.ts)
-            await loadBaked();
-            bakedTemplate(gltf.scene);
+          // (and the Protecteur of 589, option A: its own tiers of leaves, its four rune stones in its mesh; on bones as the Branche)
+          if (YGG.includes(type) && type.startsWith('furieux')) plantedLeaves(gltf.scene, 'ember');
+          else if (YGG.includes(type)) {
+            const tree = type.startsWith('branche') ? 'branche' : 'protecteur';
+            ownLeaves(gltf.scene, 'branche_feuilles'); // the Branche's grow with the tree (grow.ts)
+            await loadBaked(tree);
+            bakedTemplate(gltf.scene, tree);
           }
           if (type.startsWith('furieux')) furieuxEyes(gltf.scene);
-          // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
-          if (type === 'protecteurmob') runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
           if (type === 'thor') hammerHead(gltf.scene);
           if (type === 'apollon') gltf.scene.traverse((o) => o instanceof Mesh && (o.material as Material).name === 'bouclier' && sunShield(o));
@@ -2601,9 +2599,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
 
 /**
  * Buildings drawn as their walking unit's model, its roots struck in the ground, its shape at rest (bakedbones.ts): the planted
- * Branche, so taking root and pulling up keep one model, one pose, one place (the user 23/12 chose it).
+ * Branche, so taking root and pulling up keep one model, one pose, one place (the user 23/12 chose it); the Yggdrasill
+ * protecteur of 589 as well.
  */
-const ROOTED: Record<string, string> = { branche: 'branchemob' };
+const ROOTED: Record<string, string> = { branche: 'branchemob', protecteur: 'protecteurmob' };
 
 /** Models that are another's, whole, with parts of their own: their file has those parts alone. The Caserne volante is the
  * Caserne under its rotors (tools/meshy/casernerotors.py): its walls blurred and its vat went out as it took its place (the user 26/12). */
@@ -3287,8 +3286,9 @@ const SOBER: Record<string, Sober> = {
   // the walking one's (the vigie 23/12: the wood and hands lightened as the planted tree took the walker's place)
   branche: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.75, 0.8] } },
   branchemob: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.82, 0.9], branche_feuilles: [0.75, 0.8] } },
-  // the planted Protecteur of 589, the Branche's make: toned as the planted Branche
+  // the Protecteur of 589, the Branche's make: toned as the Branche, planted and walking
   protecteur: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.75, 0.8] } },
+  protecteurmob: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.82, 0.9], branche_feuilles: [0.75, 0.8] } },
   // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
   fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
@@ -3621,7 +3621,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
   if (templateClips.has(type)) g.userData.clips = templateClips.get(type);
   // The Dieux (godrig): a skeleton of its own, its bones cloned out of the scene as the template's.
   rigCopy(t, g);
-  if (type === 'branchemob') bakedCopy(g);
+  if (type === 'branchemob' || type === 'protecteurmob') bakedCopy(g);
   // Z machines (rigidSkin): the copy's skins follow the copy's nodes (the skins come last in the traversal).
   if (t.userData.rigid) {
     const nodes: Object3D[] = [];

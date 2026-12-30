@@ -4,7 +4,7 @@ import type { CameraRig } from '../camera';
 import { type BuildingDef, type Cost, DEFS, KIT } from '../data';
 import { FP, ticks } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
-import { slapEnd, slapReady } from './branchslap';
+import { shotReady, slapEnd, slapReady } from './branchslap';
 import { type Effects, spellSamples } from './effects';
 import { restoreHolo, setHolo } from './holo';
 import { type Pixels, readPixels, sendPixels, stopReading } from './pixels';
@@ -573,9 +573,11 @@ const PASSES: ((c: PassContext) => void)[] = [
   // Every planted Branche as while it slaps (branchslap.ts), drawn skinned: its picture's, shadow's and normals' programs.
   // Its walking form's are the same, but it may not be readied yet at the first blow.
   ({ m, scene, shapes }) => {
-    const trees = shapes.modelsOf('branche');
+    // (and every planted Protecteur as while it shoots)
+    const slappers = shapes.modelsOf('branche'), shooters = shapes.modelsOf('protecteur'), trees = [...slappers, ...shooters];
     if (!trees.length) return;
-    trees.forEach(slapReady);
+    slappers.forEach(slapReady);
+    shooters.forEach(shotReady);
     try {
       m.renderer.shadowMap.needsUpdate = true;
       m.renderer.render(scene, m.rig.camera);

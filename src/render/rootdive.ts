@@ -194,7 +194,8 @@ export function diveStart(root: Object3D, walker: Object3D, bones: BakedBones, p
   const holes = trous.map(into);
   const ways = trous.map((h, i) => into([h[0] + sens[i][0], 0, h[2] + sens[i][2]]).sub(holes[i]).normalize());
   const reach = Math.max(0.3, ...holes.map((h) => Math.hypot(h.x, h.z)));
-  const per = CRUST + (down ? CLODS_DOWN : CLODS);
+  // (the Protecteur's claws throw less than the Branche's roots drawn out of their bed: `terre`)
+  const per = CRUST + Math.ceil((down ? CLODS_DOWN : CLODS) * (bones.baked.terre ?? 1));
   const cloud = down ? PUFFS_DOWN : PUFFS;
   const grains = new InstancedMesh(GRAIN, GRAIN_MAT, holes.length * per);
   grains.frustumCulled = false;

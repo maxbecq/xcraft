@@ -2,12 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, type SkinnedMesh, Vector3 } from 'three';
 import { beforeAll, expect, it, vi } from 'vitest';
-import { BAKED, type BakedBones, loadBaked } from './bakedbones';
-import { branchGrow, branchGrown, branchSlap, SLAP_END, SLAP_HIT } from './branchslap';
+import { BAKED, BAKEDS, type BakedBones, loadBaked } from './bakedbones';
+import { branchGrow, branchGrown, branchSlap, SHOT_HIT, SLAP_END, SLAP_HIT, treeShot } from './branchslap';
 
 beforeAll(async () => {
-  vi.stubGlobal('fetch', async () => new Response(new Uint8Array(readFileSync('public/models/branche-clips.bin'))));
+  vi.stubGlobal('fetch', async (url: string) => new Response(new Uint8Array(readFileSync(`public/models/${url.split('/').pop()}`))));
   await loadBaked();
+  await loadBaked('protecteur');
   vi.unstubAllGlobals();
 });
 const tree = () => {
@@ -89,4 +90,30 @@ it.each([[0, -1], [0.45, -0.9], [-0.45, -0.9]])('turns on its roots for a foe be
   }
   expect(far).toBeGreaterThan(0.2);
   expect(last.distanceTo(still)).toBeLessThan(0.02);
+});
+
+/** The Protecteur's bones: where the bone `i`'s middle is drawn, and its highest bone, the spire's top. */
+const spot = (mesh: SkinnedMesh, i: number) => new Vector3().fromArray(BAKEDS.protecteur!.centre, i * 3).applyMatrix4((mesh.skeleton as BakedBones).bones[i].matrixWorld);
+const top = () => [...Array(BAKEDS.protecteur!.os).keys()].reduce((a, b) => (BAKEDS.protecteur!.centre[b * 3 + 1] > BAKEDS.protecteur!.centre[a * 3 + 1] ? b : a));
+
+it('throws its thorns when its file says its spire is thrown', () => expect(BAKEDS.protecteur!.coup).toBe(SHOT_HIT));
+
+it.each([[0, 1], [1, 0], [-1, 0], [0.7, -0.7]])('the Protecteur draws its spire back from its foe, then throws it at it, its roots still (foe %d, %d)', (x, z) => {
+  const { mesh, model } = tree(), lunges = new Map([[7, { x, z, t: 0 }]]), b = BAKEDS.protecteur!, i = top(), rest = new Vector3().fromArray(b.centre, i * 3);
+  const towards = () => spot(mesh, i).sub(rest).dot(new Vector3(x, 0, z).normalize());
+  treeShot(model, 7, lunges, 0.46);
+  expect(towards()).toBeLessThan(-0.2);
+  treeShot(model, 7, lunges, SHOT_HIT + 0.14 - 0.46);
+  expect(towards()).toBeGreaterThan(0.4);
+  expect(Math.abs(spot(mesh, i).sub(rest).dot(new Vector3(z, 0, -x).normalize()))).toBeLessThan(0.05);
+  for (let k = 0; k < b.os; k++) if (b.centre[k * 3 + 1] < 0.15) expect(spot(mesh, k).distanceTo(new Vector3().fromArray(b.centre, k * 3))).toBeLessThan(0.06);
+});
+
+it('the Protecteur throws at the pace its volley was set to, then is the shared still tree again', () => {
+  const { mesh, model } = tree(), lunges = new Map([[7, { x: 0, z: 1, t: 0, k: 0.9 }]]), i = top(), rest = new Vector3().fromArray(BAKEDS.protecteur!.centre, i * 3);
+  treeShot(model, 7, lunges, (SHOT_HIT + 0.14) * 0.9);
+  expect(spot(mesh, i).z - rest.z).toBeGreaterThan(0.4);
+  treeShot(model, 7, lunges, 2);
+  expect(mesh.isSkinnedMesh).toBe(false);
+  expect(lunges.size).toBe(0);
 });
