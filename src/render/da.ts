@@ -36,8 +36,8 @@ export function daBiome(b: Biome): Biome {
   if (b.id === 'volcan')
     return {
       ...b,
-      sun: { color: 0xa8c0ff, intensity: 2.6 },
-      sky: { color: 0x3a56a8, ground: 0x5a2812, intensity: 1.4 },
+      sun: { color: 0xa8c0ff, intensity: 3.8 },
+      sky: { color: 0x3a56a8, ground: 0x5a2812, intensity: 1.05 },
       sunFrom: [-30, 26, 18],
       exposure: 1.25,
       warmShadows: 0,
@@ -51,11 +51,13 @@ let patched = false;
 /**
  * Every lit material at once, through three's own shader chunks (before any material compiles): matte, hardly any
  * metal shine; and out of the direct light a surface shows its picture blurred to a quiet mass (a high mip of it),
- * its details coming in with the light.
+ * its details coming in with the light. `night`: the volcano's night.
  */
-export function daShaders(): void {
+export function daShaders(night = false): void {
   if (!DA || patched) return;
   patched = true;
+  // By night the volcano's near-black basalt is lifted to a blue one can read (« deep blue but never black »).
+  if (night) ShaderChunk.roughnessmap_fragment += '\n#ifdef DA_SCENERY\n  diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.72)) * 1.3;\n#endif\n';
   ShaderChunk.roughnessmap_fragment += '\nroughnessFactor = max(roughnessFactor, 0.78);\n';
   ShaderChunk.metalnessmap_fragment += '\nmetalnessFactor *= 0.3;\n';
   // The models (all but the scenery, which the fog of war marks: terrain.ts fogMaterial): their paint faded and worn,
@@ -103,7 +105,7 @@ export function daPass(): ShaderPass {
         vec4 c = texture2D(tDiffuse, vUv);
         float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
         float lit = smoothstep(0.02, 0.3, l);
-        c.rgb = mix(vec3(l), c.rgb, mix(0.92, 1.12, lit));
+        c.rgb = mix(vec3(l), c.rgb, mix(0.92, 1.03, lit));
         c.rgb *= mix(vec3(0.84, 0.92, 1.16), vec3(1.05, 1.0, 0.92), lit);
         c.rgb += vec3(0.006, 0.008, 0.014) * (1.0 - lit) * smoothstep(0.0, 0.01, l); // the dark past the map's edge stays black
         vec2 v = vUv - 0.5;
