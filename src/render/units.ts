@@ -8914,6 +8914,7 @@ function extensionParts(model: Object3D): View['extParts'] {
     parent.add(pivot);
     pivot.updateWorldMatrix(true, false);
     pivot.attach(o);
+    o.visible = true; // an addition hidden in its file's model (models.ts ADDONS): its pivot shows it from here on
     // The beam is the Miniportail's: it alone floats; the Cuve génétique and the Laboratoire stand on the building.
     // Its rings (`anneau_*`, the Laboratoire's) float over it, each from its own height.
     const rings = o.children.filter((c) => c.name.startsWith('anneau_')).map((c) => ({ o: c, y: c.position.y }));

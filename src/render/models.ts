@@ -756,6 +756,10 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
 const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux'];
+/** Additions modelled apart and hung on a building's model, each a file and the node it becomes, hidden until the map
+ * shows it (units.ts): the Tour's Observatoire once that Tour has researched it (`ext_<research>`, as the Isdaris'
+ * extensions). */
+const ADDONS: Record<string, [file: string, node: string][]> = { tour: [['tour-observatoire', 'ext_observation']] };
 /** Whose dress a type wears when not its own: the Hauts Fourneaux keep the Métallurgie's energy tube, gear and copper balls. */
 const DRESS_OF: Record<string, string> = { hautsfourneaux: 'metallurgie' };
 /** Turn (radians) to face +Z, for static Meshy models that came out facing another way. The Bourdon's bow, its gun in it, is
@@ -2408,6 +2412,24 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               gltf.scene.add(dress);
             } catch {
               // not built yet: the bare Meshy model
+            }
+          }
+          for (const [file, node] of ADDONS[type] ?? []) {
+            try {
+              const added = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`)).scene;
+              added.name = node;
+              added.visible = false;
+              // Its painted material under the Humans' skin, as the building's own; its jets the building's lit cyan, as it
+              // is in the file (before grandDome animates the door's).
+              const lit = (gltf.scene.getObjectByName('fx_cyan_porte') as Mesh | undefined)?.material as MeshStandardMaterial | undefined;
+              added.traverse((o) => {
+                if (!(o instanceof Mesh)) return;
+                if (o.material.name === 'ajout') humanSkin(o.material as MeshStandardMaterial);
+                if (o.material.name === 'cyan' && lit) (o.material = lit.clone()), (o.userData.noShadow = true);
+              });
+              gltf.scene.add(added);
+            } catch {
+              // not built yet: the building without it
             }
           }
           if (PLANTED.has(type)) plantedFoot(gltf.scene);
