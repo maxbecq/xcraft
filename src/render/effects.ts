@@ -70,10 +70,6 @@ const MAX_ICE = 120;
 /** The Esprits' light on the ground, one a spirit. */
 const MAX_POOLS = 160;
 const POOL_ALPHA = 0.45;
-/** Preview only: ?fx=avant shows the old shots and no marks, ?fx=a|b the other mark styles, ?fx=aucun no badges (c,
- * badges, is the one kept for the spells with no look of their own yet). */
-const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
-export const FX_STYLE = PARAMS.get('fx') || 'c';
 /** Who holds a unit where it stands, by its id, as the effects saw it cast (render only): a Napalm burns, an Impulsion
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
 /** The three fires of a damaged Humains building, by its share of life (the user 27/12: « Un feu plus intense pour la fin
@@ -412,9 +408,8 @@ const ATHENA_IMPACT = 0.22 * 0.6;
 /** Human blows at arm's length with their own matter where they land (Effects.matterBlow). */
 const HUMAN_BLOWS = new Set(['serf', 'cadavre', 'legionnaire', 'allosaure', 'ankylosaure']);
 const SHOT_COLORS: Record<string, number> = { humains: 0xffa040, isdaris: 0x5ae0ff, z: 0x8cff5a, dieux: 0xffe28a };
-/** The Lance-flammes' cooldown (seconds, a shot keeps its jet going that long), and the flame sprites it throws a second. */
+/** The Lance-flammes' cooldown (seconds, a shot keeps its jet going that long). */
 const FLAME_COOLDOWN = BALANCE.weapons.flammes.cooldown;
-const FLAME_RATE = 220;
 const BUILDING_SIZES: Record<string, number> = { conseil: 5, grandconseil: 5, caserne: 3, grenier: 2, mine: 3 };
 
 /** Soft round sprite textures, drawn once. */
@@ -951,7 +946,7 @@ export class Effects {
   foeAt: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
    * keeps it going), `spill` the particles owed between frames. */
-  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean; painted?: boolean; reach?: number }>();
+  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean; reach?: number }>();
 
   /** Sprites go to `fx` (drawn after ambient occlusion); debris, which casts shadows, to the main scene. */
   /** Concentrations énergétiques standing, and which of them are in sight (as `collect` last saw it). */
@@ -3457,28 +3452,26 @@ export class Effects {
       let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? this.air(s.x2, s.y2) : 0));
       const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
       let long: number | undefined;
-      if (FX_STYLE !== 'avant') {
-        // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line):
-        // its weapon's at its socle's level, longer on an Octopode than the Lance-flammes' own.
-        const reach = shooter.radius / FP + (world.weapon(shooter)?.range ?? BALANCE.weapons.flammes.range);
-        const flat = to.clone().sub(from).setY(0);
-        const p = from.clone().addScaledVector(flat.normalize(), reach);
-        // straight on from the nozzle through the target, down to the ground
-        const nozzle = this.muzzle(s.id!);
-        const flatTo = (q: Vector3) => Math.hypot(q.x - nozzle!.x, q.z - nozzle!.z);
-        if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
-        // (as far as what it was shot at, a big building's middle, but no further as that runs off: Effects.flameEnd)
-        else to = this.flameEnd(nozzle, to, (long = Math.max(flatTo(p), flatTo(to))));
-      }
+      // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line):
+      // its weapon's at its socle's level, longer on an Octopode than the Lance-flammes' own.
+      const reach = shooter.radius / FP + (world.weapon(shooter)?.range ?? BALANCE.weapons.flammes.range);
+      const flat = to.clone().sub(from).setY(0);
+      const p = from.clone().addScaledVector(flat.normalize(), reach);
+      // straight on from the nozzle through the target, down to the ground
+      const nozzle = this.muzzle(s.id!);
+      const flatTo = (q: Vector3) => Math.hypot(q.x - nozzle!.x, q.z - nozzle!.z);
+      if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
+      // (as far as what it was shot at, a big building's middle, but no further as that runs off: Effects.flameEnd)
+      else to = this.flameEnd(nozzle, to, (long = Math.max(flatTo(p), flatTo(to))));
       // Provisional: its zone round the target (Adrien 27/12), a plain ring on the ground.
       const burst = world.weapon(shooter)?.burst;
       if (burst) this.ring(this.at(s.x2, s.y2, 0.08), 0xff8a30, burst, 0.4);
-      const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, painted: FX_STYLE !== 'avant' };
+      const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0 };
       [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
       this.jets.set(s.id!, jet);
       return;
     }
-    if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && s.kind !== 'melee' && FX_STYLE !== 'avant') this.shotAhead(s, world);
+    if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && s.kind !== 'melee') this.shotAhead(s, world);
     else this.shot(s, world, seen);
   }
 
@@ -3487,7 +3480,6 @@ export class Effects {
     const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0));
     const dir = to.clone().sub(from);
     const dist = dir.length();
-    if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);
     if (s.beamSweep !== undefined) {
       const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
       const live = this.liveGun(s, muzzle);
@@ -3553,11 +3545,11 @@ export class Effects {
     const aboard = s.id !== undefined && !!world?.entities.get(s.id)?.inside;
     if (ammo && this.munition(ammo, s, (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
     const z = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'z' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
-    const isd = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
+    const isd = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
     if (isd && this.isShot(s.type!, s, from, to, world)) return;
-    const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
+    const god = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to, world)) return;
-    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit === 'accumulateur' ? 'arc' : z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
+    if (z && this.zShot(z.kit === 'accumulateur' ? 'arc' : z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
     if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
@@ -5355,22 +5347,6 @@ export class Effects {
     }
   }
 
-  /** Proposal stage only: the shots as they were, for the before pictures. */
-  private oldShot(kind: string, from: Vector3, to: Vector3, dir: Vector3): void {
-    if (kind === 'heal') {
-      for (let i = 0; i < 4; i++) this.spawn(this.tex.glow, 0x7dff9a, to.clone().add(rnd(0.25)), new Vector3(0, 0.8 + Math.random() * 0.5, 0), 0.6, 0.12, 0.02, 0.9, 0, true);
-      return;
-    }
-    if (kind === 'melee') {
-      for (let i = 0; i < 7; i++) this.spawn(this.tex.glow, 0xffd27a, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.25, 0.08, 0.02, 1, 9, true);
-      return;
-    }
-    const muzzle = from.clone().addScaledVector(dir.clone().normalize(), 0.35);
-    this.spawn(this.tex.glow, 0xbfff8a, muzzle, new Vector3(), 0.07, 0.35, 0.15, 1, 0, true);
-    this.spawn(this.tex.glow, 0x9cff6a, from.clone(), dir.clone().divideScalar(0.09), 0.09, 0.16, 0.16, 1, 0, true);
-    this.spawn(this.tex.glow, 0xeaffb0, to.clone(), new Vector3(), 0.12, 0.15, 0.3, 0.9, 0, true);
-  }
-
   /**
    * Rotor downwash on the ground under a Caserne volante taking off or landing: dust of the ground's own colour blown
    * out in a ring from under it; `k` (0..1) how hard, by how near the ground it hangs.
@@ -5623,39 +5599,6 @@ export class Effects {
   }
 
   /**
-   * One frame of a Lance-flammes' jet: a cone of flame from its nozzle to its target (white-yellow core, orange body,
-   * red tips, widening as they go), a flickering glow at the nozzle, a little dark smoke rising where it lands. Its
-   * sprites share the flame and glow textures of the fires, so no new shader.
-   */
-  private flameJet(jet: { id: number; from: Vector3; to: Vector3; spill: number }, dt: number): void {
-    const from = this.muzzle(jet.id) ?? jet.from;
-    const dir = jet.to.clone().sub(from);
-    const reach = Math.max(0.3, dir.length());
-    dir.divideScalar(reach);
-    const life = 0.35;
-    const speed = reach / life;
-    // Many at once share a budget: the flames thin out rather than overflow the particle pool.
-    jet.spill += dt * FLAME_RATE * Math.min(1, 6 / this.jets.size);
-    for (; jet.spill >= 1; jet.spill--) {
-      // Born anywhere along the jet, as if already that far on its way: a continuous cone, not puffs from the nozzle.
-      const u = Math.random();
-      const at = from.clone().addScaledVector(dir, u * reach * 0.95).add(rnd(0.02 + 0.1 * u * reach));
-      const v = dir.clone().multiplyScalar(speed).add(rnd(speed * 0.08));
-      const left = life * (1 - u) + 0.06;
-      const w = 0.12 + 0.3 * u * Math.min(reach, 2);
-      const f = Math.random();
-      // The hot core near the nozzle, the body orange, red at the tips.
-      const color = u < 0.3 && f < 0.6 ? 0xfff0b0 : u < 0.75 ? (f < 0.5 ? 0xffb030 : 0xff7a14) : f < 0.5 ? 0xff6010 : 0xd83a10;
-      this.spawn(f < 0.5 ? this.tex.glow : this.tex.flame, color, at, v, left, w, w * 1.4, 0.9, -0.6, true);
-    }
-    if (Math.random() < dt * 30) this.spawn(this.tex.glow, 0xff9a30, from.clone(), new Vector3(), 0.08, 0.3, 0.45, 1, 0, true);
-    if (Math.random() < dt * 20) this.spawn(this.tex.glow, 0xff6a10, jet.to.clone().add(rnd(0.15)), new Vector3(0, 0.5, 0), 0.15, 0.3, 0.6, 0.8, 0, true);
-    if (Math.random() < dt * 5) {
-      this.spawn(this.tex.smoke, 0x2c2622, jet.to.clone().add(rnd(0.2)), rnd(0.2).setY(0.7 + Math.random() * 0.4), 1.2, 0.2, 0.7, 0.5, -0.1, false);
-    }
-  }
-
-  /**
    * One frame of a Z Lance-flammes' jet: the burning buildings' painted flames run down it (render/zshots.ts), tongues
    * and dark smoke rise off its end, embers fly on past it, its light flickers on the ground and its foe.
    */
@@ -5870,8 +5813,7 @@ export class Effects {
       if (nozzle && aim) jet.to = this.flameEnd(nozzle, aim, jet.reach!);
       if (jet.left <= 0) this.jets.delete(jet.id);
       else if (jet.breath) this.breath(jet, dt);
-      else if (jet.painted) this.paintedJet(jet, dt);
-      else this.flameJet(jet, dt);
+      else this.paintedJet(jet, dt);
     }
     if (this.eye) {
       this.particles.update(dt, this.eye);

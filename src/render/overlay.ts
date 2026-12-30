@@ -4,7 +4,6 @@ import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type Order, type World, soars } from '../sim/world';
 import { stoppedOffCreep } from '../sim/buildings';
-import { FX_STYLE } from './effects';
 import { marksOf } from './marks';
 import { ringRadius } from './units';
 import { GLYPHS, Z_GLYPHS } from '../game/glyphs';
@@ -209,7 +208,7 @@ export class Overlay {
     ctx.clearRect(0, 0, w, h);
     this.right.setFromMatrixColumn(camera.matrixWorld, 0); // the screen's horizontal, in the world
     this.back.setFromMatrixColumn(camera.matrixWorld, 2).negate().setY(0).normalize();
-    if (FX_STYLE === 'c') this.badges(world, camera, sees, alpha, w, h);
+    this.badges(world, camera, sees, alpha, w, h);
     let slots: Set<number> | undefined; // the buildings holding a materialisation slot, looked for once a frame at most
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || !e.maxHp || e.inside) continue;

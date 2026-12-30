@@ -72,9 +72,8 @@ const MAX_SHELLS = 300;
 const PER_UNIT = 3;
 
 /**
- * Lasting effects, shown while they last: a coloured ring on the ground under the unit (style a and c), a sheath of
- * light round it (style b), and a circle at the reach of a zone (every style). Two instanced meshes, two draw calls
- * whatever the number. Render only: it reads the world, never changes it.
+ * Lasting effects, shown while they last: a coloured ring on the ground under the unit, a shell round what a Canon IEM
+ * holds, and a circle at the reach of a zone. Two instanced meshes, two draw calls whatever the number. Render only: it reads the world, never changes it.
  */
 export class Marks {
   private readonly rings: InstancedMesh;
@@ -89,7 +88,7 @@ export class Marks {
   private readonly c = new Color();
   private readonly time = { value: 0 };
 
-  constructor(scene: Scene, private readonly map: GameMap, private readonly style: string) {
+  constructor(scene: Scene, private readonly map: GameMap) {
     const flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.ringLook = new InstancedBufferAttribute(new Float32Array(MAX_RINGS * 4), 4).setUsage(DynamicDrawUsage);
     this.ringShape = new InstancedBufferAttribute(new Float32Array(MAX_RINGS * 4), 4).setUsage(DynamicDrawUsage);
@@ -291,7 +290,6 @@ export class Marks {
   /** Lays out this frame's marks: units' (those seen) and zones'. */
   update(world: World, sees: (e: Entity) => boolean, seen: (x: number, y: number) => boolean, alpha: number, dt: number): void {
     this.time.value += dt;
-    if (this.style === 'avant' || this.style === 'aucun') return;
     let rings = 0;
     let shells = 0;
     const ring = (x: number, y: number, z: number, r: number, color: number, a: number, edge: number, fill: number, dashes: number, phase: number) => {
@@ -348,25 +346,12 @@ export class Marks {
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
       const ground = heightAt(this.map, x, z);
-      const y = ground + (soars(e) ? airLift(this.map, x, z) : 0);
       const size = e.def.kind === 'building' ? (e.def as { size: number }).size * 0.6 : e.radius / FP;
       const phase = (e.id % 17) / 17;
       for (const [i, mk] of marks.slice(0, PER_UNIT).entries()) {
-        if (this.style === 'b') {
-          if (shells >= MAX_SHELLS) continue;
-          const r = size + 0.12 + i * 0.1;
-          this.m.makeScale(r, 0.9 + size * 0.8, r).setPosition(x, y, z);
-          this.shells.setMatrixAt(shells, this.m);
-          this.c.set(mk.color);
-          this.shellLook.setXYZW(shells, this.c.r, this.c.g, this.c.b, 0.55);
-          shells++;
-          // And a thin ring at its foot, so it reads from straight above too.
-          ring(x, ground + 0.05, z, r, mk.color, 0.9, 0.12, 0, 0, phase);
-        } else {
-          // Rings under the unit, one inside the other; a harmful one dashed, a helpful one whole.
-          const r = size + 0.3 + i * 0.16;
-          ring(x, ground + 0.05 + i * 0.002, z, r, mk.color, this.style === 'c' ? 0.75 : 1.1, 0.22, 0.18, mk.good ? 0 : 6, phase + i * 0.3);
-        }
+        // Rings under the unit, one inside the other; a harmful one dashed, a helpful one whole.
+        const r = size + 0.3 + i * 0.16;
+        ring(x, ground + 0.05 + i * 0.002, z, r, mk.color, 0.75, 0.22, 0.18, mk.good ? 0 : 6, phase + i * 0.3);
       }
     }
     this.rings.count = rings;

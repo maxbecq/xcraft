@@ -14,7 +14,7 @@ import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
 import { Input } from './game/input';
 import { Minimap } from './minimap';
-import { Effects, FX_STYLE } from './render/effects';
+import { Effects } from './render/effects';
 import { Marks } from './render/marks';
 import { Post } from './render/post';
 import { Paving } from './render/paving';
@@ -634,7 +634,7 @@ setFxLite(GFX.particles < 1);
 const overlay = new Overlay(map);
 const orderMarks = new OrderMarks(scene, map);
 orderMarks.runes = factions[PLAYER] === 'dieux'; // its marks in runes, as its selection rings (render/rune-ring.ts)
-const marks = new Marks(scene, map, FX_STYLE);
+const marks = new Marks(scene, map);
 overlay.top = (id, built) => units.top(id, built);
 overlay.shift = (id) => units.barShift(id);
 hud.top = overlay.top;
