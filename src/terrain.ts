@@ -3458,6 +3458,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
       if (up > 3 || pit > 1.2 || bank > 1.2) return 9;
       const side = bed > 0 ? -bed : flank; // (its flank: not a corner of land in the fall's way)
       const corner = turned(by) && by % map.width !== top % map.width && Math.floor(by / map.width) !== Math.floor(top / map.width);
+      if (!corner && side >= 9) return 9; // (no flank found: it does not fall there, not a little under 9)
       if (bed > 0 && turned(by) && !corner && flank > 0.35) return 0.25; // (over the rim of a corner in its way)
       const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (out - a) / (b - a))); return t * t * (3 - 2 * t); };
       // (the corner's flank one waving curve, no long straight line, no hook: the user, 30/12, « La grande ligne droite ne fait pas naturel »)
