@@ -191,7 +191,8 @@ export function buttonsFor(h: Hud): Button[] {
       const d = DEFS[t] as UnitDef;
       const order = units.filter((u) => (u.def as UnitDef).trains?.includes(t)).sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
       const lvl = h.world.entities.get(order[0])?.lvl ?? 1;
-      summons.push({ label: d.name, icon: t, key: d.hotkey, cost: d.cost, seconds: Math.round(d.buildTime / lvl), reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }) });
+      // The Conseil Itinérant has Stop on the Serf's S: its Serf on F.
+      summons.push({ label: d.name, icon: t, key: d.hotkey === 'S' ? 'F' : d.hotkey, cost: d.cost, seconds: Math.round(d.buildTime / lvl), reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }) });
     }
     // Gaïa: her Esprit, one of the most used keys of a start, comes right after the basic commands, before Construire (the user, 13/12).
     if (h.workers().length) list.push(...summons);

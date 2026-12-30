@@ -49,7 +49,7 @@ const FLYERS = Object.keys(DEFS).filter((type) => {
 
 describe('flyers keep a least distance from the ground they shoot at (Adrien 24/12, Q88 B)', () => {
   it('touches these units, and no other', () => {
-    expect(FLYERS.sort()).toEqual(['behemoth', 'chimere', 'coleoptere', 'dragon', 'drake', 'drakegeant', 'elemeau', 'mastodonte', 'plesiosaure', 'walkyrie']);
+    expect(FLYERS.sort()).toEqual(['behemoth', 'chimere', 'coleoptere', 'conseilitinerant', 'dragon', 'drake', 'drakegeant', 'elemeau', 'mastodonte', 'plesiosaure', 'walkyrie']);
   });
 
   it.each(FLYERS)('%s backs off from a foe right below, then shoots, and stays there', (type) => {
