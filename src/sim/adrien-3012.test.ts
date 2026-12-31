@@ -204,6 +204,7 @@ describe("Adrien's mail of 30/12: the Centre T's and the Centre O's researches",
     for (const t of [old, born]) {
       expect(w.weapon(t)).toMatchObject(weaponAt('mitrailleuse', 4)!);
       expect(w.kitLevel(t)).toBe(4);
+      expect(() => w.baseSpeed(t)).not.toThrow(); // its level 4 comes without the tiers of a socle
     }
     expect(w.weapon(extractor)).toMatchObject(weaponAt('laser', 2)!);
   });
@@ -268,7 +269,7 @@ describe("Adrien's mail of 30/12: a socle evolving", () => {
       expect([type, field, w.caught(e)]).toEqual([type, field, false]);
       w.step([{ player: 0, kind: 'move', ids: [e.id], x: 40 * FP, y: 52 * FP }]);
       for (let i = 0; i < 400; i++) w.step([]);
-      expect(Math.hypot(e.x - 40 * FP, e.y - 52 * FP)).toBeLessThan(3 * FP); // (as near as the rocks there let it)
+      expect(Math.hypot(e.x - 40 * FP, e.y - 52 * FP)).toBeLessThan(3 * FP); // (as near as the ground lets it)
       expect(w.walls.length).toBe(1); // the wall still there all along
     }
   });
