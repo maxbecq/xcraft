@@ -42,6 +42,9 @@
             if (t.tagName === 'SCRIPT') show('Fichier introuvable : ' + t.src + ' (mise à jour en cours ? rechargez la page)');
             return;
           }
+          // Not an error but a browser's notice (no `error` with it): a size changed by an observer is told on the next frame.
+          // The selection sheet does it when it fits itself to a new interface size (game/hud-panel.ts fitSheet).
+          if (!e.error && /^ResizeObserver loop/.test(e.message)) return;
           if (e.error || e.message) show(String(e.error && e.error.stack || e.message));
         }, true);
       })();
