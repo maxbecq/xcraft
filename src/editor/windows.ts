@@ -3,7 +3,7 @@
  * triggers come with later batches). Each is a modal <dialog>: OK applies, Annuler leaves the file as it was.
  */
 import { TEAM_COLORS } from '../render/models';
-import { DEFS, type Faction } from '../data';
+import { DEFS, type Faction, RETIRED } from '../data';
 import { gameCounts, gameSeats, MAX_PLAYERS, RACES } from './format2';
 import { act, ed, iconOf } from './state';
 import { ICONS, RACE_NAMES, esc, h, hex } from './dom';
@@ -65,7 +65,7 @@ export function techTree(start: number): void {
       return b;
     })));
     const col = (kind: string, title: string) => {
-      const items = Object.entries(DEFS).filter(([, d]) => d.kind === kind && 'faction' in d && d.faction === race);
+      const items = Object.entries(DEFS).filter(([id, d]) => d.kind === kind && 'faction' in d && d.faction === race && (!RETIRED.has(id) || forbid[who].has(id)));
       const c = h(`<div><h4>${title}</h4></div>`);
       for (const [id, d] of items) {
         const on = !forbid[who].has(id);

@@ -1380,8 +1380,11 @@ export function withKit(def: { cost: Cost }, weapon?: string): Cost {
 
 /** Types drawn with another's model and icon until they get their own (render only). */
 
-/** Names a map saved before may still forbid, and today's: the Cercle d'énergie's two levels made one (backlog 521). */
-const RENAMED = new Map<unknown, string>([['cercle1', 'cercle'], ['cercle2', 'cercle']]);
+/** Names a map saved before may still forbid, and today's: the Cercle d'énergie's two levels made one (backlog 521); the
+ * Pod supérieur, once a research, the building a Pod grows into (Adrien's mail of 30/12). */
+const RENAMED = new Map<unknown, string>([['cercle1', 'cercle'], ['cercle2', 'cercle'], ['podsuperieur', 'podsup']]);
+/** Z researches gone with Adrien's mail of 30/12: known still, for the maps that name them, but offered by the editor no more. */
+export const RETIRED = new Set(['zproxi1', 'zproxi2', 'zproxi3', 'deploiement', 'podsuperieur', 'optimisationp']);
 export const typeNow = <T>(type: T): T | string => RENAMED.get(type) ?? type;
 /** A map's forbidden list under today's names; two old names made one count once. */
 export function typesNow<T>(types: readonly T[]): (T | string)[] {

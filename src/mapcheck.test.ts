@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
 import { BIOMES } from './render/biome';
 import { checkMap, MAP_MAX_CHARS, mapPrint, parseMap, PLANETS } from './mapcheck';
+import { DEFS, RETIRED } from './data';
 import { addMap, buildMap, MAPS, removeMap } from './maps';
+import { createMatch } from './sim/setup';
 
 const small = () => ({
   format: 3, thumb: TEST_THUMB,
@@ -38,6 +40,16 @@ describe('a map from outside the game', () => {
     expect(kept(['tour', 'cercle', 'cercle2'])).toEqual(['tour', 'cercle']);
     expect(kept(['tour', 'tour'])).toMatch('double');
     expect(kept(['cercle3'])).toMatch('inconnu');
+  });
+
+  it('a map that forbade the research Pod supérieur forbids the building; the researches gone are known, and offered nowhere', () => {
+    const m = checkMap({ ...small(), seats: [{ race: 'z', forbid: ['podsuperieur', 'podsup', 'zproxi1'] }] });
+    if (typeof m === 'string') throw new Error(m);
+    expect(m.seats![0].forbid).toEqual(['podsup', 'zproxi1']);
+    const w = createMatch(['z', 'z'], undefined, m);
+    expect(w.lacks(0, 'podsup')).toBe('Interdit sur cette carte.');
+    const offered = Object.values(DEFS).flatMap((d) => (d.kind === 'building' ? (d.researches ?? []) : []));
+    expect([...RETIRED].filter((t) => !DEFS[t] || offered.includes(t))).toEqual([]);
   });
 
   it('takes a small map, under an imported id, and builds it', () => {

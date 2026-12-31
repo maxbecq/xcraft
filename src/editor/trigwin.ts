@@ -3,7 +3,7 @@
  * ALORS with its fields inline (or as JSON), and beside it the regions, variables and the check. It works on a copy
  * of the table: OK keeps it, Annuler drops it.
  */
-import { DEFS } from '../data';
+import { DEFS, RETIRED } from '../data';
 import { gamePlayers, RACES } from './format2';
 import { act, ed, REGION_COLORS } from './state';
 import {
@@ -78,7 +78,8 @@ export function triggersWindow(): void {
     ...(neutral ? [['-1', 'Neutre'] as Opt] : []),
     ...f.players.map((_, i) => [String(i), `Joueur ${i + 1}`] as Opt),
   ];
-  const typeGroups = (kinds: string[]): [string, Opt[]][] => RACES.map((r) => [RACE_NAMES[r], Object.entries(DEFS).filter(([, d]) => kinds.includes(d.kind) && 'faction' in d && d.faction === r).map(([id, d]) => [id, d.name] as Opt)]);
+  // (a research gone is listed only where the map names it: `kept`)
+  const typeGroups = (kinds: string[], kept = ''): [string, Opt[]][] => RACES.map((r) => [RACE_NAMES[r], Object.entries(DEFS).filter(([id, d]) => kinds.includes(d.kind) && 'faction' in d && d.faction === r && (!RETIRED.has(id) || id === kept)).map(([id, d]) => [id, d.name] as Opt)]);
   const regionOpts = (): Opt[] => t.regions.map((r) => [r.id, r.id]);
   const varOpts = (): Opt[] => t.vars.map((v) => [v.id, v.id]);
   const line = (...parts: (string | HTMLElement)[]) => {
@@ -121,7 +122,7 @@ export function triggersWindow(): void {
       case 'set': parts.push(sel(varOpts(), x.set as string, (v) => (x.set = v)), ' = ', expr(x.value as string, (v) => (x.value = v))); break;
       case 'add': parts.push(expr(x.value as string, (v) => (x.value = v)), ' à ', sel(varOpts(), x.add as string, (v) => (x.add = v))); break;
       case 'give': parts.push(expr(x.minerals as string, (v) => (x.minerals = v)), ' minerai et ', expr(x.energy as string, (v) => (x.energy = v)), ' énergie à ', pl('give')); break;
-      case 'forbid': case 'allow': parts.push(sel([], x[k] as string, (v) => (x[k] = v), typeGroups(['unit', 'building', 'upgrade'])), ' pour ', pl('player')); break;
+      case 'forbid': case 'allow': parts.push(sel([], x[k] as string, (v) => (x[k] = v), typeGroups(['unit', 'building', 'upgrade'], x[k] as string)), ' pour ', pl('player')); break;
       case 'victory': case 'defeat': parts.push('pour ', pl(k)); break;
       case 'enable': case 'disable': parts.push(sel(tr ? t.triggers.map((y) => [y.id, y.id] as Opt) : [], x[k] as string, (v) => (x[k] = v))); break;
     }

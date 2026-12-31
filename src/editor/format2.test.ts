@@ -231,6 +231,9 @@ describe('format 2', () => {
     // The Cercle d'énergie's two old names (backlog 521): today's, once.
     const old = with_((f) => Object.assign(f, { triggers: { triggers: [{ id: 'a', when: { time: 0 }, do: [{ forbid: 'cercle2', player: 0 }] }] } }, (f.players[0].forbid = ['cercle1', 'tour', 'cercle2'], {})))();
     expect([old.players[0].forbid, old.triggers!.triggers[0].do]).toEqual([['cercle', 'tour'], [{ forbid: 'cercle', player: 0 }]]);
+    // The Pod supérieur, a building now; the other Z researches gone (Adrien's mail of 30/12) still read.
+    const z = with_((f) => Object.assign(f, { triggers: { triggers: [{ id: 'a', when: { time: 0 }, do: [{ forbid: 'podsuperieur', player: 0 }, { allow: 'optimisationp', player: 0 }] }] } }, (f.players[0].forbid = ['podsuperieur', 'zproxi1'], {})))();
+    expect([z.players[0].forbid, z.triggers!.triggers[0].do]).toEqual([['podsup', 'zproxi1'], [{ forbid: 'podsup', player: 0 }, { allow: 'optimisationp', player: 0 }]]);
   });
 
   it('ouvre une vieille carte qui contient un yardang, sans lui et avec le reste', () => {
