@@ -4448,7 +4448,7 @@ export class EntityRenderer {
 
   /** The Drone's legs `k` of the way into its hull, their contact shadows gone with them. */
   private tuckLegs(v: View, k: number): void {
-    const legs = v.limbs.insect ?? [];
+    const legs = (v.limbs.insect ?? []).filter((l) => l.ik);
     const middle = legs.reduce((sum, l) => sum + l.ik!.hip.z, 0) / legs.length;
     for (const l of legs) {
       tuckLeg(l, k, middle);
