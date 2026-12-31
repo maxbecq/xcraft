@@ -53,8 +53,8 @@ export class Scenario {
   private readonly was: boolean[];
   /** For « enter » and « leave »: ids of the matching units in the region at the last tick, in id order. */
   private readonly inside: number[][];
-  /** Buildings already finished (not « built » again), once the first tick has listed those there at the start. */
-  private finished: Set<number> | null = null;
+  /** Buildings already finished, as `id:type` (not « built » again; one grown into another in place is, as that one), once the first tick has listed those there at the start. */
+  private finished: Set<string> | null = null;
   /** The first tick: what stands in the regions then is not « entering ». */
   private started = false;
   private spawned = 0;
@@ -100,7 +100,7 @@ export class Scenario {
       done: this.done,
       was: this.was,
       inside: this.inside,
-      finished: this.finished ? [...this.finished].sort((a, b) => a - b) : null,
+      finished: this.finished ? [...this.finished].sort() : null,
       started: this.started,
     };
   }
@@ -171,12 +171,14 @@ export class Scenario {
     this.finished ??= new Set();
     const out: { type: string; owner: number }[] = [];
     for (const e of w.entities.values()) {
-      if (e.def.kind !== 'building' || e.buildLeft > 0 || e.hp <= 0 || this.finished.has(e.id)) continue;
-      this.finished.add(e.id);
+      if (e.def.kind !== 'building' || e.buildLeft > 0 || e.hp <= 0) continue;
+      const key = `${e.id}:${e.type}`;
+      if (this.finished.has(key)) continue;
+      this.finished.add(key);
       if (!first) out.push({ type: e.type, owner: e.owner });
     }
-    // Ids of buildings gone are forgotten, so the list keeps the size of the buildings standing.
-    for (const id of this.finished) if (!w.entities.has(id)) this.finished.delete(id);
+    // Buildings gone are forgotten, so the list keeps the size of the buildings standing.
+    for (const key of this.finished) if (!w.entities.has(parseInt(key, 10))) this.finished.delete(key);
     return out;
   }
 

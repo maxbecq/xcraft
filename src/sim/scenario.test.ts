@@ -89,6 +89,34 @@ describe('déclencheurs : les événements', () => {
     expect(n(w)).toBe(1);
   });
 
+  it('« built » : un bâtiment qui en devient un autre sur place, une fois pour chacun de ses types', () => {
+    const w = createMatch(['z', 'z'], undefined, map({ vars: [{ id: 'n', value: 0 }, { id: 'm', value: 0 }], triggers: [trig({ built: 'centrek', owner: 0 }), trig({ built: 'optimisation' }, { add: 'm', value: '1' })] }));
+    const m = () => (w.scenario!.state() as { vars: [string, number][] }).vars.find(([k]) => k === 'm')![1];
+    w.step([]);
+    const o = w.spawn('optimisation', 0, 30 * FP, 30 * FP);
+    run(w, 1);
+    expect([n(w), m()]).toEqual([0, 1]);
+    w.morph(o, 'centrek');
+    run(w, 1);
+    expect([n(w), m()]).toEqual([1, 1]);
+  });
+
+  it('« built » : une Caserne volante qui se repose n\'est pas construite une seconde fois', () => {
+    const w = createMatch(['humains', 'humains'], undefined, map({ triggers: [trig({ built: 'caserne' }), trig({ built: 'casernevolante' })] }));
+    w.step([]);
+    const b = w.spawn('caserne', 0, 30 * FP, 30 * FP);
+    run(w, 1);
+    expect(n(w)).toBe(1);
+    w.morph(b, 'casernevolante');
+    run(w, 1);
+    expect(n(w)).toBe(2);
+    w.transmute(b, 'casernevol');
+    run(w, 1);
+    w.transmute(b, 'casernevolante', 34, 30);
+    run(w, 1);
+    expect([b.def.kind, n(w)]).toEqual(['building', 2]);
+  });
+
   it('« check » : quand la condition devient vraie, pas tant qu\'elle le reste', () => {
     const w = createMatch(['humains', 'humains'], undefined, map({ triggers: [trig({ check: 'minerals(1) >= 1000' })] }));
     w.players[0].minerals = 1500;
