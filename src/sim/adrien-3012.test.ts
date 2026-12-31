@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, FACTIONS, type UnitDef, type UpgradeDef, WEAPONS, weaponAt } from '../data';
+import { GAME_VERSION, type Replay, REPLAY_RULES, versionNote } from '../game/replay';
+import { takeResume } from '../game/resume';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 
@@ -265,5 +267,75 @@ describe("Adrien's mail of 30/12: the Lance-flammes on the flying socles", () =>
     w.hit(fly, foe, w.weapon(fly)!);
     expect(foe.hp).toBeLessThan(foe.maxHp);
     expect(bird.hp).toBe(bird.maxHp);
+  });
+});
+
+describe("Adrien's mail of 30/12: growing without losing anything", () => {
+  const setup = () => {
+    const w = createMatch(['z', 'humains']);
+    w.players[0].minerals = w.players[0].energy = 99999;
+    w.spawn('podsup', 0, 40 * FP, 60 * FP);
+    w.spawn('supreme', 0, 60 * FP, 60 * FP);
+    return w;
+  };
+  const train = (w: ReturnType<typeof setup>, id: number, type: string) => w.step([{ player: 0, kind: 'train', ids: [id], type }]);
+
+  it('a building counts as the one it was, while it grows and once grown', () => {
+    for (const [from, to, needs] of [['centresocles', 'grandetaniere', 'nid'], ['armement', 'armementplus', ''], ['nid', 'grandnid', ''], ['optimisation', 'centrek', ''], ['pod', 'podsup', 'armement']] as const) {
+      const w = setup();
+      for (const e of [...w.entities.values()]) if (e.owner === 0 && (e.type === 'pod' || e.type === 'podsup')) w.remove(e);
+      if (from !== 'pod') w.spawn('podsup', 0, 40 * FP, 60 * FP);
+      if (to === 'podsup') w.spawn('centrerecherche', 0, 44 * FP, 66 * FP);
+      const b = w.spawn(from, 0, 36 * FP, 60 * FP);
+      const met = () => [w.builtCounts(0).get(from), needs && w.lacks(0, needs)];
+      const before = met();
+      expect(before[1]).toBe('');
+      train(w, b.id, to);
+      expect([to, b.queue]).toEqual([to, [to]]);
+      for (let i = ticks((DEFS[to] as BuildingDef).buildTime) + 2; i > 0; i--) {
+        expect(met()).toEqual(before);
+        w.step([]);
+      }
+      expect(b.type).toBe(to);
+      expect(met()).toEqual(before);
+    }
+  });
+
+  it('a research under way holds the evolution back; one queued behind the evolution ends in the grown building', () => {
+    const w = setup();
+    const b = w.spawn('centresocles', 0, 36 * FP, 60 * FP);
+    train(w, b.id, 'rquadripode');
+    const spent = w.players[0].minerals;
+    train(w, b.id, 'grandetaniere');
+    expect([b.queue, w.players[0].minerals]).toEqual([['rquadripode'], spent]);
+    while (b.queue.length) w.step([]);
+    expect(w.level(0, 'rquadripode')).toBe(1);
+    train(w, b.id, 'grandetaniere');
+    train(w, b.id, 'rquadripode2');
+    expect(b.queue).toEqual(['grandetaniere', 'rquadripode2']);
+    for (let i = ticks(70 + 30) + 4; i > 0; i--) w.step([]);
+    expect([b.type, b.queue, w.level(0, 'rquadripode')]).toEqual(['grandetaniere', [], 2]);
+  });
+
+  it('the orders of a game of the old tree are refused, nothing paid, nothing broken', () => {
+    const w = setup();
+    const [den, t, o] = [w.spawn('centresocles', 0, 36 * FP, 60 * FP), w.spawn('centrerecherche', 0, 44 * FP, 66 * FP), w.spawn('optimisation', 0, 32 * FP, 66 * FP)];
+    const drone = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'drone')!;
+    const [minerals, energy] = [w.players[0].minerals, w.players[0].energy];
+    w.step([
+      ...[[den.id, 'rcoleoptere'], [den.id, 'roctopode'], [t.id, 'zproxi1'], [t.id, 'podsuperieur'], [o.id, 'optimisationp'], [o.id, 'deploiement']].map(([id, type]) => ({ player: 0, kind: 'train' as const, ids: [id as number], type: type as string })),
+      { player: 0, kind: 'build', ids: [drone.id], type: 'centrek', tx: 40, ty: 64 },
+    ]);
+    expect([den.queue, t.queue, o.queue]).toEqual([[], [], []]);
+    expect([w.players[0].minerals, w.players[0].energy]).toEqual([minerals, energy]);
+    for (let i = 0; i < 100; i++) w.step([]);
+    expect([...w.entities.values()].some((e) => e.type === 'centrek')).toBe(false);
+  });
+
+  it('a game saved under the old rules is not taken up again; its replay says so', () => {
+    const kept = (rules: number) => JSON.stringify({ at: '?x', version: GAME_VERSION, rules, seed: 1, tick: 10, mine: [], fp: '1', cam: [0, 0, 1], saved: Date.now() });
+    expect(takeResume(kept(REPLAY_RULES), '?x', GAME_VERSION, REPLAY_RULES, 'reload')).not.toBe(null);
+    expect(takeResume(kept(70), '?x', GAME_VERSION, REPLAY_RULES, 'reload')).toBe(null);
+    expect(versionNote({ version: GAME_VERSION, rules: 70 } as Replay)).not.toBe(null);
   });
 });

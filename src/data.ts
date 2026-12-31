@@ -17,6 +17,7 @@ const SOCLE_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsoni
 // Flying socles: no Canon X-04 (notice: « uniquement terrestre »), nor the Déchiqueteur (équilibreur 01/12, question 2:
 // D); the Lance-flammes theirs too since Adrien 30/12.
 const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'dechiqueteur');
+// PROVISIONAL (Q162 to Adrien): bought at the socles' surcharges, those of his mail of 30/12.
 const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04'];
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
@@ -1005,7 +1006,7 @@ const BASE: Record<string, object> = {
   tourelle: { kind: 'building', name: 'Tourelle', size: 2, absorbs: true, addon: true, weapons: TURRET_WEAPONS, faction: 'z', hotkey: 'T' },
   centresocles: {
     kind: 'building', name: 'Tanière', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, morphs: ['grandetaniere'], faction: 'z', hotkey: 'S',
-    researches: TANIERE, // PROVISIONAL (question to Adrien): the Quadripode's third level here, not at the Grande Tanière
+    researches: TANIERE, // PROVISIONAL (Q160 to Adrien): the Quadripode's third level here, not at the Grande Tanière
   },
   grandetaniere: { kind: 'building', name: 'Grande Tanière', size: 3, absorbs: true, morphOnly: true, needsPower: true, requires: { supreme: 1 }, researches: [...TANIERE, 'rhexapode3', 'roctopode', 'roctopode2'], faction: 'z', hotkey: 'G' },
   nid: { kind: 'building', name: 'Nid', size: 3, absorbs: true, needsPower: true, requires: { centresocles: 1, supreme: 1 }, morphs: ['grandnid'], researches: NID, faction: 'z', hotkey: 'N' },
@@ -1013,7 +1014,7 @@ const BASE: Record<string, object> = {
   armement: {
     kind: 'building', name: 'Centre A', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, morphs: ['armementplus'], researches: CENTRE_A, faction: 'z', hotkey: 'R',
   },
-  // PROVISIONAL (question to Adrien): no more hit points than the Centre A, his mail gives none.
+  // PROVISIONAL (Q159 to Adrien): no more hit points than the Centre A, his mail gives none.
   armementplus: { kind: 'building', name: 'Centre A+', size: 3, absorbs: true, morphOnly: true, needsPower: true, requires: { supreme: 1 }, researches: [...CENTRE_A, 'rlaserlourd', 'rarc', 'rcanonx04'], faction: 'z', hotkey: 'U' },
   centrerecherche: {
     kind: 'building', name: 'Centre T', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
@@ -1024,7 +1025,7 @@ const BASE: Record<string, object> = {
     passives: ['optimisationp'], faction: 'z', hotkey: 'O',
   },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
-  // Adrien 30/12: the Centre O evolved. PROVISIONAL (questions to Adrien): no other way to it; its 95 s kept.
+  // Adrien 30/12: the Centre O evolved. PROVISIONAL (to Adrien): no other way to it (Q157), its 95 s kept (Q158).
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, morphOnly: true, unique: true, needsPower: true, faction: 'z', hotkey: 'K',
     abilities: ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'], passives: ['optimisationp'],
@@ -1052,7 +1053,8 @@ const BASE: Record<string, object> = {
   // Adrien 20/12: the ground socles only; the flying ones have their own line.
   ...upgrades('zblindage', 'Blindage des socles terrestres', 'B', undefined, 'z'),
   ...upgrades('zblindageair', 'Blindage des socles aériens', 'A', undefined, 'z'),
-  // Adrien 30/12 (once the Blindage de titane, for every Z building).
+  // Adrien 30/12 (once the Blindage de titane, for every Z building). PROVISIONAL (Q161 to Adrien): the Tourelle's level 4 with
+  // this research, not from the start.
   titane: research('Pods fortifiés', 'T', `Pods, Pods supérieurs, Plates-formes et Tourelles : +${BALANCE.rules.z.titaneArmor} d'armure et +${BALANCE.rules.z.titaneHp} PV. L'arme des Tourelles passe au niveau d'un socle T4.`, undefined, 'z'),
   // No longer offered (Adrien 30/12): kept for the maps that forbid them.
   deploiement: research('Déploiement rapide', 'R', 'Sans effet.', undefined, 'z'),
