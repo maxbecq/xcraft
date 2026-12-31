@@ -69,7 +69,7 @@ import { baseMarks } from './render/basemarks';
 import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture, withBorder } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
-import { DA, DaGlow, daBiome, daShaders, daTracks, type Glow } from './render/da';
+import { DA, DaGlow, daBiome, daGlowOf, daShaders, daTracks, type Glow } from './render/da';
 import { borderScenery, Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
 import { tornGround } from './render/volcan-holes';
@@ -1418,7 +1418,7 @@ function start(): void {
     daGlow?.update([...world.entities.values()].flatMap((e): Glow[] => {
       const d = e.def;
       if (d.kind !== 'building' || e.buildLeft || !(world.players[e.owner]?.team === world.players[PLAYER].team || seenAt(e.x, e.y))) return [];
-      return d.faction === 'humains' ? [[e.x / FP, e.y / FP, 2.2 + d.size / 2, 0.55, 0.3, 0.1]] : d.faction === 'isdaris' ? [[e.x / FP, e.y / FP, 1.6 + d.size / 2, 0.08, 0.2, 0.3]] : [];
+      return daGlowOf(e.type, d.faction, e.x / FP, e.y / FP, d.size);
     }));
     lap('scene');
     input.prune();

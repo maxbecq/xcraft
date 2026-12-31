@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshStandardMaterial, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, SpotLight, UnsignedByteType, Vector2 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, type ShaderMaterial, SpotLight, SpriteMaterial, UnsignedByteType, Vector2 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DA } from '../da';
 import type { Biome } from './biome';
@@ -53,6 +53,25 @@ export function daBiome(b: Biome): Biome {
   return b;
 }
 
+/**
+ * The Z's own share of the trial (daShaders reads DA_CAMP): their rust stays warm in the shade, and their screens stay lit (the user's picture of the night: rust hulls, cyan windows). `DA_DIM`: their
+ * additive halos and auras, held back so the body reads. Called on each copy of a model (models.ts); a material shared
+ * with other camps (the team colours', unnamed, the plain parts' `surface`) is left as it is.
+ */
+export function daCamp(g: Object3D, faction: string | undefined): void {
+  if (!DA || faction !== 'z') return;
+  g.traverse((o) => {
+    for (const m of [(o as Mesh).material ?? []].flat()) {
+      if (m.blending === AdditiveBlending) {
+        if (m.defines?.DA_DIM !== undefined) continue;
+        m.defines = { ...m.defines, DA_DIM: '' };
+        const s = m as ShaderMaterial;
+        if (s.isShaderMaterial) s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb *= 0.7;\n}');
+      } else if (m.name && m.name !== 'surface' && !m.name.startsWith('team')) (m.defines ??= {}).DA_CAMP = 1;
+    }
+  });
+}
+
 let patched = false;
 let nightMode = false;
 /** The trial's night (the volcano): its glow takes a picture's place in every material, the grey room's reflection gives its own up (render/post.ts). */
@@ -66,6 +85,16 @@ export function daShaders(night = false): void {
   if (!DA || patched) return;
   patched = true;
   nightMode = night;
+  // A copy keeps its camp's mark: three's own copies drop the defines.
+  for (const { prototype: p } of [MeshStandardMaterial, MeshPhysicalMaterial, MeshLambertMaterial, MeshBasicMaterial, SpriteMaterial] as { prototype: Material }[]) {
+    const copy = p.copy;
+    p.copy = function (this: Material, from: Material) {
+      copy.call(this, from);
+      for (const k of ['DA_CAMP', 'DA_DIM']) if (from.defines?.[k] !== undefined) (this.defines ??= {})[k] = from.defines[k];
+      return this;
+    };
+  }
+  ShaderChunk.opaque_fragment += '\n#ifdef DA_DIM\n  gl_FragColor.rgb *= 0.5;\n#endif\n';
   // The scenery: the Humans' paving quiet slate flags; and the slopes one walks (the ramps) cut in steps, a dark riser
   // at each (the user's picture of the desert: stairs hewn up the cliff).
   ShaderChunk.roughnessmap_fragment += /* glsl */ `
@@ -101,6 +130,9 @@ export function daShaders(night = false): void {
   // a little paler, with slow stains.
   // (in the roughness chunk: after the models' own repainting of their picture, the team colour's too)
   ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifdef DA_CAMP
+    float daWarm = 0.0;
+  #endif
   #ifndef DA_SCENERY
   {
     vec3 daC = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.86)); // (a repainted picture can dip under zero: a NaN would black the whole frame out)
@@ -122,21 +154,35 @@ export function daShaders(night = false): void {
       daC = mix(daC, daC * vec3(1.0, 0.93, 0.84), 0.5 * smoothstep(0.2, 0.9, daN)); // the pale paint yellowed where it weathers
     }
     #endif
-    diffuseColor.rgb = daC + 0.035 * (1.0 - daL); // dark paint faded: a wall in the shade is a slate mass, not a black one
+    vec3 daLift = vec3(0.035);
+    #ifdef DA_CAMP
+      // rust: the paint's own colour kept, its dark faded to brown, not to slate
+      daWarm = smoothstep(0.04, 0.3, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.02)) * smoothstep(-0.25, 0.0, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, 0.02));
+      vec3 daOwn = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.86));
+      daC = mix(daC, daOwn * dot(daC, vec3(0.3, 0.6, 0.1)) / max(dot(daOwn, vec3(0.3, 0.6, 0.1)), 0.001), 0.85 * daWarm);
+      daLift = mix(daLift, vec3(0.085, 0.048, 0.028), daWarm);
+    #endif
+    diffuseColor.rgb = daC + daLift * (1.0 - daL); // dark paint faded: a wall in the shade is a slate mass, not a black one
   }
   #endif
   `;
   ShaderChunk.lights_fragment_end += /* glsl */ `
   #ifndef DA_SCENERY
     // the lamps put out: warm ones (windows, lanterns) by half, cold ones (cyan lines, team glow) nearly whole
-    totalEmissiveRadiance *= mix(${night ? '0.3, 1.3' : '0.14, 0.5'}, smoothstep(-0.02, 0.08, totalEmissiveRadiance.r - totalEmissiveRadiance.b));
+    float daLamp = mix(${night ? '0.3, 1.3' : '0.14, 0.5'}, smoothstep(-0.02, 0.08, totalEmissiveRadiance.r - totalEmissiveRadiance.b));
+    #ifdef DA_CAMP
+      // (a screen's cyan, not the team's blue, is told by its green)
+      daLamp = max(daLamp, ${night ? '0.95' : '0.6'} * smoothstep(0.55, 0.8, totalEmissiveRadiance.g / max(totalEmissiveRadiance.b, 0.001)));
+    #endif
+    totalEmissiveRadiance *= daLamp;
   #endif
   #if NUM_SPOT_LIGHT_MAPS > 0
   {
     // the night's glow (DaGlow): the lava's and the windows' light on whatever stands near, ground and walls
-    vec3 daGlow = texture2D(spotLightMap[0], vSpotLightCoord[0].xy / vSpotLightCoord[0].w).rgb;
+    vec4 daLight = texture2D(spotLightMap[0], vSpotLightCoord[0].xy / vSpotLightCoord[0].w);
+    vec3 daGlow = daLight.rgb;
     #ifdef DA_SCENERY
-      reflectedLight.directDiffuse += daGlow * daGlow * (material.diffuseColor * 1.7 + 0.03);
+      reflectedLight.directDiffuse += daGlow * daGlow * (material.diffuseColor * 1.7 + 0.03 + daLight.a);
     #else
       reflectedLight.directDiffuse += daGlow * daGlow * material.diffuseColor * 0.8; // the buildings stay dark masses, their windows the light
     #endif
@@ -148,6 +194,11 @@ export function daShaders(night = false): void {
     vec3 daFlat = textureLod(map, vMapUv, 4.0).rgb / max(texture2D(map, vMapUv).rgb, vec3(0.02));
     reflectedLight.indirectDiffuse *= mix(clamp(daFlat, 0.0, 3.0), vec3(1.0), daLit);
   }
+  #endif
+  #if defined( DA_CAMP ) && defined( STANDARD )
+    // the shade's blue sky turned rust to slate: the ground's warm bounce on them
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), ${night ? 'vec3(3.4, 1.5, 0.7)' : 'vec3(2.6, 1.35, 0.7)'}, daWarm);
+    ${night ? 'reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.5, 1.0, 0.6), daWarm);' : ''}
   #endif
   `;
 }
@@ -176,8 +227,16 @@ export function daPass(): ShaderPass {
   });
 }
 
-/** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour. */
-export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number];
+/** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour; `pool`: how much of it shows whatever the ground's own dark colour. */
+export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number, pool?: number];
+/** What a building throws round it by night: the Humans' windows, the Isdaris' cold lines, the Z's screens and the amber of
+ * their Intelligence's door (south of it). `x`, `z`, `size` in tiles. */
+export function daGlowOf(type: string, faction: string, x: number, z: number, size: number): Glow[] {
+  if (faction === 'humains') return [[x, z, 2.2 + size / 2, 0.55, 0.3, 0.1]];
+  if (faction === 'isdaris') return [[x, z, 1.6 + size / 2, 0.08, 0.2, 0.3]];
+  if (faction === 'z') return type === 'intelligence' || type === 'supreme' ? [[x, z + size / 2 + 0.6, 3.4, 1.0, 0.5, 0.12, 0.3], [x, z, 1.8 + size / 2, 0.06, 0.24, 0.3]] : [[x, z, 1.8 + size / 2, 0.1, 0.42, 0.5]];
+  return [];
+}
 const LAVA: [number, number, number] = [1.0, 0.36, 0.07];
 /**
  * The night's glow: the light the lava and the buildings' windows throw on the ground and the walls round them, as
@@ -220,11 +279,16 @@ export class DaGlow {
     if (key === this.key && this.tex.version) return;
     this.key = key;
     const n = this.n, f = this.lava.slice(), px = this.tex.image.data as Uint8Array;
-    for (const [x, z, reach, ...c] of glows) this.splat(f, x, z, reach, c);
+    const pools = new Float32Array(n * n * 3);
+    for (const [x, z, reach, r, g, b, pool] of glows) {
+      this.splat(f, x, z, reach, [r, g, b]);
+      if (pool) this.splat(pools, x, z, reach, [pool, 0, 0]);
+    }
     // (its square root kept: eight bits hold the faint end; the picture's rows run south to north)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const o = (j * n + i) * 3, k = 1 / Math.max(1, f[o], f[o + 1], f[o + 2]); // many lights together keep their colour
       for (let c = 0; c < 3; c++) px[((n - 1 - j) * n + i) * 4 + c] = 255 * Math.sqrt(f[o + c] * k);
+      px[((n - 1 - j) * n + i) * 4 + 3] = 255 * Math.min(1, pools[o]);
     }
     this.tex.needsUpdate = true;
   }

@@ -1,3 +1,4 @@
+import { daCamp } from './da';
 import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, ownLeaves, plantedLeaves } from './leaves';
@@ -3692,6 +3693,7 @@ export function model(type: string, team: Material, seed = 0): Group {
   if (flying) flying.visible = true;
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
+  daCamp(g, (DEFS[type] as { faction?: string } | undefined)?.faction);
   return g;
 }
 
