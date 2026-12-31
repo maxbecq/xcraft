@@ -49,6 +49,13 @@ describe('the scenery of a map\'s border', () => {
     expect(off).toBeLessThan(0.01);
   });
 
+  it('every map with a border lists its scenery, each piece on the border and one its planet draws (tools/maps/bordures.mjs)', () => {
+    for (const d of listed) {
+      expect(d.border!.decor?.length, d.id).toBeGreaterThan(0);
+      expect(checkMap(d), d.id).toMatchObject({ border: { decor: d.border!.decor } });
+    }
+  });
+
   it('an empty list is a bare border; on another planet the list is not read', () => {
     const def = structuredClone(MAPS['l-anneau-remastered']);
     def.border!.decor = [['gres_tas', -3, 5, 0, 1]];

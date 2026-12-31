@@ -338,6 +338,7 @@ describe('a map file sent to a friend', () => {
 
   it('is refused when its checked copy, written again, would not read back', () => {
     const def = JSON.parse(JSON.stringify(imported()));
+    delete def.border?.decor; // room for the numbers below
     // Numbers that grow when written again (1e-6 → 0.000001): small as sent, too big once kept.
     def.terrain = Array.from({ length: 30 }, () => ({ shape: 'polygon', points: Array.from({ length: 256 }, () => [1e-6, 1e-6]), level: 1 }));
     const text = JSON.stringify(def).replace(/0\.000001/g, '1e-6');
