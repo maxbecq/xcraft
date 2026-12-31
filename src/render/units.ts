@@ -2188,6 +2188,8 @@ export class EntityRenderer {
     return { at: hub.addScaledVector(out, r), dir: axis.cross(out).normalize() };
   }
 
+  private readonly landAt = (x: number, z: number) => heightAt(this.map, x, z);
+
   /** Where a unit's or building's weapon module has its muzzle (world); none if it shows none. */
   /** Where a unit's shot is aimed (world), if its view aims it: Apollon's arrow at his foe's middle (bowShotRig). */
   aimAt(id: number): Vector3 | undefined {
@@ -2251,7 +2253,7 @@ export class EntityRenderer {
       // laid along this very shot before it leaves, and held there a moment (layBore)
       const b = boreKept(v, bore);
       const to = toward.clone();
-      b.way = (mouth, out) => lobLaunch('cuve', mouth, to, out);
+      b.way = (mouth, out) => lobLaunch('cuve', mouth, to, out, this.landAt);
       const { up, yaw } = this.boreTo(bore, b, b.way);
       Object.assign(b, { up, yaw, hold: BORE_HOLD });
     }
@@ -7310,7 +7312,7 @@ export class EntityRenderer {
     if (!bore) return;
     const b = boreKept(v, bore);
     const to = new Vector3(s.x2 / FP, heightAt(this.map, s.x2 / FP, s.y2 / FP) + 0.5, s.y2 / FP);
-    const way: BoreWay = (mouth, out) => lobLaunch('cuve', mouth, to, out);
+    const way: BoreWay = (mouth, out) => lobLaunch('cuve', mouth, to, out, this.landAt);
     const { yaw, off } = this.boreTo(bore, b, way);
     this.tipBore(bore, b, b.up, b.yaw);
     const wait = Math.max(Math.abs(yaw - b.yaw) / BORE_TURN, Math.abs(off) > 0.01 ? Math.abs(off) / TURN_SPEED + 0.05 : 0);
@@ -7331,7 +7333,7 @@ export class EntityRenderer {
     const held = !!b.hold;
     b.hold = Math.max(0, (b.hold ?? 0) - dt);
     const at = v.aimAt !== undefined ? v.aimTo : undefined;
-    const way: BoreWay | undefined = b.hold ? b.way : at ? (mouth, out) => lobLaunch('cuve', mouth, at, out) : undefined;
+    const way: BoreWay | undefined = b.hold ? b.way : at ? (mouth, out) => lobLaunch('cuve', mouth, at, out, this.landAt) : undefined;
     const want = way ? this.boreTo(bore, b, way) : { up: 0, yaw: 0 };
     b.up += (want.up - b.up) * (1 - Math.exp(-dt * (way ? 9 : 3)));
     // Let go, it makes up what its foe gained meanwhile smoothly, following it all along.

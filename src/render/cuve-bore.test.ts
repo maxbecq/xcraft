@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import type { World } from '../sim/world';
-import { FACE_TO, lobLaunch } from './effects';
+import { Effects, FACE_TO, jetOver, lobLaunch } from './effects';
 import { boreStance, EntityRenderer } from './units';
 
 const fs = 'node:fs';
@@ -82,4 +82,23 @@ it('its cannon holds still while its jet leaves, then comes back onto a foe that
 
 it('it bears on a foe right against it too', () => {
   for (const far of [1.2, 1.35, 1.5, 2]) for (const deg of [-50, -20, 0, 40, 60]) expect(shoot(deg, far).off, `${far} tiles, ${deg}`).toBeLessThan(1);
+});
+
+it('its jet rises over a relief in its way, and keeps its arc where there is none', () => {
+  const from = new Vector3(0, 1.4, 0), to = new Vector3(6, 0.5, 0), T = 0.7;
+  expect(jetOver(from, to, T, () => 0)).toBe(T);
+  const cliff = (x: number) => (x > 2 && x < 4.5 ? 2.5 : 0);
+  const long = jetOver(from, to, T, cliff);
+  expect(long).toBeGreaterThan(T);
+  for (let k = 0; k <= 1; k += 0.01) expect(1.4 - 0.9 * k + 7 * long * long * k * (1 - k), `${k}`).toBeGreaterThan(cliff(6 * k));
+});
+
+it("each dose of its Acide, dealt without an author, is its own jet and no tracer", () => {
+  const fx = Effects.prototype as unknown as { acidOf(s: unknown, w: unknown): { id: number } | undefined };
+  const cuve = (id: number, x: number, acid: number) => [id, { id, type: 'cuve', x, y: 0, acid, acidX: 5 * FP, acidY: 0 }] as const;
+  const world = { entities: new Map([cuve(1, 0, 9), cuve(2, FP / 2, 9), cuve(3, 0, 0)]) };
+  const dose = { x1: FP / 2, y1: 0, x2: 5 * FP, y2: 0, kind: 'ranged' };
+  expect(fx.acidOf(dose, world)?.id).toBe(2); // the one it left
+  expect(fx.acidOf({ ...dose, id: 2 }, world)).toBeUndefined(); // its plain shot
+  expect(fx.acidOf({ ...dose, x2: 6 * FP }, world)).toBeUndefined(); // another's, elsewhere
 });

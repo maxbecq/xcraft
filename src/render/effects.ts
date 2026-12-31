@@ -281,22 +281,52 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
 const GAS_RISE = 0.22;
 /** Seconds the Réservoir's jet of acid takes to its target (the flight its round had), for a distance times its pace. */
 const jetFlight = (paced: number) => Math.max(0.15, paced);
-/** The speed a drop leaves `from` at to fall on `to` after that flight (humanfx.ts Drops: they fall at 14 a second). */
-function jetLaunch(from: Vector3, to: Vector3, paced: number, out: Vector3): Vector3 {
-  const T = jetFlight(paced);
+/** The speed a drop leaves `from` at to fall on `to` after a flight of `T` seconds (humanfx.ts Drops: they fall at 14 a second). */
+function jetLaunch(from: Vector3, to: Vector3, T: number, out: Vector3): Vector3 {
   out.subVectors(to, from).divideScalar(T);
   out.y += 0.5 * 14 * T;
   return out;
 }
+/** How far over the relief in its way a jet of acid passes (tiles): its drops scatter round its arc. */
+const JET_CLEAR = 0.35;
+/** Seconds the Réservoir's Acide dissolvant takes to its target. */
+const ACID_T = 0.32;
+/**
+ * The flight of a jet of acid from `from` to `to`: `T` seconds, longer and so higher only where the ground between them
+ * would stand in its arc (755, the user 31/12: « le jet qui traverse une falaise »).
+ */
+export function jetOver(from: Vector3, to: Vector3, T: number, ground?: (x: number, z: number) => number): number {
+  let long = T * T;
+  for (let i = 1; ground && i < 32; i++) {
+    const k = i / 32;
+    // at fraction k its arc is 7·T²·k(1−k) over the straight line
+    const short = ground(from.x + (to.x - from.x) * k, from.z + (to.z - from.z) * k) - (from.y + (to.y - from.y) * k);
+    if (short + JET_CLEAR > 7 * long * k * (1 - k)) long = (short + JET_CLEAR) / (7 * k * (1 - k));
+  }
+  return long === T * T ? T : Math.sqrt(long);
+}
+/** How much of its scatter a jet keeps: raised over a relief it flies longer, and its drops must all clear it. */
+const jetTight = (low: number, T: number) => (T > low ? 0.5 * (low / T) ** 2 : 1);
+/** Whether a drop thrown aside from its jet would enter a relief standing over the ground it falls on (`floor`) within `T` seconds. */
+function jetHits(from: Vector3, vel: Vector3, T: number, floor: number, ground: (x: number, z: number) => number): boolean {
+  for (let i = 1; i < 48; i++) {
+    const t = (T * i) / 48;
+    const land = ground(from.x + vel.x * t, from.z + vel.z * t);
+    if (land > floor + 0.3 && from.y + vel.y * t - 7 * t * t < land + 0.05) return true;
+  }
+  return false;
+}
+/** Where a drop left at `vel` is after `t` seconds. */
+const jetAt = (from: Vector3, vel: Vector3, t: number) => from.clone().addScaledVector(vel, t).setY(from.y + vel.y * t - 7 * t * t);
 /**
  * Where a lobbed Human round sets off from `from` to `to` (a unit direction into `out`): the start of its arc as
  * `lobs` draws it (at fraction k of the way, 4·arc·k(1−k) above the straight line), so a gunner can raise its barrel
- * along it. Undefined for a weapon that does not lob.
+ * along it. Undefined for a weapon that does not lob. `ground`: the relief a jet of acid rises over (jetOver).
  */
-export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3): Vector3 | undefined {
+export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3, ground?: (x: number, z: number) => number): Vector3 | undefined {
   const lob = LOBS[AMMO[type]];
   if (!lob) return undefined;
-  if (type === 'cuve') return jetLaunch(from, to, from.distanceTo(to) * lob.pace, out).normalize(); // its jet of acid, not a round
+  if (type === 'cuve') return jetLaunch(from, to, jetOver(from, to, jetFlight(from.distanceTo(to) * lob.pace), ground), out).normalize(); // its jet of acid, not a round
   const arc = Math.max(0.3, from.distanceTo(to) * lob.arc);
   return out.subVectors(to, from).setY(to.y - from.y + 4 * arc).normalize();
 }
@@ -1190,6 +1220,12 @@ export class Effects {
         }
         continue;
       }
+      const acid = this.acidOf(s, world);
+      if (acid) {
+        this.audio.play(s.kind, 0.6);
+        this.acidJet(acid, s, world);
+        continue;
+      }
       const wait = ((s.id !== undefined && FACE_TO.get(s.id)?.fires) || 0) - performance.now() / 1000;
       if (wait > 0) this.later.push({ t: wait, fn: () => void (world.entities.has(s.id!) && this.fire(s, world, seen)) });
       else this.fire(s, world, seen);
@@ -1656,6 +1692,63 @@ export class Effects {
     this.vials.push({ obj, from: from.clone(), vel, age: 0, flight: T, spin, then, trail, own });
   }
 
+  /** The Réservoir whose Acide dissolvant dealt this shot (the sim gives it no author), first dose or not. */
+  private acidOf(s: Shot, world: World): Entity | undefined {
+    if (s.id !== undefined || s.kind !== 'ranged') return undefined;
+    const far = (e: Entity) => Math.hypot(e.x - s.x1, e.y - s.y1);
+    return [...world.entities.values()].filter((e) => e.type === 'cuve' && e.acid && e.acidX === s.x2 && e.acidY === s.y2 && far(e) < FP).sort((a, b) => far(a) - far(b))[0];
+  }
+
+  /** One dose of its Acide dissolvant, the same jet each time (755, the user 31/12: « le trait blanc après la première dose d'Acide »). */
+  private acidJet(cuve: Entity, s: Shot, world: World): void {
+    // Acide dissolvant (the user 07/12: « Il faut un jet plus réaliste. Des effets de corrosion verts doivent apparaître
+    // sur le bâtiment »): a stream of acid pumped from the Réservoir, one unbroken rope of liquid on its arc for a
+    // second, breaking into drops at its end and as it runs out; where it lands it splashes; green stains and runs
+    // spread over the building's own walls, pale fumes rising off them, then they fade.
+    const p = this.at(s.x2, s.y2, 0.07);
+    let from = this.at(cuve.x, cuve.y, 1.15);
+    const on = world.entities.get(cuve.acid);
+    const b = on && on.hp > 0 && on.def.kind === 'building' ? on : undefined;
+    const to = b ? this.at(b.x, b.y, 0.45 * (this.top(b.id) ?? 1.5)) : p.clone().setY(p.y + 0.5);
+    // out of its cannon's mouth, the cannon tipped along the way the drops set off and held so through the three bursts
+    const laid = this.boreAlong(cuve.id, (mouth, out) => jetLaunch(mouth, to, jetOver(mouth, to, ACID_T, this.landAt), out).normalize(), 1.3);
+    const wait = laid?.wait ?? 0; // its mount coming round
+    if (laid) from = laid.mouth;
+    // Not a thin even stream (the user 07/12: « ressemble à un jet de pipi »): thick glossy drops of a yellow-green
+    // liquid (Drops), fired under pressure (the user's pick, 07/12: « Je prends A »). Where it lands it splashes and steams, a sickly green.
+    const floorAt = (v: Vector3) => heightAt(this.map, v.x, v.z) + 0.02;
+    const splash = (at: Vector3, n: number) => {
+      for (let i = 0; i < n * this.density; i++) {
+        const a = Math.random() * 6.2832;
+        const v = new Vector3(Math.cos(a) * (0.8 + Math.random() * 1.6), 1 + Math.random() * 2, Math.sin(a) * (0.8 + Math.random() * 1.6));
+        this.drops.spawn(at, v, 0.03 + Math.random() * 0.04, floorAt(at));
+      }
+      this.vapour(at.clone().setY(at.y - 0.3), i2(0xb8d070, 0x9ab84a), 5, 1.2, 2.2, 0.9, 0.7, 0.4);
+    };
+    const i2 = (x: number, y: number) => (Math.random() < 0.5 ? x : y);
+    // fired under pressure from a nozzle, three hard bursts, each a fan of drops opening as it flies and a green mist torn
+    // off it, steaming where it lands
+    const T = jetOver(from, to, ACID_T, this.landAt);
+    const vel = jetLaunch(from, to, T, new Vector3());
+    const tight = jetTight(ACID_T, T);
+    for (let burst = 0; burst < 3; burst++)
+      for (let i = 0; i < 26; i++)
+        this.later.push({
+          t: wait + burst * 0.38 + i * 0.008,
+          fn: () => {
+            const spread = 0.04 + (i / 26) * 0.16;
+            const v = vel.clone().multiplyScalar(1 + (Math.random() * 0.2 - 0.1) * tight).add(rnd(vel.length() * spread * tight));
+            if (jetHits(from, v, T, floorAt(to), this.landAt)) v.copy(vel);
+            this.drops.spawn(from, v, 0.035 + Math.random() * 0.045, floorAt(to), T + 0.03); // gone on the wall: the splash takes over
+            const k = 0.2 + Math.random() * 0.5;
+            if (i % 4 === 0) this.spawn(this.tex.smoke, 0xb0c878, T > ACID_T ? jetAt(from, vel, k * T) : from.clone().lerp(to, k), v.clone().multiplyScalar(0.15), 1.2, 0.2, 0.8, 0.35, 0, false);
+          },
+        });
+    for (let burst = 0; burst < 3; burst++) this.later.push({ t: wait + T + burst * 0.38, fn: () => splash(to, 10) });
+    if (b) this.later.push({ t: wait + T, fn: () => this.corrode(b, from) });
+    else this.later.push({ t: wait + T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
+  }
+
   /** The Humans' spells, each cast its own way; false: not one of them (Effects.ability draws it). */
   private humanCast(world: World, c: { kind: string; x: number; y: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
@@ -1899,56 +1992,8 @@ export class Effects {
         this.gas.cast(() => (cuve ? this.boreOf(cuve.id) : above), p, R, this.density);
         return true;
       }
-      case 'acidedissolvant': {
-        // Acide dissolvant (the user 07/12: « Il faut un jet plus réaliste. Des effets de corrosion verts doivent apparaître
-        // sur le bâtiment »): a stream of acid pumped from the Réservoir, one unbroken rope of liquid on its arc for a
-        // second, breaking into drops at its end and as it runs out; where it lands it splashes; green stains and runs
-        // spread over the building's own walls, pale fumes rising off them, then they fade.
-        const cuve = this.casterOf(world, 'cuve', c.x, c.y);
-        let from = cuve ? this.at(cuve.x, cuve.y, 1.15) : p.clone().setY(p.y + 1);
-        const b = struck((e) => e.def.kind === 'building');
-        const to = b ? this.at(b.x, b.y, 0.45 * (this.top(b.id) ?? 1.5)) : p.clone().setY(p.y + 0.5);
-        // out of its cannon's mouth, the cannon tipped along the way the drops set off and held so through the three bursts
-        const ACID_T = 0.32;
-        const laid = cuve && this.boreAlong(cuve.id, (mouth, out) => out.subVectors(to, mouth).divideScalar(ACID_T).setY(out.y + 0.5 * 14 * ACID_T).normalize(), 1.3);
-        const wait = laid?.wait ?? 0; // its mount coming round
-        if (laid) from = laid.mouth;
-        // Not a thin even stream (the user 07/12: « ressemble à un jet de pipi »): thick glossy drops of a yellow-green
-        // liquid (Drops), fired under pressure (the user's pick, 07/12: « Je prends A »). Where it lands it splashes and steams, a sickly green.
-        const floorAt = (v: Vector3) => heightAt(this.map, v.x, v.z) + 0.02;
-        const splash = (at: Vector3, n: number) => {
-          for (let i = 0; i < n * this.density; i++) {
-            const a = Math.random() * 6.2832;
-            const v = new Vector3(Math.cos(a) * (0.8 + Math.random() * 1.6), 1 + Math.random() * 2, Math.sin(a) * (0.8 + Math.random() * 1.6));
-            this.drops.spawn(at, v, 0.03 + Math.random() * 0.04, floorAt(at));
-          }
-          this.vapour(at.clone().setY(at.y - 0.3), i2(0xb8d070, 0x9ab84a), 5, 1.2, 2.2, 0.9, 0.7, 0.4);
-        };
-        const i2 = (x: number, y: number) => (Math.random() < 0.5 ? x : y);
-        let T: number;
-        {
-          // a: fired under pressure from a nozzle, three hard bursts, each a fan of drops opening as it flies and a
-          // green mist torn off it, steaming where it lands
-          T = ACID_T;
-          const vel = to.clone().sub(from).divideScalar(T);
-          vel.y += 0.5 * 14 * T;
-          for (let burst = 0; burst < 3; burst++)
-            for (let i = 0; i < 26; i++)
-              this.later.push({
-                t: wait + burst * 0.38 + i * 0.008,
-                fn: () => {
-                  const spread = 0.04 + (i / 26) * 0.16;
-                  const v = vel.clone().multiplyScalar(0.9 + Math.random() * 0.2).add(rnd(vel.length() * spread));
-                  this.drops.spawn(from, v, 0.035 + Math.random() * 0.045, floorAt(to), T + 0.03); // gone on the wall: the splash takes over
-                  if (i % 4 === 0) this.spawn(this.tex.smoke, 0xb0c878, from.clone().lerp(to, 0.2 + Math.random() * 0.5), v.clone().multiplyScalar(0.15), 1.2, 0.2, 0.8, 0.35, 0, false);
-                },
-              });
-          for (let burst = 0; burst < 3; burst++) this.later.push({ t: wait + T + burst * 0.38, fn: () => splash(to, 10) });
-        }
-        if (b) this.later.push({ t: wait + T, fn: () => this.corrode(b, from) });
-        else this.later.push({ t: wait + T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
-        return true;
-      }
+      case 'acidedissolvant':
+        return true; // each of its doses, the first too, is drawn by its own shot (acidJet)
       case 'explosioncuve': {
         // Explosion suicidaire: the Réservoir bursts. Fire at its heart, its staves, hoops and glass thrown far, what it
         // held rolling out over the whole zone in a ring of mixed vapours, green and pink, black smoke over it, a
@@ -3449,6 +3494,8 @@ export class Effects {
     return airLift(this.map, x / FP, y / FP);
   }
 
+  private readonly landAt = (x: number, z: number) => heightAt(this.map, x, z);
+
   private at(x: number, y: number, lift: number): Vector3 {
     const wx = x / FP;
     const wz = y / FP;
@@ -3749,8 +3796,10 @@ export class Effects {
       // pressure on a low arc, thin at its head and tail, a pale green mist torn off it; it lands when the round did and
       // splashes there, where its puddle then lies (the fog over world.clouds). The Acide dissolvant stays the heavy one:
       // three wide bursts, stains running down the building.
-      const T = jetFlight(dist * lob.pace);
-      const vel = jetLaunch(from, to, dist * lob.pace, new Vector3());
+      const low = jetFlight(dist * lob.pace);
+      const T = jetOver(from, to, low, this.landAt);
+      const vel = jetLaunch(from, to, T, new Vector3());
+      const tight = jetTight(low, T);
       const floor = heightAt(this.map, to.x, to.z) + 0.02;
       const N = 44;
       for (let i = 0; i < N; i++)
@@ -3762,11 +3811,13 @@ export class Effects {
             // sweeps its jet round to it
             const b = s.id !== undefined && world?.entities.has(s.id) ? this.boreOf(s.id) : undefined;
             const mouth = b?.mouth ?? from;
-            const v = vel.clone();
-            if (b) v.copy(b.axis.setY(0).setLength(Math.hypot(vel.x, vel.z))).setY(vel.y);
-            v.multiplyScalar(0.97 + Math.random() * 0.06).add(rnd(vel.length() * (0.012 + 0.02 * body)));
+            const on = vel.clone();
+            if (b) on.copy(b.axis.setY(0).setLength(Math.hypot(vel.x, vel.z))).setY(vel.y);
+            const v = on.clone().multiplyScalar(1 + (Math.random() * 0.06 - 0.03) * tight).add(rnd(vel.length() * (0.012 + 0.02 * body) * tight));
+            if (jetHits(mouth, v, T, floor, this.landAt)) v.copy(on);
             this.drops.spawn(mouth, v, 0.026 + 0.046 * body * (0.6 + 0.4 * Math.random()), floor, T + 0.03);
-            if (i % 5 === 2) this.spawn(this.tex.smoke, 0xb0c878, from.clone().lerp(to, 0.15 + Math.random() * 0.4).setY(from.y + vel.y * 0.2 * T), v.clone().multiplyScalar(0.12), 0.9, 0.15, 0.6, 0.3, 0, false);
+            const k = 0.15 + Math.random() * 0.4;
+            if (i % 5 === 2) this.spawn(this.tex.smoke, 0xb0c878, T > low ? jetAt(from, vel, k * T) : from.clone().lerp(to, k).setY(from.y + vel.y * 0.2 * T), v.clone().multiplyScalar(0.12), 0.9, 0.15, 0.6, 0.3, 0, false);
           },
         });
       for (let k = 0; k < 2; k++)

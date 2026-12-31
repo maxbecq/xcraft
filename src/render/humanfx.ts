@@ -294,7 +294,7 @@ export class Drops {
       if (!d.landed) {
         d.vel.y -= 14 * dt;
         d.at.addScaledVector(d.vel, dt);
-        if (d.at.y <= d.floor) (d.at.y = d.floor), (d.landed = true), (d.age = Math.max(d.age, d.life - 1.6));
+        if (d.at.y <= d.floor && d.vel.y <= 0) (d.at.y = d.floor), (d.landed = true), (d.age = Math.max(d.age, d.life - 1.6));
       }
       const fade = Math.min(1, (d.life - d.age) / 1.2);
       if (d.landed) {
