@@ -13,7 +13,7 @@ import { paintBoard } from './pcb';
 import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { inPlinth } from './zfoot';
-import { SkyBeam, skyPool, skyShaft } from './skybeam';
+import { OBELISK_TOP, SkyBeam, skyPool, skyShaft } from './skybeam';
 
 /**
  * Additive light with soft edges: fades where the surface turns away from the eye (the silhouette of the
@@ -74,7 +74,7 @@ function softLight(color: number): ShaderMaterial {
 }
 
 /** Where the beam leaves each power building, above its ground (model heights). */
-const BEAM_TOP: Record<string, number> = { obelisque: 6.6, emetteur: 2.75, deflecteur: 2.75, pylonesanglant: 2.75 };
+const BEAM_TOP: Record<string, number> = { obelisque: OBELISK_TOP, emetteur: 2.75, deflecteur: 2.75, pylonesanglant: 2.75 };
 
 let fieldTexture: CanvasTexture | null = null;
 /** A soft disc with a bright rim and faint Art Deco rays: the emission zone seen from above, in white (its material

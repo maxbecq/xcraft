@@ -7,6 +7,8 @@ import { NOISE } from './glsl';
  * the site while it materialises, its matter falling down it, and the light it throws on the ground. Render only.
  */
 const HEIGHT = 34; // where it falls from; drawn on up to the screen's top edge and past it (reach)
+/** An Obélisque's tip above its foot. */
+export const OBELISK_TOP = 6.6;
 const HALF = 1.5; // half its width, its haze's edge
 /** Zoomed far out it gets no thinner on the screen than this share of its height (backlog 689, the user, 28/12: « que le
  * rayon ait une taille minimale en cas de fort dézoom »): its width where 120 tiles show, the board he chose. */
@@ -90,18 +92,24 @@ const foot = new Vector3();
 const top = new Vector3();
 
 /**
- * How long a shaft standing at (x, y, z), `h` tall, is drawn, and how lit: on past the screen's top edge, never ending
- * in the middle of it (the user, Discord 27/12, backlog 689: « ne s'arrête jamais au milieu de l'écran lorsqu'on le
- * voit »). Its site far below the screen, it fades as a whole and is gone where those `h` tiles would no longer reach the
- * screen, or it would cross every view north of the site. For the game's camera, orthographic.
+ * How tall a shaft standing at (x, y, z), `h` tall, is drawn: on past the screen's top edge, never ending in the middle
+ * of it (the user, Discord 27/12, backlog 689: « ne s'arrête jamais au milieu de l'écran lorsqu'on le voit »). For the
+ * game's camera, orthographic.
  */
-export function reach(camera: Camera, x: number, y: number, z: number, h: number): { length: number; lit: number } {
+export function reach(camera: Camera, x: number, y: number, z: number, h: number): number {
   foot.set(x, y, z).project(camera);
   top.set(x, y + h, z).project(camera);
-  return {
-    length: h * Math.max(1, (1.1 - foot.y) / (top.y - foot.y)),
-    lit: Math.max(MathUtils.smoothstep(top.y, -1, -0.4), MathUtils.smoothstep(foot.y, -1.2, -1)), // whole while its site shows
-  };
+  return h * Math.max(1, (1.1 - foot.y) / (top.y - foot.y));
+}
+
+/**
+ * How lit the shaft on a site at (x, y, z) is: whole while any of its Obélisque is on the screen, gone once its tip is
+ * an eighth of the screen below the bottom edge, as the other shafts (power.ts, WARP_NEAR). It crossed every view north
+ * of the site before (Discord 30/12, backlog 740: « Lorsque je suis loin au dessus de l’obélisque en train d’être
+ * invoqué [...] je ne devrais pas voir son rayon d’invocation »).
+ */
+export function litFrom(camera: Camera, x: number, y: number, z: number): number {
+  return MathUtils.smoothstep(top.set(x, y + OBELISK_TOP, z).project(camera).y, -1.25, -1);
 }
 
 /** One shaft and its light on the ground: it comes down on the site, stands, and thins away. */
@@ -123,8 +131,8 @@ export class SkyBeam {
     this.shaft.frustumCulled = this.pool.frustumCulled = false;
     this.shaft.onBeforeRender = (_r, _s, camera) => {
       const { position: p, scale } = this.shaft;
-      const { length, lit } = reach(camera, p.x, p.y, p.z, this.h);
-      scale.set(Math.max(1e-3, this.k * lit), length, 1);
+      // lit by where its site is, not by its lower end, still in the sky as it falls
+      scale.set(Math.max(1e-3, this.k * litFrom(camera, this.x, this.y, this.z)), reach(camera, p.x, p.y, p.z, this.h), 1);
       this.shaft.updateMatrixWorld();
     };
     parent.add(this.shaft, this.pool);
