@@ -106,6 +106,8 @@ SOURCES['zespion'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/zespion-hd-0303
 # the outside of the Drone's bin, one metal band on the Centre d'armement's roof
 for name in ('minealchimique', 'plateforme', 'minechimique', 'cuve', 'bourdon', 'podsup', 'drone', 'armement'):
     SOURCES[name] = f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/couleur-joueur-687/{name}-couleur.png'
+# the Tanière with its ramp and the two evolutions (745): the same 2048 px images, the band of their new pieces below (sources-3d/z-evolutions-3112/hd.py)
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-evolutions-3112/{t}-couleur.png' for t in ('centresocles', 'grandetaniere', 'armementplus')})
 
 
 def base_colour(path):

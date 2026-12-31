@@ -485,6 +485,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // node vacarmeHorns (zfx.ts spinHorns); the Tourelle after its tower board, its twin gun the node zturret (units.ts
   // aimWeapon), the socket the Pod's arm plugs into on its front (TOWER_PORT)
   'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle',
+  // the Tanière's and the Centre A's evolutions, made from their own models in Blender (745, 31/12)
+  'grandetaniere', 'armementplus',
   // the Pod supérieur on the Pod's own plinth and dome (tools/blender/z_podsup.py, 20/12), its slanted fins the node zfins
   // (zfx.ts spinFins), the crown of track N2 in place of the crane arm
   'podsup',
@@ -710,7 +712,7 @@ const REVIVED = new Set(['plesiosaure']);
 const DULL = new Set(['cadavre']);
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
-const NO_RIM = new Set(['artefacterie', 'intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'nid', 'grandnid', 'optimisation', 'vacarme', 'nain', 'gaia']);
+const NO_RIM = new Set(['artefacterie', 'intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'armementplus', 'centresocles', 'grandetaniere', 'nid', 'grandnid', 'optimisation', 'vacarme', 'nain', 'gaia']);
 /** Models whose team colour is held to their cape's band of the atlas (texture v past this, as glTF reads it): Hadès v4
  * (tools/meshy/hadescape.py, the cape painted below the Meshy texture), his night-blue robe would else have turned the
  * team's colour with it (the user, 15/12: « Il faut refaire la cape de Hadès en bleu »). */

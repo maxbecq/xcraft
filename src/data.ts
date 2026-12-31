@@ -1404,8 +1404,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-// PROVISIONAL (30/12): the Grande Tanière and the Centre A+ wait for their own models and icons.
-export const LOOKS: Record<string, string> = { grandetaniere: 'centresocles', armementplus: 'armement', elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', conseilitinerant: 'grandconseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', conseilitinerant: 'grandconseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
 /** Types with a model of their own but no icon yet: the icon of the type they looked like before (the Transporteur, point 412; the Porte temporelle, point 415). */
 export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', portetemporelle: 'emetteur', balisecreep: 'vacarme' };
 /** Size of those stand-in models against the original's. */

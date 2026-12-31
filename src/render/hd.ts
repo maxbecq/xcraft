@@ -40,6 +40,8 @@ const HD_TYPES = [
   'centrerecherche',
   // the Pod and the other Z buildings built in Blender (19-20/12): their bakes
   'pod', 'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme',
+  // the Tanière's and the Centre A's evolutions (745)
+  'grandetaniere', 'armementplus',
 ];
 
 /** The option as it stands: the player's own choice (`stored`, or the offer refused for good), else on for a computer both

@@ -544,7 +544,8 @@ export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   group.add(fire);
   // The lamp: a squat dark base, a red dome, inside it a beam swept round, a glow on the dome when the beam faces out.
   const lamp = new Group();
-  lamp.position.set(0, 1.0, 0.9); // on the gate's arch, its top's middle (measured on the model)
+  const [archY, archZ] = e.type === 'armementplus' ? [1.42, 0.89] : [1.0, 0.9];
+  lamp.position.set(0, archY, archZ); // on the gate's arch, its top's middle (measured on the model; the Centre A+'s is larger)
   const dome = owned(new MeshStandardMaterial({ color: 0x3a0806, emissive: 0xff1a08, emissiveIntensity: 0, roughness: 0.3, transparent: true, opacity: 0.9 }));
   lamp.add(new Mesh(new CylinderGeometry(0.075, 0.09, 0.05, 10).translate(0, 0.025, 0), owned(new MeshStandardMaterial({ color: 0x2b2725, metalness: 0.6, roughness: 0.5 }))),
     new Mesh(new SphereGeometry(0.065, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.05, 0), dome));

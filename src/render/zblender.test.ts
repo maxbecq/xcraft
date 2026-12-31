@@ -23,7 +23,8 @@ function gltf(name: string): Gltf {
 // body and one per glow, at most 8 000 triangles (cut again on 23/12, points 399 and 451; the user, 20/12: SC2's buildings hold 4 000 on average, 9 600 the
 // largest; tools/blender/z_cut.sh), and the building within its footprint.
 it('the Z Blender buildings stay cheap and within their footprint', () => {
-  for (const [name, cap] of [['centresocles', 8000], ['armement', 8000], ['optimisation', 8000], ['centrek', 8000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000], ['nid', 8000], ['grandnid', 8000]] as const) {
+  // the two evolutions made from them (745) hold their base's pieces and more
+  for (const [name, cap] of [['centresocles', 8000], ['grandetaniere', 8500], ['armement', 8000], ['armementplus', 11200], ['optimisation', 8000], ['centrek', 8000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000], ['nid', 8000], ['grandnid', 8000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;
@@ -41,7 +42,7 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
       }
     }
     // the Centre de socles' welding arm: its upper arm, forearm and torch, three parts that move
-    expect(draws, name).toBeLessThanOrEqual(name === 'centresocles' ? 6 : name === 'tourelle' ? 5 : name === 'podsup' ? 8 : 4); // the Tourelle's slits in the team colour, a draw of their own; the Pod supérieur's
+    expect(draws, name).toBeLessThanOrEqual(name === 'centresocles' || name === 'grandetaniere' ? 6 : name === 'tourelle' ? 5 : name === 'podsup' ? 8 : 4); // the Tourelle's slits in the team colour, a draw of their own; the Pod supérieur's
     // two painted decals (screen, portholes), as the Pod's, its turning fins with their lit lines (one draw less on its dock: podDock) and its dimmer hatch
     expect(tris, name).toBeLessThanOrEqual(cap);
     expect(reach, name).toBeLessThanOrEqual((('size' in DEFS[name] ? DEFS[name].size : 1) / 2 + 0.1));

@@ -30,7 +30,7 @@ export const FOOT: Record<string, [west: number, east: number, north: number, so
   plateforme: [-1.25, 1.25, -1.42, 1.62, 0.1],
   tourelle: [-0.51, 0.51, -0.51, 0.51, 0.27],
   armement: [-1.46, 1.46, -1.14, 1.15, 0.06],
-  armementplus: [-1.46, 1.46, -1.14, 1.15, 0.06], // the Centre A's model for now
+  armementplus: [-1.46, 1.46, -1.14, 1.15, 0.06],
   centrerecherche: [-1.37, 1.37, -1.37, 1.51, 0.74],
   centrek: [-1.57, 1.57, -1.57, 1.64, 0.12],
   optimisation: [-1.35, 1.35, -1.22, 1.22, 0.68],
