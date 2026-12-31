@@ -788,9 +788,9 @@ function splitAbove(root: Object3D, y: number, name: string): void {
     o.add(up);
   }
 }
-/** Additions modelled apart and hung on a building's model, each a file and the node it becomes, hidden until the map
- * shows it (units.ts): the Tour's Observatoire once that Tour has researched it (`ext_<research>`, as the Isdaris'
- * extensions), and what makes a Grand Conseil a Conseil Itinérant (rotors `zrotor_<k>`, hull, nozzles and their jets, cannons). */
+/** Additions modelled apart and hung on a building's model, each a file and the node it becomes, hidden until
+ * shown: the Tour's Observatoire once that Tour has researched it (`ext_<research>`, as the Isdaris' extensions, units.ts),
+ * and what makes a Grand Conseil a Conseil Itinérant, shown by model() on that type alone (rotors `zrotor_<k>`, hull, nozzles and their jets, cannons). */
 const ADDONS: Record<string, [file: string, node: string][]> = { tour: [['tour-observatoire', 'ext_observation']], grandconseil: [['conseilitinerant-ajout', 'itinerant']] };
 /** Whose dress a type wears when not its own: the Hauts Fourneaux keep the Métallurgie's energy tube, gear and copper balls. */
 const DRESS_OF: Record<string, string> = { hautsfourneaux: 'metallurgie' };
@@ -3688,6 +3688,8 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if (type === 'reservepsy') for (const c of g.children) (c.position.x += RESERVE_SHIFT), (c.position.z += RESERVE_SHIFT);
+  const flying = type === 'conseilitinerant' && g.getObjectByName('itinerant');
+  if (flying) flying.visible = true;
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
   return g;

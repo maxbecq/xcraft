@@ -8848,9 +8848,6 @@ export class EntityRenderer {
       dock = e.type === 'podsup' ? podDock(0.69, box.y, 0.38, 0.341) : podDock(Math.min(box.x, box.z) * 0.42, box.y);
       root.add(dock.ports, dock.arm);
     }
-    // What makes a Grand Conseil a Conseil Itinérant (models.ts ADDONS): on the flying one only.
-    const itinerant = body.getObjectByName('itinerant');
-    if (itinerant) itinerant.visible = e.type === 'conseilitinerant';
     const rotors: Object3D[] = [];
     body.traverse((o) => {
       if (/^zrotor_\d+$/.test(o.name)) rotors.push(o);
