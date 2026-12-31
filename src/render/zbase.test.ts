@@ -3,6 +3,7 @@ import { NodeIO, type Node } from '@gltf-transform/core';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { BufferAttribute, BufferGeometry, Box3, Group, Matrix4, Mesh, Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { insectLegs, legRig, tuckLeg } from './gait';
 import { ZBase } from './zbase';
 
 /** The Drone's model as the game stands it: 1.65 times its file's size. */
@@ -29,6 +30,12 @@ async function drone(): Promise<Group> {
   scene.scale.setScalar(1.65);
   g.add(scene);
   for (const n of root.listScenes()[0].listChildren()) scene.add(build(n));
+  // its legs drawn into its hull, as units.ts tuckLegs does before it unfolds
+  g.updateMatrixWorld(true);
+  const legs = insectLegs(g)!;
+  for (const l of legs) l.ik = legRig(l, g);
+  const middle = legs.reduce((sum, l) => sum + l.ik!.hip.z, 0) / legs.length;
+  for (const l of legs) tuckLeg(l, 1, middle);
   return g;
 }
 describe('the Drone unfolding into a base (681)', () => {
@@ -73,6 +80,6 @@ describe('the Drone unfolding into a base (681)', () => {
       }
       expect(top, `corner ${x} ${z}`).toBeGreaterThan(0.2);
     }
-    for (const n of ['ztourelle', 'ztracks']) expect(new Box3().setFromObject(d.getObjectByName(n)!).max.y, n).toBeLessThan(0.03); // the machine down its hatch
+    for (const n of ['ztourelle', 'zleg_0_l', 'zleg_3_r']) expect(new Box3().setFromObject(d.getObjectByName(n)!).max.y, n).toBeLessThan(0.03); // the machine down its hatch
   });
 });

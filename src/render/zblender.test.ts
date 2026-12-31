@@ -92,18 +92,18 @@ it('the other cut buildings stay under 8 000 triangles, the Intelligence suprêm
   }
 });
 
-// The Z Drone rebuilt in Blender (tools/blender/z_drone.py game=, backlog 170): a worker's budget, at most 2 000
-// triangles (SC2's workers 600 to 1 100), its arm on joints for its mining loop (units.ts droneArm), its track links
-// run round their loop (ztracks), the lump in its claw and the load in its bin apart.
-it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
+// The Z Drone rebuilt in Blender (tools/blender/z_drone.py game=, backlog 170): a worker's budget (SC2's
+// workers 600 to 1 100), its arm on joints for its mining loop (units.ts droneArm), the lump in its claw and the load in
+// its bin apart. At most 2 000 triangles on its tracks; its eight legs, jointed at hip and knee, in their place (745,
+// tools/blender/z_drone_pattes.py, the shape the user chose) make it 2 476: 2 500, this unit only.
+it('the Z Drone stays a worker, its arm and its eight legs jointed', () => {
   const j = gltf('drone');
   let tris = 0;
   for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
-  expect(tris).toBeLessThanOrEqual(2000);
+  expect(tris).toBeLessThanOrEqual(2500);
   const names = new Set(j.nodes.map((n) => n.name));
-  for (const n of ['ztourelle', 'zepaule', 'zcoude', 'zpoignet', 'zmors_0', 'zmors_1', 'cargo', 'cargo_motte', 'ztracks']) expect(names.has(n), n).toBe(true);
-  expect(j.nodes.find((n) => n.name === 'ztracks')?.extras?.zloop).toHaveLength(5);
-  expect(j.nodes.filter((n) => /^ztread_[01]_\d+$/.test(n.name ?? '')).length).toBeGreaterThanOrEqual(16);
+  for (const n of ['ztourelle', 'zepaule', 'zcoude', 'zpoignet', 'zmors_0', 'zmors_1', 'cargo', 'cargo_motte']) expect(names.has(n), n).toBe(true);
+  expect(j.nodes.filter((n) => /^z(leg|shin)_[0-3]_[lr]$/.test(n.name ?? '')).length).toBe(16);
   for (const n of ['zmors_0', 'zmors_1']) expect(j.nodes.find((m) => m.name === n)?.extras?.zaxe).toHaveLength(3);
 });
 

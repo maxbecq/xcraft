@@ -51,7 +51,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
-import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
+import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot, scuttle, spiderBeats, tuckLeg } from './gait';
 import { ARRIVAL, ARRIVING, singe, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { climbCliff, HULLS, newClimb } from './cliffclimb';
@@ -1194,7 +1194,7 @@ const FALL_FLAT = new Map([['soigneur', 1], ['alchimiste', 1], ['discobole', 1]]
 /** Trees that fall rather than slump: how far over they go (rad), how much of their height they lose, how much
  * lighter their bark stays than a corpse's (views.ts toCorpse). A tall thin spire
  * squashed where it stood was a small dark lump (the user 30/12: its corpse taken up again before the push). */
-const FELLED = new Map([['protecteurmob', [1.1, 0.2, 3]]]);
+const FELLED = new Map<string, number[]>([['protecteurmob', [1.1, 0.2, 3]], ['drone', [0.16, 0.5]]]); // the Drone on its belly among its legs: further over, those on that side went under the ground
 /** Characters whose fall ends lying down, their body laid along the ground, a slope's too; and how far its clip leaves it
  * under the ground (world units), raised by that as it falls. */
 const LIES = new Map([['creature', 0.2], ['assassin', 0]]);
@@ -1676,8 +1676,8 @@ export class EntityRenderer {
   private fallen: Fallen[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
-  /** Z drones merging into the building they raised (`at`: the age at which it came to the centre, then began to unfold, zbase.ts). */
-  private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3; at?: number; base?: ZBase }[] = [];
+  /** Z drones merging into the building they raised (`at`: the age at which it came to the centre, then began to `tuck` its legs in, then to unfold, zbase.ts). */
+  private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3; at?: number; tuck?: boolean; base?: ZBase }[] = [];
   /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
   private fusing: { v: View; age: number; from: Vector3; to: Vector3; ball: Ball; saved: [Mesh, Material | Material[]][]; r0: number; c0: Vector3; c1: Vector3; r1: number }[] = [];
   private last = performance.now();
@@ -4438,6 +4438,16 @@ export class EntityRenderer {
     v.tier = tier;
   }
 
+  /** The Drone's legs `k` of the way into its hull, their contact shadows gone with them. */
+  private tuckLegs(v: View, k: number): void {
+    const legs = v.limbs.insect ?? [];
+    const middle = legs.reduce((sum, l) => sum + l.ik!.hip.z, 0) / legs.length;
+    for (const l of legs) {
+      tuckLeg(l, k, middle);
+      if (l.ik!.shadow) l.ik!.shadow.visible = false;
+    }
+  }
+
   /** Each foot's contact shadow comes and goes with it as a walker folds into its egg: none round the egg. */
   private footDiscs(v: View): void {
     for (const l of v.limbs.insect ?? []) {
@@ -5607,6 +5617,7 @@ export class EntityRenderer {
           v.zshell?.shell.dispose(); // killed in its egg: blown away, its wreck falls
           v.zshell = undefined;
           this.footDiscs(v);
+          if (v.gait?.turn) for (const l of v.limbs.insect!) if (l.ik?.shadow) l.ik.shadow.visible = false; // its legs lie, off the spots they stood on
           // The Golem's stones keep their own colour as they fall, not the corpse's (render/godrig.ts crumble).
           if (!v.rig?.stones?.length) toCorpse(v.model, FELLED.get(v.type)?.[2]);
           const d = DEFS[v.type] as UnitDef | undefined;
@@ -5654,22 +5665,40 @@ export class EntityRenderer {
         this.release(m.v);
         return false;
       }
-      if (m.v.type === 'drone' && !m.v.gait) {
-        // Rolled on its tracks to the centre, then flattened there; no silhouette of it through the plates.
+      if (m.v.type === 'drone') {
+        // Walked to the centre, then flattened there; no silhouette of it through the plates.
+        const legs = m.v.limbs.insect ?? [];
+        const feet = (moving: boolean) => {
+          if (!m.v.gait?.turn) return;
+          stepGait(m.v, dt);
+          m.v.model.position.y *= 0.6; // up from its walk's crouch
+          scuttle(m.v, dt, moving, true, (x, z) => heightAt(this.map, x, z));
+        };
         if (m.at === undefined) {
           unxray(m.v.model);
           const { x, z } = m.v.root.position;
-          if (rollTo(m.v, m.to, heightAt(this.map, x, z), dt)) m.at = m.age;
-        } else {
-          // Square to the footprint, turned on the spot, then unfolded (zbase.ts).
+          const there = rollTo(m.v, m.to, heightAt(this.map, x, z), dt);
+          if (there) m.at = m.age;
+          feet(!there);
+        } else if (!m.base) {
+          // Square to the footprint, turned on the spot, its legs drawn into its hull, then unfolded (zbase.ts).
           const square = Math.PI / 2, to = Math.round(m.v.model.rotation.y / square) * square;
           m.v.model.rotation.y = turnToward(m.v.model.rotation.y, to, dt * 3);
-          if (!m.base && Math.abs(m.v.model.rotation.y - to) < 0.01) {
-            m.base = new ZBase(m.v.model, baseHalf(this.views.get(m.building)?.model, (b.def as BuildingDef).size));
+          const straight = Math.abs(m.v.model.rotation.y - to) < 0.01 && !legs.some((l) => l.hop);
+          if (!m.tuck && !straight) {
             m.at = m.age;
+            feet(false);
+          } else {
+            m.tuck = true;
+            m.v.model.position.y = 0;
+            const k = legs.length ? Math.min(1, (m.age - m.at) / TUCK_S) : 1;
+            this.tuckLegs(m.v, k);
+            if (k === 1) {
+              m.base = new ZBase(m.v.model, baseHalf(this.views.get(m.building)?.model, (b.def as BuildingDef).size));
+              m.at = m.age;
+            }
           }
-          m.base?.step(m.age - m.at, b.buildLeft! / TICK_RATE);
-        }
+        } else m.base.step(m.age - m.at, b.buildLeft! / TICK_RATE);
         return true;
       }
       const walk = Math.min(1, m.age / DEPLOY_WALK);
@@ -7583,7 +7612,7 @@ export class EntityRenderer {
     // Walkers with knees crouch as they walk, and rise a little on each step.
     const crouch = moving && v.limbs.insect?.[0]?.ik ? -v.gait!.crouch : 0;
     // A made-up skeleton (the Dieux) bobs, sways and leans at its hips, its circle left on the ground.
-    const bob = hover + crouch + (LIFT[e.type] ?? 0) + (hover || v.rig || v.baked ? 0 : moving ? (rolling ? Math.abs(Math.sin(t * 31 + e.id)) * 0.006 : Math.abs(Math.sin(phase)) * 0.045) : Math.sin(t * 2 + e.id) * 0.008);
+    const bob = hover + crouch + (LIFT[e.type] ?? 0) + (hover || v.rig || v.baked ? 0 : moving ? (rolling ? Math.abs(Math.sin(t * 31 + e.id)) * 0.006 : Math.abs(Math.sin(phase)) * (v.gait?.turn ? 0.008 : 0.045)) : Math.sin(t * 2 + e.id) * 0.008);
     // Tracks jolting over the ground: the hull bucks and rocks as it goes.
     const jolt = moving && TRACKED.has(e.type) && !flying ? Math.abs(Math.sin(t * 9 + e.id)) * 0.018 + Math.abs(Math.sin(t * 23 + e.id * 3)) * 0.007 : 0;
     v.model.position.y += (bob + jolt - v.model.position.y) * 0.4;
@@ -7591,12 +7620,12 @@ export class EntityRenderer {
     const heavy = e.type === 'mastodonte' ? 1 : 0;
     // A walker on knees rides its legs: a slight nose-down, rocking with each step the legs take, not a set lean.
     const legged = !!v.limbs.insect?.[0]?.ik;
-    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !v.baked && !LEVEL.has(e.type) ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee && e.type !== 'conseilitinerant' ? 0.06 : 0, mining ? 0.5 : 0.15);
+    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !v.baked && !LEVEL.has(e.type) ? (rolling ? 0.04 : v.gait?.turn ? Math.sin(phase * 2) * 0.008 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee && e.type !== 'conseilitinerant' ? 0.06 : 0, mining ? 0.5 : 0.15);
     if (heavy && flying) body.rotation.x += (Math.sin(t * 0.6 + e.id * 2) * 0.035 - (moving ? 0.06 : 0)) * 0.15; // nose down as it flies off
     if (moving && TRACKED.has(e.type) && !flying) body.rotation.x += Math.sin(t * 4.5 + e.id) * 0.03 * 0.4; // rocking fore and aft
     // Flyers bank into their turns instead of swaying.
     const turn = Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading));
-    ease(body, 'z', LEVEL.has(e.type) ? 0 : flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig && !v.baked ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
+    ease(body, 'z', LEVEL.has(e.type) ? 0 : flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig && !v.baked ? Math.sin(phase) * (v.gait?.turn ? 0.012 : legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
     // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands. Not the
     // Minotaure either: the whole body turning swung his planted feet round with it (the user, 04/12); his chest turns
     // alone (STRIKES twist).
@@ -7604,7 +7633,8 @@ export class EntityRenderer {
     // Recoil on each shot; none for a blade (a socle's Déchiqueteur keeps its body still as it cuts).
     const kick = fighting && !melee && fired > 0.8 ? (fired - 0.8) * 0.3 : 0;
     body.position.z += (-kick - body.position.z) * 0.5;
-    if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
+    if (v.gait?.turn) scuttle(v, dt, moving, this.inView(v.root.position.x, v.root.position.z), (x, z) => heightAt(this.map, x, z));
+    else if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (WEIGHTY[e.type] && this.inView(v.root.position.x, v.root.position.z)) drift(v, WEIGHTY[e.type], dt);
     if (v.baked && !v.dive && this.inView(v.root.position.x, v.root.position.z)) v.baked.walk(v.root.position.x, v.root.position.z, dt, moving, v.model.scale.x);
     if (v.rig && !v.dive && this.inView(v.root.position.x, v.root.position.z)) {
@@ -8878,7 +8908,7 @@ export class EntityRenderer {
       }
     });
     const apart = e.type === 'octopode' || e.type === 'hexapode' || e.type === 'dronecombat'; // legs close together: their feet step round where they stand, not gathered in
-    const drone = e.type === 'dronecombat' ? DRONE_GATHER : undefined;
+    const drone = e.type === 'dronecombat' ? DRONE_GATHER : e.type === 'drone' ? SPIDER_GATHER : undefined;
     for (const l of insect ?? []) l.ik = legRig(l, pivot, drone ?? (apart ? 0 : undefined));
     const rigged = !!insect?.every((l) => l.ik);
     if (!rigged) for (const l of insect ?? []) l.ik = undefined;
@@ -8891,8 +8921,11 @@ export class EntityRenderer {
     // Wheels roll by the ground covered: with a cycle of 2π the phase is the distance itself. Legs with knees set
     // their cycle from their stride as they go (see walk).
     const hip = insect?.[0].o.getWorldPosition(new Vector3()).y ?? 0;
+    const spider = rigged && e.type === 'drone';
+    if (spider) spiderBeats(insect!);
     const gait = insect
-      ? { x: 0, z: 0, phase: e.id, cycle: rigged ? 1 : gaitCycle(body, insect), hip, crouch: rigged ? walkCrouch(insect, hip) : 0, speed: 0, stride: 0.5, far: apart && rigged ? strideApart(insect) : undefined }
+      ? { x: 0, z: 0, phase: e.id, cycle: rigged ? 1 : gaitCycle(body, insect), hip, crouch: spider ? SPIDER_CROUCH : rigged ? walkCrouch(insect, hip) : 0, speed: 0, stride: 0.5, far: apart && rigged ? strideApart(insect) : undefined,
+        turn: spider ? { yaw: 0, r: Math.max(...insect.map((l) => Math.hypot(l.ik!.home.x, l.ik!.home.z))), share: 0 } : undefined }
       : wheels.length
         ? { x: 0, z: 0, phase: 0, cycle: Math.PI * 2, hip: 0, crouch: 0, speed: 0, stride: 0 }
         : undefined;
@@ -11015,6 +11048,11 @@ const X_AXIS = new Vector3(1, 0, 0);
 /** The Drone de combat's feet pulled in this much (legRig's gather): the reach for longer strides, 39 % fewer steps at the
  * same ground speed (the user, 28/12: « J'opte pour le -39 % »). */
 const DRONE_GATHER = 0.2;
+/** The Drone's eight legs (gait.ts scuttle): their feet pulled in this much as it walks, and how far its body, near the
+ * ground already, sinks (world units): the longest strides its legs reach without meeting. */
+const SPIDER_GATHER = 0.45, SPIDER_CROUCH = 0.02;
+/** Seconds the Drone's legs take to go into its hull before it unfolds under a building. */
+const TUCK_S = 0.5;
 
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;
@@ -11065,7 +11103,7 @@ function rollTracks(v: View): void {
   }
 }
 
-/** A Drone rolled a frame closer to `to` on its tracks, at its own speed, braking at the end: it turns on the spot to
+/** A Drone brought a frame closer to `to`, at its own speed, braking at the end: it turns on the spot to
  * face it, never slides sideways. Whether it stands there. */
 export function rollTo(v: View, to: Vector3, y: number, dt: number): boolean {
   const p = v.root.position;
@@ -11077,7 +11115,6 @@ export function rollTo(v: View, to: Vector3, y: number, dt: number): boolean {
   const pace = (DEFS[v.type] as UnitDef).speed * GAME_SPEED * Math.max(0, Math.cos(at - v.heading)) * Math.min(1, 0.15 + left / 0.5);
   const k = Math.min(1, (pace * dt) / left);
   p.set(p.x + dx * k, y, p.z + dz * k);
-  rollTracks(v);
   return false;
 }
 

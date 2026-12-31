@@ -96,7 +96,7 @@ describe('moving parts keep their pivots through compression (tools/meshy/pivots
     expect(turret.position.z).toBeCloseTo(0.15, 2); // where tools/meshy/scarabparts.py sank it, a little ahead
   });
 
-  for (const name of ['dronecombat', 'quadripode', 'hexapode', 'octopode']) {
+  for (const name of ['drone', 'dronecombat', 'quadripode', 'hexapode', 'octopode']) {
     it(`${name}: each shin turns at its knee, above its middle, not on it (tools/meshy/zknees.py)`, () => {
       const root = load(name);
       const legs: Object3D[] = [];

@@ -16,6 +16,10 @@ export interface InsectLeg {
   side: number;
   /** A leg cut at the knee (concepts-z/splitknee.py) walks by two-bone IK. */
   ik?: LegIK;
+  /** On eight legs (scuttle): where in the cycle its step falls (0 to 1). */
+  beat?: number;
+  /** On eight legs: the step it is taking, how far through and where it began in it; `own`: out of its beat, at its own pace. */
+  hop?: { p: number; from: number; own?: boolean };
 }
 
 /** A Z leg's two-bone IK: its rest pose in the femur's parent frame, and where its foot is on the ground. */
@@ -46,6 +50,8 @@ interface LegIK {
   ready: boolean;
   /** Its GATHER, and how far the foot reaches front to back of `home` (world units). */
   gather: number;
+  /** On eight legs: how much farther out (x) than at rest it steps, clear of the hull (spiderBeats). */
+  out?: number;
   deep: number;
   /** A soft dark disc on the ground under the foot (a child of the view's root), smaller as the foot lifts. */
   shadow?: Object3D;
@@ -245,7 +251,7 @@ export function strideApart(legs: InsectLeg[]): number {
 
 /** How far (world units) this foot can go forwards or back of the spot it steps round, the body crouched by `crouch`. */
 function legRoom(ik: LegIK, crouch: number): number {
-  const x = ik.home.x - ik.root.x;
+  const x = ik.home.x + (ik.out ?? 0) - ik.root.x;
   const z = (ik.home.z - ik.root.z) * (1 - ik.gather);
   const y = ik.root.y - crouch - ik.home.y;
   return Math.sqrt(Math.max(0, (0.95 * ik.reach) ** 2 - x * x - y * y)) - Math.abs(z);
@@ -292,6 +298,11 @@ function reachFoot(l: InsectLeg, ik: LegIK, target: Vector3, air = false): void 
   t.copy(ik.hip).addScaledVector(d, dist); // the foot, at reach
   const x1 = d.subVectors(knee, ik.hip).normalize(); // d is free again
   const s1 = t.sub(knee).normalize();
+  aimLeg(l, ik, x1, s1, pole);
+}
+
+/** Turns a leg's femur along `x1` and its shin along `s1` (units, femur's parent frame), bent as at rest; `pole` where it is straight. */
+function aimLeg(l: InsectLeg, ik: LegIK, x1: Vector3, s1: Vector3, pole: Vector3): void {
   const n1 = _tn.crossVectors(x1, s1);
   if (n1.lengthSq() < 1e-10) n1.crossVectors(x1, pole);
   n1.normalize();
@@ -358,8 +369,17 @@ export function stepGait(v: View, dt = 0): number {
   const g = v.gait!;
   // (up a cliff, the ground covered is the slope's)
   const moved = Math.hypot(x - g.x, z - g.z) / Math.cos(v.climb?.tilt ?? 0);
-  if (moved < 1) g.phase += (moved / g.cycle) * Math.PI * 2; // a longer jump is a teleport, not a step
-  if (dt > 0 && moved < 1) g.speed += (moved / dt - g.speed) * Math.min(1, dt * 4);
+  // on eight legs, its turn too: the ground its feet cover round it
+  let turned = 0;
+  if (g.turn) {
+    const yaw = v.model.rotation.y - g.turn.yaw;
+    turned = Math.atan2(Math.sin(yaw), Math.cos(yaw)) * g.turn.r;
+    g.turn.yaw = v.model.rotation.y;
+    if (moved < 1) g.turn.share += ((moved || turned ? turned / (moved + Math.abs(turned)) : 0) - g.turn.share) * Math.min(1, dt * 12);
+  }
+  const covered = moved + Math.abs(turned);
+  if (moved < 1) g.phase += (covered / g.cycle) * Math.PI * 2; // a longer jump is a teleport, not a step
+  if (dt > 0 && moved < 1) g.speed += (covered / dt - g.speed) * Math.min(1, dt * 4);
   g.x = x;
   g.z = z;
   return g.phase;
@@ -438,4 +458,119 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
     }
     reachFoot(l, ik, target, ik.swing || !moving); // last: it reuses the scratch vectors home and target live in
   }
+}
+
+/** On eight legs: the height of a step against its reach, and how long the step takes that brings a foot home once it stands (s). */
+const HOP = 0.17, HOP_S = 0.13;
+/** Half a foot's width (world units): leaning, it stands on its edge. */
+const SOLE = 0.012;
+/** How far out every foot steps at least, against the widest. */
+const CLEAR = 0.85;
+/** How far out a foot swings half way through its step (world units). */
+const AWAY = 0.09;
+
+/** Eight legs' beats: each side a wave from its front legs back, a fifth of the cycle apart, the other side half a cycle off:
+ * two legs in the air on each side at most, four feet on the ground at least. Neighbours half a cycle apart, or the wave
+ * the other way, and their thighs met (measured on the Drone at its pace, 0 meeting this way). */
+export function spiderBeats(legs: InsectLeg[]): void {
+  for (const l of legs) l.beat = (2 - l.pair * 0.2 + (l.side > 0 ? 0.5 : 0)) % 1;
+  // the front feet, which stand close in under the nose, step nearly as far out as the others: their shins struck the hull
+  const wide = CLEAR * Math.max(...legs.map((l) => Math.abs(l.ik!.home.x)));
+  for (const { ik } of legs) ik!.out = Math.sign(ik!.home.x) * Math.max(0, wide - Math.abs(ik!.home.x));
+}
+
+/**
+ * A walker on eight legs (the Drone, a tarantula; Adrien's mail of 30/12): as `walk`, but its legs go in a wave
+ * (spiderBeats), it steps round as it turns on the spot, and once it stands its feet come home one step each, one half
+ * of them after the other, never sliding. `ground`: the ground's height, each foot set on it.
+ */
+export function scuttle(v: View, dt: number, moving: boolean, visible: boolean, ground: (x: number, z: number) => number): void {
+  const legs = v.limbs.insect!, g = v.gait!;
+  const reach = legs.reduce((sum, l) => sum + l.ik!.reach, 0) / legs.length;
+  const room = 1.9 * Math.min(...legs.map((l) => legRoom(l.ik!, g.crouch)));
+  g.stride = Math.min(room, g.far ?? Infinity, Math.max(0.4 * room, g.speed * 0.32));
+  g.cycle = 2 * g.stride;
+  if (!visible) {
+    for (const l of legs) l.ik!.ready = false;
+    return;
+  }
+  v.root.updateMatrixWorld(true);
+  const yaw = v.model.rotation.y, share = g.turn?.share ?? 0;
+  const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+  const { x: ox, z: oz } = v.root.position;
+  const rise = HOP * reach;
+  const phase = g.phase / (Math.PI * 2);
+  const going = moving || Math.abs(g.speed * share) > 0.4;
+  const inAir = legs.map((l) => !!l.hop);
+  for (const [i, l] of legs.entries()) {
+    const ik = l.ik!;
+    _ta.copy(ik.home);
+    if (going) (_ta.z += (ik.root.z - ik.home.z) * ik.gather), (_ta.x += ik.out!);
+    const home = _ta.applyMatrix4(v.model.matrixWorld);
+    if (!ik.ready || Math.hypot(ik.at.x - home.x, ik.at.z - home.z) > 1.5 * reach) {
+      ik.at.set(home.x, ground(home.x, home.z), home.z);
+      ik.ready = true;
+      l.hop = undefined;
+    }
+    let ahead = 0;
+    if (going) {
+      const f = (((phase + l.beat!) % 1) + 1) % 1, p = (f - 0.5) * 2;
+      ahead = g.stride * (1.5 - Math.max(0, p));
+      if (l.hop?.own || (!l.hop && (p < 0 || p > 0.5) && ik.root.distanceTo(v.model.worldToLocal(_tc.copy(ik.at))) > 0.985 * ik.reach)) {
+        // left behind as it sets off from its rest, before its beat comes: a step of its own
+        if (!l.hop) (l.hop = { p: 0, from: 0, own: true }), ik.lift.copy(ik.at);
+        l.hop.p = Math.min(1, l.hop.p + dt / HOP_S);
+        ahead = 0.5 * g.stride + g.speed * HOP_S * (1 - l.hop.p);
+      } else if (p < 0) {
+        if (l.hop) l.hop.p = 1;
+        ahead = g.stride * (0.5 - f * 2);
+      } else if (l.hop) l.hop.p = Math.max(l.hop.p, p);
+      else if (p < 0.5) (l.hop = { p, from: p }), ik.lift.copy(ik.at);
+    } else if (l.hop) (l.hop.own = true), (l.hop.p = Math.min(1, l.hop.p + dt / HOP_S));
+    else if (Math.hypot(ik.at.x - home.x, ik.at.z - home.z) > 0.012 && !legs.some((o, j) => inAir[j] && o.group !== l.group)) {
+      l.hop = { p: 0, from: 0, own: true };
+      inAir[i] = true;
+      ik.lift.copy(ik.at);
+    }
+    const target = _tb.copy(ik.at);
+    if (l.hop) {
+      // Where its spot will be, as the body goes on and round: `share` of the ground covered is its turning.
+      const on = ahead * (1 - Math.abs(share)), round = (ahead * share) / (g.turn?.r ?? 1);
+      const [dx, dz, c, s] = [home.x - ox, home.z - oz, Math.cos(round), Math.sin(round)];
+      const spot = _tc.set(ox + dx * c + dz * s + fx * on, 0, oz + dz * c - dx * s + fz * on);
+      spot.y = ground(spot.x, spot.z);
+      const p = (l.hop.p - l.hop.from) / (1 - l.hop.from);
+      ik.at.lerpVectors(ik.lift, spot, smoothstep(p));
+      const up = Math.sin(Math.PI * Math.min(1, p)), away = Math.sign(ik.home.x) * AWAY * up;
+      // swung round, its knee clear of the hull
+      target.copy(ik.at).add(_te.set(away * fz, rise * up, -away * fx));
+      if (l.hop.p >= 1) l.hop = undefined;
+    }
+    ik.swing = !!l.hop;
+    const lean = Math.hypot(ik.at.x - home.x, ik.at.z - home.z);
+    target.y += (SOLE * lean) / Math.hypot(lean, ik.root.y - ik.home.y);
+    if (ik.shadow) {
+      ik.shadow.position.set(target.x - ox, target.y - v.root.position.y + 0.03, target.z - oz);
+      ik.shadow.scale.setScalar(l.hop ? 0.6 : 1);
+    }
+    reachFoot(l, ik, target, !!l.hop);
+  }
+}
+
+/** A leg on its way into the hull, `k` from 0 (as it stood when first called) to 1: its femur turned in along the hull,
+ * towards its middle, its shin shut along it, its hip drawn in. */
+export function tuckLeg(l: InsectLeg, k: number, middle: number): void {
+  const ik = l.ik!, o = l.o as Object3D & { userData: { tuck?: { q: Quaternion; s: Quaternion; to: Quaternion; shut: Quaternion } } };
+  o.userData.tuck ??= (() => {
+    const [q, s] = [o.quaternion.clone(), l.shin!.quaternion.clone()];
+    const way = Math.sign(middle - ik.hip.z) || 1;
+    aimLeg(l, ik, new Vector3(0, 0, way), new Vector3(0, -0.2, -way).normalize(), UP);
+    const [to, shut] = [o.quaternion.clone(), l.shin!.quaternion.clone()];
+    return { q, s, to, shut };
+  })();
+  const t = o.userData.tuck, turn = smoothstep(k * 1.4);
+  o.quaternion.slerpQuaternions(t.q, t.to, turn);
+  l.shin!.quaternion.slerpQuaternions(t.s, t.shut, turn);
+  o.position.copy(ik.hip);
+  o.position.x *= 1 - 0.45 * smooth(0.25, 1, k);
 }
