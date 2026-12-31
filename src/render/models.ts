@@ -3751,6 +3751,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
       veins.push([o, veinHalo[ti]]);
     }
     if (name === 'team_tuyau' && ti >= 0) o.material = fluidTube(ti, veinTime, VEIN_PULSE);
+    if (name === 'team_tuyau_air' && ti < 0) o.visible = false; // (a neutral building: no player's light, its raw mesh would show)
     if (name === 'team_tuyau_air' && ti >= 0) o.material = fluidHalo(ti, (o.material as MeshStandardMaterial).map, veinTime, VEIN_PULSE);
     if (name === 'tag') {
       const tags = graffiti();

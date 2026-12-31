@@ -4260,10 +4260,10 @@ export class EntityRenderer {
   veiled(): Object3D[] {
     const out: Object3D[] = [];
     for (const v of this.views.values()) if (v.type === 'grandnid' && v.root.visible) out.push(v.root); // (off the view, not visible: parked)
-    const nests = out.length;
-    if (nests)
-      for (const v of this.views.values()) if (v.unit && v.root.visible && out.slice(0, nests).some((n) => veils(n.position, v.root.position))) out.push(v.root);
-    return out.length > nests ? out : [];
+    const nests = out.slice();
+    if (nests.length)
+      for (const v of this.views.values()) if (v.unit && v.root.visible && nests.some((n) => veils(n.position, v.root.position))) out.push(v.root);
+    return out.length > nests.length ? out : [];
   }
   /** The warm-up's (render/prewarm.ts): the models of the views of these types (buildings and units), to compile the
    * cuts their transitions draw them with. */
