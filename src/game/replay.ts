@@ -277,6 +277,7 @@ export function parseReplay(text: string): Replay | string {
 //     The tree: the Nid, the Grande Tanière, the Grand Nid, the Centre A+, the Centre K evolved from the Centre O, the Pod
 //     supérieur with a Centre T. The researches: Attaques physiques and rayonnantes, Pods fortifiés, the Optimisation
 //     perfectionnée a passive. A socle evolving, 5 of armour more, pushed by nobody; the Lance-flammes on the flying ones.
+//     Retour à Asgaard, a group teleported and a Mine alchimique over a cliff land on the side of the map's middle.
 export const REPLAY_RULES = 71;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

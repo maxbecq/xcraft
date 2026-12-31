@@ -232,7 +232,8 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     // Bourdon: a mine dropped on the ground under it, paid by its side.
     if (banned(this, e.owner, 'minealchimique')) return void this.say(e.owner, 'Interdit sur cette carte.');
     if (!this.pay(e.owner, { cost: BALANCE.rules.upgrades.minealchimiquePrice })) return;
-    const [ox, oy] = this.grid.nearestOpen(tileOf(e.x), tileOf(e.y));
+    // Over a cliff or a building, the open tile nearest the map's middle, not the scan order's first: the same from every corner.
+    const [ox, oy] = this.grid.nearestOpen(tileOf(e.x), tileOf(e.y), -1, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
     this.spawn('minealchimique', e.owner, ox * FP + FP / 2, oy * FP + FP / 2);
     this.casts.push({ kind: 'posermine', x: e.x, y: e.y });
   } else if (name === 'posermine') {
@@ -335,7 +336,7 @@ export function homeward(this: World): void {
       this.say(e.owner, 'Retour à Asgaard : plus de Porte.');
       continue;
     }
-    const arrival = this.placement(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
+    const arrival = this.placement(e, ...midSide(this, b, e, e.radius + FP / 2));
     if (this.hushed(e, spell('retourasgaard', e.lvl), 'retourasgaard', ...arrival)) {
       this.say(e.owner, 'Silence des ions : impossible ici.');
       continue;
@@ -423,6 +424,14 @@ export function teleportArrivals(this: World, e: Entity, name: 'teleportgaia' | 
   }
 }
 
+/** Where `e` lands beside a building, `reach` past its edge, on the side toward the map's middle; a walker off a tile's edge, the same way. */
+function midSide(w: World, b: Entity, e: Entity, reach: number): [number, number] {
+  const [mx, my] = [w.map.width * FP / 2, w.map.height * FP / 2];
+  const side = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
+  const mid = (v: number, m: number) => (v % FP === 0 && !soars(e) ? v + (v < m ? FP / 2 : -FP / 2) : v);
+  return [mid(b.x, mx), mid(b.y + side * (halfOf(b.def as BuildingDef) * FP + reach), my)];
+}
+
 function teleportPlan(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number) {
   const ab = spell(name, e.lvl);
   if (this.hushed(e, ab, name)) return;
@@ -430,13 +439,7 @@ function teleportPlan(this: World, e: Entity, name: 'teleportgaia' | 'teleportgr
   if (!b) return;
   const solo = name === 'teleportgaia';
   const group = solo ? [e] : [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.stranded.has(t.id) && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
-  const half = halfOf(b.def as BuildingDef) * FP;
-  const [mx, my] = [this.map.width * FP / 2, this.map.height * FP / 2];
-  const side = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
-  // Gaïa lands on the side toward the map's middle, including on tile edges.
-  const mid = (v: number, m: number) => (v % FP === 0 ? v + (v < m ? FP / 2 : -FP / 2) : v);
-  const [xBeside, yBeside] = solo ? [mid(b.x, mx), mid(b.y + side * (half + e.radius + FP / 2), my)] : [b.x, b.y + half + FP];
-  const arrivals = group.map((unit) => ({ unit, position: this.placement(unit, xBeside, yBeside) }));
+  const arrivals = group.map((unit) => ({ unit, position: this.placement(unit, ...midSide(this, b, unit, solo ? e.radius + FP / 2 : FP)) }));
   if (arrivals.length && arrivals.every(({ position }) => !this.hushed(e, ab, name, ...position))) return arrivals;
   // For castAt's message: refused for an arrival inside a Silence des ions, not for want of a place.
   if (arrivals.length) this.castHushed = true;

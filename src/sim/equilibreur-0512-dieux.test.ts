@@ -41,6 +41,25 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(thor.held).toBeGreaterThan(ticks(2));
   });
 
+  it('the same landing from both corners, turned with the map: Retour à Asgaard, a group teleported, a mine dropped over a building', () => {
+    const w = createMatch(['dieux', 'dieux'], undefined, 'origine-remastered');
+    const S = w.map.width * FP;
+    const spots = [0, 1].map((p) => {
+      const [porte] = of(w, p, 'asgaard');
+      const turn = (v: number) => (p ? S - v : v);
+      const at = (dx: number, dy: number): [number, number] => [turn(turn(porte.x) + dx), turn(turn(porte.y) + dy)];
+      const group = w.teleportArrivals(w.spawn('sphinx', p, ...at(20 * FP, 20 * FP)), 'teleportgroupe', porte.x, porte.y)!;
+      const odin = Object.assign(w.spawn('odin', p, ...at(20 * FP, 20 * FP)), { mana: 120 * FP });
+      w.homings.push({ id: odin.id, at: w.tick });
+      w.homeward();
+      w.players[p].minerals = w.players[p].energy = 1000;
+      w.cast(w.spawn('bourdon', p, ...at(300, 200)), 'minealchimique');
+      const [mine] = of(w, p, 'minealchimique');
+      return [group[0].position, [odin.x, odin.y], [mine.x, mine.y]].map((xy) => xy.map(turn));
+    });
+    expect(spots[1]).toEqual(spots[0]);
+  });
+
   it('the tree in « or »: a god opens the next of its mythology; two of a rank, the whole next one', () => {
     const w = createMatch(['dieux', 'humains']);
     expect(w.lacks(0, 'odin')).toMatch(/Thor ou 2 parmi/);
