@@ -80,7 +80,7 @@ type Gas = { bore: () => Bore | undefined; at: Vector3; R: number; share: number
 
 /**
  * The Réservoir's Gaz euphorisants (746, the user 31/12: « il faudrait qu'il prenne la forme d'un nuage sortant également du
- * canon »): a pink cloud pumped out of its cannon, a point at the mouth, swaying and opening as it goes, settling over the
+ * canon »): a violet cloud pumped out of its cannon, a point at the mouth, swaying and opening as it goes, settling over the
  * spell's zone and no further, then eaten away from its edges. Matter, no light: soft wisps shaded by the scene's lights,
  * and in them thousands of small tumbling grains lit as the ground is. Each is laid once as it leaves the mouth; the
  * shader draws the rest of its life. With the ground.
@@ -127,7 +127,7 @@ export class GasClouds {
           `float thick = gThick(vQ);
           float gone = mix(0.1, 0.85, smoothstep(0.45, 1.0, vGas.x));
           float body = smoothstep(gone, gone + 0.55, thick);
-          diffuseColor.rgb = mix(vec3(0.6, 0.27, 0.43), vec3(0.42, 0.09, 0.26), body);
+          diffuseColor.rgb = mix(vec3(0.31, 0.2, 0.98), vec3(0.18, 0.04, 0.8), body);
           diffuseColor.rgb *= 0.45 + 0.95 * vGas.y;
           diffuseColor.a = body * 0.14 * vThin * (1.0 - smoothstep(0.75, 1.0, vGas.x));
           if (diffuseColor.a < 0.004) discard;`,
@@ -156,7 +156,7 @@ export class GasClouds {
         gl_Position = projectionMatrix * mvPosition;
         vSeed = fract(aInfo.w * 13.0);`,
       );
-      sh.fragmentShader = `varying float vSeed;\n${sh.fragmentShader}`.replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vec3(0.26, 0.04, 0.15), vec3(0.38, 0.09, 0.23), vSeed);');
+      sh.fragmentShader = `varying float vSeed;\n${sh.fragmentShader}`.replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vec3(0.13, 0.03, 0.3), vec3(0.22, 0.08, 0.46), vSeed);');
     };
     this.wisps = new Matter(new PlaneGeometry(2, 2), soft, MAX_WISPS);
     this.grains = new Matter(new OctahedronGeometry(1, 0), grit, MAX_GRAINS);
