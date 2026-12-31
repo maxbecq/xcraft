@@ -262,7 +262,8 @@ function stats(h: Hud, e: Entity, typed: boolean): string {
   // Dieux: the Artefacterie's improvements on this god (équilibreur 05/12, as the Centre K's kits).
   if (e.arts.length) parts.push(`<span title="Améliorations de l'Artefacterie">Artefacts : ${e.arts.map((x) => ABILITIES[x].name).join(', ')}</span>`);
   // Isdaris: the extensions built onto this building, its own.
-  if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
+  // The Trône's put away on a phone while it produces: its sheet was cut (721, the user 30/12: « OK »).
+  if (e.exts.length && !(h.mobile && e.type === 'trone' && e.queue.length)) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
 }
 

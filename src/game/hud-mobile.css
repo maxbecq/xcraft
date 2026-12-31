@@ -953,9 +953,10 @@ body.mobile { --carte: 132px; }
 :root body.z.mobile:not(#a) .console > .hud-panel > .details > .face ~ :is(.sub, .hpnum, .stats), :root body.z.mobile:not(#a) .console > .hud-panel > .details > .face ~ .stats * { letter-spacing: -0.06em !important; }
 /* The Isdaris' name in Orbitron (721), far wider than Poiret One, hence its letters close; the figures under it smaller and
    not bold, so that it reads first (the user 29/12: « Mobile C »). `:not(#b)`: over the sizes of a full sheet or a long
-   name above. A full sheet (the Trône and its modules) gives up 2 to 4 px of its empty bottom. */
+   name above. A full sheet (the Trône and its modules) gives up 2 to 4 px of its empty bottom. « Construction » as the rest
+   of the sheet, no longer bold (the user 30/12: « OK »). */
 :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > .name { font-size: 12px !important; line-height: 13.8px !important; letter-spacing: -0.06em !important; }
-:root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info), :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info) * { font-size: 9px !important; font-weight: 400 !important; }
+:root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info, .prod:not(.mat, .cargo, :has(.queue))), :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info, .prod:not(.mat, .cargo, :has(.queue))) * { font-size: 9px !important; font-weight: 400 !important; }
 :root body.isdaris.mobile:not(#a) .console > .hud-panel:has(> .details.tall):not(:has(> .details > .info:not(.hpnum))) { padding-bottom: calc(2px + var(--sb)) !important; }
 /* A full sheet with modules (the Trône's three and its Canon at rest, the user 29/12: « Corrige »): the name and the type
    beside the picture, the rest under it over the whole width, the Canon and the armour on one line where they fit. */
@@ -971,10 +972,10 @@ body.mobile { --carte: 132px; }
   /* Its three modules and its Canon at rest: 1 px too tall for the map's height, taken from the empty bottom. */
   :root body.isdaris.mobile:not(#a) .console > .hud-panel:has(> .details:not(.tall) > .stats > [title^="Extensions"]):has(> .details > .hpnum > span:nth-child(3)) { padding-bottom: calc(3px + var(--sb)) !important; }
   :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > .name { font-size: 11px !important; line-height: 12.6px !important; }
-  :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info), :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info) * { font-size: 8.8px !important; }
+  :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info, .prod:not(.mat, .cargo, :has(.queue))), :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details > :is(.sub, .hpnum, .stats, .info, .prod:not(.mat, .cargo, :has(.queue))) * { font-size: 8.8px !important; }
   /* A word too long for its column (« Concentrateur »). */
   :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details.longname > .name { font-size: 10px !important; }
-  :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details.longname > :is(.sub, .hpnum, .stats, .info), :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details.longname > :is(.sub, .hpnum, .stats, .info) * { font-size: 8px !important; }
+  :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details.longname > :is(.sub, .hpnum, .stats, .info, .prod:not(.mat, .cargo, :has(.queue))), :root body.isdaris.mobile:not(#a):not(#b) .console > .hud-panel > .details.longname > :is(.sub, .hpnum, .stats, .info, .prod:not(.mat, .cargo, :has(.queue))) * { font-size: 8px !important; }
 }
 @media (orientation: portrait) {
   /* Never taller than the map beside it; the margin keeps it off the far edge. */

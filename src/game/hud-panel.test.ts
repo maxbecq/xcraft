@@ -122,3 +122,18 @@ it('says the Canon orbital\'s rest on the Trône\'s sheet, computers and phones,
     expect(sheet(mobile, 1)).not.toContain('Canon');
   }
 });
+
+// Backlog 721 (the user, 30/12): the phone's sheet was cut with its modules and a production.
+it('puts the Trône\'s modules away while it produces, on a phone only; another building keeps its own', () => {
+  const world = new World(createMap());
+  const sheet = (mobile: boolean, type: string, queue: string[]) => {
+    const e = Object.assign(world.spawn(type, 0, 40 * FP, 60 * FP), { exts: ['relais'], queue, trainLeft: 20 });
+    const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
+    updatePanel({
+      world, player: 0, mobile, selKey: type, writtenSel: type, input: { selected: new Set([e.id]) }, details,
+      portrait: { canvas: { hidden: false }, show() {}, render() {} },
+    } as unknown as Hud);
+    return details.innerHTML.includes('Extensions de ce bâtiment');
+  };
+  expect([sheet(true, 'trone', ['porte']), sheet(true, 'trone', []), sheet(false, 'trone', ['porte']), sheet(true, 'portail', ['porte'])]).toEqual([false, true, true, true]);
+});
