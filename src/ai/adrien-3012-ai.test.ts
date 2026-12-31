@@ -193,4 +193,18 @@ describe('the Z’s AI, Adrien 30/12', () => {
     ai.think();
     expect(kept).toEqual(['nid', undefined]);
   });
+
+  it('the Barge evolves only at rest by the rally point, not as it lights a cliff', () => {
+    const evolves = (dx: number, order = false, spotter = false) => {
+      const { w, ai } = game(20, ['supreme']);
+      w.players[0].upgrades.rbarge = 2;
+      const a = ai as unknown as { rallyPoint: (h: Entity) => { x: number; y: number }; spotter?: number };
+      const rally = a.rallyPoint([...w.entities.values()].find((e) => e.owner === 0 && e.type === 'supreme')!);
+      const barge = w.spawn('barge', 0, rally.x + dx * FP * (rally.x < (w.grid.width * FP) / 2 ? 1 : -1), rally.y);
+      if (order) barge.order = { kind: 'move', x: rally.x, y: rally.y } as Entity['order'];
+      if (spotter) a.spotter = barge.id;
+      return ai.think().some((c) => c.kind === 'evolve' && c.ids.includes(barge.id));
+    };
+    expect([evolves(0), evolves(25), evolves(0, true), evolves(0, false, true)]).toEqual([true, false, false, false]);
+  });
 });

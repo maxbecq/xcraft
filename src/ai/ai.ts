@@ -1997,8 +1997,8 @@ export class AI {
     // No base: what is left goes to the headquarters to raise again.
     if (!this.settled(ctx.home)) return;
     // Z: socles resting at home evolve into their next tier once it is researched (Z.doc), when affordable.
-    // The Barge too (kept out of the army), empty at home.
-    for (const u of [...army, ...mine.filter((b) => b.type === 'barge' && !this.drops.has(b.id) && w.load(b) === 0)]) {
+    // The Barge too (kept out of the army), empty and at rest by the rally point, not as it lights a cliff.
+    for (const u of [...army, ...mine.filter((b) => b.type === 'barge' && this.idleCarrier(b) && b.id !== this.spotter && !b.order && dist(b.x, b.y, ctx.rally.x, ctx.rally.y) < 8 * FP)]) {
       const next = w.nextTier(u);
       if (!next || u.evolving || this.wave.has(u.id) || (u.order && u.order.kind !== 'move') || w.level(this.player, `r${u.type}`) <= u.tier) continue;
       if (ctx.minerals - ctx.keep < next.cost.minerals || ctx.energy - unitReserve < next.cost.energy) continue;
