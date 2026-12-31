@@ -16,9 +16,12 @@ import { AI } from './ai';
  */
 describe('AI games turned with the map', () => {
   const cases: [Faction, Faction, string, number][] = [
-    // Not on Origine - remastered: there the two games part (tick 9800, found as the first Origine was taken out, backlog 744).
     ['dieux', 'z', 'l-anneau-remastered', 12000],
     ['z', 'isdaris', 'carrefour-remastered', 9000],
+    ['dieux', 'z', 'origine-remastered', 12000],
+    ['humains', 'isdaris', 'origine-remastered', 9000],
+    // Its two equal roads round the chasm: the first wave's meeting point (tick 2955).
+    ['humains', 'isdaris', 'l-anneau-remastered', 4000],
   ];
   for (const [a, b, map, ticks] of cases) {
     it.skipIf(SLOW_OFF)(`${a} against ${b} on ${map}: the same game from the other corners`, () => {

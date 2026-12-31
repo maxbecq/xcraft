@@ -6,6 +6,7 @@ import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_M
 import { type Command, type Entity, type World, REPAIR, cdOf, flies, soars } from '../sim/world';
 import { against, clsOf } from '../sim/combat';
 import { edible, FOUDRE_HOLDS, veils } from '../sim/abilities';
+import { midward } from '../sim/buildings';
 
 /** How the AI plays; numbers are counts unless noted. */
 export interface Plan {
@@ -1057,6 +1058,13 @@ export class AI {
       if (f) ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: f.x, y: f.y, target: f.id });
     }
 
+    // Told to stay where it builds: with no order queued, one behind its building as the camera sees it walks round to the
+    // front once done (World, `construct`), a second or two lost from one corner of the map and not from the other.
+    for (const s of serfs) {
+      const site = s.order?.kind === 'construct' && !s.next.length ? w0.entities.get(s.order.target) : undefined;
+      if (site && w0.reachRect(s, site.tx, site.ty, (site.def as BuildingDef).size)) ctx.out.push({ player: this.player, kind: 'move', ids: [s.id], x: s.x, y: s.y, queue: true });
+    }
+
     // Workers over two a field at one base go to a finished base with fewer (SC2's balancing across bases): one a turn,
     // an empty-handed one on its way out to its field.
     if (!this.easy && this.doctrine !== LEGACY && bases.length > 1) {
@@ -1652,9 +1660,7 @@ export class AI {
       const roadHit = (type === outpost || (type === f.hq && !this.settled(home))) && this.exposedRoad(builder, { x: (spot[0] + def.size / 2) * FP, y: (spot[1] + def.size / 2) * FP });
       if (roadHit && type === f.hq && !this.settled(home)) break;
       if (roadHit) continue;
-      // Not where a chained building already goes.
-      const taken = builders.some((b) => [b.order, ...b.next].some((o) => o?.kind === 'build' && Math.abs(o.tx - spot[0]) < def.size + 3 && Math.abs(o.ty - spot[1]) < def.size + 3));
-      // Nor where a building ordered this turn goes (two 3×3 centres got the same spot; the second was lost on arrival).
+      // Not where a chained building already goes, nor one ordered this turn (two 3×3 centres got the same spot; the second was lost on arrival).
       // Footprints compared by their middles (the same both ways round, whatever their sizes).
       const near = (c: { tx: number; ty: number; type: string }) => {
         const s2 = (DEFS[c.type] as BuildingDef).size;
@@ -1662,6 +1668,7 @@ export class AI {
         const gap = s2 + def.size + (MODULES[type] && MODULES[c.type] ? 10 : 6);
         return Math.abs(2 * c.tx + s2 - 2 * spot[0] - def.size) < gap && Math.abs(2 * c.ty + s2 - 2 * spot[1] - def.size) < gap;
       };
+      const taken = builders.some((b) => [b.order, ...b.next].some((o) => o?.kind === 'build' && near(o)));
       if (taken || ctx.out.some((c) => c.kind === 'build' && near(c))) continue;
       // An Isdaris robot pays a third more than the building (fiche 2010).
       const cost = builder.def.kind === 'unit' && def.faction === 'isdaris' ? w.beaconCost(def) : def.cost;
@@ -3834,11 +3841,12 @@ export class AI {
           // between them and it (nobody walks through for 15 s; the shots of ours go by).
           const melee = near.filter((f) => !flies(f) && !!(f.def as UnitDef).attack && isMelee((f.def as UnitDef).attack!) && !(f.def as UnitDef).worker);
           if (melee.length >= 3) {
-            const cx = Math.trunc(melee.reduce((n, f) => n + f.x, 0) / melee.length);
-            const cy = Math.trunc(melee.reduce((n, f) => n + f.y, 0) / melee.length);
-            const d = dist(u.x, u.y, cx, cy);
+            // Their middle seen from it: rounded as a point of the map, it came out a hair off in the opposite corner.
+            const dx = idiv(melee.reduce((n, f) => n + f.x - u.x, 0), melee.length);
+            const dy = idiv(melee.reduce((n, f) => n + f.y - u.y, 0), melee.length);
+            const d = dist(0, 0, dx, dy);
             const gap = radius + 3 * FP / 2;
-            if (d > gap) cmd = { player: this.player, kind: 'ability', ids: [u.id], name, x: u.x + Math.trunc(((cx - u.x) * gap) / d), y: u.y + Math.trunc(((cy - u.y) * gap) / d) };
+            if (d > gap) cmd = { player: this.player, kind: 'ability', ids: [u.id], name, x: u.x + Math.trunc((dx * gap) / d), y: u.y + Math.trunc((dy * gap) / d) };
           }
         } else if (name === 'renvoi' || name === 'double') {
           // The biggest ally under fire (Renvoi), or simply the biggest one in the fight (Double).
@@ -4415,7 +4423,7 @@ export class AI {
     for (const e of [...this.fieldsBy(bases)].sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id))
       if (ok(e) && near.push(e) === FIELDS_WEIGHED) break;
     if (near.length < 2) return near[0];
-    const [sx, sy] = g.nearestOpen(Math.floor(s.x / FP), Math.floor(s.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+    const [sx, sy] = this.doorstep(s);
     if (once) {
       // A scout back from its tour, far off: one search toward them all, the first reached the cheapest by the road
       // (steps of 10 and 14, not the fewest tiles), of equal costs the one nearest the line to the nearest field. A
@@ -4522,6 +4530,16 @@ export class AI {
   private readonly ways = new Map<number, { d: number; at: number; tiles: number[] | undefined }>();
   private waysAt = -1;
   private waysGrid: Uint8Array | undefined;
+
+  /**
+   * The open tile a road from this unit or building starts from: the nearest, ties toward the map's middle, not the scan
+   * order: the same road from every corner. From the tile on the middle's side too, the middle of an even-sized building
+   * being on a tile's edge (rounded down, a headquarters' road left from another tile in the opposite corner).
+   */
+  private doorstep(e: { x: number; y: number }): [number, number] {
+    const g = this.world.grid;
+    return g.nearestOpen(...midward(e.x, e.y, g.width, g.height), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+  }
 
   private nearest(from: Entity, test: (e: Entity) => boolean): Entity | undefined {
     let best: Entity | undefined;
@@ -4817,7 +4835,7 @@ export class AI {
     if (gone || this.wallHome !== home.id || (g.changes !== this.wallAt && w.tick - this.wallSeen >= ticks(5))) {
       [this.wallAt, this.wallHome, this.wallSeen, this.wall] = [g.changes, home.id, w.tick, undefined];
       const [cx, cy] = g.nearestOpen(g.width >> 1, g.height >> 1, -1);
-      const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+      const [sx, sy] = this.doorstep(home);
       g.findPath(sx, sy, cx, cy);
       // A base that never had a road out (an island) is not walled in.
       if (g.pathReached) this.roadOut.add(home.id);
@@ -4979,7 +4997,7 @@ export class AI {
     const g = this.world.grid;
     // From the open tile nearest the base toward the map's centre: the scan's fixed order picked a different one for
     // the base in the opposite corner, and so a different length of road.
-    const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+    const [sx, sy] = this.doorstep(home);
     // length <= 3 * distance + 20, squared in integers: Math.hypot rounds differently from one engine to another.
     const d2 = 9 * ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
     // The longest road that passes, in tiles: a step costs 14 at most, so a search that finds every way dearer than 14
@@ -5254,7 +5272,7 @@ export class AI {
     let hit = this.exposed.get(key);
     if (hit === undefined) {
       const g = w.grid;
-      const [sx, sy] = g.nearestOpen(Math.floor(base.x / FP), Math.floor(base.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+      const [sx, sy] = this.doorstep(base);
       // To the open tile by the field (the field's own tile is blocked: the search went over the whole area).
       const [fx, fy] = g.nearestOpen(Math.floor(field.x / FP), Math.floor(field.y / FP), -1, [sx, sy]);
       const path = g.findPath(sx, sy, fx, fy);
@@ -5380,10 +5398,8 @@ export class AI {
     if (!enemy) return null;
     const [a, b] = this.player < enemy.owner ? [home, enemy] : [enemy, home];
     const g = w.grid;
-    // Ties toward the map's middle, not the scan order: the same road from every corner.
-    const mid0: [number, number] = [(g.width - 1) / 2, (g.height - 1) / 2];
-    const [ax, ay] = g.nearestOpen(Math.floor(a.x / FP), Math.floor(a.y / FP), -1, mid0);
-    const [bx, by] = g.nearestOpen(Math.floor(b.x / FP), Math.floor(b.y / FP), -1, mid0);
+    const [ax, ay] = this.doorstep(a);
+    const [bx, by] = this.doorstep(b);
     const path = g.findPath(ax, ay, bx, by);
     if (path.length < 2 || path[path.length - 1] !== by * g.width + bx) return null;
     const mid = path[path.length >> 1];

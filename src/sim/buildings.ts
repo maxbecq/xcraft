@@ -838,7 +838,7 @@ export function shelter(this: World, e: Entity): void {
 }
 
 /** The tile of a point; right on an edge (an even-sized building's middle), the one on the map's middle side. */
-const midward = (x: number, y: number, w: number, h: number): [number, number] => {
+export const midward = (x: number, y: number, w: number, h: number): [number, number] => {
   const t = (v: number, n: number) => (v % FP === 0 && v >= idiv(n * FP, 2) ? v / FP - 1 : tileOf(v));
   return [t(x, w), t(y, h)];
 };
