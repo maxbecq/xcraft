@@ -64,6 +64,7 @@ export const Z_GLYPHS: Record<string, string> = {
   impulsion: 'M6 4v8a6 6 0 0 0 12 0V4M10 4v8a2 2 0 0 0 4 0V4M6 4h4M14 4h4M4 21l3-3M20 21l-3-3',
   invistemp: `${EYE}M4 20L20 4`,
   kitinvisibilite: `${EYE}M4 20L20 4`,
+  detecteurespion: EYE,
   // Mega Espion (équilibreur 01/12, the Impulsion merged into it): the eye over the magnet.
   megaespion: 'M3 8c2.5-3.5 5.5-4.5 9-4.5s6.5 1 9 4.5c-2.5 3.5-5.5 4.5-9 4.5S5.5 11.5 3 8zM12 6a2 2 0 1 0 0 4 2 2 0 1 0 0-4M7 15.5v1.5a5 5 0 0 0 10 0v-1.5M7 15.5h3M14 15.5h3',
   kitdetection: 'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M12 12l6-6',

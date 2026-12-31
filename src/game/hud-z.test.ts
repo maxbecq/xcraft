@@ -9,7 +9,11 @@ describe('the Machines’ console, a locked line in a word', () => {
     expect(lockWord('Requiert : Intelligence suprême')).toBe('✕ SUPRÊME');
   });
   it('cuts each name short when several are missing', () => {
-    expect(lockWord("Requiert : Intelligence suprême, Centre d'optimisation")).toBe('✕ SUPR.+OPTIM.');
+    expect(lockWord("Requiert : Intelligence suprême, Plate-forme")).toBe('✕ SUPR.+PLAT.');
+  });
+  it('keeps « Centre » before a centre named by a letter', () => {
+    expect(lockWord('Requiert : Centre T')).toBe('✕ CENTRE T');
+    expect(lockWord('Requiert : Intelligence suprême, Centre T')).toBe('✕ SUPR.+CENTRE T');
   });
   it('keeps another reason as it is', () => {
     expect(lockWord('Déjà armé')).toBe('✕ DÉJÀ ARMÉ');

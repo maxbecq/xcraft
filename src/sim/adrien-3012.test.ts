@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
-import { type BuildingDef, DEFS, type UnitDef, type UpgradeDef, WEAPONS, weaponAt } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, type UnitDef, type UpgradeDef, WEAPONS, weaponAt } from '../data';
 
 const price = (t: string) => {
   const d = DEFS[t] as UpgradeDef;
@@ -53,5 +53,17 @@ describe("Adrien's mail of 30/12 (« XCRAFT MaJ Z »): the plain numbers", () =>
     expect(at('canonx04').map((a) => a.range)).toEqual([9, 10, 11, 12]);
     // I, IL, M, MM, S and D, in the order of CLASSES.
     expect(at('canonx04')[0].vs).toEqual([19, 38, 19, 38, 150, 38]);
+  });
+});
+
+describe("Adrien's mail of 30/12: the names", () => {
+  it('the Z centres and the Tanière', () => {
+    expect(['armement', 'centrerecherche', 'centresocles', 'optimisation', 'centrek'].map((t) => DEFS[t].name)).toEqual(['Centre A', 'Centre T', 'Tanière', 'Centre O', 'Centre K']);
+  });
+
+  it("the Espion's detection among its passives", () => {
+    const passives = (DEFS.zespion as UnitDef).passives!;
+    expect(passives.map((p) => ABILITIES[p].name)).toEqual(['Détecteur']);
+    expect(ABILITIES[passives[0]].effect).toContain(`${BALANCE.units.zespion.detector} cases`);
   });
 });

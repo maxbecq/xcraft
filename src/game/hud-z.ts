@@ -9,14 +9,14 @@ export { zConsole };
 
 /**
  * A reason in one amber word or two, for a locked line (« Requiert : Intelligence suprême » → « ✕ SUPRÊME »): each
- * missing thing by the last word of its name, cut short when there are several.
+ * missing thing by the last word of its name, cut short when there are several, its letter with « Centre » before (« CENTRE T »).
  */
 export function lockWord(reason: string): string {
   const req = reason.match(/^Requiert : (.*)$/);
   if (!req) return `✕ ${reason.replace(/\.$/, '').toUpperCase()}`;
-  const words = req[1].split(', ').map((n) => (n.split(/[\s']/).pop() ?? n).toUpperCase());
+  const words = req[1].split(', ').map((n) => (n.match(/\S+ \S$/)?.[0] ?? n.split(/[\s']/).pop() ?? n).toUpperCase());
   // Cut after a consonant: « SUPR. », « OPTIM. » (the maquette's).
-  const cut = (w: string) => (words.length > 1 && w.length > 6 ? `${w.slice(0, 5).replace(/[AEIOUYÉÈÊÀÂÎÔÛ]$/, '')}.` : w);
+  const cut = (w: string) => (words.length > 1 && w.length > 6 && !w.includes(' ') ? `${w.slice(0, 5).replace(/[AEIOUYÉÈÊÀÂÎÔÛ]$/, '')}.` : w);
   return `✕ ${words.map(cut).join('+')}`;
 }
 

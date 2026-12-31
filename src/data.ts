@@ -459,6 +459,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Équilibreur 05/12: the Corbeau's detection shown, as the Tour's; the Walkyrie's two passives.
   detecteurconseil: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.conseilitinerant.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   presencegalvanisante: { name: 'Présence galvanisante', effect: `Effet permanent : votre infanterie et vos machines (I, IL, M, MM) à ${BALANCE.rules.upgrades.galvanisante.radius} cases du Conseil Itinérant infligent ${BALANCE.rules.upgrades.galvanisante.damage} % de dégâts en plus.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  // Adrien 30/12: the Espion's detection shown, as the Corbeau's.
+  detecteurespion: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.zespion.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   mortauxfaibles: { name: 'Mort aux faibles', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -969,7 +971,7 @@ const BASE: Record<string, object> = {
   // Pod supérieur (13) spread a creep of cables (the Isdaris power field, drawn as cables) that repairs what stands on
   // it. Équilibreur 22/11: every other Z building goes only on the creep and stops working off it; a Pod's add-ons count
   // as on it while their Pod stands. The Plate-forme and the Tourelle are Pod add-ons, raised by a Pod in one of the 8
-  // places round it (équilibreur 22/11), up to 3 a Pod. Socles are unlocked at the Centre de socles and leave the
+  // places round it (équilibreur 22/11), up to 3 a Pod. Socles are unlocked at the Tanière and the Nid (once the Centre de socles) and leave the
   // Plate-forme with the weapon chosen when they were queued, for good.
   drone: { kind: 'unit', name: 'Drone', radius: 0.375, worker: true, mechanical: true, faction: 'z', hotkey: 'D' },
   dronecombat: { kind: 'unit', name: 'Drone de combat', radius: 0.375, mechanical: true, faction: 'z', hotkey: 'C' },
@@ -982,7 +984,7 @@ const BASE: Record<string, object> = {
   mastodonte: { kind: 'unit', name: 'Mastodonte', radius: 0.9, flying: true, mechanical: true, requires: { rmastodonte: 1 }, weapons: FLYER_WEAPONS, faction: 'z', hotkey: 'M' },
   barge: { kind: 'unit', name: 'Barge', radius: 0.7, flying: true, mechanical: true, requires: { rbarge: 1 }, faction: 'z', hotkey: 'B' },
   // Z.doc: a levitating spy and support probe, which detects; its abilities wait on its energy (here, cooldowns).
-  zespion: { kind: 'unit', name: 'Espion', radius: 0.4, flying: true, mechanical: true, requires: { pod: 1 }, abilities: ['balisez', 'impulsion', 'generebalise'], faction: 'z', hotkey: 'E' },
+  zespion: { kind: 'unit', name: 'Espion', radius: 0.4, flying: true, mechanical: true, requires: { pod: 1 }, abilities: ['balisez', 'impulsion', 'generebalise'], passives: ['detecteurespion'], faction: 'z', hotkey: 'E' },
   intelligence: { kind: 'building', name: 'Intelligence centrale', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphs: ['supreme'], faction: 'z', hotkey: 'I' },
   // Z.doc: drones and spies in 75 % of their time (Production accélérée).
   supreme: { kind: 'building', name: 'Intelligence suprême', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphOnly: true, requires: { armement: 1, centrerecherche: 1, centresocles: 1 }, faction: 'z', hotkey: 'S' },
@@ -994,18 +996,18 @@ const BASE: Record<string, object> = {
   plateforme: { kind: 'building', name: 'Plate-forme', size: 3, absorbs: true, addon: true, trains: ['dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'octopode', 'mastodonte', 'barge'], faction: 'z', hotkey: 'F' },
   tourelle: { kind: 'building', name: 'Tourelle', size: 2, absorbs: true, addon: true, weapons: TURRET_WEAPONS, faction: 'z', hotkey: 'T' },
   centresocles: {
-    kind: 'building', name: 'Centre de socles', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'S',
+    kind: 'building', name: 'Tanière', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'S',
     researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rhexapode3', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
   },
   armement: {
-    kind: 'building', name: "Centre d'armement", size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'R',
+    kind: 'building', name: 'Centre A', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'R',
     researches: ['laser', 'lanceflammes', 'lanceroquettes', 'rdechiqueteur', 'rjetsonique', 'rlaserlourd', 'rarc', 'rreparateur', 'raccumulateur', 'rcanonx04'],
   },
   centrerecherche: {
-    kind: 'building', name: 'Centre de recherche', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
+    kind: 'building', name: 'Centre T', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
     researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'podsuperieur', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 },
+  optimisation: { kind: 'building', name: 'Centre O', size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 },
     // Adrien 20/12: the Optimisation perfectionnée a research again, its passive gone; the Déploiement rapide from the
     // Centre de recherche.
     researches: ['optimisationp', 'deploiement'], faction: 'z', hotkey: 'O',
