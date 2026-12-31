@@ -1,5 +1,6 @@
 import { DEFS, depthOf, type Faction, FACTIONS, HQ_MINERAL_GAP, typesNow, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
+import { BORDER_PIECES, DOODADS, readPieces } from '../borderpieces';
 import { type Border, borderOf, type Dir, type GameMap, RAMP_LENGTH, STEP, STONE_KINDS, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
 import { CORNERS, type MapFile, type Shape, type StoneSpot, buildMap, hqSlot, mirrored, placeOf, turnsOf } from '../maps';
 import { checkTerrain, parseMap as parseMapText, PLANETS } from '../mapcheck';
@@ -80,8 +81,8 @@ interface Player2 {
 }
 
 export const RACES = Object.keys(FACTIONS) as Faction[];
-/** The scenery one may place: the pieces of public/models/doodads.glb (a test keeps the two lists the same), but the wind-carved ridge, taken off the desert (backlog 600). */
-export const DECOR = ['barrier', 'billboard', 'bones', 'cables', 'crates', 'dead_tree', 'dry_bush', 'fossil', 'hoodoos', 'hovercar', 'mesa', 'pebbles', 'pillars', 'rocks_a', 'rocks_b', 'rubble', 'shopfront', 'streetlamp', 'techbox', 'terminal', 'trash', 'vending', 'vent', 'walldoor', 'wallpanel', 'wallpipe'];
+/** The scenery one may place inside the map (a test keeps it the pieces of public/models/doodads.glb). */
+export const DECOR = DOODADS;
 /** Starting minerals or energy, as the game takes (mapcheck.ts). */
 const MAX_START = 100_000;
 const known = (t: unknown, kinds: string[]) => typeof t === 'string' && Object.hasOwn(DEFS, t) && kinds.includes(DEFS[t].kind);
@@ -307,7 +308,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     // What the editor wrote and the game took: its counts (when not all its symmetry allows), its triggers.
     ...(def.players.join() !== gameCounts({ symmetry, players: seats }).join() ? { counts: [...def.players] } : {}),
     ...(def.triggers ? { triggers: structuredClone(def.triggers) } : {}),
-    ...(def.border ? { border: structuredClone(def.border) } : {}),
+    ...(map.border ? { border: structuredClone(map.border) } : {}), // (bare on another planet than the map's own)
   };
   // Those of the parts opened, laid out on the map's own planet only (maps.ts buildMap).
   const four = def.symmetry === 'auto' && turns.length > 2;
@@ -358,6 +359,12 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
   if (players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`De 1 à ${MAX_PLAYERS} joueurs.`);
   // Checked as the game checks them, or left out (the relief is then written from the tiles): toGameFile builds a map from them.
   const shapes = f.shapes === undefined ? undefined : checkTerrain(f.shapes, size);
+  const border = borderOf(f.border, size);
+  if (border && f.border!.decor !== undefined) {
+    const decor = readPieces(f.border!.decor, size);
+    if (typeof decor === 'string') throw new Error(decor);
+    border.decor = decor;
+  }
   return {
     format: 2,
     id: typeof f.id === 'string' && /^[a-z0-9-]{1,40}$/.test(f.id) ? f.id : 'carte-importee',
@@ -367,7 +374,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     biome: PLANETS.includes(f.biome as string) ? f.biome! : 'desert',
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
-    ...(borderOf(f.border, size) ? { border: borderOf(f.border, size) } : {}),
+    ...(border ? { border } : {}),
     ramps,
     ...(Array.isArray(shapes) ? { shapes } : {}),
     ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => !isPit(f.tiles![y][x])) }),
@@ -651,10 +658,20 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   // The shapes the map was read from, while they still draw this relief: a file read in and written out unchanged
   // is never refused for the rectangles rebuilt from its tiles (Codex 22/12: 600 shapes in, 601 out).
   if (f.shapes && sameRelief(map, f.shapes)) map.terrain = structuredClone(f.shapes);
-  if (f.border) map.border = structuredClone(f.border);
+  if (f.border) {
+    map.border = structuredClone(f.border);
+    const kept = map.border.decor?.filter(([type]) => BORDER_PIECES[map.biome]?.includes(type));
+    if (kept && kept.length < map.border.decor!.length) {
+      notes.push(`Bordure : ${map.border.decor!.length - kept.length} pièce(s) d'une autre planète laissée(s) de côté.`);
+      map.border.decor = kept;
+    }
+  }
   if (map.terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${map.terrain.length} formes (${MAX_SHAPES} au plus).`);
   return { map, notes };
 }
+
+/** Stands for the border's scenery while the rest is written: no text of a map may hold a « < » (toGameFile, mapcheck.ts). */
+const PIECES_HERE = '<pieces>';
 
 /**
  * The exact text of a game file (format 3, its picture drawn in) the game imports, read back as the game reads it: written once, the text checked is
@@ -662,7 +679,9 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
  * when the indentation took it past the size bound). Throws why the game would refuse it.
  */
 export function gameText(map: MapFile): string {
-  const text = JSON.stringify(map, null, 1);
+  // The border's scenery on one line: a number a line, its hundreds of pieces would take the file past the game's bound.
+  const pieces = map.border?.decor;
+  const text = JSON.stringify(map, (_, v) => (pieces && v === pieces ? PIECES_HERE : v), 1).replace(JSON.stringify(PIECES_HERE), () => JSON.stringify(pieces));
   const checked = parseMapText(text);
   if (typeof checked === 'string') throw new Error(checked);
   return text;

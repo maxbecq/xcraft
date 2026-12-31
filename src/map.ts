@@ -28,12 +28,19 @@ export const STONE_KINDS = ['rocks_a', 'rocks_b', 'gres_tas', 'gres_bloc', 'gres
 export interface Border {
   width: number;
   tiles: string[];
+  /**
+   * Its scenery, for the whole of it (not turned for each part: what the game used to scatter was not the same on all).
+   * None listed (no such field): the game still scatters its own, as before; a list, even an empty one: that alone.
+   */
+  decor?: BorderPiece[];
 }
+/** A piece of a border's scenery (borderpieces.ts): what, where its foot is (in the map's own tiles, so below 0 west and north of it), its turn in radians and its size. */
+export type BorderPiece = [type: string, x: number, y: number, yaw: number, size: number];
 
 /** A border's width in tiles: one for all (on trial). */
 export const BORDER_WIDTH = 16;
 
-/** A border's rows, checked (a file read in): its width the game's, each row whole, or undefined. */
+/** A border's rows alone, checked (a file read in; its scenery: borderpieces.ts readPieces): its width the game's, each row whole, or undefined. */
 export function borderOf(v: unknown, size: number): Border | undefined {
   const b = v as Partial<Border> | undefined;
   const n = size + 2 * BORDER_WIDTH;

@@ -1,5 +1,6 @@
-import { borderOf, DECOR_KINDS, type DecorKind, type Dir, MAX_LEVEL, RAMP_DIRS, type RampDir, STONE_KINDS, type Street, rampTiles, turnDir } from './map';
+import { type Border, borderOf, DECOR_KINDS, type DecorKind, type Dir, MAX_LEVEL, RAMP_DIRS, type RampDir, STONE_KINDS, type Street, rampTiles, turnDir } from './map';
 import { DEFS, depthOf, FACTIONS, type Faction, typesNow } from './data';
+import { readPieces } from './borderpieces';
 import type { BaseSpot, DecorPiece, MapFile, PlacedUnit, SeatRules, Shape, StoneSpot } from './maps';
 import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 
@@ -334,7 +335,7 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       ...(v.decor === undefined ? {} : { decor: list(v.decor, MAX_DECOR, '« decor »').map((d, i) => decorPiece(d, size, i)) }),
       ...(v.rocks === undefined ? {} : { rocks: list(v.rocks, MAX_ROCKS, '« rocks »').map((p, i) => tile(p, size, `« rocks » ${i + 1}`)) }),
       ...(v.rocks4 === undefined ? {} : { rocks4: list(v.rocks4, MAX_ROCKS, '« rocks4 »').map((p, i) => tile(p, size, `« rocks4 » ${i + 1}`)) }),
-      ...(v.border === undefined ? {} : { border: borderOf(v.border, size) ?? refuse('« border » : la bordure de la carte est invalide.') }),
+      ...(v.border === undefined ? {} : { border: border(v.border, size, v.biome as string) }),
       ...(v.unbuilt === undefined ? {} : { unbuilt: list(v.unbuilt, MAX_ROCKS, '« unbuilt »').map((p, i) => tile(p, size, `« unbuilt » ${i + 1}`)) }),
       ...(v.stones === undefined ? {} : { stones: list(v.stones, MAX_DECOR, '« stones »').map((s, i) => stone(s, size, `« stones » ${i + 1}`)) }),
       ...(v.stones4 === undefined ? {} : { stones4: list(v.stones4, MAX_DECOR, '« stones4 »').map((s, i) => stone(s, size, `« stones4 » ${i + 1}`)) }),
@@ -348,6 +349,15 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
     if (e instanceof Refused) return e.message;
     throw e;
   }
+}
+
+/** The border: its rows, and its scenery when it lists one. */
+function border(v: unknown, size: number, biome: string): Border {
+  const b = borderOf(v, size) ?? refuse('« border » : la bordure de la carte est invalide.');
+  const listed = (v as Border).decor;
+  if (listed === undefined) return b;
+  const decor = readPieces(listed, size, biome);
+  return typeof decor === 'string' ? refuse(decor) : { ...b, decor };
 }
 
 /**

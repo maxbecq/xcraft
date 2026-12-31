@@ -5,14 +5,15 @@ import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader, loadPicture, SMALL as PHONE } from './gltf';
 import { PITCH, YAW } from '../camera';
-import { CLIFF_FOOT, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
+import { CLIFF_FOOT, type BorderPiece, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { lowLight, outOfStream } from './streams';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
 import { lavaBed, lavaLips } from './lavariver';
-import { basaltPicture, currentBiome, lavaFlows, riverLand, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
+import { basaltPicture, currentBiome, lavaFlows, riverLand, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf, withBorder } from '../terrain';
 import type { World } from '../sim/world';
+import type { Biome } from './biome';
 
 /** Scenery by context, as [doodad, chance per tile]. */
 /** Dead city: street furniture lined up along the streets, low enough never to hide a unit. */
@@ -315,6 +316,19 @@ function rampMiddles(map: GameMap): [number, number][] {
   return out;
 }
 
+const UP = new Vector3(0, 1, 0);
+
+/** Whether a planet draws no piece of this kind, placed or not. The Moon (grey stones): nothing but stones, no plants nor bones. */
+export function leftOut(type: string, { skip, greyStones, city }: { skip: string[]; greyStones: boolean; city: boolean }): boolean {
+  if (/^(crystal_palm|fern_tree)/.test(type)) return city || greyStones || skip.includes('dead_tree');
+  return skip.includes(type) || (greyStones && !isStone(type) && !GARDEN.includes(type) && !FLORA_ALL.includes(type) && !inForest(type)) || (city && !URBAN.includes(type));
+}
+
+/** The scenery of `map`'s border on planet `b`: as the map lists it (map.ts Border `decor`), else scattered by the map's own rules: no entity stands there, nothing to keep clear. */
+export function borderScenery(map: GameMap, b: Biome, listed = map.border!.decor): Decor {
+  return new Decor(withBorder(map), { entities: new Map() } as unknown as World, b.decorTint, !!b.greyStones, undefined, false, b.decorSkip, b.decorAdd, map.border!.width, listed);
+}
+
 export class Decor {
   private readonly placed: Placed[] = [];
   private readonly meshes = new Map<string, InstancedMesh[]>();
@@ -322,7 +336,7 @@ export class Decor {
   /** The blocks last drawn, as a key; emptied to have them copied again. */
   private drawn = '';
   readonly root = new Object3D();
-  private readonly city: boolean;
+  readonly city: boolean;
 
   /** The planet's own angular rocks (Biome.decorAdd.rocks). */
   private readonly rocks?: string;
@@ -337,8 +351,9 @@ export class Decor {
   private turns: number[] = [0];
 
   /** `band`: `map` is a map with its border round it (terrain.ts withBorder), that wide: the border's scenery alone, set back in the map's own tiles.
+   *  `stood`: that scenery as the map's file lists it (map.ts Border `decor`), nothing scattered but the forest down in the chasms.
    *  `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number; flora?: string } = {}, private readonly band = 0) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number; flora?: string } = {}, private readonly band = 0, stood?: BorderPiece[]) {
     this.rocks = add.rocks;
     this.flora = add.flora;
     this.palms = add.palms ?? 0;
@@ -383,6 +398,12 @@ export class Decor {
     const W = map.width;
     const turns = map.width === map.height ? [...new Set((map.sites ?? []).map((t) => t.turn).filter((t) => t >= 0))] : [];
     this.turns = turns.length ? turns : [0];
+    if (stood) {
+      for (const [type, x, z, yaw, size] of stood) this.standAt(type, x + band, z + band, yaw, size);
+      if (currentBiome().chasm.jungle && map.chasm) this.jungle();
+      this.root.position.set(-band, 0, -band);
+      return;
+    }
     const spots: Spot[] = [];
     const lv = (x: number, y: number) => tileAt(map, x, y)?.level;
     for (let y = 0; y < map.height; y++) {
@@ -1088,6 +1109,21 @@ export class Decor {
     this.placed.push({ type, tx, ty, matrix: m });
   }
 
+  /** A piece just where, as turned and as large as it is told. */
+  private standAt(type: string, x: number, z: number, yaw: number, s: number): void {
+    const matrix = new Matrix4().compose(new Vector3(x, heightAt(this.map, x, z) - 0.02, z), new Quaternion().setFromAxisAngle(UP, yaw), new Vector3(s, s, s));
+    this.placed.push({ type, tx: Math.floor(x), ty: Math.floor(z), matrix });
+  }
+
+  /** A border's scenery as its map's file lists it: what is scattered there, its places cut to a thousandth of a tile (cut, not rounded: a piece stays on its tile, which its tint is drawn from). The forest in the chasms is not of it: it follows the ground. */
+  pieces(): BorderPiece[] {
+    const cut = (v: number) => Math.floor(v * 1000) / 1000;
+    return this.placed.filter((p) => !inForest(p.type)).map(({ type, matrix: { elements: e } }) => {
+      const s = Math.hypot(e[0], e[2]);
+      return [type, cut(e[12] - this.band), cut(e[14] - this.band), Math.round(Math.atan2(e[8], e[0]) * 1000) / 1000, Math.round(s * 1000) / 1000];
+    });
+  }
+
   async load(scene: Scene, fog: (m: Material) => void): Promise<void> {
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/doodads.glb`).catch(() => null);
     if (!gltf) return;
@@ -1115,7 +1151,7 @@ export class Decor {
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
       if (type.startsWith('crystal_palm') || type.startsWith('fern_tree')) {
-        if (this.city || this.greyStones || this.skip.includes('dead_tree')) continue;
+        if (leftOut(type, this)) continue;
         const kinds = type.startsWith('fern_tree') ? fernMeshes()[Number(type.slice(9))] : palmMeshes()[Number(type.slice(12))];
         const ims = kinds.map((part) => {
           fog(part.material as Material);
@@ -1132,8 +1168,7 @@ export class Decor {
         continue;
       }
       const node = gltf.scene.getObjectByName(type) ?? own.map((m) => m?.scene.getObjectByName(type)).find((n) => n) ?? gardenPiece(type);
-      // The Moon (grey stones): nothing but stones, no plants nor bones.
-      if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type) && !FLORA_ALL.includes(type) && !inForest(type)) || (this.city && !URBAN.includes(type))) continue;
+      if (!node || leftOut(type, this)) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
       const ims = parts.map((part) => {

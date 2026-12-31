@@ -70,7 +70,7 @@ import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainStep
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { DA, DaGlow, daBiome, daShaders, daTracks, type Glow } from './render/da';
-import { Decor } from './render/decor';
+import { borderScenery, Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
 import { tornGround } from './render/volcan-holes';
 import { every, Lockstep, readRoom } from './net';
@@ -330,8 +330,7 @@ if (painted) {
 chunkStatic(terrain, CHUNK_TILES, undefined, false, map.border && [map.width, map.height]);
 await breathe();
 const decor = new Decor(landed(map), world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
-// A border's scenery, sown as the map's own (on trial with the border): no entity stands there, nothing to keep clear.
-const borderDecor = map.border ? new Decor(withBorder(map), { entities: new Map() } as unknown as typeof world, biome.decorTint, !!biome.greyStones, undefined, false, biome.decorSkip, biome.decorAdd, map.border.width) : null;
+const borderDecor = map.border ? borderScenery(map, biome) : null;
 // The pool rooms' floor, basins, arches and waterfall (render/bains.ts), over the map's middle.
 const pools = biome.id === 'bains' ? new PoolRooms(map, (m) => fogMaterial(m, fog, map)) : null;
 if (pools) scene.add(pools.root);

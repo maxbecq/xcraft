@@ -25,7 +25,7 @@ describe('a map\'s border', () => {
   it('is whole on every map that has one', () => {
     const with_ = Object.values(MAPS).filter((d) => d.border);
     expect(with_.map((d) => d.id).sort()).toEqual(['carrefour-remastered', 'essai-crepuscule', 'essai-nuit', 'ile-des-jumeaux', 'l-anneau-remastered', 'le-col-remastered', 'les-ponts', 'origine-remastered', 'quatre-contre-quatre', 'sanctuaire', 'sanctuaire-grand', 'sanctuaire-six', 'trois-contre-trois']);
-    for (const d of with_) expect(borderOf(d.border, d.size), d.id).toEqual(d.border);
+    for (const d of with_) expect(checkMap(d), d.id).toMatchObject({ border: d.border! });
   });
 
   it.each(['l-anneau-remastered', 'carrefour-remastered', 'origine-remastered', 'trois-contre-trois', 'quatre-contre-quatre', 'le-col-remastered', 'les-ponts', 'ile-des-jumeaux', 'sanctuaire', 'sanctuaire-grand', 'sanctuaire-six', 'essai-crepuscule', 'essai-nuit'])('changes nothing of a match on %s: the same fingerprint with it and without, two minutes of two AIs', (id) => {
