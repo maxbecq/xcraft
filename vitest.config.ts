@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { relative, sep } from 'node:path';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
-import viteConfig from './vite.config';
+import viteConfig from './vite.config.ts';
 
 // Each file's time on the CI runner (scripts/test-durations.mjs); a file not in it counts 1 s.
 const SECONDS: Record<string, number> = JSON.parse(readFileSync('test-durations.json', 'utf8'));
