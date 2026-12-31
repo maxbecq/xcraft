@@ -1406,11 +1406,12 @@ export class Sanctuary {
     // their own draw, so the scenery made before them can change without moving them
     const fallRand = rng(1357);
     const dropRand = rng(2021);
-    this.water = falling(new MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime);
-    const churn = churning(new MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: 0.7, depthWrite: false, fog: false }), this.lifeTime);
-    const rings = alive(new MeshBasicMaterial({ color: 0xcfeee8, transparent: true, opacity: 0.45, depthWrite: false, fog: false }), this.lifeTime, 'ring');
+    // by the trial's night, the falls are of their basins' emerald, the foam a lighter one (the user 31/12: « une couleur cohérente avec l'eau des bassins »)
+    this.water = falling(new MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime, ...(DA ? ['0.002, 0.1, 0.055', '0.07, 0.42, 0.25'] : []));
+    const churn = churning(new MeshBasicMaterial({ color: DA ? 0x4cb48c : 0xcfe6e0, transparent: true, opacity: 0.7, depthWrite: false, fog: false }), this.lifeTime);
+    const rings = alive(new MeshBasicMaterial({ color: DA ? 0x4cb48c : 0xcfeee8, transparent: true, opacity: 0.45, depthWrite: false, fog: false }), this.lifeTime, 'ring');
     // Drops: small grains of water, lit as the water is, not glows (the user, 06/12).
-    const drops = alive(new MeshBasicMaterial({ color: 0xc8e4df, transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime, 'drop');
+    const drops = alive(new MeshBasicMaterial({ color: DA ? 0x4cb48c : 0xc8e4df, transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime, 'drop');
     /** The gaps falls pour through: their land tile and way (x, y, ex, ey), kept out of the parapets. */
     const spouts = new Set<string>();
     for (let ty = 1; ty < H - 1; ty++) {

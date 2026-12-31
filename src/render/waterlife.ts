@@ -120,9 +120,9 @@ export function basin<M extends MeshStandardMaterial>(m: M, time: { value: numbe
 /**
  * A waterfall's sheet (uv.x across it, uv.y 1 at the lip and 0 at its foot), alive as the Fontaine du Nil's stream is
  * (render/unitfx.ts nileStream): long streaks and light bands running down it fast, clear green-blue at the lip, whiter
- * and breaking into threads as it falls, its sides ragged. Each fall on its own beat (ofLife's w). `time`: the clock.
+ * and breaking into threads as it falls, its sides ragged. Each fall on its own beat (ofLife's w). `time`: the clock; `clear`, `foam`: its colours.
  */
-export function falling<M extends Material>(m: M, time: { value: number }): M {
+export function falling<M extends Material>(m: M, time: { value: number }, clear = '0.13, 0.36, 0.34', foam = '0.84, 0.96, 0.93'): M {
   m.onBeforeCompile = (s) => {
     s.uniforms.uLifeTime = time;
     s.vertexShader = `attribute vec4 life;\nvarying vec2 vFall;\nvarying float vBeat;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n  vFall = uv;\n  vBeat = life.w;`);
@@ -133,7 +133,7 @@ export function falling<M extends Material>(m: M, time: { value: number }): M {
       float str = wlNoise(vec2(u * 15.0, (v + t * 1.25) * 2.2)) * 0.6 + wlNoise(vec2(u * 33.0 + 3.0, (v + t * 1.8) * 4.5)) * 0.4;
       float bands = pow(0.5 + 0.5 * sin((v + t * 1.05) * 26.0 + str * 5.0), 6.0);
       float white = clamp(smoothstep(0.45, 0.85, str) + bands * 0.22 + smoothstep(0.45, 1.0, down) * 0.55, 0.0, 1.0);
-      diffuseColor.rgb = mix(vec3(0.13, 0.36, 0.34), vec3(0.84, 0.96, 0.93), white);
+      diffuseColor.rgb = mix(vec3(${clear}), vec3(${foam}), white);
       float side = min(u, 1.0 - u);
       float a = smoothstep(0.0, 0.1 + 0.12 * wlNoise(vec2(v * 7.0 + t * 2.4, u * 3.0)), side);
       // threads parting lower down, the clear water between them gone
@@ -141,7 +141,7 @@ export function falling<M extends Material>(m: M, time: { value: number }): M {
       diffuseColor.a *= a * (0.5 + 0.5 * white) * smoothstep(0.0, 0.06, v);`,
     );
   };
-  m.customProgramCacheKey = () => 'falling';
+  m.customProgramCacheKey = () => `falling ${clear} ${foam}`;
   return m;
 }
 
