@@ -115,10 +115,30 @@ export function toast(h: Hud, ev: Pick<GameEvent, 'kind' | 'text'>, at?: { x: nu
     t.addEventListener('click', () => h.focus(to.x, to.y));
   }
   h.audio.play(ev.kind === 'info' ? 'done' : ev.kind);
-  t.append(ev.text, el('b', 'times'));
+  const typed = typeof document !== 'undefined' && document.body.matches('.z:not(.mobile)') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const words = typed ? el('span', '') : ev.text;
+  t.append(words, el('b', 'times'));
+  if (typeof words !== 'string') type(t, words, ev.text);
   h.toasts.append(t);
   expire(t, ev.kind);
   while (h.toasts.children.length > 4) h.toasts.firstChild!.remove();
+}
+
+/** The Z's message types itself in over half a second, its sign first (three letters wide): the letters to come hold
+ * their place unseen, so that the line does not move. */
+function type(t: HTMLElement, words: HTMLElement, text: string): void {
+  const sign = t.querySelector<SVGElement>('.sign')!;
+  const rest = el('span', 'untyped');
+  const start = performance.now();
+  const step = (): void => {
+    const shown = Math.floor(((performance.now() - start) / 500) * (text.length + 3)) - 3;
+    sign.style.visibility = shown < -1 ? 'hidden' : '';
+    if (shown >= text.length) return void (words.textContent = text);
+    rest.textContent = text.slice(Math.max(0, shown));
+    words.replaceChildren(text.slice(0, Math.max(0, shown)), rest);
+    requestAnimationFrame(step);
+  };
+  step();
 }
 
 /** (Re)starts a message's life: it fades after a while, shorter for a refusal, longer for an attack. */

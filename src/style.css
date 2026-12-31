@@ -954,6 +954,34 @@ body.z .cmd-tip .need { color: #ffb070; }
 body .hud-toasts .hud-toast.gone { animation: toast-out 0.3s ease-in forwards; } /* same weight as .bump, later: a grouped (×N) toast fades too */
 @keyframes toast-out { to { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .cmd.pressed, .cmd.denied, .res.gain, .res.spend, .res.sup.full { animation: none; } }
+/* On a computer the counts and the messages are painted only: no filter, opacity nor transform, each of whose steps Chrome
+   drew with a shader of its own, compiled at its first use: 160 ms of a frame held, several times over (730). Same lengths
+   and easings, the names alone change. A phone keeps those above. */
+@property --lit { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --swell { syntax: '<number>'; inherits: false; initial-value: 0; }
+body:not(.mobile) .res.gain { animation-name: res-gain-painted; }
+body:not(.mobile) .res.gain i { box-shadow: inset 0 0 0 30px rgb(255 255 255 / var(--lit)); }
+@keyframes res-gain-painted { 0% { --lit: 0.55; color: #fff; text-shadow: 0 0 5px rgb(160 255 170 / 0.6), 0 0 11px rgb(160 255 170 / 0.6); } }
+/* It swells about its middle, its neighbours staying where they are: what it gains is taken back from its margins. */
+body:not(.mobile) .res.spend { --out: calc(var(--swell) / (1 + var(--swell)) / -2); --aside: calc(var(--grows, 5.5) * 1ch * var(--out)); animation-name: res-spend-painted; font-size: calc(1em * (1 + var(--swell))); margin: calc(1em * var(--out)) var(--aside); }
+body.z:not(.mobile) .res.spend { --grows: var(--n); } /* a word after its digits: wider than its slot, it grows by its digits alone (hud-bar.ts count) */
+@keyframes res-spend-painted { 0% { --swell: 0.12; text-shadow: 0 0 5px rgb(255 110 80 / 0.6), 0 0 11px rgb(255 110 80 / 0.75); } }
+body:not(.mobile) .hud-toast { --bumped: #fff; position: relative; }
+/* The Z's line types itself in letter by letter (hud-toasts.ts type), a moving clip-path going the same way as a filter. */
+body.z:not(.mobile) .hud-toast { --bumped: color-mix(in srgb, var(--phos), #fff 30%); animation-name: none; }
+.hud-toast .untyped { color: transparent; text-shadow: none; }
+body.isdaris:not(.mobile) .hud-toast { --blur: var(--light); animation-name: deco-rise-painted, deco-rise-spread; }
+body.humains:not(.mobile) .hud-toast { --blur: var(--lite); animation-name: vault-light-painted; }
+body.dieux:not(.mobile) .hud-toast { --blur: var(--ivory); animation-name: ivy-bloom-painted, ivy-bloom-up; }
+@keyframes deco-rise-painted { 0% { animation-timing-function: cubic-bezier(0.35, 0, 0.6, 1); color: transparent; fill-opacity: 0; stroke-opacity: 0; text-shadow: 0 0 6px transparent, 0 0 6px transparent, 0 0 6px transparent; } 45% { text-shadow: 0 0 6px var(--blur), 0 0 6px transparent, 0 0 6px transparent; } }
+@keyframes vault-light-painted { 0% { animation-timing-function: cubic-bezier(0.35, 0, 0.6, 1); color: transparent; fill-opacity: 0; stroke-opacity: 0; text-shadow: 0 0 8px transparent, 0 0 8px transparent, 0 0 8px transparent; } 45% { text-shadow: 0 0 8px var(--blur), 0 0 8px transparent, 0 0 8px transparent; } }
+@keyframes ivy-bloom-painted { 0% { animation-timing-function: cubic-bezier(0.35, 0, 0.6, 1); color: transparent; fill-opacity: 0; stroke-opacity: 0; text-shadow: 0 0 6px transparent, 0 0 6px transparent, 0 0 6px transparent; } 45% { text-shadow: 0 0 6px var(--blur), 0 0 6px transparent, 0 0 6px transparent; } }
+@keyframes deco-rise-spread { 0% { letter-spacing: 0.4em; } }
+@keyframes ivy-bloom-up { 0% { top: 6px; } }
+body:not(.mobile) .hud-toasts .hud-toast.bump { animation-name: toast-bump-painted; }
+@keyframes toast-bump-painted { 40% { color: var(--bumped); text-shadow: var(--float), 0 0 6px var(--bumped); } }
+body:not(.mobile) .hud-toasts .hud-toast.gone { animation-name: toast-out-painted; }
+@keyframes toast-out-painted { to { top: -6px; color: transparent; fill-opacity: 0; stroke-opacity: 0; text-shadow: 0 0 2px transparent, 0 0 6px transparent, 0 0 10px transparent; } }
 /* Icons in the top bar: idle workers (flashing when one more stops) and control groups (flashing when set). */
 .groups { display: flex; gap: 4px; }
 .chip { position: relative; width: 38px; height: 38px; padding: 0; overflow: hidden; cursor: pointer; background: radial-gradient(circle at 50% 35%, #2a3240, #0b0e14); border: 1px solid rgba(217, 164, 32, 0.7); border-radius: 4px; box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.8), 0 1px 3px rgba(0, 0, 0, 0.6); color: #fff; font: 700 12px/1 system-ui, sans-serif; }

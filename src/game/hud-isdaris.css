@@ -106,7 +106,8 @@
 }
 @keyframes isd-balai { 0%, 8% { transform: translateX(0); } 45%, 100% { transform: translateX(900px); } }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res { position: relative; gap: 12px; padding: 19px 26px 5px; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res + .res { background: linear-gradient(rgba(207, 239, 255, 0.45), rgba(207, 239, 255, 0.45)) left 0 top 42% / 1px 44% no-repeat; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res + .res::after { content: ''; position: absolute; left: 0; top: 23.52%; width: 1px; height: 44%; background: rgba(207, 239, 255, 0.45); } /* a flat colour: as a gradient, its size changing with the count's, Chrome compiled a shader for it (730) */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res + .res.spend::after { left: calc(-1 * var(--aside)); }
 /* The small label above each value. */
 :root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res::before {
   position: absolute; top: 4px; left: 50%; transform: translateX(-50%);

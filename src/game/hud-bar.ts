@@ -140,6 +140,7 @@ function count(span: HTMLElement, value: number): void {
   if (before === value) return;
   span.dataset.v = String(value);
   text.textContent = shortCount(value);
+  span.style.setProperty('--n', String(text.textContent.length)); // how much it widens as it swells (style.css .res.spend)
   if (Number.isNaN(before)) return;
   const dir = value > before ? 'gain' : 'spend';
   replay(span, dir, value > before ? 'spend' : 'gain');
