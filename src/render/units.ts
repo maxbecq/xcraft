@@ -6886,7 +6886,7 @@ export class EntityRenderer {
       v.fab = { type, model: ghost, plane, line, bottom: box.min.y, top: box.max.y, total: e.trainLeft };
     }
     // the Centre de socles' welding arm at work on a research (the user, 20/12)
-    const working = !!v.fab || ((LOOKS[e.type] ?? e.type) === 'centresocles' && researching(e));
+    const working = !!v.fab || ((e.type === 'centresocles' || e.type === 'grandetaniere') && researching(e));
     if (v.fab) {
       v.fab.total = Math.max(v.fab.total, e.trainLeft);
       const p = v.fab.total > 0 ? 1 - e.trainLeft / v.fab.total : 0;
@@ -8890,7 +8890,7 @@ export class EntityRenderer {
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'centrerecherche') fx = centreFx(body, e, fx); // its gyroscope (spin_*, floaters) and its light breathing
     if (e.type === 'intelligence') fx = eyesFx(body, e);
-    if ((LOOKS[e.type] ?? e.type) === 'armement') fx = forgeFx(body, e);
+    if (e.type === 'armement' || e.type === 'armementplus') fx = forgeFx(body, e);
     if (e.type === 'optimisation') fx = optimFx(body, e);
     if (e.type === 'centrek') fx = centreKFx(body, e);
     if (e.type === 'artefacterie') fx = artefactFx(body, e); // its ring of fire (render only)

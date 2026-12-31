@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { type BuildingDef, DEFS, depthOf, KIT, LOOKS } from '../data';
+import { type BuildingDef, DEFS, depthOf, KIT } from '../data';
 import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -110,7 +110,7 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
       // A Kit Réparateur at work on its hurt socle (backlog 358): hot grains from each torch as it welds, falling to the ground.
       for (const w of units.kitWelds(e.id)) effects.kitWeld(w.p, w.n, heightAt(map, e.x / FP, e.y / FP), dt);
     }
-    if ((LOOKS[e.type] ?? e.type) === 'centresocles' && researching(e) && sees(e)) {
+    if ((e.type === 'centresocles' || e.type === 'grandetaniere') && researching(e) && sees(e)) {
       // The Centre de socles' arm welding the socle while a research is under way (the user, 20/12): a welding spray from
       // its torch falling onto the deck below.
       const weld = units.weld(e.id);
