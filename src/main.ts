@@ -392,7 +392,7 @@ Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, n
 if (GFX.shadows && castDepth(biome) === undefined) thinShadowMap(sun.shadow);
 scene.add(sun, sun.target);
 // On trial (render/da.ts): by night the lava's and the windows' glow on what stands near.
-const daGlow = DA && biome.id === 'volcan' ? new DaGlow(map) : null;
+const daGlow = DA && (biome.id === 'volcan' || biome.sanctuary) ? new DaGlow(map, sanctuary?.fires) : null;
 if (daGlow) scene.add(daGlow.light, daGlow.light.target);
 const daRuts = daTracks(map, MAP.id, (m) => fogMaterial(m, fog, map));
 if (daRuts) scene.add(daRuts);

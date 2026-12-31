@@ -16,6 +16,7 @@ import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
 import { alive, basin, churning, falling, ofLife } from './waterlife';
 import { canvas2d } from './canvas';
+import { DA } from '../da';
 import { KeptTexture } from './kept';
 
 /**
@@ -37,6 +38,8 @@ const HIDDEN = Math.cos(YAW) / Math.tan(PITCH);
 export class Sanctuary {
   readonly root = new Object3D();
   readonly sceneryVision: (vision: Uint8Array) => Uint8Array;
+  /** Where its braziers burn: x, height, z (render/da.ts DaGlow lights the stone round them). */
+  readonly fires: [number, number, number][] = [];
   private readonly flames: MeshBasicMaterial;
   private readonly pools: MeshBasicMaterial;
   private readonly mists: CanvasTexture[] = [];
@@ -1393,6 +1396,7 @@ export class Sanctuary {
       pools.add(ofFire(new PlaneGeometry(4.2, 4.2), x, z), this.pools, x, top + 0.04, z, 0, -Math.PI / 2);
       grains.push([x, y + 0.7, z]);
     }
+    this.fires.push(...grains);
     this.root.add(flame.into(new Group()), pools.into(new Group()), fireGrains(grains, this.fireTime, isLite()));
 
     // Waterfalls: water spilling through a gap in a basin's parapet, from the walls the camera sees (the user, 07/12: as
@@ -1519,7 +1523,7 @@ export class Sanctuary {
       const t = mistTexture(seed);
       t.repeat.set((x1 - x0) / 14, (z1 - z0) / 14);
       this.mists.push(t);
-      const m = new MeshBasicMaterial({ map: t, color: 0x6f9e98, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
+      const m = new MeshBasicMaterial({ map: t, color: DA ? 0x1f6a50 : 0x6f9e98, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
       const geo = new PlaneGeometry(1, 1);
       const [pos, uv] = [geo.getAttribute('position'), geo.getAttribute('uv')];
       for (let i = 0; i < pos.count; i++) {

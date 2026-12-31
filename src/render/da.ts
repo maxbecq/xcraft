@@ -69,15 +69,16 @@ export function daBiome(b: Biome): Biome {
       decorTint: new Color(0.72, 0.8, 0.94),
       chasm: { ...b.chasm, floor: new Color(0x587a8a), glow: new Color(0x1c3c4c), drifts: 0.2 },
     };
-  // The sanctuary at the day's end: its green stone, softened, under a low warm sun, long grey-blue shadows; the braziers and the black water as they were.
+  // The sanctuary by a clear night (the user 31/12: « une version sombre, plus nocturne, avec des verts profonds »): a cold
+  // low moon and its long shadows, emerald stone, its braziers the one warm light (DaGlow below).
   if (b.id === 'sanctuaire')
     return {
       ...b,
-      sun: { color: 0xffe0b4, intensity: 4.6 },
-      sky: { color: 0x8aa4bc, ground: 0x5c665c, intensity: 1.35 },
+      sun: { color: 0xc0d8e4, intensity: 3.7 },
+      sky: { color: 0x32685e, ground: 0x1c3c2e, intensity: 1.6 },
       sunFrom: [-30, 24, 18],
-      exposure: 1.22,
-      decorTint: new Color(0.7, 0.68, 0.6),
+      exposure: 1.2,
+      decorTint: new Color(0.46, 0.6, 0.5),
     };
   return b;
 }
@@ -116,7 +117,8 @@ export function daShaders(id = ''): void {
   const night = id === 'volcan';
   if (!DA || patched) return;
   patched = true;
-  nightMode = night;
+  const moon = id === 'sanctuaire';
+  nightMode = night || moon;
   planet = id;
   // A copy keeps its camp's mark: three's own copies drop the defines.
   for (const { prototype: p } of [MeshStandardMaterial, MeshPhysicalMaterial, MeshLambertMaterial, MeshBasicMaterial, SpriteMaterial] as { prototype: Material }[]) {
@@ -166,8 +168,8 @@ export function daShaders(id = ''): void {
     float daBlue = smoothstep(1.12, 1.4, diffuseColor.b / max(diffuseColor.g, 0.01));
     float daRed = smoothstep(1.15, 1.5, diffuseColor.r / max(diffuseColor.b, 0.01)); // the base marks' mosaic
     float daKeep = max(max(daLeaf * 0.75, max(daBlue, daRed)), 1.0 - step(0.2, roughnessFactor)); // (its water alone is smooth)
-    diffuseColor.rgb = mix(pow(max(daL, 0.0), 0.72) * vec3(0.41, 1.14, 0.98), diffuseColor.rgb, max(0.12, daKeep));
-    if (roughnessFactor < 0.2) diffuseColor.rgb *= vec3(0.45, 0.72, 0.6); // the basins stay dark and green under the stronger sun
+    diffuseColor.rgb = mix(pow(max(daL, 0.0), 0.85) * vec3(0.23, 1.0, 0.56), diffuseColor.rgb, max(0.12, daKeep));
+    if (roughnessFactor < 0.2) diffuseColor.rgb *= vec3(0.4, 1.0, 0.62); // the basins stay dark and green under the stronger sun
   }
   #endif
   `;
@@ -226,7 +228,7 @@ export function daShaders(id = ''): void {
       daC = mix(daC, daC * vec3(1.0, 0.93, 0.84), 0.5 * smoothstep(0.2, 0.9, daN)); // the pale paint yellowed where it weathers
     }
     #endif
-    vec3 daLift = vec3(0.035);
+    vec3 daLift = vec3(${moon ? '0.075' : '0.035'});
     #ifdef DA_CAMP
       // rust and gold (the gods' cream marble left out): the paint's own colour kept, its dark faded to brown, not to slate
       daWarm = smoothstep(DA_CAMP == 1 ? 0.04 : 0.34, DA_CAMP == 1 ? 0.3 : 0.62, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.02)) * smoothstep(-0.25, 0.0, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, 0.02));
@@ -241,16 +243,16 @@ export function daShaders(id = ''): void {
   ShaderChunk.lights_fragment_end += /* glsl */ `
   #ifndef DA_SCENERY
     // the lamps put out: warm ones (windows, lanterns) by half, cold ones (cyan lines, team glow) nearly whole
-    float daLamp = mix(${night ? '0.3, 1.3' : '0.14, 0.5'}, smoothstep(-0.02, 0.08, totalEmissiveRadiance.r - totalEmissiveRadiance.b));
+    float daLamp = mix(${night ? '0.3, 1.3' : moon ? '0.45, 1.1' : '0.14, 0.5'}, smoothstep(-0.02, 0.08, totalEmissiveRadiance.r - totalEmissiveRadiance.b));
     #ifdef DA_CAMP
       // (a screen's cyan, not the team's blue, is told by its green)
-      daLamp = max(daLamp, ${night ? '0.95' : '0.6'} * smoothstep(0.55, 0.8, totalEmissiveRadiance.g / max(totalEmissiveRadiance.b, 0.001)));
+      daLamp = max(daLamp, ${night || moon ? '0.95' : '0.6'} * smoothstep(0.55, 0.8, totalEmissiveRadiance.g / max(totalEmissiveRadiance.b, 0.001)));
     #endif
     ${id === 'glace' || id === 'sanctuaire' ? `#ifdef DA_CREEP
       daLamp = 0.8; // the creep's circuits, on pale snow and stone
     #endif` : ''}
     totalEmissiveRadiance *= daLamp;
-    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.05, 0.98, 0.9); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(1.5, 1.42, 1.34); // the pale stone as well' : ''}
+    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.05, 0.98, 0.9); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(3.6, 2.2, 2.1); reflectedLight.directDiffuse *= vec3(1.55, 1.4, 1.25); // no small unit lost in the night, nor turned green by it' : ''}
   #endif
   #if NUM_SPOT_LIGHT_MAPS > 0
   {
@@ -258,7 +260,7 @@ export function daShaders(id = ''): void {
     vec4 daLight = texture2D(spotLightMap[0], vSpotLightCoord[0].xy / vSpotLightCoord[0].w);
     vec3 daGlow = daLight.rgb;
     #ifdef DA_SCENERY
-      reflectedLight.directDiffuse += daGlow * daGlow * (material.diffuseColor * 1.7 + 0.03 + daLight.a);
+      reflectedLight.directDiffuse += daGlow * daGlow * (${moon ? 'material.diffuseColor * 0.35 + dot(material.diffuseColor, vec3(0.3, 0.6, 0.1)) * vec3(1.15, 0.85, 0.7)' : 'material.diffuseColor * 1.7'} + 0.03 + daLight.a); // (the braziers' orange kept on the emerald stone)
     #else
       reflectedLight.directDiffuse += daGlow * daGlow * material.diffuseColor * 0.8; // the buildings stay dark masses, their windows the light
     #endif
@@ -285,7 +287,7 @@ export function daShaders(id = ''): void {
  */
 export function daPass(): ShaderPass {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.96, 0.98, 1.04] : planet === 'sanctuaire' ? [0.9, 0.98, 1.06] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : [1.05, 1.0, 0.92])) } },
+    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: planet === 'volcan' ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.96, 0.98, 1.04] : planet === 'sanctuaire' ? [0.84, 1.03, 0.98] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : planet === 'sanctuaire' ? [1.0, 1.0, 1.0] : [1.05, 1.0, 0.92])) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D tDiffuse; uniform float night; uniform vec3 shade, light; varying vec2 vUv;
@@ -304,7 +306,7 @@ export function daPass(): ShaderPass {
 }
 
 /** The air of the trial's sanctuary, in place of its teal haze. */
-export const DA_HAZE = new Color(0x2c3a3a);
+export const DA_HAZE = new Color(0x0a2220);
 
 /** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour; `pool`: how much of it shows whatever the ground's own dark colour. */
 export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number, pool?: number];
@@ -318,6 +320,7 @@ export function daGlowOf(type: string, faction: string, x: number, z: number, si
   if (type === 'puitsdivin' || type === 'fontaine' || type === 'asgaard' || type === 'antre') return [[x, z, 2.2 + size / 2, 0.14, 0.42, 0.56]];
   return faction === 'dieux' ? [[x, z, 1.6 + size / 2, 0.4, 0.29, 0.12]] : [];
 }
+const FIRE: [number, number, number] = [1.0, 0.48, 0.18];
 const LAVA: [number, number, number] = [1.0, 0.36, 0.07];
 /**
  * The night's glow: the light the lava and the buildings' windows throw on the ground and the walls round them, as
@@ -331,14 +334,16 @@ export class DaGlow {
   private readonly lava: Float32Array;
   private readonly tex: DataTexture;
   private key = '';
-  constructor(map: GameMap) {
+  /** `fires`: the sanctuary's braziers (x, height, z), whose chasms hold water, not lava. */
+  constructor(map: GameMap, fires?: [number, number, number][]) {
     const side = Math.max(map.width, map.height), n = (this.n = side * 2), H = 400;
     this.light.position.set(side / 2, H, side / 2);
     this.light.target.position.set(side / 2, 0, side / 2);
     this.light.angle = Math.atan(side / 2 / H);
     this.light.shadow.camera.up.set(0, 0, -1); // looking straight down: the picture's top to the north
     this.lava = new Float32Array(n * n * 3);
-    for (let i = 0; i < map.width * map.height; i++) if (map.chasm?.[i]) this.splat(this.lava, i % map.width + 0.5, Math.floor(i / map.width) + 0.5, 3.0, LAVA, 0.3);
+    for (const [x, , z] of fires ?? []) this.splat(this.lava, x, z, 4.2, FIRE, 0.8);
+    if (!fires) for (let i = 0; i < map.width * map.height; i++) if (map.chasm?.[i]) this.splat(this.lava, i % map.width + 0.5, Math.floor(i / map.width) + 0.5, 3.0, LAVA, 0.3);
     this.tex = new DataTexture(new Uint8Array(n * n * 4), n, n, RGBAFormat, UnsignedByteType);
     this.tex.magFilter = this.tex.minFilter = LinearFilter;
     this.light.map = this.tex;
