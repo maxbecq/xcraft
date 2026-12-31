@@ -666,11 +666,14 @@ export function follow(this: World, e: Entity, replan = true): boolean {
   // ville-nuit stood for good at one waypoint they pushed each other off).
   const o = e.order;
   const walk = o?.kind === 'move' || (o?.kind === 'attackMove' && !o.target);
-  const near = walk ? dist(e.x, e.y, e.path[0], e.path[1]) : 0;
+  // So is a worker's errand (point 759: an Esprit bound for its Puits divin trembled two minutes against Gaïa idle at a
+  // ramp's foot, never found held, while the same move pushed her aside in a second).
+  const errand = o?.kind === 'enter' || o?.kind === 'build' || o?.kind === 'construct' || o?.kind === 'repair';
+  const near = walk || errand ? dist(e.x, e.y, e.path[0], e.path[1]) : 0;
   // One turn asked at most a call: held still and blocked past both counts in the same tick asked twice, and the wait
   // counted twice (Codex review 3 of QA M1).
   let asked = false;
-  if (!walk || e.path.length !== e.wn || near < e.wd) {
+  if (!(walk || errand) || e.path.length !== e.wn || near < e.wd) {
     e.wn = e.path.length;
     e.wd = near;
     e.still = 0;
@@ -681,7 +684,7 @@ export function follow(this: World, e: Entity, replan = true): boolean {
     // On its last waypoint and a body or so from it: the crowd round the point is all that holds it (units each sent to
     // the same point pushed one another off it for good, one search a second each, their orders never done: Fable
     // review 122a-6). No other way leads nearer: there.
-    if (e.path.length === 2 && near <= 2 * e.radius + CROWD) {
+    if (walk && e.path.length === 2 && near <= 2 * e.radius + CROWD) {
       e.path = [];
       return true;
     }

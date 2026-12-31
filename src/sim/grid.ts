@@ -214,6 +214,27 @@ export class Grid {
     const oE = f & 2 ? FOOT + c : s & 2 ? 0 : c;
     const oS = f & 4 ? FOOT + c : s & 4 ? 0 : c;
     const oW = f & 8 ? FOOT + c : s & 8 ? 0 : c;
+    // What a foot across the tile leaves off its low or high side along x at height `v` (feet of the side and of its
+    // two corners): the rule of `axis`, at a corner too. A drop's side or corner facing it holds the body off no more
+    // than that: it overhangs the drop, the rock is not walked into. Held off both, no body went in or out of a passage
+    // one tile wide between a drop and a plateau, which the path takes (point 759).
+    const reach = FOOT + c;
+    const room = (side: number, k: number, l: number, v: number): number => {
+      let least = f & side ? FP - reach : FP;
+      if (f & (16 << k) && v < reach) least = Math.min(least, FP - 1 - isqrt(reach * reach - v * v));
+      if (f & (16 << l) && FP - v < reach) least = Math.min(least, FP - 1 - isqrt(reach * reach - (FP - v) * (FP - v)));
+      return Math.max(0, least);
+    };
+    const [fN, fE, fS, fW] = [(f & 1) !== 0, (f & 2) !== 0, (f & 4) !== 0, (f & 8) !== 0];
+    // Along x with the point's y, along y with its x: of the same point both, so the turned map gives the turned point.
+    const alongX = (v: number, at: number): number => (f < 16 ? axis(v, x0, oW, oE, fW, fE) : axis(v, x0, fW ? oW : Math.min(oW, room(2, 1, 2, at - y0)), fE ? oE : Math.min(oE, room(8, 0, 3, at - y0)), fW, fE));
+    const alongY = (v: number, at: number): number => (f < 16 ? axis(v, y0, oN, oS, fN, fS) : axis(v, y0, fN ? oN : Math.min(oN, room(4, 3, 2, at - x0)), fS ? oS : Math.min(oS, room(1, 0, 1, at - x0)), fN, fS));
+    // How far corner k holds the body at (x, y).
+    const off = (k: number): number => {
+      const m = this.corner(i, k, c);
+      if (!m || !f || f & (16 << k)) return m;
+      return Math.min(m, CORNERS[k][0] < 0 ? room(2, 1, 2, y - y0) : room(8, 0, 3, y - y0), CORNERS[k][1] < 0 ? room(4, 3, 2, x - x0) : room(1, 0, 1, x - x0));
+    };
     // Each limit in turn, again until none moves the point: one may bring it back within another's reach, and such a
     // point given as a waypoint was one no step reached, its order never done (Codex, 2026-11-26). A point already
     // where it may stand takes one round; where a tile leaves no room at all, the last round stands.
@@ -230,15 +251,15 @@ export class Grid {
         const k = this.inside(nx, ny) ? this.cut[ny * this.width + nx] : 0;
         if (k && (DX[d] !== 0 ? CORNERS[k - 1][0] === DX[d] : CORNERS[k - 1][1] === DY[d])) this.offCut(nx, ny, c, x0, y0);
       }
-      x = axis(out[0], x0, oW, oE, (f & 8) !== 0, (f & 2) !== 0);
-      y = axis(out[1], y0, oN, oS, (f & 1) !== 0, (f & 4) !== 0);
+      x = alongX(out[0], out[1]);
+      y = alongY(out[1], out[0]);
       // Corners, once off the sides: under a plateau (its foot's band), or a plateau's corner across the diagonal
       // (both own sides open, the diagonal step not): pushed straight away from it, then kept off the sides again. The
       // one reached deepest first, not in the corners' fixed order: two pushes do not commute, and the map turned
       // round must give the turned point (a scene and its mirror).
       let pushes: [number, number, number, number][] | null = null;
       for (let k = 0; k < 4; k++) {
-        const m = this.corner(i, k, c);
+        const m = off(k);
         if (!m) continue;
         const cx = CORNERS[k][0] < 0 ? x0 : x0 + FP;
         const cy = CORNERS[k][1] < 0 ? y0 : y0 + FP;
@@ -254,7 +275,7 @@ export class Grid {
           while (b < pushes.length && pushes[b][0] === pushes[a][0]) b++;
           let [mx, my] = [0, 0];
           for (const [, k, cx, cy] of pushes.slice(a, b)) {
-            const m = this.corner(i, k, c);
+            const m = off(k);
             const d = isqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
             if (d >= m) continue;
             const [px, py] = d === 0 ? [cx - CORNERS[k][0] * m, cy - CORNERS[k][1] * m] : [cx + idiv((x - cx) * m, d), cy + idiv((y - cy) * m, d)];
@@ -263,18 +284,17 @@ export class Grid {
           [x, y] = [x + mx, y + my];
           a = b;
         }
-        x = axis(x, x0, oW, oE, (f & 8) !== 0, (f & 2) !== 0);
-        y = axis(y, y0, oN, oS, (f & 1) !== 0, (f & 4) !== 0);
+        [x, y] = [alongX(x, y), alongY(y, x)];
         // A side holds the point within a corner's reach still (pushed straight away from the corner, the side
         // brings it back): along that side then, as far as the corner asks, where the tile has the room.
         for (const [, k, cx, cy] of pushes) {
           // (A unit or two short is the division's rounding: left as it is.)
-          const m = this.corner(i, k, c);
+          const m = off(k);
           if (isqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) >= m - 2) continue;
           const sx = cx - CORNERS[k][0] * (isqrt(Math.max(0, m * m - (y - cy) * (y - cy))) + 1);
           const sy = cy - CORNERS[k][1] * (isqrt(Math.max(0, m * m - (x - cx) * (x - cx))) + 1);
-          const okX = axis(sx, x0, oW, oE, (f & 8) !== 0, (f & 2) !== 0) === sx;
-          const okY = axis(sy, y0, oN, oS, (f & 1) !== 0, (f & 4) !== 0) === sy;
+          const okX = alongX(sx, y) === sx;
+          const okY = alongY(sy, x) === sy;
           if (okX && (!okY || Math.abs(sx - x) <= Math.abs(sy - y))) x = sx;
           else if (okY) y = sy;
         }
