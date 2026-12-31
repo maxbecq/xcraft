@@ -1411,8 +1411,8 @@ export class AI {
     // with the Druides and every Portail research behind it, came late or never.
     const extensionDue = !!nextExtension && minute >= (this.strategy.extensionMinute ?? 6) && !this.easy;
     // Z: once its prerequisites stand, the energy of the next step of its tech (Intelligence suprême, Centre
-    // d'optimisation, Centre K) is kept from everything else.
-    const zNext = f === FACTIONS.z ? (['supreme', 'optimisation', 'centrek'] as const).find((t, i) => minute > 6 + 4 * i && !mine.some((b) => b.type === t || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t)) : undefined;
+    // O; the Centre K, evolved since Adrien 30/12, from what is to spare) is kept from everything else.
+    const zNext = f === FACTIONS.z ? (['supreme', 'optimisation'] as const).find((t, i) => minute > 6 + 4 * i && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t)) : undefined;
     // Not before its prerequisites stand: 400 energy kept for an Intelligence suprême that could not come yet held
     // back every socle from minute 6 (the Z army never grew past 5 to 8 units, its energy piled up unused).
     // Nor with its minerals short and none coming in: its energy, kept for good, held back the socles.
@@ -1678,8 +1678,7 @@ export class AI {
       if (t === 'cuvegenetique' && !w.hasExt(this.player, 'laboratoire') && w.researchable(this.player, 'laboratoire')) continue;
       // The Observatoire is each Tour's own (Adrien's mail of 29/12) and the AI scans one spot at a time: two Tours at most (PROVISIONAL, the AI's own rule).
       if (t === 'observation' && buildings.filter((b) => b.exts.includes(t) || b.queue.includes(t)).length >= 2) continue;
-      // Z: Attaque de proximité only serves the flame thrower; the socles' tiers wait for the first weapon.
-      if (t.startsWith('zproxi') && !w.level(this.player, 'lanceflammes')) continue;
+      // Z: the socles' tiers wait for the first weapon.
       if ((DEFS[t] as UpgradeDef).level > 1 && /^r(quadripode|hexapode|coleoptere)$/.test((DEFS[t] as UpgradeDef).line) && !w.level(this.player, 'lanceroquettes')) continue;
       // The building itself must allow it: an extension it lacks, the extension a research needs there (Laboratoire, Totem…).
       // A production building researches when idle, with minerals to spare. With three of them or more, one takes the
