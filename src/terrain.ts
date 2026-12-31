@@ -2850,6 +2850,7 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(overPlates * (1.0 - overCrust) * 0.75, overBare * 0.9)) - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * 4.5);')
       // No sheen down in the cracks: the sun's turned their cold dark brown.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust)) * (1.0 - 0.6 * overBare);')
+      .replace(/float glow = .*/, '') // its light is painted: the veins' picture is not read
       .replace('totalEmissiveRadiance *= glow;', `totalEmissiveRadiance *= gLight;${low ? '\n// The matter\'s light on the rock round it.\ntotalEmissiveRadiance += texelColor.rgb / (0.25 + 3.0 * dot(texelColor.rgb, vec3(0.333))) * (0.3 + 1.4 * bare.z) * vec3(0.0, 0.27, 0.42) * zone.r * smoothstep(0.7, 0.95, vLow);' : ''}`);
   };
 }
@@ -2900,7 +2901,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
-    shader.uniforms.rockMap = { value: rock };
+    if (!plain) shader.uniforms.rockMap = { value: rock }; // (none read for nothing: a planet's own ground has no picture to spare, sixteen at most)
     shader.uniforms.slabColor = { value: slab };
     shader.uniforms.roadMap = { value: roads ?? null };
     if (sand) shader.uniforms.sandMap = { value: sandMask };
@@ -2917,7 +2918,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
       `#include <common>
       varying vec2 vGround;
       ${QUAKE_GLSL}
-      uniform sampler2D rockMap;
+      ${plain ? '' : 'uniform sampler2D rockMap;'}
       uniform vec3 slabColor;
       uniform sampler2D roadMap;
       uniform vec2 mapSize;
@@ -2939,8 +2940,8 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         vec4 texelColor = mix(texture2D(map, vMapUv), texture2D(map, uv2), ${grid ? '0.0' : '0.45'});
         // Second material: flat slabs of bedrock breaking through the dirt, outlined like a painting.
         // The slabs' edges follow the rock's own relief (StarCraft II's height blending): never a smooth curve.
-        vec4 rockTex = texture2D(rockMap, vGround * 0.33);
-        float n = gFbm(vGround * 0.16) + (dot(rockTex.rgb, vec3(0.3, 0.59, 0.11)) - 0.45) * 0.18;
+        ${plain ? 'float n = 0.0;' : `vec4 rockTex = texture2D(rockMap, vGround * 0.33);
+        float n = gFbm(vGround * 0.16) + (dot(rockTex.rgb, vec3(0.3, 0.59, 0.11)) - 0.45) * 0.18;`}
         float slab = ${plain ? '0.0' : 'smoothstep(0.6, 0.62, n)'};
         float rim = ${plain ? '0.0' : 'smoothstep(0.585, 0.6, n) - slab'};
         // The outline only round a real slab: a noise bump just short of a slab's level left a lone dark blot, its outline
@@ -2948,8 +2949,8 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         ${plain ? '' : `vec2 up = normalize(vec2(gFbm((vGround + vec2(0.25, 0.0)) * 0.16), gFbm((vGround + vec2(0.0, 0.25)) * 0.16)) - n + 1e-6);
         float ahead = max(gFbm((vGround + up * 0.4) * 0.16), max(gFbm((vGround + up * 0.8) * 0.16), gFbm((vGround + up * 1.2) * 0.16)));
         rim *= smoothstep(0.602, 0.608, ahead);`}
-        texelColor.rgb = ${grid ? 'texelColor.rgb * (1.0 - slab * 0.3)' : 'mix(texelColor.rgb, rockTex.rgb * slabColor * 1.6, slab)'};
-        texelColor.rgb *= 1.0 - rim * 0.55;
+        ${plain ? '' : `texelColor.rgb = ${grid ? 'texelColor.rgb * (1.0 - slab * 0.3)' : 'mix(texelColor.rgb, rockTex.rgb * slabColor * 1.6, slab)'};
+        texelColor.rgb *= 1.0 - rim * 0.55;`}
         // Small scattered gravel; on the sanctuary's paving none, only some wide zones of darker slabs.
         ${B.sanctuary ? 'texelColor.rgb *= 1.0 - smoothstep(0.58, 0.68, gFbm(vGround * 0.06)) * 0.24;' : 'texelColor.rgb *= 1.0 - smoothstep(0.82, 0.86, gNoise(vGround * 3.7)) * 0.25;'}
         ${roads ? `// Streets: worn asphalt, faded white dashes and yellow edge lines, paint gone in patches.
