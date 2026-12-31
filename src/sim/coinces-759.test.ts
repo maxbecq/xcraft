@@ -120,3 +120,54 @@ it('Thermes: an Esprit sent into a Puits divin gets past Gaïa at rest at the fo
     expect(e.inside).toBe(well.id);
   }
 });
+
+describe('an ally told to hold a passage one tile wide', () => {
+  // [map, the holder, from, to]
+  const POSTS: [string, [number, number], [number, number], [number, number]][] = [
+    ['sanctuaire', [64.8, 48.9], [67.5, 38.5], [62, 52]],
+    ['sanctuaire', [64.6, 48.9], [67.5, 38.5], [62, 52]],
+    ['sanctuaire', [65.05, 47.5], [62, 52], [67.5, 38.5]],
+    ['sanctuaire', [65.05, 45], [67.5, 38.5], [62, 52]],
+    ['sanctuaire-grand', [120, 93.4], [124, 89], [113, 97]],
+  ];
+  const post = ([map, at, from, to]: (typeof POSTS)[number], shut = false) => {
+    const w = empty(map, map === 'sanctuaire' ? ['z', 'z'] : ['z', 'z', 'z', 'z']);
+    const [h, u] = [at, from].map(([x, y]) => w.spawn('quadripode', 0, Math.round(x * FP), Math.round(y * FP)));
+    h.stand = true;
+    // Every other way closed.
+    if (shut) for (let x = 0; x < w.map.width; x++) if (x !== 65) w.grid.blocked[44 * w.map.width + x]++;
+    if (shut) w.grid.changes++;
+    const [hx, hy] = [h.x, h.y];
+    w.step([{ player: 0, kind: 'move', ids: [u.id], x: to[0] * FP, y: to[1] * FP }]);
+    const worst = walk(w, [u], ticks(90));
+    // Held for good, neither pushed nor gone through.
+    expect(Math.hypot(h.x - hx, h.y - hy)).toBeLessThan(FP / 8);
+    return { u, worst };
+  };
+
+  it.each(POSTS)('%s, held at %s: one bound past it takes the other way round', (...p) => {
+    const { u, worst } = post(p);
+    expect(worst).toBeLessThan(MOST);
+    expect(near([u], p[3])).toBe(1);
+  });
+
+  it('no other way: its order dropped, never pressed there for good', () => {
+    const { u, worst } = post(POSTS[3], true);
+    expect(worst).toBeLessThan(MOST);
+    expect(u.order).toBeNull();
+    expect(near([u], POSTS[3][3])).toBe(0);
+  });
+});
+
+it('Thermes: Isis bound for a building goes round Odin summoning between the Protecteurs', () => {
+  const w = empty('thermes', ['dieux', 'z']);
+  for (const [type, x, y] of [['asgaard', 14, 12], ['protecteur', 14, 17], ['protecteur', 19, 13], ['protecteur', 17, 17], ['protecteur', 20, 16], ['branche', 15, 20]] as const) w.spawn(type, 0, x * FP, y * FP);
+  const odin = w.spawn('odin', 0, Math.round(20.14 * FP), Math.round(18.34 * FP));
+  odin.burrowed = true; // fixed in place, as a god summoning
+  const isis = w.spawn('isis', 0, Math.round(18.07 * FP), Math.round(16.84 * FP));
+  const nid = w.spawn('intelligence', 1, 60 * FP, 99 * FP);
+  w.step([{ player: 0, kind: 'move', ids: [isis.id], x: nid.x, y: nid.y }]);
+  let t = 0;
+  for (; t < MOST && isis.y < 24 * FP; t++) w.step([]);
+  expect(isis.y).toBeGreaterThanOrEqual(24 * FP);
+});

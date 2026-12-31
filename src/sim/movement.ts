@@ -683,6 +683,7 @@ export function follow(this: World, e: Entity, replan = true): boolean {
     // Held a second with no headway: the allies standing in its way bar it outright, pushed aside a while (point 367:
     // one in a crowd went to and fro between two of them, neither side shut for long).
     e.barredUntil = this.tick + BARRED;
+    held.add(e);
     // On its last waypoint and a body or so from it: the crowd round the point is all that holds it (units each sent to
     // the same point pushed one another off it for good, one search a second each, their orders never done: Fable
     // review 122a-6). No other way leads nearer: there.
@@ -923,6 +924,8 @@ const repelled = new Map<Entity, [number, number]>();
 const note = (m: Map<Entity, Entity[]>, e: Entity, body: Entity) => (m.get(e) ?? m.set(e, []).get(e)!).push(body);
 /** Walkers an ally met head-on gave way to this tick (pushApart), each with every such ally. */
 const passing = new Map<Entity, Entity[]>();
+/** Walkers that made no headway for a second this tick (follow), for separate. */
+const held = new Set<Entity>();
 /** Two foes one in the other (set there by an unload or an exit), not merely touching. */
 const embedded = (a: Entity, b: Entity, overlap: number) => overlap >= Math.min(a.radius, b.radius);
 /**
@@ -1142,7 +1145,10 @@ export function separate(this: World): void {
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
     const body = rounded.get(e);
-    const toward = aimed.get(e);
+    // (a second with no headway, against an ally that does not move: trembling there, it was never found stalled round it,
+    // and pressed for good at one told to hold a narrow passage, point 759)
+    const stuck = !aimed.has(e) && held.has(e) && walks(e) ? against(this, e, posts) : undefined;
+    const toward = aimed.get(e) ?? stuck;
     // Held there a while, or bound for a waypoint within the body: a way that leaves the body out, if there is one
     // (detour). Not again for a while, longer when there was none (Fable review: one a tick for a crowd stalled at a god
     // summoning in a gap with no way round). None to a goal within the body's reach: no way round reaches it.
@@ -1198,7 +1204,7 @@ export function separate(this: World): void {
     }
     // Its own body, the one it is bound into (Fable review: rounded may hold another, or none).
     if (toward && this.tick >= e.detourAt) {
-      detour(toward);
+      detour(toward, !!stuck);
       if (!body) [e.sideStall, e.squeeze] = [0, 0];
       continue;
     }
@@ -1219,6 +1225,7 @@ export function separate(this: World): void {
   pressed.clear();
   passing.clear();
   repelled.clear();
+  held.clear();
   standing = [];
 }
 
@@ -1229,6 +1236,26 @@ export const evolves = (e: Entity) => e.evolving > 0 && !!(e.def as UnitDef).tie
 const fixedInPlace = (e: Entity) => evolves(e) || e.burrowed || e.rooted > 0 || e.statue > 0 || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
 /** A god, or a building uprooted to walk (the Orbe plasma, the Yggdrasill): never pushed back by a foe (équilibreur 13/12, point 355). */
 const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');
+
+/** The ally standing that is never pushed (told to hold, or fixed in place) which `e` stands against, the nearest one, if any. */
+const against = (w: World, e: Entity, posts: Entity[]): Entity | undefined => {
+  let best: Entity | undefined;
+  let least = FP / 2;
+  for (const b of posts) {
+    if (b === e || !(holds(b) || fixedInPlace(b)) || atOdds(w, e, b)) continue;
+    const gap = dist(e.x, e.y, b.x, b.y) - e.radius - b.radius;
+    if (gap < least) [best, least] = [b, gap];
+  }
+  return best;
+};
+/** Whether `e` has no room on a tile for `b`: its middle within `reach` of it, or the spot the cliffs leave a body there, by more than `spare`. */
+const covers = (g: World['grid'], e: Entity, b: Entity, tx: number, ty: number, reach: number, spare: number): boolean => {
+  const [x, y] = [tx * FP + FP / 2, ty * FP + FP / 2];
+  if (dist(x, y, b.x, b.y) <= reach) return true;
+  if (climbs(e)) return false;
+  const [kx, ky] = g.keepOff(x, y, e.radius);
+  return dist(kx, ky, b.x, b.y) <= reach - spare;
+};
 
 /** On its way: a goal and a way there (a fight's chase too), not standing at a fight or idle. goNear's last straight step counts as standing: as a walk, 1 unit in 800 on Carrefour never got to its slot (Fable review). */
 const walks = (e: Entity) => !!e.goal && e.path.length > 0;
@@ -1470,9 +1497,12 @@ export function detour(this: World, e: Entity, body: Entity, extra = Infinity): 
     const reach = b.radius + e.radius;
     for (let ty = tileOf(b.y - reach); ty <= tileOf(b.y + reach); ty++)
       for (let tx = tileOf(b.x - reach); tx <= tileOf(b.x + reach); tx++)
-        if (g.inside(tx, ty) && !own.includes(ty * w + tx) && !tiles.includes(ty * w + tx) && dist(tx * FP + FP / 2, ty * FP + FP / 2, b.x, b.y) <= reach) tiles.push(ty * w + tx);
+        if (g.inside(tx, ty) && !own.includes(ty * w + tx) && !tiles.includes(ty * w + tx) && covers(g, e, b, tx, ty, reach, FP / 8)) tiles.push(ty * w + tx);
   }
   const [goal, path, wn, wayAt, blocked] = [e.goal!, e.path, e.wn, e.wayAt, e.blockedTicks];
+  // Where its way ended: short of a goal no way reaches (a building's middle), as near as one leads (point 759: Isis bound
+  // for a headquarters never took the way round Odin summoning).
+  const [ox, oy] = path.length && !atOdds(this, e, body) ? path.slice(-2) : [goal.x, goal.y];
   // The ways lent and regions kept set aside, not wiped (Fable review), and the lines apart.
   const [searched, regions, unreached] = [this.searched, this.regions, this.unreached];
   [this.searched, this.regions, this.unreached] = [[], [], []];
@@ -1480,7 +1510,7 @@ export function detour(this: World, e: Entity, body: Entity, extra = Infinity): 
   try {
     // The bodies counted shut leave its goal a few tiles of its own: no way there, known without the search, which went
     // over the whole map to find none (10 000 tiles, 11 ms). Counted as a search all the same (planIn).
-    const ends = standsOn(goal.x, goal.y).filter(([x, y]) => g.inside(x, y));
+    const ends = [...standsOn(goal.x, goal.y), ...standsOn(ox, oy)].filter(([x, y]) => g.inside(x, y));
     if (g.enclosed(own, ends.map(([x, y]) => y * w + x), POCKET)) {
       g.spared();
       return false;
@@ -1492,7 +1522,7 @@ export function detour(this: World, e: Entity, body: Entity, extra = Infinity): 
   }
   const n = e.path.length;
   // No way round: as it was. A way round: its progress counted afresh (follow).
-  if (n < 2 || e.path[n - 2] !== goal.x || e.path[n - 1] !== goal.y || wayLeft(e, e.path) > wayLeft(e, path) + extra) {
+  if (n < 2 || ((e.path[n - 2] !== goal.x || e.path[n - 1] !== goal.y) && (e.path[n - 2] !== ox || e.path[n - 1] !== oy)) || wayLeft(e, e.path) > wayLeft(e, path) + extra) {
     [e.path, e.wn, e.wayAt, e.blockedTicks] = [path, wn, wayAt, blocked];
     return false;
   }
@@ -1577,7 +1607,7 @@ export function holderAt(this: World, e: Entity, posts: Entity[]): Entity | unde
  * A way for `e`, held by `body`, past every ally told to hold its position, whose tiles count as shut for good, and with
  * a foe for `body` past those of `posts` that bar it too (Adrien 28/12, Q127 a) B): taken if there is one. False when its order has no way left to be carried out: nowhere nearer to stand than here.
  */
-export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[], back?: [number, number]): boolean {
+export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[], back?: [number, number], spare = FP / 8): boolean {
   const g = this.grid;
   const o = e.order!;
   const t = 'target' in o && o.target ? this.entities.get(o.target) : undefined;
@@ -1600,6 +1630,8 @@ export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[
   else if (rect && g.inside(tileOf(bx), tileOf(by)) && g.lineWalkable(x0, y0, bx, by)) [e.x, e.y] = [bx, by];
   const own = startTiles(g, e);
   const shut = new Set<number>();
+  // A tile shut only by the little room the cliffs leave there: none of these first, then, no other way, the tight one.
+  let tight = false;
   const foes = atOdds(this, e, body) ? posts.filter((b) => atOdds(this, e, b) && bars(this, e, b, posts)) : [];
   const held = [...this.entities.values()].filter((b) => b.def.kind === 'unit' && b.hp > 0 && !b.inside && !soars(b) && holds(b));
   for (const b of [...held.filter((b) => b !== e && !this.hostile(e.owner, b.owner)), ...foes]) {
@@ -1607,7 +1639,10 @@ export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[
     if (!t && !rect && dist(goal.x, goal.y, b.x, b.y) <= reach) continue;
     for (let y = tileOf(b.y - reach); y <= tileOf(b.y + reach); y++)
       for (let x = tileOf(b.x - reach); x <= tileOf(b.x + reach); x++)
-        if (g.inside(x, y) && (rect || !own.includes(y * g.width + x)) && dist(x * FP + FP / 2, y * FP + FP / 2, b.x, b.y) <= reach) shut.add(y * g.width + x);
+        if (g.inside(x, y) && (rect || !own.includes(y * g.width + x)) && covers(g, e, b, x, y, reach, spare)) {
+          shut.add(y * g.width + x);
+          tight ||= spare < FP / 4 && !covers(g, e, b, x, y, reach, FP / 4);
+        }
   }
   const old = [e.goal, e.path, e.wn, e.wayAt, e.blockedTicks] as const;
   const holders = foes.length ? [...held.filter((b) => !atOdds(this, e, b)), ...foes] : held;
@@ -1651,13 +1686,14 @@ export function pastHolders(this: World, e: Entity, body: Entity, posts: Entity[
     const l = (isqrt(lx * lx + ly * ly) || 1) * (lx * (y0 - b.y) - ly * (x0 - b.x) < 0 ? -1 : 1);
     const [qx, qy] = [x0 - idiv(ly * FP, l), y0 + idiv(lx * FP, l)];
     [e.goal, e.path, e.wn, e.wayAt, e.blockedTicks] = old;
-    if (g.inside(tileOf(qx), tileOf(qy)) && g.lineWalkable(x0, y0, qx, qy) && this.pastHolders(e, body, posts, [qx, qy])) return true;
+    if (g.inside(tileOf(qx), tileOf(qy)) && g.lineWalkable(x0, y0, qx, qy) && this.pastHolders(e, body, posts, [qx, qy], spare)) return true;
   }
   if (there && !gap && dist(ex, ey, e.x, e.y) > (rect ? 0 : FP)) {
     [e.wn, e.still] = [-1, 0];
     return true;
   }
   [e.goal, e.path, e.wn, e.wayAt, e.blockedTicks] = old;
+  if (tight) return this.pastHolders(e, body, posts, back, FP / 4);
   if (point) this.noWay.from.push({ owner: e.owner, radius: e.radius, x: x0, y: y0, gx: goal.x, gy: goal.y });
   return false;
 }
