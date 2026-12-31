@@ -115,9 +115,9 @@ describe('Z', () => {
     expect(w.weapon(quad)!.damage).toBe(15); // machine gun N2: 14 + 10 % (équilibreur 01/12)
     evolve();
     expect(quad.evolving).toBe(0); // T3 not researched
-    // Optimisation perfectionnée: 50 % faster, a research again (Adrien 20/12).
+    // Optimisation perfectionnée: 50 % faster, the Centre O's passive (Adrien 30/12).
     p.upgrades.rquadripode = 3;
-    p.upgrades.optimisationp = 1;
+    w.spawn('optimisation', 0, 100 * FP, 100 * FP);
     evolve();
     expect(quad.evolving).toBe(Math.floor((ticks(10) * 100) / 150) - 1); // counted down once in the step
     run(w, 7);
@@ -390,19 +390,17 @@ describe('Z', () => {
     expect(w.powered(0, pod.x, pod.y)).toBe(true); // not linked to the Intelligence: its own creep
   });
 
-  it('Blindage de titane, Déploiement rapide and Sonde robuste', () => {
+  it('Pods fortifiés: the Pods, not the Intelligence nor the drones (Adrien 30/12)', () => {
     const w = createMatch(['z', 'humains']);
     const p = w.players[0];
     const [ic] = of(w, 0, 'intelligence');
-    expect(w.armorBonus(ic)).toBe(0);
     p.upgrades.titane = 1;
-    expect(w.armorBonus(ic)).toBe(2);
+    expect(w.armorBonus(ic)).toBe(0);
     const drone = of(w, 0, 'drone')[0];
     expect(w.armorBonus(drone)).toBe(0);
     const pod = w.spawn('pod', 0, 30 * FP, 30 * FP);
+    expect(w.armorBonus(pod)).toBe(2);
     expect(w.buildTicks(pod)).toBe(ticks(40));
-    p.upgrades.deploiement = 1;
-    expect(w.buildTicks(pod)).toBe(Math.floor((ticks(40) * 100) / 120));
   });
 
   it("chooses a socle's weapon when it is queued: paid on top, researched first, for good", () => {
@@ -429,8 +427,9 @@ describe('Z', () => {
     w.step([{ player: 0, kind: 'cancel', ids: [pf.id] }]);
     expect(p.minerals).toBe(2000);
     expect(p.energy).toBe(2000);
-    // The notice: the Lance-flammes is « uniquement terrestre », refused on a flying socle.
-    train('coleoptere', 'flammes');
+    // The Déchiqueteur is refused on a flying socle (the Lance-flammes no longer, Adrien 30/12).
+    p.upgrades.rdechiqueteur = 1;
+    train('coleoptere', 'dechiqueteur');
     expect(pf.queue).toHaveLength(0);
     train('quadripode', 'flammes');
     train('quadripode');
@@ -574,12 +573,12 @@ describe('Z Assimilateur (notice)', () => {
 });
 
 describe('Z Lance-flammes (équilibreur 22/11: range 2, a line through and past the target)', () => {
-  it('reaches 2 and follows the Attaque de proximité upgrades', () => {
+  it('reaches 2 and follows the Attaques physiques (Adrien 30/12)', () => {
     const w = createMatch(['z', 'humains']);
     const burner = w.spawn('quadripode', 0, 30 * FP, 30 * FP);
     burner.kit = 'flammes';
     expect(w.weapon(burner)!.range).toBe(2);
-    expect(w.attackLine(burner, w.weapon(burner)!)).toBe('zproxi');
+    expect(w.attackLine(burner, w.weapon(burner)!)).toBe('zdist');
   });
 
   it('burns the enemy between it and its target, and the one behind in the line', () => {
@@ -639,7 +638,7 @@ describe('Z, équilibreur 22/11: figures', () => {
     expect(w.manaOf(acc)![2]).toBe(0.5);
   });
 
-  it('Blindage de titane: +2 armour on Z buildings, taken off each blow', () => {
+  it('Pods fortifiés: +2 armour on a Pod, taken off each blow', () => {
     const w = createMatch(['z', 'humains']);
     const pod = w.spawn('pod', 0, 30 * FP, 30 * FP);
     pod.hp = 1000;

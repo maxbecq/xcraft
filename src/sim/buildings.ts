@@ -3,7 +3,7 @@ import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, leavesTile, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { ZONE } from './abilities';
-import { clsOf, hits } from './combat';
+import { clsOf, FORTIFIED, hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
 import { UNSEEN, VISIBLE } from './vision';
 import { flies, soars, type Entity, type World } from './world';
@@ -335,11 +335,9 @@ export function tileFits(this: World, type: string, x: number, y: number, player
   return !zoned || (def.faction === 'z' && !!def.energyRate) || net.some((b) => dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= (b.def as BuildingDef).power! * FP + slack);
 }
 
-/** Ticks a building takes to raise. Modules use their extension's research time, regardless of Déploiement rapide. */
+/** Ticks a building takes to raise. */
 export function buildTicks(this: World, b: Entity): number {
-  const def = b.def as BuildingDef;
-  const t = ticks(def.buildTime);
-  return !def.moduleOf && this.players[b.owner]?.faction === 'z' && this.level(b.owner, 'deploiement') ? idiv(t * 100, 100 + BALANCE.rules.z.deploiementSpeedup) : t;
+  return ticks((b.def as BuildingDef).buildTime);
 }
 
 export const OTHER_ZONE = 'Hors de la zone de cet Obélisque.';
@@ -752,6 +750,7 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       if (type === 'helicoides') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'casernevol' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
+      if (type === 'titane') for (const u of this.entities.values()) if (u.owner === b.owner && FORTIFIED.has(u.type)) this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
       if (['cercle', 'boostgenetique', 'auraputride', 'coupuissant'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;
@@ -887,8 +886,8 @@ export function retype(this: World, e: Entity, type: string): void {
   e.type = type;
   e.def = def;
   this.unlist();
-  e.maxHp = def.hp;
-  e.hp = Math.max(1, Math.round(def.hp * hp));
+  e.maxHp = def.hp + (FORTIFIED.has(type) ? this.level(e.owner, 'titane') * BALANCE.rules.z.titaneHp : 0);
+  e.hp = Math.max(1, Math.round(e.maxHp * hp));
 }
 
 /**

@@ -219,6 +219,9 @@
     "zdist1": {"cost": { "minerals": 300, "energy": 300 }, "buildTime": 80},
     "zdist2": {"cost": { "minerals": 425, "energy": 425 }, "buildTime": 90},
     "zdist3": {"cost": { "minerals": 550, "energy": 550 }, "buildTime": 100},
+    "zrayon1": {"cost": { "minerals": 300, "energy": 300 }, "buildTime": 80},
+    "zrayon2": {"cost": { "minerals": 425, "energy": 425 }, "buildTime": 90},
+    "zrayon3": {"cost": { "minerals": 550, "energy": 550 }, "buildTime": 100},
     "zblindage1": {"cost": { "minerals": 350, "energy": 350 }, "buildTime": 80},
     "zblindage2": {"cost": { "minerals": 450, "energy": 450 }, "buildTime": 90},
     "zblindage3": {"cost": { "minerals": 600, "energy": 600 }, "buildTime": 100},
@@ -432,7 +435,7 @@
     "escort": { "damage": 0, "vs": [0, 0, 0, 0, 0, 0], "range": 6, "cooldown": 1 },
     "repair": {"drone": {"hp": 4, "percent": 25, "units": true}, "serf": {"hp": 4, "percent": 25, "units": true}, "esprit": {"hp": 4, "percent": 25, "units": false}},
     "repairMoissonneur": {"hp": 4, "percent": 25, "units": true, "only": ["moissonneur", "transporteur"]},
-    "z": { "megaEspion": { "hp": 60, "sight": 1, "speed": 0.15 }, "socleRangePct": 10, "jetWidthPerLevel": 0.2, "kitRepair": 3, "optimisationSpeedup": 50, "titaneArmor": 2, "deploiementSpeedup": 20, "supremeSpeedup": 25, "podAddons": 3,
+    "z": { "megaEspion": { "hp": 60, "sight": 1, "speed": 0.15 }, "socleRangePct": 10, "jetWidthPerLevel": 0.2, "kitRepair": 3, "optimisationSpeedup": 50, "titaneArmor": 2, "titaneHp": 250, "evolvingArmor": 5, "flameAloft": 1, "supremeSpeedup": 25, "podAddons": 3,
       "podCreep": { "radius": 1, "fromEdge": true }, "addonOnCreepWithPod": true, "flameHitsAllies": false, "offCreep": { "shoots": false, "produces": false, "energy": true } }
   },
   "ai": {

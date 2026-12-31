@@ -76,6 +76,7 @@ export const Z_GLYPHS: Record<string, string> = {
   cone: 'M12 3L4 17M12 3l8 14M4 17a8 3 0 0 0 16 0M12 3v17',
   zproxi: 'M3 17l3 3 10-10 2-6-6 2zM17 15v6M14 18h6',
   zdist: 'M2 9h9M7 5l4 4-4 4M14 2v12M18 15v6M15 18h6',
+  zrayon: 'M2 9h3M7 9h3M12 9h3M7 5l4 4-4 4M17 4l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM18 15v6M15 18h6',
   zblindage: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM8 10h8M8 14h8',
   // The flying socles' armour (Adrien 20/12): the shield with wings.
   zblindageair: 'M12 5l5 2v5c0 4-2 6-5 7-3-1-5-3-5-7V7zM7 9L2 7l2 5M17 9l5-2-2 5M9.5 11h5',

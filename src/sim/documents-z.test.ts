@@ -5,7 +5,7 @@ import { createMatch } from './setup';
 
 // Z.doc: the weapons at their full damage, and the attack upgrades follow the weapon, not the socle.
 describe('Z, by Z.doc', () => {
-  it('the Tourelle\'s machine gun gains +10 % a level of Attaque à distance, against the class it hits', () => {
+  it('the Tourelle\'s machine gun gains +10 % a level of Attaques physiques, against the class it hits', () => {
     const w = createMatch(['z', 'humains']);
     const turret = w.spawn('tourelle', 0, 30 * FP, 30 * FP);
     const serf = w.spawn('serf', 1, 33 * FP, 30 * FP);
@@ -19,11 +19,11 @@ describe('Z, by Z.doc', () => {
     expect(lost()).toBe(15 + 2 * 1); // 10 % of 15, truncated (équilibreur 01/12)
   });
 
-  it('the Sonde gains Attaque de proximité', () => {
+  it('the Sonde gains Attaques physiques (Adrien 30/12)', () => {
     const w = createMatch(['z', 'humains']);
     const drone = w.spawn('drone', 0, 30 * FP, 30 * FP);
     const serf = w.spawn('serf', 1, 30 * FP + FP / 2, 30 * FP);
-    w.players[0].upgrades.zproxi = 1;
+    w.players[0].upgrades.zdist = 1;
     w.hit(drone, serf, w.weapon(drone)!);
     expect(serf.maxHp - serf.hp).toBe(5 + 1);
   });

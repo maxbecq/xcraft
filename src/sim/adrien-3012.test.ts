@@ -148,3 +148,122 @@ describe("Adrien's mail of 30/12: the tree", () => {
     expect(pod.type).toBe('podsup');
   });
 });
+
+describe("Adrien's mail of 30/12: the Centre T's and the Centre O's researches", () => {
+  const def = (t: string) => DEFS[t] as BuildingDef;
+  const LEVELS = [[300, 300, 80], [425, 425, 90], [550, 550, 100]];
+
+  it('Attaques physiques and Attaques rayonnantes, at the same price; the melee line, the Déploiement rapide gone', () => {
+    expect(def('centrerecherche').researches!.slice(0, 6)).toEqual(['zdist1', 'zdist2', 'zdist3', 'zrayon1', 'zrayon2', 'zrayon3']);
+    expect(def('centrerecherche').researches!.filter((t) => t.startsWith('zproxi'))).toEqual([]);
+    for (const line of ['zdist', 'zrayon']) expect([1, 2, 3].map((n) => price(line + n))).toEqual(LEVELS);
+    expect([DEFS.zdist1.name, DEFS.zrayon3.name, DEFS.titane.name]).toEqual(['Attaques physiques 1', 'Attaques rayonnantes 3', 'Pods fortifiés']);
+    expect(def('optimisation').researches).toBeUndefined();
+  });
+
+  it('each weapon follows its own line', () => {
+    const w = createMatch(['z', 'humains']);
+    const line = (type: string, kit = '') => {
+      const e = w.spawn(type, 0, 30 * FP, 30 * FP);
+      e.kit = kit;
+      if (kit === 'accumulateur') e.autoShot = true;
+      return w.attackLine(e, w.weapon(e)!);
+    };
+    for (const k of ['', 'flammes', 'roquettes', 'dechiqueteur', 'canonx04']) expect([k, line('quadripode', k)]).toEqual([k, 'zdist']);
+    for (const k of ['laser', 'jetsonique', 'laserlourd', 'arc', 'accumulateur']) expect([k, line('quadripode', k)]).toEqual([k, 'zrayon']);
+    expect([line('drone'), line('dronecombat'), line('tourelle'), line('tourelle', 'arc')]).toEqual(['zdist', 'zdist', 'zdist', 'zrayon']);
+  });
+
+  it('Pods fortifiés: +2 armour and +250 hp to the Pods, the Plates-formes and the Tourelles, standing, rising or to come', () => {
+    const w = createMatch(['z', 'humains']);
+    const at = (t: string, x: number) => w.spawn(t, 0, x * FP, 60 * FP);
+    const [pod, sup, deck, gun, other] = [at('pod', 20), at('podsup', 24), at('plateforme', 28), at('tourelle', 32), at('centrerecherche', 36)];
+    const site = w.site('pod', 0, 40, 60);
+    pod.hp = 1000;
+    const armor = [pod, sup, deck, gun, other].map((e) => w.armorBonus(e));
+    w.finish(other, 'titane');
+    expect([pod, sup, deck, gun, other].map((e, i) => w.armorBonus(e) - armor[i])).toEqual([2, 2, 2, 2, 0]);
+    expect([pod, sup, deck, gun, other].map((e) => e.maxHp - (e.def as BuildingDef).hp)).toEqual([250, 250, 250, 250, 0]);
+    expect([pod.hp, sup.hp]).toEqual([1250, sup.maxHp]); // its wounds kept
+    while (site.buildLeft > 0) w.step([]);
+    expect([site.hp, site.maxHp]).toEqual([2150, 2150]);
+    expect([at('pod', 44).hp, at('centresocles', 48).hp]).toEqual([2150, 3000]);
+    w.morph(sup, 'podsup');
+    expect(sup.maxHp).toBe(2400);
+  });
+
+  it('a Tourelle fires and mends as a socle of level 4 once the Pods are fortified, not an Assimilateur', () => {
+    const w = createMatch(['z', 'humains']);
+    const [old, extractor] = [w.spawn('tourelle', 0, 32 * FP, 60 * FP), w.spawn('assimilateur', 0, 36 * FP, 60 * FP)];
+    extractor.kit = 'laser';
+    expect(w.weapon(old)).toMatchObject(weaponAt('mitrailleuse', 2)!);
+    w.finish(w.spawn('centrerecherche', 0, 40 * FP, 60 * FP), 'titane');
+    const born = w.spawn('tourelle', 0, 44 * FP, 60 * FP);
+    for (const t of [old, born]) {
+      expect(w.weapon(t)).toMatchObject(weaponAt('mitrailleuse', 4)!);
+      expect(w.kitLevel(t)).toBe(4);
+    }
+    expect(w.weapon(extractor)).toMatchObject(weaponAt('laser', 2)!);
+  });
+
+  it('Optimisation perfectionnée: 50 % faster evolutions as soon as a Centre O (or K) stands', () => {
+    for (const t of ['optimisation', 'centrek']) expect(def(t).passives!.map((p) => ABILITIES[p].name)).toEqual(['Optimisation perfectionnée']);
+    for (const [centre, time] of [['', ticks(8)], ['optimisation', Math.floor((ticks(8) * 100) / 150)], ['centrek', Math.floor((ticks(8) * 100) / 150)]] as const) {
+      const w = createMatch(['z', 'humains']);
+      w.players[0].minerals = 999;
+      w.players[0].upgrades.rquadripode = 2;
+      if (centre) w.spawn(centre, 0, 60 * FP, 60 * FP);
+      const q = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
+      w.step([{ player: 0, kind: 'evolve', ids: [q.id] }]);
+      expect(q.evolving).toBe(time - 1); // counted down once in the step
+    }
+  });
+});
+
+describe("Adrien's mail of 30/12: a socle evolving", () => {
+  const start = (type: string) => {
+    const w = createMatch(['z', 'z']);
+    const p = w.players[0];
+    p.minerals = p.energy = 9999;
+    p.upgrades[`r${type}`] = 2;
+    const e = w.spawn(type, 0, 40 * FP, 40 * FP);
+    const before = w.armorBonus(e);
+    w.step([{ player: 0, kind: 'evolve', ids: [e.id] }]);
+    return { w, e, before, tier: (DEFS[type] as UnitDef).tiers![0].armor - (DEFS[type] as UnitDef).armor };
+  };
+
+  it('+5 armour while it lasts', () => {
+    const { w, e, before, tier } = start('hexapode');
+    expect(w.armorBonus(e)).toBe(before + 5);
+    while (e.evolving) w.step([]);
+    expect(w.armorBonus(e)).toBe(before + tier);
+  });
+
+  it('nobody pushes it, ally or foe, on the ground or in the air', () => {
+    for (const [type, pusher] of [['quadripode', 'octopode'], ['coleoptere', 'mastodonte']]) for (const side of [0, 1]) {
+      const { w, e } = start(type);
+      const [x, y] = [e.x, e.y];
+      const crowd = [-1, 0, 1].map((i) => w.spawn(pusher, side, x - FP, y + i * FP));
+      w.step([{ player: side, kind: 'move', ids: crowd.map((c) => c.id), x: x + 6 * FP, y }]);
+      for (let i = 0; i < 60; i++) w.step([]);
+      expect(e.evolving).toBeGreaterThan(0);
+      expect([type, side, e.x - x, e.y - y]).toEqual([type, side, 0, 0]);
+    }
+  });
+});
+
+describe("Adrien's mail of 30/12: the Lance-flammes on the flying socles", () => {
+  it('one tile more than on a ground socle at every level, the ground still its only target', () => {
+    for (const t of ['coleoptere', 'mastodonte']) expect((DEFS[t] as UnitDef).weapons).toEqual(expect.arrayContaining(['flammes']));
+    for (const k of ['dechiqueteur', 'canonx04']) expect((DEFS.coleoptere as UnitDef).weapons).not.toContain(k);
+    for (const l of [1, 2, 3, 4]) expect(weaponAt('flammes', l, true)!.range).toBeCloseTo(weaponAt('flammes', l)!.range + 1);
+    expect(weaponAt('flammes', 1, true)!.range).toBe(3);
+    const w = createMatch(['z', 'humains']);
+    const fly = w.spawn('coleoptere', 0, 30 * FP, 30 * FP);
+    fly.kit = 'flammes';
+    const [foe, bird] = [w.spawn('legionnaire', 1, 32 * FP, 30 * FP), w.spawn('dirigeable', 1, 33 * FP, 30 * FP)];
+    w.hit(fly, foe, w.weapon(fly)!);
+    expect(foe.hp).toBeLessThan(foe.maxHp);
+    expect(bird.hp).toBe(bird.maxHp);
+  });
+});

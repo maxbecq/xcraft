@@ -5958,7 +5958,7 @@ export class EntityRenderer {
         if (!(v.flight && v.flight.age < LAND_S)) v.rotors.spin = Math.max(0, v.rotors.spin - dt * 10);
         for (const r of v.rotors.list) r.rotation.y += v.rotors.spin * dt;
       }
-      if (!(v.zshell?.ahead && e.evolving > 0)) this.sizeTier(v, e.tier);
+      if (e.def.kind === 'unit' && !(v.zshell?.ahead && e.evolving > 0)) this.sizeTier(v, e.tier); // (a fortified Tourelle's tier is its weapon's alone)
       // In a bunker: not drawn (the Fortin shows its occupants in its command card).
       // Osiris getting up again is inside himself (World.rise): drawn, off his back as his time runs.
       const rises = e.inside === e.id;

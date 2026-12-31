@@ -14,9 +14,9 @@ export interface Cost {
 
 /** Every Z weapon a socle can be built with; the ones that fight, for the Tourelle and the Assimilateur. */
 const SOCLE_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04', 'reparateur', 'accumulateur'];
-// Flying socles: no Canon X-04, nor the Lance-flammes (notice: « uniquement terrestre »), nor the Déchiqueteur
-// (équilibreur 01/12, question 2: D).
-const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'flammes' && k !== 'dechiqueteur');
+// Flying socles: no Canon X-04 (notice: « uniquement terrestre »), nor the Déchiqueteur (équilibreur 01/12, question 2:
+// D); the Lance-flammes theirs too since Adrien 30/12.
+const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'dechiqueteur');
 const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04'];
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
@@ -466,6 +466,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   presencegalvanisante: { name: 'Présence galvanisante', effect: `Effet permanent : votre infanterie et vos machines (I, IL, M, MM) à ${BALANCE.rules.upgrades.galvanisante.radius} cases du Conseil Itinérant infligent ${BALANCE.rules.upgrades.galvanisante.damage} % de dégâts en plus.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   // Adrien 30/12: the Espion's detection shown, as the Corbeau's.
   detecteurespion: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.zespion.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  // Adrien 30/12: the Centre O's and the Centre K's.
+  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   mortauxfaibles: { name: 'Mort aux faibles', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -1015,18 +1017,17 @@ const BASE: Record<string, object> = {
   armementplus: { kind: 'building', name: 'Centre A+', size: 3, absorbs: true, morphOnly: true, needsPower: true, requires: { supreme: 1 }, researches: [...CENTRE_A, 'rlaserlourd', 'rarc', 'rcanonx04'], faction: 'z', hotkey: 'U' },
   centrerecherche: {
     kind: 'building', name: 'Centre T', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'invistemp', 'megaespion'],
+    researches: ['zdist1', 'zdist2', 'zdist3', 'zrayon1', 'zrayon2', 'zrayon3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'invistemp', 'megaespion'],
   },
   optimisation: { kind: 'building', name: 'Centre O', size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, morphs: ['centrek'],
-    // Adrien 20/12: the Optimisation perfectionnée a research again, its passive gone; the Déploiement rapide from the
-    // Centre de recherche.
-    researches: ['optimisationp', 'deploiement'], faction: 'z', hotkey: 'O',
+    // Adrien 30/12: the Optimisation perfectionnée a passive again, from the day it stands; the Déploiement rapide gone.
+    passives: ['optimisationp'], faction: 'z', hotkey: 'O',
   },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
   // Adrien 30/12: the Centre O evolved. PROVISIONAL (questions to Adrien): no other way to it; its 95 s kept.
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, morphOnly: true, unique: true, needsPower: true, faction: 'z', hotkey: 'K',
-    abilities: ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'],
+    abilities: ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'], passives: ['optimisationp'],
   },
   rquadripode: research('Socle du Quadripode', 'Q', 'Débloque le socle Quadripode.', undefined, 'z'),
   rhexapode: research("Socle de l'Hexapode", 'H', 'Débloque le socle Hexapode.', { centrerecherche: 1 }, 'z'),
@@ -1044,14 +1045,18 @@ const BASE: Record<string, object> = {
   rhexapode3: { ...tier('rhexapode', 'Hexapode', 3, 'H'), requires: { supreme: 1 } },
   rcoleoptere2: tier('rcoleoptere', 'Coléoptère', 2, 'L'),
   rcoleoptere3: tier('rcoleoptere', 'Coléoptère', 3, 'L'),
-  ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z'),
-  ...upgrades('zdist', 'Attaque à distance', 'D', undefined, 'z'),
+  // No longer offered (Adrien 30/12: the attacks told apart by their nature): kept for the maps that forbid it.
+  ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z', 3, 'zproxi', 'Sans effet.'),
+  ...upgrades('zdist', 'Attaques physiques', 'D', undefined, 'z', 3, 'zdist', 'Mitrailleuse, Lance-flammes, Lance-roquettes, Déchiqueteur, Canon X-04, Drones et Drones de combat : +10 % de dégâts par niveau.'),
+  ...upgrades('zrayon', 'Attaques rayonnantes', 'R', undefined, 'z', 3, 'zrayon', 'Laser, Jet sonique, Laser lourd, Accumulateur et Arc électrique : +10 % de dégâts par niveau.'),
   // Adrien 20/12: the ground socles only; the flying ones have their own line.
   ...upgrades('zblindage', 'Blindage des socles terrestres', 'B', undefined, 'z'),
   ...upgrades('zblindageair', 'Blindage des socles aériens', 'A', undefined, 'z'),
-  titane: research('Blindage de titane', 'T', 'Blindage des bâtiments +2.', undefined, 'z'),
-  deploiement: research('Déploiement rapide', 'R', 'Les bâtiments se construisent 20 % plus vite.', undefined, 'z'),
-  optimisationp: research('Optimisation perfectionnée', 'P', `Les socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite.`, undefined, 'z'),
+  // Adrien 30/12 (once the Blindage de titane, for every Z building).
+  titane: research('Pods fortifiés', 'T', `Pods, Pods supérieurs, Plates-formes et Tourelles : +${BALANCE.rules.z.titaneArmor} d'armure et +${BALANCE.rules.z.titaneHp} PV. L'arme des Tourelles passe au niveau d'un socle T4.`, undefined, 'z'),
+  // No longer offered (Adrien 30/12): kept for the maps that forbid them.
+  deploiement: research('Déploiement rapide', 'R', 'Sans effet.', undefined, 'z'),
+  optimisationp: research('Optimisation perfectionnée', 'P', 'Sans effet.', undefined, 'z'),
   // Équilibreur (22/11): once researched, every Espion is invisible for good (was a 20 s ability).
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
   // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.
@@ -1300,6 +1305,8 @@ export function weaponAt(key: string, level: number, aloft = false): Attack | un
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
   if (w.flame) a.flame = true;
+  // From the air a tile further, at every level (Adrien 30/12).
+  if (w.flame && aloft) a.range += BALANCE.rules.z.flameAloft;
   if (w.burst) a.burst = w.burst * l;
   if (w.targets) a.targets = w.targets;
   if (w.spell) a.spell = w.spell;

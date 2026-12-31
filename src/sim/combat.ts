@@ -74,11 +74,16 @@ export function galvanised(this: World, e: Entity): boolean {
   return false;
 }
 
+/** The Z weapons of the Attaques rayonnantes (Adrien 30/12); the others, and the Drones, are of the Attaques physiques. */
+const RAYS = new Set(['laser', 'jetsonique', 'laserlourd', 'accumulateur', 'arc']);
+/** What the Pods fortifiés strengthen (Adrien 30/12). */
+export const FORTIFIED = new Set(['pod', 'podsup', 'plateforme', 'tourelle']);
+
 /** Which attack upgrade line a weapon follows: Forge melee or ranged (Humans), Portail melee or ranged, or Assembleur (Isdaris). */
 export function attackLine(this: World, e: Entity, a: Attack): UpgradeLine {
   if (this.players[e.owner].faction === 'isdaris') return (e.def as UnitDef).mechanical ? 'assembleuratk' : isMelee(a) ? 'portailatk' : 'portaildist';
-  // Z.doc: the flame thrower follows Attaque de proximité, like any melee weapon.
-  if (this.players[e.owner].faction === 'z') return isMelee(a) || e.kit === 'flammes' ? 'zproxi' : 'zdist';
+  // Adrien 30/12: by the weapon's nature, rays or not; near or far no longer counts.
+  if (this.players[e.owner].faction === 'z') return RAYS.has(e.kit) ? 'zrayon' : 'zdist';
   return isMelee(a) ? 'melee' : 'ranged';
 }
 
@@ -112,7 +117,7 @@ export function empower(this: World, u: Entity, type: string): void {
 export function armorBonus(this: World, t: Entity): number {
   const d = t.def as UnitDef;
   const faction = this.players[t.owner].faction;
-  let bonus = faction === 'z' ? (t.def.kind === 'building' ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : d.faction === 'z' ? this.level(t.owner, flies(t) ? 'zblindageair' : 'zblindage') : 0) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
+  let bonus = faction === 'z' ? (t.def.kind === 'building' ? (FORTIFIED.has(t.type) ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : 0) : d.faction === 'z' ? this.level(t.owner, flies(t) ? 'zblindageair' : 'zblindage') : 0) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
   if (t.type === 'moissonneur') bonus += this.level(t.owner, 'robots') * BALANCE.rules.upgrades.robots;
   // Peau de roc (the balancer, 2026-11-22): +5 armour, shown with the rest.
   if (t.skin > 0) bonus += SKIN_REDUCTION;
@@ -124,7 +129,9 @@ export function armorBonus(this: World, t: Entity): number {
   // Athéna's Levée de bouclier (Adrien 20/12; her protection aura gone).
   if (t.guard > 0) bonus += t.guardArmor;
   // Z socles: the armour their tier adds (Z.doc).
-  if (t.tier > 1) bonus += d.tiers![t.tier - 2].armor - d.armor;
+  if (t.tier > 1 && d.tiers) bonus += d.tiers[t.tier - 2].armor - d.armor;
+  // A socle evolving, in its shell (Adrien 30/12); not the Jeune Drake's cocoon.
+  if (t.evolving > 0 && d.tiers) bonus += BALANCE.rules.z.evolvingArmor;
   return bonus;
 }
 
@@ -371,10 +378,13 @@ export function grows(this: World, u: Entity): boolean {
 export function fortify(this: World, u: Entity): void {
   // Mega-Espion: 60 hp and some speed; Croissance économique: a flat 10 hp for the Caserne's units (Adrien 25/12), the
   // Serf's 5 as before (2010 sheet).
+  // Pods fortifiés (Adrien 30/12): 250 hp; the Tourelle's weapon that of a socle of level 4, its own being of level 2.
   if (u.type === 'zespion') u.speed = this.baseSpeed(u);
-  const extra = u.type === 'zespion' ? BALANCE.rules.z.megaEspion.hp : u.type === 'serf' ? BALANCE.rules.upgrades.croissanceSerfHp : BALANCE.rules.upgrades.croissanceHp;
+  if (u.type === 'tourelle') u.tier = 3;
+  const extra = FORTIFIED.has(u.type) ? BALANCE.rules.z.titaneHp : u.type === 'zespion' ? BALANCE.rules.z.megaEspion.hp : u.type === 'serf' ? BALANCE.rules.upgrades.croissanceSerfHp : BALANCE.rules.upgrades.croissanceHp;
+  // A site gains its share of them, the rest as it goes up.
+  u.hp += u.buildLeft > 0 ? idiv(extra * u.hp, u.maxHp) : extra;
   u.maxHp += extra;
-  u.hp += extra;
 }
 
 type ProtectedDamage = { damage: number; armor: number; shieldArmor: number; extra: number };

@@ -651,6 +651,7 @@ export class World {
     if (this.cells) this.file(e);
     if (owner >= 0 && this.grows(e) && this.level(owner, 'croissance')) this.fortify(e);
     if (owner >= 0 && e.type === 'zespion' && this.level(owner, 'megaespion')) this.fortify(e);
+    if (owner >= 0 && combat.FORTIFIED.has(e.type) && this.level(owner, 'titane')) this.fortify(e);
     // Scarabée amélioré: born with its extra speed, like the ones already out.
     if (owner >= 0 && e.type === 'scarabee' && this.level(owner, 'scarabeassaut')) e.speed = this.baseSpeed(e);
     if (owner >= 0 && e.type === 'casernevol' && this.level(owner, 'helicoides')) e.speed = this.baseSpeed(e);
@@ -1463,7 +1464,7 @@ export class World {
     // The Conseil Itinérant's Serfs too, as it flies (Adrien, mail of 29/12).
     if (e.queue.length && (!e.goal || e.type === 'gaia' || e.type === 'conseilitinerant') && e.held === 0 && !e.paused) this.produce(e);
     // Caught under a new building (with or without orders): walk out first.
-    if (!soars(e) && this.caught(e)) return this.evict(e);
+    if (!soars(e) && !e.evolving && this.caught(e)) return this.evict(e); // (a socle evolving moves not at all: Adrien 30/12)
     if (e.held > 0) return;
     // Z Réparateur: mends round it whatever it does (équilibreur 05/12).
     this.mendAround(e);
