@@ -3,12 +3,23 @@ import { type MapFile, MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
 import { BARE, bigStones, listsOf } from '../../tools/maps/gros-rochers';
 import { BIOMES } from './biome';
-import { landed } from '../terrain';
+import { landed, setBiome } from '../terrain';
 import { Decor, STONE_SIZE, tilesOf } from './decor';
 
 // The user, 24/12 (backlog 598): no big stone where units pass, none they walk through.
 const maps = Object.values(MAPS).filter((m) => !BARE.includes(m.biome));
 const counts = (m: MapFile) => (m.symmetry === 'auto' ? [2, 4] : [Math.max(...m.players)]);
+
+/** A match on the map and the big stones on it, worked out once for the tests that read them. */
+const known = new Map<string, { w: ReturnType<typeof createMatch>; big: ReturnType<typeof bigStones> }>();
+function stonesAt(m: MapFile, n: number) {
+  let s = known.get(`${m.id} ${n}`);
+  if (!s) {
+    const w = createMatch(Array(n).fill('humains'), undefined, m, m.biome);
+    known.set(`${m.id} ${n}`, (s = { w, big: bigStones(w.map, w, m.biome) }));
+  }
+  return s;
+}
 
 describe('the scenery’s big stones', () => {
   it.each(maps.map((m) => [m.id, m] as const))('%s: its file lists the tiles they may stand on (else: node tools/maps/rochers.mjs)', (_, m) => {
@@ -18,9 +29,7 @@ describe('the scenery’s big stones', () => {
   }, 60_000);
 
   it.each(maps.flatMap((m) => counts(m).map((n) => [m.id, n, m] as const)))('%s at %i: none elsewhere, each one’s ground listed, and no listed ground bare', (_, n, m) => {
-    const w = createMatch(Array(n).fill('humains'), undefined, m, m.biome);
-    const { map } = w;
-    const stones = bigStones(map, w, m.biome);
+    const { w: { map }, big: stones } = stonesAt(m, n);
     for (const s of stones) for (const i of tilesOf(s, map)) expect(map.rocks?.[i], `${s.type} ${s.x.toFixed(1)},${s.z.toFixed(1)}`).toBe(1);
     const bare = map.rocks?.reduce((n, v, i) => n + Number(v && !stones.some((s) => tilesOf(s, map).includes(i))), 0) ?? 0;
     expect(bare, 'listed ground with no stone on it').toBe(0);
@@ -29,9 +38,9 @@ describe('the scenery’s big stones', () => {
 
   // « Rajoute des gros rochers contre les parois. » (the user, 24/12): the map files' own (tools/maps/ajout-rochers.mjs).
   it.each(maps.flatMap((m) => counts(m).map((n) => [m.id, n, m] as const)))('%s at %i: each of the map’s own stands big on every part, with no plant in it, and the small stones stay low', (_, n, m) => {
-    const w = createMatch(Array(n).fill('humains'), undefined, m, m.biome);
-    const big = bigStones(w.map, w, m.biome);
+    const { w, big } = stonesAt(m, n);
     const b = BIOMES[m.biome];
+    setBiome(b);
     const placed = (new Decor(landed(w.map), w, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed;
     // Those units walk through: no higher than a foot soldier's knee.
     for (const { type, matrix: { elements: e } } of placed) {

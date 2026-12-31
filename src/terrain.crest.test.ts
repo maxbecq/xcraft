@@ -1,24 +1,28 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { BufferAttribute, Mesh } from 'three';
+import type { BufferAttribute, Group, Mesh } from 'three';
 import { buildTerrain, setBiome, withBorder } from './terrain';
 import { BIOMES } from './render/biome';
-import { LEVEL_HEIGHT } from './map';
+import { type GameMap, LEVEL_HEIGHT } from './map';
 import { buildMap, MAPS } from './maps';
 
 afterEach(() => { vi.unstubAllGlobals(); setBiome(BIOMES.desert); });
 
+let drawn: { map: GameMap; terrain: Group } | undefined;
+/** Le Col on the volcano, drawn once for the tests that read it. */
 function volcano() {
+  if (drawn) return drawn;
   const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
   const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
   vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas }); // the walls' picture is loaded
   setBiome(BIOMES.volcan);
-  return buildMap(MAPS['le-col-remastered'], 2, 'volcan');
+  const map = buildMap(MAPS['le-col-remastered'], 2, 'volcan');
+  return (drawn = { map, terrain: buildTerrain(map) });
 }
 
 /** The volcano's ground and walls in points, by the wall's own (`fuse` at its top: 1). */
 function built() {
-  const map = volcano();
-  const [ground, walls] = buildTerrain(map).children as Mesh[];
+  const { map, terrain } = volcano();
+  const [ground, walls] = terrain.children as Mesh[];
   // A ramp's sides aside: they keep their own line, under the ground's points.
   const byRamp = (x: number, z: number) => [-0.6, 0, 0.6].some((dx) => [-0.6, 0, 0.6].some((dz) => map.ramp[Math.floor(z + dz) * map.width + Math.floor(x + dx)]));
   const parts = [ground, walls].map((m) => ({ p: m.geometry.getAttribute('position') as BufferAttribute, f: m.geometry.getAttribute('fuse') as BufferAttribute }));
@@ -41,9 +45,8 @@ it('the upper cliffs\' broken crest still meets the ground along it', () => {
 });
 
 it('the river of lava is torn only where it falls sheer into its chasm, at the north fall and its twin', () => {
-  const map = volcano();
   let lava: Mesh | undefined;
-  buildTerrain(map).traverse((o) => { if ((o as Mesh).geometry?.getAttribute('spill')) lava = o as Mesh; });
+  volcano().terrain.traverse((o) => { if ((o as Mesh).geometry?.getAttribute('spill')) lava = o as Mesh; });
   const p = lava!.geometry.getAttribute('position') as BufferAttribute, s = lava!.geometry.getAttribute('spill') as BufferAttribute;
   let [torn, high] = [0, 0];
   for (let i = 0; i < p.count; i++) {
