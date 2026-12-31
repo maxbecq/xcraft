@@ -212,16 +212,28 @@ describe("Adrien's mail of 30/12: the Centre T's and the Centre O's researches",
     expect(w.weapon(extractor)).toMatchObject(weaponAt('laser', 2)!);
   });
 
-  it('Optimisation perfectionnée: 50 % faster evolutions as soon as a Centre O (or K) stands', () => {
+  it('Optimisation perfectionnée: 50 % faster evolutions while a Centre O (or K) stands on its creep (Q163 B)', () => {
     for (const t of ['optimisation', 'centrek']) expect(def(t).passives!.map((p) => ABILITIES[p].name)).toEqual(['Optimisation perfectionnée']);
-    for (const [centre, time] of [['', ticks(8)], ['optimisation', Math.floor((ticks(8) * 100) / 150)], ['centrek', Math.floor((ticks(8) * 100) / 150)]] as const) {
+    const [slow, fast] = [ticks(8), Math.floor((ticks(8) * 100) / 150)];
+    // Each centre at its x: 60 beside the Pod, on the creep; 90 off it.
+    for (const [centres, time] of [
+      [[], slow],
+      [[['optimisation', 60]], fast], [[['optimisation', 90]], slow],
+      [[['centrek', 60]], fast], [[['centrek', 90]], slow],
+      [[['optimisation', 90], ['optimisation', 60]], fast], [[['optimisation', 60], ['centrek', 90]], fast],
+    ] as [[string, number][], number][]) {
       const w = createMatch(['z', 'humains']);
       w.players[0].minerals = 999;
       w.players[0].upgrades.rquadripode = 2;
-      if (centre) w.spawn(centre, 0, 60 * FP, 60 * FP);
+      const pod = w.spawn('pod', 0, 62 * FP, 60 * FP);
+      for (const [type, x] of centres) expect(w.onCreep(w.spawn(type, 0, x * FP, 60 * FP))).toBe(x === 60);
       const q = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
       w.step([{ player: 0, kind: 'evolve', ids: [q.id] }]);
-      expect(q.evolving).toBe(time - 1); // counted down once in the step
+      expect(q.evolving, JSON.stringify(centres)).toBe(time - 1); // counted down once in the step
+      // The creep gone, the evolution begun keeps its time.
+      pod.hp = 0;
+      w.step([]);
+      expect(q.evolving).toBe(time - 2);
     }
   });
 });

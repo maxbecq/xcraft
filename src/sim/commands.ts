@@ -456,8 +456,9 @@ export function apply(this: World, c: Command): void {
     }
     case 'evolve': {
       // Z.doc: in the field, for a reduced price, standing still a few seconds; the Optimisation perfectionnée speeds it
-      // up, a passive of the Centre O and of the Centre K it grows into (Adrien 30/12).
-      const faster = this.builtCounts(c.player).get('optimisation');
+      // up, a passive of the Centre O and of the Centre K it grows into (Adrien 30/12), one of them on its creep as the
+      // order is given, as for the kits (Adrien 31/12, Q163 B); an evolution begun keeps its time.
+      const faster = [...this.entities.values()].some((b) => b.owner === c.player && (b.type === 'optimisation' || b.type === 'centrek') && b.buildLeft === 0 && (BALANCE.rules.z.offCreep.produces || this.onCreep(b)));
       for (const e of units) {
         const next = this.nextTier(e);
         if (!next || e.evolving) continue;

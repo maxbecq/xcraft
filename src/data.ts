@@ -468,7 +468,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Adrien 30/12: the Espion's detection shown, as the Corbeau's.
   detecteurespion: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.zespion.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   // Adrien 30/12: the Centre O's and the Centre K's.
-  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, tant qu'un Centre O ou un Centre K est sur le creep.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   mortauxfaibles: { name: 'Mort aux faibles', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,

@@ -97,6 +97,7 @@ describe('the balancer 01/12, Z', () => {
     w.players[0].upgrades.rquadripode = 2;
     const slow = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
     w.step([{ player: 0, kind: 'evolve', ids: [slow.id] }]);
+    w.spawn('pod', 0, 102 * FP, 100 * FP); // its creep (Adrien 31/12, Q163 B)
     w.spawn('optimisation', 0, 100 * FP, 100 * FP);
     const fast = w.spawn('quadripode', 0, 22 * FP, 20 * FP);
     w.step([{ player: 0, kind: 'evolve', ids: [fast.id] }]);

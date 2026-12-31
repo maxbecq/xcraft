@@ -117,6 +117,7 @@ describe('Z', () => {
     expect(quad.evolving).toBe(0); // T3 not researched
     // Optimisation perfectionnée: 50 % faster, the Centre O's passive (Adrien 30/12).
     p.upgrades.rquadripode = 3;
+    w.spawn('pod', 0, 102 * FP, 100 * FP); // its creep (Adrien 31/12, Q163 B)
     w.spawn('optimisation', 0, 100 * FP, 100 * FP);
     evolve();
     expect(quad.evolving).toBe(Math.floor((ticks(10) * 100) / 150) - 1); // counted down once in the step

@@ -281,7 +281,8 @@ export function parseReplay(text: string): Replay | string {
 // 72: point 759. A passage one tile wide between a drop and a plateau lets the units in; of two allies that meet in one,
 //     the younger gives way; a worker held on its errand pushes the idle ally in its way aside, as on a move; one held a second by an
 //     ally that never moves (told to hold, summoning) goes round it.
-export const REPLAY_RULES = 72;
+// 73: Adrien, Q163 B (31/12). The Optimisation perfectionnée only from a Centre O or a Centre K on its creep.
+export const REPLAY_RULES = 73;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
