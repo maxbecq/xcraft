@@ -82,8 +82,9 @@ it('the Z Drone de combat stays within its budget, its legs jointed', () => {
 });
 
 // The Z buildings beside the seven above, and the Trône's Relais module, cut on 23/12 (points 399 and 451).
-it('the other cut buildings stay under 8 000 triangles, the Relais under 4 000', () => {
-  for (const [name, cap] of [['pod', 8000], ['assimilateur', 8000], ['centrerecherche', 8000], ['supreme', 8000], ['modrelais', 4000]] as const) {
+// The Intelligence suprême's round opening (745, the user 31/12) adds 556 triangles to the cut model.
+it('the other cut buildings stay under 8 000 triangles, the Intelligence suprême under 8 500, the Relais under 4 000', () => {
+  for (const [name, cap] of [['pod', 8000], ['assimilateur', 8000], ['centrerecherche', 8000], ['supreme', 8500], ['modrelais', 4000]] as const) {
     const j = gltf(name);
     let tris = 0;
     for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
