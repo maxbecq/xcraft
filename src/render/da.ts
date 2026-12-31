@@ -74,11 +74,11 @@ export function daBiome(b: Biome): Biome {
   if (b.id === 'sanctuaire')
     return {
       ...b,
-      sun: { color: 0xc0d8e4, intensity: 3.7 },
-      sky: { color: 0x32685e, ground: 0x1c3c2e, intensity: 1.6 },
+      sun: { color: 0xcedcec, intensity: 4.1 },
+      sky: { color: 0x4a40a8, ground: 0x383066, intensity: 2.7 },
       sunFrom: [-30, 24, 18],
       exposure: 1.2,
-      decorTint: new Color(0.46, 0.6, 0.5),
+      decorTint: new Color(0.74, 0.66, 0.5),
     };
   return b;
 }
@@ -89,7 +89,7 @@ export function daBiome(b: Biome): Biome {
  * additive halos and auras, held back so the body reads. Called on each copy of a model (models.ts); a material shared
  * with the other camps (the team colours', unnamed, the plain parts' `surface`) is left as it is.
  */
-export function daCamp(g: Object3D, faction: string | undefined): void {
+export function daCamp(g: Object3D, faction: string | undefined, dark = false): void {
   if (!DA || (faction !== 'z' && faction !== 'dieux')) return;
   g.traverse((o) => {
     for (const m of [(o as Mesh).material ?? []].flat()) {
@@ -98,7 +98,10 @@ export function daCamp(g: Object3D, faction: string | undefined): void {
         m.defines = { ...m.defines, DA_DIM: '' };
         const s = m as ShaderMaterial;
         if (s.isShaderMaterial) s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb *= 0.7;\n}');
-      } else if (m.name && m.name !== 'surface' && !m.name.startsWith('team')) (m.defines ??= {}).DA_CAMP = faction === 'z' ? 1 : 2;
+      } else if (m.name && m.name !== 'surface' && !m.name.startsWith('team')) {
+        (m.defines ??= {}).DA_CAMP = faction === 'z' ? 1 : 2;
+        if (dark) m.defines.DA_DARK = '';
+      }
     }
   });
 }
@@ -125,7 +128,7 @@ export function daShaders(id = ''): void {
     const copy = p.copy;
     p.copy = function (this: Material, from: Material) {
       copy.call(this, from);
-      for (const k of ['DA_CAMP', 'DA_DIM']) if (from.defines?.[k] !== undefined) (this.defines ??= {})[k] = from.defines[k];
+      for (const k of ['DA_CAMP', 'DA_DIM', 'DA_DARK']) if (from.defines?.[k] !== undefined) (this.defines ??= {})[k] = from.defines[k];
       return this;
     };
   }
@@ -163,13 +166,21 @@ export function daShaders(id = ''): void {
   if (id === 'sanctuaire') ShaderChunk.roughnessmap_fragment += /* glsl */ `
   #ifdef DA_SCENERY
   {
-    float daL = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-    float daLeaf = smoothstep(0.25, 0.5, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 0.01));
-    float daBlue = smoothstep(1.12, 1.4, diffuseColor.b / max(diffuseColor.g, 0.01));
-    float daRed = smoothstep(1.15, 1.5, diffuseColor.r / max(diffuseColor.b, 0.01)); // the base marks' mosaic
-    float daKeep = max(max(daLeaf * 0.75, max(daBlue, daRed)), 1.0 - step(0.2, roughnessFactor)); // (its water alone is smooth)
-    diffuseColor.rgb = mix(pow(max(daL, 0.0), 0.85) * vec3(0.23, 1.0, 0.56), diffuseColor.rgb, max(0.12, daKeep));
-    if (roughnessFactor < 0.2) diffuseColor.rgb *= vec3(0.4, 1.0, 0.62); // the basins stay dark and green under the stronger sun
+    vec3 daO = diffuseColor.rgb;
+    float daL = max(dot(daO, vec3(0.3, 0.6, 0.1)), 0.0);
+    // each matter its own colour (the user 31/12: « elle est devenue trop monocolore »): told apart by the pictures' own hues
+    float daGreen = (daO.g - daO.b) / max(daO.g, 0.01);
+    float daLeaf = smoothstep(0.13, 0.27, daGreen) * smoothstep(-0.06, 0.06, (daO.g - daO.r) / max(daO.g, 0.01)) * (roughnessFactor < 0.85 ? 0.25 : 1.0) * (1.0 - 0.75 * smoothstep(0.16, 0.26, daL)); // (not the bronze's patina, nor the pale plinths)
+    float daBlue = smoothstep(1.12, 1.4, daO.b / max(daO.g, 0.01));
+    float daRed = smoothstep(1.15, 1.5, daO.r / max(daO.b, 0.01)) * (1.0 - daLeaf); // the base marks' mosaic, the wood
+    // the stone: a grey green, its dark flags cooler, its pale ones warmer
+    vec3 daStone = pow(daL, 0.9) * mix(vec3(0.68, 1.0, 0.27), vec3(1.0, 1.26, 0.34), smoothstep(0.08, 0.3, daL));
+    vec3 daMoss = pow(min(daL, 0.12), 0.8) * vec3(0.78, 1.7, 0.02);
+    vec3 daC = mix(daStone, daO * vec3(1.25, 0.95, 0.72), max(daBlue * 0.9, daRed));
+    if (daBlue > daRed) daC = mix(daStone, daO, daBlue);
+    daC = mix(daC, daMoss, daLeaf);
+    if (roughnessFactor < 0.2) daC = daO * vec3(0.04, 1.65, 0.5); // the basins: deep emerald
+    diffuseColor.rgb = daC;
   }
   #endif
   `;
@@ -236,6 +247,9 @@ export function daShaders(id = ''): void {
       daC = mix(daC, daOwn * dot(daC, vec3(0.3, 0.6, 0.1)) / max(dot(daOwn, vec3(0.3, 0.6, 0.1)), 0.001), 0.85 * daWarm);
       daLift = mix(daLift, DA_CAMP == 1 ? vec3(0.085, 0.048, 0.028) : vec3(0.05, 0.03, 0.016), daWarm);
     #endif
+    ${moon ? `#ifdef DA_DARK
+      daC = pow(max(daC, vec3(0.0)), vec3(0.7)) * 1.5 + 0.1; // the near-black drones, told from the creep by night
+    #endif` : ''}
     diffuseColor.rgb = daC + daLift * (1.0 - daL); // dark paint faded: a wall in the shade is a slate mass, not a black one
   }
   #endif
@@ -252,8 +266,15 @@ export function daShaders(id = ''): void {
       daLamp = 0.8; // the creep's circuits, on pale snow and stone
     #endif` : ''}
     totalEmissiveRadiance *= daLamp;
-    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.05, 0.98, 0.9); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(3.6, 2.2, 2.1); reflectedLight.directDiffuse *= vec3(1.55, 1.4, 1.25); // no small unit lost in the night, nor turned green by it' : ''}
+    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.05, 0.98, 0.9); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(2.0, 2.7, 0.48); reflectedLight.directDiffuse *= vec3(1.35, 1.2, 1.08); // no small unit lost in the night, nor turned green by it' : ''}
   #endif
+  ${moon ? `#if defined( DA_SCENERY ) && defined( STANDARD ) && defined( USE_NORMALMAP )
+    // the moon on the basins' ripples
+    if (material.roughness < 0.6) {
+      vec2 daT = (normal - nonPerturbedNormal).xy, daQ = (transpose(mat3(viewMatrix)) * (-vViewPosition - viewMatrix[3].xyz)).xz;
+      reflectedLight.directSpecular += vec3(0.3, 0.42, 0.55) * smoothstep(0.045, 0.11, dot(daT, vec2(-0.6, 0.8))) * smoothstep(-0.1, 0.8, sin(daQ.x * 0.5 + 1.3 * sin(daQ.y * 0.4)) * sin(daQ.y * 0.6));
+    }
+  #endif` : ''}
   #if NUM_SPOT_LIGHT_MAPS > 0
   {
     // the night's glow (DaGlow): the lava's and the windows' light on whatever stands near, ground and walls
@@ -287,7 +308,7 @@ export function daShaders(id = ''): void {
  */
 export function daPass(): ShaderPass {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: planet === 'volcan' ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.96, 0.98, 1.04] : planet === 'sanctuaire' ? [0.84, 1.03, 0.98] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : planet === 'sanctuaire' ? [1.0, 1.0, 1.0] : [1.05, 1.0, 0.92])) } },
+    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: planet === 'volcan' ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.96, 0.98, 1.04] : planet === 'sanctuaire' ? [0.94, 0.94, 1.12] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : planet === 'sanctuaire' ? [1.0, 1.0, 1.0] : [1.05, 1.0, 0.92])) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D tDiffuse; uniform float night; uniform vec3 shade, light; varying vec2 vUv;
@@ -306,7 +327,7 @@ export function daPass(): ShaderPass {
 }
 
 /** The air of the trial's sanctuary, in place of its teal haze. */
-export const DA_HAZE = new Color(0x0a2220);
+export const DA_HAZE = new Color(0x10182c);
 
 /** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour; `pool`: how much of it shows whatever the ground's own dark colour. */
 export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number, pool?: number];

@@ -3693,7 +3693,7 @@ export function model(type: string, team: Material, seed = 0): Group {
   if (flying) flying.visible = true;
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
-  daCamp(g, (DEFS[type] as { faction?: string } | undefined)?.faction);
+  daCamp(g, (DEFS[type] as { faction?: string } | undefined)?.faction, type === 'drone' || type === 'dronecombat');
   return g;
 }
 

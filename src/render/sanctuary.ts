@@ -1523,7 +1523,7 @@ export class Sanctuary {
       const t = mistTexture(seed);
       t.repeat.set((x1 - x0) / 14, (z1 - z0) / 14);
       this.mists.push(t);
-      const m = new MeshBasicMaterial({ map: t, color: DA ? 0x1f6a50 : 0x6f9e98, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
+      const m = new MeshBasicMaterial({ map: t, color: DA ? 0x14643c : 0x6f9e98, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
       const geo = new PlaneGeometry(1, 1);
       const [pos, uv] = [geo.getAttribute('position'), geo.getAttribute('uv')];
       for (let i = 0; i < pos.count; i++) {
