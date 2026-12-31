@@ -272,8 +272,6 @@ export const DECK_SLAB = 0.45;
 const WALL_SEGMENTS = 7;
 /** A wall's columns and rows as it is being cut: fewer far out in a map's border (farOut), seen only at the screen's edge. */
 let [wallSegs, wallRows] = [WALL_SEGMENTS, 0];
-/** The top of the wall last built (cliffWall), a point a column: ground laid to a wall no tile's rim follows starts from it. */
-let lastCrest: Vector3[] = [];
 /** A border's tile not next to the map (a map drawn with its border, noiseOff): its walls cut about twice as coarse
  *  (the user 29/12, on the border's cost: « 2) OK »). shortcut: where such a wall meets a fine one their points differ by a hair, cut the two alike if a slit ever shows. */
 const farOut = (map: GameMap, x: number, y: number): boolean => noiseOff > 0 && (x < noiseOff - 1 || y < noiseOff - 1 || x > map.width - noiseOff || y > map.height - noiseOff);
@@ -783,51 +781,6 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   if (bridgeWalls) bridgeWalls.shakes = true;
   const rockAt = deck ? rootsAt : () => 0;
   const torn = B.ground === 'volcan' ? tornGround(map) : null;
-  // A river of lava's own land in a border (riverLand): the ground the tiles round it have (at a corner, the lowest of them:
-  // no wall stands in it, a step of the map's edge goes on as a slope), cut finer, its bed dug a level down, dark rock lit by the lava at its foot.
-  const inner = innerOf(map);
-  const bankCorners = new Map<number, [Vector3, Color, number]>();
-  const bankCorner = (vx: number, vz: number) => {
-    let v = bankCorners.get(vz * 4096 + vx);
-    if (!v) { const low = Math.min(...levelsAround(map, vx, vz)); bankCorners.set(vz * 4096 + vx, (v = groundVertex(vx, low * LEVEL_HEIGHT, vz, low))); }
-    return v;
-  };
-  const riverOwn = (x: number, y: number) => riverLand(map, x, y) && !riverWalls(map, x, y); // (718: those are drawn as any tile, the bed's a level down)
-  const bankTile = (x: number, y: number) => {
-    const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([cx, cy]) => bankCorner(x + cx, y + cy));
-    const at = (u: number, w: number): [Vector3, Color, number] => {
-      const k = [(1 - u) * (1 - w), u * (1 - w), u * w, (1 - u) * w];
-      const [p, c] = [new Vector3(), new Color(0, 0, 0)];
-      let stone = 0;
-      q.forEach(([qp, qc, qs], i) => { p.addScaledVector(qp, k[i]); c.setRGB(c.r + qc.r * k[i], c.g + qc.g * k[i], c.b + qc.b * k[i]); stone += qs * k[i]; });
-      const [deep, near] = lavaBed(inner!.of, p.x - inner!.by, p.z - inner!.by);
-      p.y -= deep * LEVEL_HEIGHT;
-      c.multiplyScalar(1 - 0.62 * Math.min(1, deep * 1.6));
-      return [p, c.setRGB(c.r + near * 1.5, c.g + near * 0.27, c.b), stone];
-    };
-    for (const [i, k] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
-      const v = [at(i, k), at(i + 0.5, k), at(i + 0.5, k + 0.5), at(i, k + 0.5)];
-      ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
-      ground.slide(6, (px, pz) => lavaSlide(inner!.of, px - inner!.by, pz - inner!.by));
-    }
-    // Where a neighbour not the river's stands higher than this land's corners (a step of the map's edge carried out: the border's
-    // own wall along it ends there), that neighbour's side walled, down to this land.
-    EDGES.forEach(({ dx, dy }, e) => {
-      const n = tileAt(map, x + dx, y + dy);
-      if (!n || n.ramp || riverOwn(x + dx, y + dy)) return;
-      const [p0, p1] = EDGES[(e + 2) % 4].c.map((i) => new Vector2(x + dx + CORNER_POS[i][0], y + dy + CORNER_POS[i][1]));
-      const foot = Math.min(n.level, ...levelsAround(map, p0.x, p0.y), ...levelsAround(map, p1.x, p1.y)) * LEVEL_HEIGHT; // (to the lowest all along: where this land slopes up to the neighbour, it covers the wall)
-      if (foot >= n.level * LEVEL_HEIGHT) return;
-      cliffWall(cliffs, p0, p1, n.level * LEVEL_HEIGHT, n.level * LEVEL_HEIGHT, foot, foot, new Vector2(-dx, -dy), false);
-      // From the wall's top in under the neighbour's edge, a sheet of its ground: its points are not a rim's along this line, the
-      // wall's top is (broken, worn), and the dark showed between them; laid from the top's own points, none left off the ground.
-      const tops = [p0, p1].map((c) => groundVertex(c.x, n.level * LEVEL_HEIGHT, c.y, n.level));
-      const crest = lastCrest;
-      const tint = (i: number) => tops[0][1].clone().lerp(tops[1][1], i / (crest.length - 1));
-      const under = (q: Vector3) => new Vector3(q.x + dx * 0.6, q.y - 0.05, q.z + dy * 0.6);
-      for (let i = 0; i + 1 < crest.length; i++) ground.quad([crest[i], crest[i + 1], under(crest[i + 1]), under(crest[i])], [tint(i), tint(i + 1), tint(i + 1), tint(i)], up, false, stony ? [0, 0, 0, 0] : undefined);
-    });
-  };
   for (let y = y0; y < y1; y++) {
     yield;
     for (let x = x0; x < x1; x++) {
@@ -854,7 +807,6 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
         const v = CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, lowY, y + cy, -1));
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
       }
-      if (riverOwn(x, y)) { bankTile(x, y); continue; }
       if (torn?.has(x, y)) continue; // drawn broken, below
       // A natural bridge's top is bare rock (bridgeDeck); its roots spread over the rims round it, fading into the ground.
       const onArch = !!deck && !!map.arch?.[y * map.width + x];
@@ -1010,7 +962,6 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
     [wallSegs, wallRows] = [WALL_SEGMENTS, 0]; // (never left coarse over a pause: another map may be cut meanwhile)
     yield;
     for (let x = x0; x < x1; x++) {
-      if (riverOwn(x, y)) continue; // (its slopes are the river's land's own)
       if (chasm(x, y) && (!pit || under)) continue;
       for (let e = 0; e < 4; e++) {
         const { dx, dy, c } = EDGES[e];
@@ -2502,7 +2453,6 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     fuses.push(frow);
     if (w.crags) pics.push(row.map((p) => (pictured ? w.crags!.at(pictured, p.x, p.y, p.z) : [0, 0, 0])));
   }
-  lastCrest = grid.map((col) => col[0]);
   const facing = new Vector3(out.x, 0.4, out.y);
   // A deep wall's faces keep the grid's turn: its ledges' undersides would otherwise be turned round to face out, and
   // culled from above they left dark slits (19/12). Along × down, against the way the wall faces.
@@ -2638,11 +2588,6 @@ class Builder {
       if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? z : x) : x + z) / 3, p[i].y / 3);
       else this.uv.push(x / 5, z / 5);
     }
-  }
-
-  /** The last `n` points' picture moved, in tiles (a river's banks: laid from above alone, it would be drawn out down the slope). */
-  slide(n: number, by: (x: number, z: number) => [number, number]): void {
-    for (let i = this.pos.length / 3 - n; i < this.pos.length / 3; i++) { const [a, b] = by(this.pos[i * 3], this.pos[i * 3 + 2]); this.uv[i * 2] += a / 5; this.uv[i * 2 + 1] += b / 5; }
   }
 
   quad(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[], wind?: number, pic?: number[][]): void {
