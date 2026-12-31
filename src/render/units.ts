@@ -5,7 +5,7 @@ import { glow as glowShell } from './rechargeglow';
 import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
-import { occluder, unxray, xrayable } from './xray';
+import { occluder, unxray, veils, xrayable } from './xray';
 import { ZBase } from './zbase';
 import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
@@ -4251,6 +4251,19 @@ export class EntityRenderer {
    * an enemy's becomes out of sight, so their programs are compiled before the match. */
   rootsOf(faction: string): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === faction).map((v) => v.root);
+  }
+  /**
+   * Where the silhouettes are off (the basse level, a phone): the Grand Nid in the picture that hide units, and those
+   * units, for their silhouettes alone (render/post.ts). Its wings are the tallest thing on so small a footprint: a
+   * Drone on the two tiles behind it showed at 5 % (757).
+   */
+  veiled(): Object3D[] {
+    const out: Object3D[] = [];
+    for (const v of this.views.values()) if (v.type === 'grandnid' && v.root.visible) out.push(v.root); // (off the view, not visible: parked)
+    const nests = out.length;
+    if (nests)
+      for (const v of this.views.values()) if (v.unit && v.root.visible && out.slice(0, nests).some((n) => veils(n.position, v.root.position))) out.push(v.root);
+    return out.length > nests ? out : [];
   }
   /** The warm-up's (render/prewarm.ts): the models of the views of these types (buildings and units), to compile the
    * cuts their transitions draw them with. */

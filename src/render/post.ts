@@ -1,4 +1,4 @@
-import { type Camera, type Line, type Material, type Mesh, type Object3D, type OrthographicCamera, type Points, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, type Texture, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { type Camera, type Line, type Material, type Mesh, type Object3D, type OrthographicCamera, type Points, PMREMGenerator, Scene, ShaderMaterial, type Sprite, type Texture, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { SMALL } from './gltf';
@@ -77,6 +77,10 @@ export class Post {
   /** The silhouettes of units behind buildings (render/xray.ts); off at the basse level, where they cost two more
    * draws of the scene with no early depth test. */
   xray = true;
+  /** Where they are off: what is drawn all the same, a few buildings and the units behind them (units.ts veiled). None, and
+   * it costs nothing; else those alone are drawn again, not the scene. */
+  veiled?: () => Object3D[];
+  private readonly few = new Scene();
   private readonly xrayPass: XrayPass | null = null;
 
   /** `fx` holds particles: drawn after ambient occlusion, which would otherwise shade their quads. */
@@ -274,11 +278,13 @@ export class Post {
 
   render(): void {
     this.renderer.shadowMap.needsUpdate = true;
-    if (this.xrayPass) this.xrayPass.enabled = this.xray;
+    if (!this.xray) this.few.children = this.veiled?.() ?? []; // on loan: their parents and places stay the scene's
+    const seenThrough = this.xray ? this.scene : this.few.children.length ? this.few : null;
+    if (this.xrayPass && (this.xrayPass.enabled = !!seenThrough)) this.xrayPass.scene = seenThrough!;
     if (this.composer) this.composer.render();
     else {
       this.renderer.render(this.scene, this.camera);
-      if (this.xray) drawXray(this.renderer, this.scene, this.camera);
+      if (seenThrough) drawXray(this.renderer, seenThrough, this.camera);
       this.renderer.autoClear = false;
       this.renderer.render(this.fx, this.camera);
       this.renderer.autoClear = true;

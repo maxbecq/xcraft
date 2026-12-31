@@ -730,6 +730,7 @@ const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', 
 /** What shows in play with a material never drawn waits out of the picture while its programs compile (firstdraw.ts). */
 const firstDraw = new FirstDraw(renderer);
 post.xray = GFX.xray;
+post.veiled = () => units.veiled();
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
 // A phone or a tablet below the haute level: neither the silhouettes behind buildings nor the ink lines, each a draw or
 // two of the whole scene (the user's go, 09/12, after his iPhone's recordings). `?ink` and `?xray` keep them, to compare.

@@ -82,6 +82,12 @@ export function silhouetted(o: Object3D): boolean {
   return false;
 }
 
+/** Whether a Grand Nid (3 tiles wide, 2.7 high) at `nest` may hide some of a unit at `unit`: it stands behind it as the camera looks. */
+export function veils(nest: { x: number; z: number }, unit: { x: number; z: number }): boolean {
+  const [x, z] = [nest.x - unit.x, nest.z - unit.z];
+  return x + z > 0 && x + z < 8 && Math.abs(x - z) < 4;
+}
+
 /** Takes a unit off the silhouettes (a corpse). */
 export function unxray(model: Object3D): void {
   model.traverse((o) => {
@@ -153,9 +159,9 @@ export function drawXray(renderer: WebGLRenderer, scene: Scene, camera: Camera, 
   renderer.autoClear = autoClear;
 }
 
-/** The same as a composer pass, drawn into the scene's own render. */
+/** The same as a composer pass, drawn into the scene's own render (`scene`: the whole of it, or a few of its objects). */
 export class XrayPass extends Pass {
-  constructor(private readonly scene: Scene, private readonly camera: Camera) {
+  constructor(public scene: Scene, private readonly camera: Camera) {
     super();
     this.needsSwap = false;
   }

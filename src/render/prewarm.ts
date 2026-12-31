@@ -406,9 +406,10 @@ const PASSES: ((c: PassContext) => void)[] = [
       m.renderer.render(scene, m.rig.camera);
     }),
   // The buildings' depth and the silhouettes, one per side; not where they are off (the basse level): their programs
-  // and their depth buffer, the size of the picture, would be kept for nothing.
-  ({ m, scene, into }) => {
-    if (m.post.xray) drawXray(m.renderer, scene, m.rig.camera, into, m.stop);
+  // and their depth buffer, the size of the picture, would be kept for nothing. But there too a Grand Nid shows the units
+  // behind it (units.ts veiled).
+  ({ m, scene, shapes, into }) => {
+    if (m.post.xray || shapes.modelsOf('grandnid').length) drawXray(m.renderer, scene, m.rig.camera, into, m.stop);
   },
   // Every unit of the catalogue lit by a hit (views.ts hitTint): a material that loses its emissive map then needs a
   // program of its own, which the first hits of a fight compiled.
