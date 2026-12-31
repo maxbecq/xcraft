@@ -1,6 +1,6 @@
 import {
   Sprite, SpriteMaterial, AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, type Material, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
+  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Entity, World } from '../sim/world';
@@ -1194,35 +1194,6 @@ export function centreFx(
         if (name === 'centre_glow') mat.emissiveIntensity = base * (0.12 + 0.3 * breath); // the game's bloom whitened its 3.0 to milk
         else if (name === 'centre_halo') (mat.emissiveIntensity = base * (0.2 + 0.5 * breath)), (mat.opacity = 0.06 + 0.24 * breath);
         else mat.emissiveIntensity = base * (0.3 + 0.06 * Math.sin(t * 9 + phase * 20) * Math.sin(t * 5.3));
-      }
-    },
-  };
-}
-
-/**
- * The Intelligence centrale's two eyes over its way in (745, the user 31/12: « cyan avec pulsation pour faire comme des
- * yeux »): their light and its glow on the lintel (decal_yeux, decal_yeux_aura) swell and ebb slowly, once in 5 s, each
- * building on its own beat. Its own copies go on only where the built model's materials are: the growth and the evolution
- * (zmorph.ts) put theirs on meanwhile.
- */
-export function eyesFx(body: Object3D, e: Entity): { group: Object3D; update(dt: number, t: number): void } {
-  const parts: [Mesh, Material, MeshStandardMaterial][] = [];
-  body.traverse((o) => {
-    const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
-    if (!src?.name?.startsWith('decal_yeux')) return;
-    const built = asBuilt(src);
-    parts.push([mesh, built, owned(built.clone())]);
-  });
-  const phase = (e.id * 0.618) % 1;
-  return {
-    group: new Group(),
-    update(_dt, t) {
-      if (e.buildLeft > 0) return;
-      const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 5 + phase));
-      for (const [mesh, built, mat] of parts) {
-        if (mesh.material === built) mesh.material = mat;
-        mat.emissiveIntensity = 0.06 + 1.04 * breath; // near dark at its lowest: at 0.3 the eye still read as lit
-        if (mat.transparent) mat.opacity = 0.05 + 0.95 * breath;
       }
     },
   };

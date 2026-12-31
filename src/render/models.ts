@@ -1164,6 +1164,35 @@ function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
   m.customProgramCacheKey = () => `vat-${vat.box.min.join()}-${key()}`;
 }
 
+/**
+ * The lamps of the Intelligence centrale's server racks blinking behind its glass (753, the user 31/12: « voir les baies
+ * de serveur clignoter légèrement derrière la vitre »). Its glow map's alpha holds when each string of lamps blinks (1:
+ * never; sources-3d/z-centrale-753/cuire.py): every string dims softly at its own pace, two buildings never together.
+ */
+const RACKS = new Set(['intelligence']);
+function rackBlink(m: MeshStandardMaterial): void {
+  if (!m.emissiveMap || m.userData.racks) return; // the model's mesh comes in parts, each wearing the skin
+  m.userData.racks = true;
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    compile.call(m, shader, r);
+    shader.uniforms.veinTime = veinTime;
+    shader.vertexShader = `varying float vRack;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vRack = fract(sin(dot(floor(modelMatrix[3].xz), vec2(12.9898, 78.233))) * 43758.5453);`);
+    shader.fragmentShader = `varying float vRack;\nuniform float veinTime;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef USE_EMISSIVEMAP // (some copies of the skin wear no glow map)
+      vec4 rack = texture2D(emissiveMap, vEmissiveMapUv);
+      float rackLamp = smoothstep(0.01, 0.08, max(rack.r, max(rack.g, rack.b)) - min(rack.r, min(rack.g, rack.b))) * step(rack.a, 0.95);
+      float rackBeat = 0.5 + 0.5 * sin(6.2832 * (veinTime * (0.35 + 0.75 * fract(rack.a * 7.31)) + rack.a * 13.7 + vRack));
+      float rackDim = 1.0 - rackLamp * 0.85 * smoothstep(0.55, 0.8, rackBeat);
+      totalEmissiveRadiance *= rackDim * (1.0 + 0.6 * rackLamp);
+      diffuseColor.rgb *= rackDim;
+      #endif`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `racks-${key()}`;
+}
+
 /** Sparks or vapour rising over a vat, from the top of its box as placed in the model (the mesh's own transform). */
 function vatMotes(scene: Object3D, vat: Vat): void {
   if (!vat.n) return;
@@ -2410,6 +2439,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
+            if (RACKS.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(rackBlink);
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (TEAM_BY_HUE.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBanner(m, TEAM_BY_HUE.get(type)));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);

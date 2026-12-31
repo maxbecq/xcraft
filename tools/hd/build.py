@@ -115,6 +115,9 @@ SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-pattes-745/
 # their painted line of light taken off, now a real tube over it (754, sources-3d/humains-tuyaux-754/efface.py)
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-tuyaux-754/{t}-couleur.png' for t in ('tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie')})
 
+# the Intelligence centrale built in Blender from its painted board (753, sources-3d/z-centrale-753/paquet.sh)
+SOURCES['intelligence'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-centrale-753/intelligence-couleur.png'
+
 
 def base_colour(path):
     """The base colour image embedded in a .glb: the first textured material's (the shipped models also carry a

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, type Material, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, type Texture, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, type Material, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, type Texture, type Vector3 } from 'three';
 import { loadPicture } from './gltf';
 import { owned } from './models';
 
@@ -137,8 +137,8 @@ export function paintEgg(egg: Object3D, body: Object3D, kind: string, lit: { val
   body.traverse((o) => void (skin ??= o instanceof Mesh && !Array.isArray(o.material) && (o.material as Material).userData.teamColor ? (o.material as MeshStandardMaterial) : undefined));
   const from = skin!;
   const m = owned(from.clone());
-  const name = `z-oeuf-${EGG[kind]}`;
-  Object.assign(m, paints(name), { roughnessMap: null, metalnessMap: null, emissiveMap: null, side: DoubleSide });
+  const name = `z-oeuf-${EGG[kind]}`; // (the glow and the vertex colours of its building left out: the Intelligence centrale's made it white, then black)
+  Object.assign(m, paints(name), { roughnessMap: null, metalnessMap: null, emissive: new Color(0), emissiveMap: null, vertexColors: false, side: DoubleSide });
   m.onBeforeCompile = (sh, r) => {
     from.onBeforeCompile.call(from, sh, r);
     sh.uniforms.uEggLit = lit;
@@ -157,7 +157,7 @@ export function paintEgg(egg: Object3D, body: Object3D, kind: string, lit: { val
   const plates: Mesh[] = [];
   egg.traverse((o) => void (o instanceof Mesh && plates.push(o)));
   const back = owned(from.clone());
-  Object.assign(back, paints(`${name}-dos`), { roughnessMap: null, metalnessMap: null, emissiveMap: null });
+  Object.assign(back, paints(`${name}-dos`), { roughnessMap: null, metalnessMap: null, emissive: new Color(0), emissiveMap: null, vertexColors: false });
   back.onBeforeCompile = from.onBeforeCompile;
   back.customProgramCacheKey = from.customProgramCacheKey;
   if (!cuts.has(kind)) cuts.set(kind, []);

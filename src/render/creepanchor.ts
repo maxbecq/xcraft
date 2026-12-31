@@ -29,7 +29,7 @@ const stands: { value: DataTexture | null } = { value: null };
  * tracks ran over their foot. No creep there.
  */
 export const RAMPS: Record<string, [west: number, east: number, south: number]> = {
-  intelligence: [-0.61, 0.61, 2.17],
+  intelligence: [-0.79, 0.54, 2],
   supreme: [-0.64, 0.64, 2.01],
   centresocles: [-0.78, -0.03, 1.5],
   grandetaniere: [-0.78, -0.03, 1.5],

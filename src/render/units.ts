@@ -59,7 +59,7 @@ import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING
 import { Batcher } from './batch';
 import { ZFeet } from './zfoot';
 import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, FOOT_REACH, footShadow, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, centreFx, eyesFx, forgeFx, optimFx, centreKFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, centreKFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
@@ -918,7 +918,7 @@ function bloomFrame(g: Growing, old: Growing | undefined, pivot: Object3D, yaw: 
  * le bras »): on its model's +z, its mouth's centre `y` of the model's height up and `out` of its depth from the middle
  * (tools/blender/z_tourelle.py: its mouth's centre 1.06 up of 2.385, its frame at z 0.69 of a depth from -0.49 to 0.71). */
 const TOWER_PORT: Record<string, { y: number; out: number }> = { tourelle: { y: 0.444, out: 0.55 } };
-const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
+const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
 /** Seconds it takes to settle and spread its legs into a base. */
@@ -8919,7 +8919,6 @@ export class EntityRenderer {
     fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur' || e.type === 'deflecteur') ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'centrerecherche') fx = centreFx(body, e, fx); // its gyroscope (spin_*, floaters) and its light breathing
-    if (e.type === 'intelligence') fx = eyesFx(body, e);
     if (e.type === 'armement' || e.type === 'armementplus') fx = forgeFx(body, e);
     if (e.type === 'optimisation') fx = optimFx(body, e);
     if (e.type === 'centrek') fx = centreKFx(body, e);
