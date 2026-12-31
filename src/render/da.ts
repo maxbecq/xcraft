@@ -54,20 +54,20 @@ export function daBiome(b: Biome): Biome {
   if (b.id === 'glace')
     return {
       ...b,
-      levels: [new Color(0xaec2d4), new Color(0xbccddd), new Color(0xd2deea)],
-      patch: new Color(0x7494b4),
+      levels: [new Color(0xb4c2cf), new Color(0xc2ced9), new Color(0xd6dfe8)],
+      patch: new Color(0x8699ab),
       sand: new Color(0xe0e9f2),
       ramp: new Color(0xb8c8d8),
-      wall: b.wall && { ...b.wall, top: new Color(1.7, 1.86, 2.1), foot: new Color(0.4, 0.5, 0.74) },
+      wall: b.wall && { ...b.wall, top: new Color(1.62, 1.72, 1.86), foot: new Color(0.62, 0.7, 0.84) },
       veins: new Color(0x255c77),
       relief: 0.4,
-      sun: { color: 0xf8f5ee, intensity: 5.8 },
-      sky: { color: 0x7c9ccf, ground: 0x68798c, intensity: 1.2 },
+      sun: { color: 0xf8f5ee, intensity: 4.6 },
+      sky: { color: 0x9cadc4, ground: 0x848c95, intensity: 2.3 },
       sunFrom: [-30, 22, 18],
       exposure: 1.0,
       warmShadows: 0,
       decorTint: new Color(0.72, 0.8, 0.94),
-      chasm: { ...b.chasm, floor: new Color(0x4a7488), glow: new Color(0x173c52), drifts: 0.2 },
+      chasm: { ...b.chasm, floor: new Color(0x587a8a), glow: new Color(0x1c3c4c), drifts: 0.2 },
     };
   // The sanctuary at the day's end: its green stone, softened, under a low warm sun, long grey-blue shadows; the braziers and the black water as they were.
   if (b.id === 'sanctuaire')
@@ -171,6 +171,12 @@ export function daShaders(id = ''): void {
   }
   #endif
   `;
+  // Its blues softened (the user 31/12: « une version avec la glace un peu adoucie »), the Z's own blue circuits kept.
+  if (id === 'glace') ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifdef DA_SCENERY
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.3 * (1.0 - smoothstep(2.0, 2.8, diffuseColor.b / max(diffuseColor.g, 0.01))));
+  #endif
+  `;
   // The ice planet's frozen lake (its scenery's one smooth sheet) read as a hole onto the sky: pale cracks across it, wide plates.
   if (id === 'glace') ShaderChunk.roughnessmap_fragment += /* glsl */ `
   #if defined( DA_SCENERY ) && !defined( USE_MAP )
@@ -186,7 +192,7 @@ export function daShaders(id = ''): void {
       if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
     }
     float e = d2 - d1;
-    diffuseColor.rgb += vec3(0.2, 0.26, 0.28) * (0.55 * smoothstep(0.02, 0.002, e) + 0.2 * smoothstep(0.3, 0.0, e)) * daGone;
+    diffuseColor.rgb += vec3(0.2, 0.26, 0.28) * (0.3 * smoothstep(0.02, 0.002, e) + 0.12 * smoothstep(0.3, 0.0, e)) * daGone;
   }
   #endif
   `;
@@ -244,7 +250,7 @@ export function daShaders(id = ''): void {
       daLamp = 0.8; // the creep's circuits, on pale snow and stone
     #endif` : ''}
     totalEmissiveRadiance *= daLamp;
-    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.55, 1.42, 1.28); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(1.5, 1.42, 1.34); // the pale stone as well' : ''}
+    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.05, 0.98, 0.9); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(1.5, 1.42, 1.34); // the pale stone as well' : ''}
   #endif
   #if NUM_SPOT_LIGHT_MAPS > 0
   {
@@ -279,7 +285,7 @@ export function daShaders(id = ''): void {
  */
 export function daPass(): ShaderPass {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.93, 0.97, 1.08] : planet === 'sanctuaire' ? [0.9, 0.98, 1.06] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : [1.05, 1.0, 0.92])) } },
+    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.96, 0.98, 1.04] : planet === 'sanctuaire' ? [0.9, 0.98, 1.06] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : [1.05, 1.0, 0.92])) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D tDiffuse; uniform float night; uniform vec3 shade, light; varying vec2 vUv;
