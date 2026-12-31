@@ -278,7 +278,9 @@ export function parseReplay(text: string): Replay | string {
 //     supérieur with a Centre T. The researches: Attaques physiques and rayonnantes, Pods fortifiés, the Optimisation
 //     perfectionnée a passive. A socle evolving, 5 of armour more, pushed by nobody; the Lance-flammes on the flying ones.
 //     Retour à Asgaard, a group teleported and a Mine alchimique over a cliff land on the side of the map's middle.
-export const REPLAY_RULES = 71;
+// 72: point 759. A passage one tile wide between a drop and a plateau lets the units in; of two allies that meet in one,
+//     the younger gives way; a worker held on its errand pushes the idle ally in its way aside, as on a move.
+export const REPLAY_RULES = 72;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 

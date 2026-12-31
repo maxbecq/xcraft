@@ -493,7 +493,7 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // A chase's mark goes with it: set again by chase when it is its plan, kept by follow's replan to the same goal
   // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
   // Its way round a body chosen afresh too (roundBody), and the allies it pushed aside as barred stand again (point 367).
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall, e.detourAt, e.squeeze, e.round, e.barredUntil] = [-1, false, 0, 0, 0, 0, 0, 0];
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall, e.detourAt, e.squeeze, e.round, e.barredUntil, e.giveWay] = [-1, false, 0, 0, 0, 0, 0, 0, 0];
   // Planned again after its steps were refused a while (follow, goNear): its lines kept to where its body may stand.
   // At 10 too: a blocked replan refused its turn sets it back to 10, and the still-replan may come first (Fable review).
   const held = e.blockedTicks >= 10;
@@ -670,6 +670,8 @@ export function follow(this: World, e: Entity, replan = true): boolean {
   // ramp's foot, never found held, while the same move pushed her aside in a second).
   const errand = o?.kind === 'enter' || o?.kind === 'build' || o?.kind === 'construct' || o?.kind === 'repair';
   const near = walk || errand ? dist(e.x, e.y, e.path[0], e.path[1]) : 0;
+  // Giving way to an ally met head-on: it stands, pushed back (pushApart).
+  if ((walk || errand) && e.giveWay > this.tick) return false;
   // One turn asked at most a call: held still and blocked past both counts in the same tick asked twice, and the wait
   // counted twice (Codex review 3 of QA M1).
   let asked = false;
@@ -1290,7 +1292,8 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   const fa = (ia && !ib) || fixedInPlace(a) || (over && !aloft(a)) || stands(this, a, b, foes);
   const fb = (ib && !ia) || fixedInPlace(b) || (over && !aloft(b)) || stands(this, b, a, foes);
   if (fa && fb) return;
-  const pa = fa ? 0 : fb ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
+  const met = !foes && ground && !fa && !fb && walks(a) && walks(b) ? headOn(this, a, b) : 0;
+  const pa = fa || met > 0 ? 0 : fb || met < 0 ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
   const pb = overlap - pa;
   // Against a body that is not pushed, a walker heading into it is turned along it as well as sent back: straight back
   // alone, one heading at its middle stood there for good (an Esprit behind Gaïa summoning, 05/12).
@@ -1307,6 +1310,50 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
     if (walks(a) && (!massive(b) || massive(a))) repel(a, ax0, ay0);
     if (walks(b) && (!massive(a) || massive(b))) repel(b, bx0, by0);
   }
+}
+
+/** Ticks a walker gives way for, from the last touch of the ally it met. */
+const GIVE = 30;
+/**
+ * Which of two allies walking gives way: the second (1), the first (-1), neither (0). Two that meet head-on where there
+ * is no room for both (a passage one tile wide), one held a second (the other may creep on by the rounding), pressed
+ * there for good (point 759): the younger stands and is pushed back, and those that press on behind it with it, till the
+ * other is past. None goes through another.
+ */
+function headOn(w: World, a: Entity, b: Entity): number {
+  const now = w.tick;
+  const [ga, gb] = [a.giveWay > now, b.giveWay > now];
+  if (ga && gb) return 0;
+  if (!ga && !gb && a.barredUntil <= now && b.barredUntil <= now) return 0;
+  const [ax, ay, bx, by] = [a.path[0] - a.x, a.path[1] - a.y, b.path[0] - b.x, b.path[1] - b.y];
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  // Bound past the other, its next waypoint beyond it: two that press to one waypoint from either side of it (a crowd
+  // at a corner) do not meet, they go the same way.
+  const d2 = dx * dx + dy * dy;
+  const [ia, ib] = [ax * dx + ay * dy > d2, -(bx * dx + by * dy) > d2];
+  // Their ways 60° apart at most (1), 120° at least (-1).
+  const [dot, len] = [2 * (ax * bx + ay * by), dist(0, 0, ax, ay) * dist(0, 0, bx, by)];
+  const same = dot > len ? 1 : dot < -len ? -1 : 0;
+  // No room past `o` on either side of it.
+  const shut = (m: Entity, o: Entity, x: number, y: number) => [1, -1].every((side) => w.flank(m, o, side, x, y, dist(0, 0, x, y) || 1) > ROOM);
+  if (!ga && !gb) {
+    // Elsewhere the two go round, as ever; nor two of a group, their goals nearer each other than they are to them, whose
+    // slots cross.
+    if (!ia || !ib || same >= 0) return 0;
+    const [p, q] = [a.goal!, b.goal!];
+    if (dist(p.x, p.y, q.x, q.y) < Math.max(dist(a.x, a.y, p.x, p.y), dist(b.x, b.y, q.x, q.y)) || !shut(a, b, ax, ay)) return 0;
+    const last = a.id > b.id ? a : b;
+    last.giveWay = now + GIVE;
+    return last === a ? -1 : 1;
+  }
+  const [giver, other, into] = ga ? [a, b, ib] : [b, a, ia];
+  // Behind it, bound the same way: it gives way with it.
+  if (into && same > 0 && (other.barredUntil > now || (ga ? shut(b, a, bx, by) : shut(a, b, ax, ay)))) {
+    other.giveWay = giver.giveWay;
+    return 0;
+  }
+  if (into && same < 0) giver.giveWay = now + GIVE;
+  return ga ? -1 : 1;
 }
 
 /**
