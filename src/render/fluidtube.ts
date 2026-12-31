@@ -5,12 +5,17 @@ import { onPalette, TEAM_COLORS } from '../access';
  * The Humans' tubes of light (point 754; the user, 31/12: « qu'on perçoive un fluide circuler en leur sein, donc que la
  * variation de luminosité ne soit pas uniforme sur l'ensemble du tuyau », « que leur halo soit du coup beaucoup mieux fait
  * et réaliste »): a glass tube in the player's colour (`team_tuyau`), and one mesh for all its halo (`team_tuyau_air`):
- * the glow in the air and the light on the walls beside it, both as strong as the fluid is there. Made for one
- * building by sources-3d/humains-tuyaux-754; its uv, as that script lays them:
+ * the glow in the air and the light on the walls beside it, both as strong as the fluid is there. Made for
+ * each building by sources-3d/humains-tuyaux-754; its uv, as that script lays them:
  * tube: uv = (place along the loop 0..1, or -1: the armillary's core, lit as before; round it 0..1); uv1.x: 1 in an elbow
  * halo: uv.y = 0 in the air (a round glow turned to the eye; uv1: its corner), 1 the core's shell, 2 and more a wall (its share of
  * the light; uv1: across and off from the axis; uv2: the building's own picture).
  */
+
+/** The lines that never took the player's colour: a cyan as light as the players' own, a purer one burnt white. */
+const CYAN = 0x2cc8d2;
+/** Its place after the seats of the players. */
+export const CYAN_SEAT = TEAM_COLORS.length;
 
 /** The loop's length in tiles: only the bubbles' roundness asks for it. */
 const LOOP = 11;
@@ -70,7 +75,7 @@ const halos = new Map<Texture | null, ShaderMaterial[]>();
 
 /** The tube's glass and its fluid, one material a seat, all of one program. */
 export function fluidTube(seat: number, time: { value: number }, pulse: Pulse): MeshStandardMaterial {
-  tubes[0] ??= TEAM_COLORS.map((c) => {
+  tubes[0] ??= [...TEAM_COLORS, CYAN].map((c) => {
     const m = new MeshStandardMaterial({ color: new Color(c).multiplyScalar(0.07), roughness: 0.22, metalness: 0, emissive: c });
     m.onBeforeCompile = (shader) => {
       shader.uniforms.veinTime = time;
@@ -101,7 +106,7 @@ export function fluidTube(seat: number, time: { value: number }, pulse: Pulse): 
 export function fluidHalo(seat: number, map: Texture | null, time: { value: number }, pulse: Pulse): ShaderMaterial {
   let set = halos.get(map);
   if (!set) {
-    set = TEAM_COLORS.map((c) => new ShaderMaterial({
+    set = [...TEAM_COLORS, CYAN].map((c) => new ShaderMaterial({
       name: 'team_tuyau_air',
       uniforms: { color: { value: new Color(c) }, map: { value: map }, veinTime: time },
       vertexShader: `uniform float veinTime;

@@ -18,7 +18,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { DEFS, isGod, LOOKS, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
-import { fluidHalo, fluidTube } from './fluidtube';
+import { CYAN_SEAT, fluidHalo, fluidTube } from './fluidtube';
 import { LIFE_GLSL } from './life';
 import { bakedCopy, bakedTemplate, loadBaked } from './bakedbones';
 import { procRig, RIGS } from './godrig';
@@ -764,7 +764,9 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
-const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux', 'tour', 'fortin', 'creaturium', 'alchimisterie'];
+const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux', 'tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie'];
+/** Whose tubes of fluid keep the cyan of the line once painted there, whoever plays (754). */
+const CYAN_FLUID = new Set(['grandealchimisterie']);
 /** The Tour's top platform, in its file: what is wholly above it is its cannon and vat (sources-3d tour-sans-canon.py). */
 const TOUR_TOP = 3.09;
 /** The triangles of `root` wholly above `y` (in its own frame) as meshes of their own named `name`, on the same vertices. */
@@ -3763,8 +3765,9 @@ function makeModel(type: string, team: Material, seed = 0): Group {
       o.material = tube ? tubeGlow : teamGlow[ti];
       veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
     }
-    if (name === 'team_tuyau' && ti >= 0) o.material = fluidTube(ti, veinTime, VEIN_PULSE);
-    if (name === 'team_tuyau_air' && ti >= 0) o.material = fluidHalo(ti, (o.material as MeshStandardMaterial).map, veinTime, VEIN_PULSE);
+    const fluid = CYAN_FLUID.has(type) ? CYAN_SEAT : ti;
+    if (name === 'team_tuyau' && ti >= 0) o.material = fluidTube(fluid, veinTime, VEIN_PULSE);
+    if (name === 'team_tuyau_air' && ti >= 0) o.material = fluidHalo(fluid, (o.material as MeshStandardMaterial).map, veinTime, VEIN_PULSE);
     if (name === 'tag') {
       const tags = graffiti();
       o.material = tagMaterial(tags[(seed * 7 + tagIndex++) % tags.length]);

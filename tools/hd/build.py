@@ -113,7 +113,7 @@ SOURCES['centrek'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-evolutions-31
 # the Drone's again, its legs' paint in its tracks' places (745, sources-3d/drone-pattes-745/refaire.sh)
 SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-pattes-745/drone-couleur-2048.png'
 # their painted line of light taken off, now a real tube over it (754, sources-3d/humains-tuyaux-754/efface.py)
-SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-tuyaux-754/{t}-couleur.png' for t in ('tour', 'fortin', 'creaturium', 'alchimisterie')})
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-tuyaux-754/{t}-couleur.png' for t in ('tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie')})
 
 
 def base_colour(path):
