@@ -852,10 +852,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
 /**
  * What the Acide anti-structure may be cast on: a building, or a class S unit on the ground that stands still. Still by
  * what it is doing (its order to walk, its goal), not by where it was a tick ago. One that cannot move (the Orbe plasma
- * afloat, speed 0) is still whatever order or goal it was given.
+ * afloat, speed 0) is still whatever order or goal it was given. None aboard a transport.
  */
 const acidTarget = (t: Entity): boolean =>
-  t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && ((t.def as UnitDef).speed === 0 || (!t.goal && !(t.order && WALKS.has(t.order.kind)))));
+  t.def.kind === 'building' || (clsOf(t) === 'S' && !flies(t) && !t.inside && ((t.def as UnitDef).speed === 0 || (!t.goal && !(t.order && WALKS.has(t.order.kind)))));
 
 /**
  * The Réservoir's Acide anti-structure going on (Adrien, mail of 29/12): every 2 s, 25 more of its energy (which keeps
@@ -868,7 +868,7 @@ const acidTarget = (t: Entity): boolean =>
 export function acidDose(this: World, e: Entity): void {
   const ab = ABILITIES.acidedissolvant;
   const b = this.entities.get(e.acid);
-  if (!b || b.hp <= 0 || e.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner) || this.silenced(e.x, e.y) || flies(b) || b.x !== e.acidX || b.y !== e.acidY) return void (e.acid = 0);
+  if (!b || b.hp <= 0 || e.hp <= 0 || e.inside || !this.hostile(b.owner, e.owner) || this.silenced(e.x, e.y) || flies(b) || b.inside || b.x !== e.acidX || b.y !== e.acidY) return void (e.acid = 0);
   if (this.tick < e.acidAt || e.held > 0 || e.frozen > 0) return;
   if (e.mana < toFp(ab.mana!)) return void (e.acid = 0);
   e.mana -= toFp(ab.mana!);

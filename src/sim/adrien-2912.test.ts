@@ -437,6 +437,20 @@ describe('Adrien 29/12, the review of the batch', () => {
       expect([lost(), c.acid]).toEqual([150, b.id]);
     });
 
+    it('an Yggdrasill uprooted that boards a flyer: the acid ends, and no cast reaches it in there', () => {
+      const { w, b, c, cast, lost } = scene('branchemob');
+      cast();
+      run(w, 0.3);
+      expect([lost(), c.acid]).toEqual([150, b.id]);
+      b.inside = w.spawn('dirigeable', 1, 60 * FP, 60 * FP).id;
+      run(w, 3);
+      expect([lost(), c.acid]).toEqual([150, 0]);
+      c.abilityCd = 0;
+      cast();
+      run(w, 3);
+      expect([lost(), c.acid]).toEqual([150, 0]);
+    });
+
     it('an Orbe plasma that redeploys: it goes on while the Orbe is still there, and ends as it is gone', () => {
       const { w, b, c, cast, lost } = scene('orbemob', ['humains', 'isdaris']);
       cast();
