@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { BufferAttribute, Group, Mesh } from 'three';
+import type { BufferAttribute, Group, Material, Mesh } from 'three';
 import { buildTerrain, setBiome, withBorder } from './terrain';
 import { BIOMES } from './render/biome';
 import { type GameMap, LEVEL_HEIGHT } from './map';
@@ -7,13 +7,18 @@ import { buildMap, MAPS } from './maps';
 
 afterEach(() => { vi.unstubAllGlobals(); setBiome(BIOMES.desert); });
 
+/** A page's canvases, that draw nothing. */
+function stubPage(): void {
+  const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
+  const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+  vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas }); // the walls' picture is loaded
+}
+
 let drawn: { map: GameMap; terrain: Group } | undefined;
 /** Le Col on the volcano, drawn once for the tests that read it. */
 function volcano() {
   if (drawn) return drawn;
-  const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
-  const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
-  vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas }); // the walls' picture is loaded
+  stubPage();
   setBiome(BIOMES.volcan);
   const map = buildMap(MAPS['le-col-remastered'], 2, 'volcan');
   return (drawn = { map, terrain: buildTerrain(map) });
@@ -42,6 +47,20 @@ it('the upper cliffs\' broken crest still meets the ground along it', () => {
   }
   expect(tops).toBeGreaterThan(500);
   expect(off).toBe(0);
+});
+
+it('the pieces the editor draws a map in share one picture of the broken crest', () => {
+  const { map } = volcano();
+  stubPage();
+  setBiome(BIOMES.volcan);
+  const pictures = new Set<unknown>();
+  for (const area of [[0, 0, 16, 16], [16, 0, 32, 16]] as [number, number, number, number][])
+    buildTerrain(map, undefined, { area, outskirts: false }).traverse((o) => {
+      const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: '' };
+      ((o as Mesh).material as Material | undefined)?.onBeforeCompile(shader as never, null as never);
+      if (shader.uniforms.notchMap) pictures.add(shader.uniforms.notchMap.value);
+    });
+  expect(pictures.size).toBe(1); // (one each: a second of work a piece, Le Col opened in 47 s)
 });
 
 it('the river of lava is torn only where it falls sheer into its chasm, at the north fall and its twin', () => {

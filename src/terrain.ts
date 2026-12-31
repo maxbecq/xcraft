@@ -1213,7 +1213,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   const bays = upper ? notchTexture(map) : null;
   const low = upper ? lowCrest(map) : null;
   if (low) m.addEventListener('dispose', () => low.dispose());
-  if (bays) m.addEventListener('dispose', () => bays.dispose());
+  if (bays) m.addEventListener('dispose', () => bays.dispose()); // (shared by a map's pieces: sent again to the card for those that stay)
   const flanks = B.ground === 'etrange' && map.ramp.some(Boolean) ? rampSides(map, true) : null;
   if (flanks) m.addEventListener('dispose', () => flanks.dispose());
   if (tone) wornBy(m, tone);
@@ -2053,8 +2053,19 @@ const bayShade = (far: number): number => 1 - 0.34 * smooth01((-far - 0.03) / 0.
 /**
  * The same for the wall's shader, four texels to a tile: red `notch`, 0.5 on the crest's own line; green and blue which way the
  * wall faces there (x, z), alpha 1 by one two levels high, evened out along it: its picture laid by each face's own way was cut off at a tile's corner.
+ * Once per map, as lipNear: the editor draws a map in pieces, each asks for the whole of it (Le Col: 41 pieces, a second each).
  */
+const notchTextures = new WeakMap<GameMap, DataTexture>();
 function notchTexture(map: GameMap): DataTexture {
+  const known = notchTextures.get(map);
+  if (known) return known;
+  const downs = new Map<number, Vector2>(); // the same corners asked for by every texel around them
+  const downAt = (x: number, z: number): Vector2 => {
+    const key = (z + 9) * (map.width + 18) + x + 9;
+    let d = downs.get(key);
+    if (!d) downs.set(key, (d = topLevel(x, z) >= 2 ? downhill(x, z, NO_NOTCH) : NO_NOTCH));
+    return d;
+  };
   const near = lipNear(map), [w, h] = [map.width * 4, map.height * 4];
   const data = new Uint8Array(w * h * 4).fill(128);
   for (let i = 0; i < w * h; i++) {
@@ -2068,7 +2079,7 @@ function notchTexture(map: GameMap): DataTexture {
     let twice = false; // by a wall two levels high
     let from = 9; // the nearest corner of such a crest: past it, less and less, the lower cliffs as they were
     for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) {
-      const down = topLevel(cx + u, cz + v) >= 2 ? downhill(cx + u, cz + v, NO_NOTCH) : NO_NOTCH;
+      const down = downAt(cx + u, cz + v);
       if (!down.lengthSq()) continue;
       const far = Math.hypot(cx + u - x, cz + v - z);
       if (far < from) twice = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([i, j]) => tileAt(map, cx + u + i, cz + v + j)?.level === 0);
@@ -2083,6 +2094,7 @@ function notchTexture(map: GameMap): DataTexture {
   const t = new DataTexture(data, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
+  notchTextures.set(map, t);
   return t;
 }
 /**
