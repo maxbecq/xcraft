@@ -381,8 +381,9 @@
   filter: var(--zpic) contrast(1.15) var(--zgt, contrast(1)) drop-shadow(1px 0 0 rgba(255, 50, 40, 0.28)) drop-shadow(-1px 0 0 rgba(70, 110, 255, 0.18));
 }
 .z-band {
-  position: fixed; z-index: 50; pointer-events: none; transform: translateX(var(--zbx, 0)); mix-blend-mode: screen;
-  background: linear-gradient(90deg, transparent, rgba(77, 255, 126, 0.15) 12%, rgba(185, 247, 201, 0.22) 50%, rgba(77, 255, 126, 0.15) 88%, transparent);
+  position: fixed; z-index: 50; pointer-events: none; transform: translateX(var(--zbx, 0));
+  /* Painted beforehand, its tint counted for a plain overlay: as a gradient in screen mode Chrome compiled two shaders at the first bug, 200 ms (730). */
+  background: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAABCAYAAABADtw1AAADrElEQVR42m3X6XuNVxQFcIrS0qqhLUpLSwZiDP4LqglqrnkopTUWISORhJCJhMSNhEQSiYQgkaB0MLb9k47nXee++1173/vh9y1PbnLuOXuvNWSZOz0kbij5gAwjw8kI40MykowiHxkfk9FkDPmEfGqMJZ+RcWQ8mWBMJJ+TL8iXZJIxmUwhX5GpxjTyNfmGTCczjG/Jd2QmmUVS2HLITfle5KWscHmpgR9cvsiCgtRsUZi6Mm4VFMFqOJP6I1njzsJaKA6krYtb786JDVACG6E0bRP5yZWJzXA+bYu4kLY1kr7NlcN2cTF9B9npLsEuUZG+W1Sm7yE/uyqxF6pn7yO/uBqxHy7DAXFl9q/kN1crDkIdHCKH3dU5oSNwDY6K+jnHyO+uQRyH63CCnHQxkeNiGTmuEU6JGxmnSS40iTxohnxS4G6KQrgVmFuktMw9Q866VlEsbsM5UuLaRCm0h+aViY55540L7o4oF51wkVxyXUoF3A3Mr1S651eRaugRNeIeXCZX3H2lFnoDCwJ14sGCq8Y191CpF4+ggVx3fUrM9S30+qFRebzwhtHkBpRmMQg3jVvuySLWAk9Fq/Js0W2jDf4Q7crzQGaH8iLzjtEJf4ou5S+4a3S7v0OLAz3iH3HPuO9eJuiFV+KB8hoeutdL2CP3JkGfeAv9Cd4teZzEAPy7NDSY4L+lT5J46v5P8MxI9jPJftcg6M8dUJL/7f2g/88+4c8j2VnZ8wzPmc++V3mZ9Luz32+P4u9DdwT3xd6jLhHduU4l8b52QHSn2z1199uUxHfTCtHbalH0mwzYd9ss/Pu2797OhUaIZkdM+Pli5w7PpHrh55adZ3be1YGfh7URzEw7R3nG1gg/h6sVPbsrIZrtFR5mv90HvCvKhd8nvGPs/ikDv59KvfjealM7jXddsfD7kHck784iiHZroYfdy7uYd3SeaFI7Pdfs/FPg80COiGVwduBMcVw0qAzC2eQo+NxyRET5JsDZ56CoVVmJM9QB8Plqv6hRWYwz2l6oUlmOM95u8PlvF/hcGOZEzo7bwefKMGcGmTPMn1vA59LNUKayK2fajVAiuXcD5eFAmJPXesjQYZ7mjL0aiiSHr6J8ng0+t2dBvsr2Yd4Psn/YA5aD7gpx3CW4Y3D34E5i+wp3Ge443H24E9m+xF2KOxZ3L9vLuLNxl+OOx93P9kLujNwluWNy97S9lDsrd1nuuNx9bS/mzsxdmju27d/czbmzc5fnjo/e/x6ZRxNo2R/iyQAAAABJRU5ErkJggg==') 0 0 / 100% 100% no-repeat;
 }
 @media (prefers-reduced-motion: reduce) { .z-band { display: none; } }
 
