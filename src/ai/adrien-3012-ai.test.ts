@@ -138,4 +138,16 @@ describe('the Z’s AI, Adrien 30/12', () => {
     const barge = w.spawn('barge', 0, home.x + s * 8 * FP, home.y);
     expect(ai.think()).toContainEqual(expect.objectContaining({ kind: 'evolve', ids: [barge.id] }));
   });
+
+  it('under a raid, no step of the tree is paid for but the Intelligence suprême', () => {
+    const asked = (raided: boolean, types: string[]) => {
+      const { ai } = game(20, types);
+      (ai as unknown as { homeThreat: boolean }).homeThreat = raided;
+      return new Set(ai.think().flatMap((c) => ((c.kind === 'train' || c.kind === 'build') && STEPS.slice(3).includes(c.type) && c.type !== 'podsup' ? [c.type] : [])));
+    };
+    const all = ['supreme', 'centresocles', 'armement', 'centrerecherche'];
+    expect([...asked(false, all)]).toContain('grandetaniere');
+    expect([...asked(true, all)]).toEqual([]);
+    expect([...asked(true, all.slice(1))]).toEqual(['supreme']);
+  });
 });

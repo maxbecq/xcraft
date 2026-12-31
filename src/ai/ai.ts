@@ -1292,7 +1292,7 @@ export class AI {
     if (f.defense && count(f.defense) < defenses && !building(f.defense) && !w.lacks(this.player, f.defense) && !(f === FACTIONS.z && ctx.minerals < 500)) wants.push(f.defense);
     // Late buildings (Marché, Alchimisterie, Orbe de commandement), one each, once their time has come.
     // One that needs the tech building waits for its first unit (the Orbe de commandement took all the energy of the first Discobole).
-    for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= Math.max(from, Z_FROM.get(type) ?? 0) && !(this.easy && Z_STUDY.includes(type)) && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
+    for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= from && (!Z_FROM.has(type) || this.zDue(type, minute)) && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
     // Humans: a Fortin by the rally point, manned by four soldiers kept back from the waves.
     const bunker = f.buildable.find((t) => fortRoom(DEFS[t] as BuildingDef) && !(DEFS[t] as BuildingDef).dropoff && !(DEFS[t] as BuildingDef).energyRate);
     if (bunker && minute > 5 && count(bunker) - buildings.filter((b) => b.type === bunker && this.outpost(b)).length === 0 && count(f.barracks) >= 2 && !building(bunker)) wants.push(bunker);
@@ -1426,7 +1426,7 @@ export class AI {
     const extensionDue = !!nextExtension && minute >= (this.strategy.extensionMinute ?? 6) && !this.easy;
     // Z: the energy of the next step of its tech (Z_TECH) its army needs (Z_FOR) is kept from everything else once its
     // prerequisites stand; one whose building was lost is passed over for the next that can come, till it stands again.
-    const zNext = f === FACTIONS.z ? Z_TECH.find(([t, from]) => minute > from && (t === 'supreme' || this.aims(Z_FOR[t])) && !(this.easy && Z_STUDY.includes(t)) && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t) && !w.lacks(this.player, t) && (!(DEFS[t] as BuildingDef).morphOnly || buildings.some((b) => b.buildLeft === 0 && (b.def as BuildingDef).morphs?.includes(t))))?.[0] : undefined;
+    const zNext = f === FACTIONS.z ? Z_TECH.find(([t]) => this.zDue(t, minute) && (t === 'supreme' || this.aims(Z_FOR[t])) && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t) && !w.lacks(this.player, t) && (!(DEFS[t] as BuildingDef).morphOnly || buildings.some((b) => b.buildLeft === 0 && (b.def as BuildingDef).morphs?.includes(t))))?.[0] : undefined;
     // Not before its prerequisites stand: 400 energy kept for an Intelligence suprême that could not come yet held
     // back every socle from minute 6 (the Z army never grew past 5 to 8 units, its energy piled up unused).
     // Nor with its minerals short and none coming in: its energy, kept for good, held back the socles.
@@ -1495,6 +1495,12 @@ export class AI {
     const list = rays > 0 ? this.researchList.map((t) => t.replace(/^z(dist|rayon)(?=\d)/, (_, l) => (l === 'dist' ? 'zrayon' : 'zdist'))) : this.researchList;
     const aimed = list.filter((t) => !['coleoptere', 'octopode', 'mastodonte'].some((u) => t.startsWith(`r${u}`) && !this.aims(u)));
     return mine.filter((b) => b.type === 'tourelle' && b.buildLeft === 0).length >= FORTIFY_FROM ? [...new Set(['titane', ...aimed])] : aimed;
+  }
+
+  /** Z: a step of its tech (Z_TECH) whose time has come. Past the Intelligence suprême, none under a raid: they took the
+   * bank the defence needed. */
+  private zDue(type: string, minute: number): boolean {
+    return minute > Z_FROM.get(type)! && !(this.easy && Z_STUDY.includes(type)) && !(this.homeThreat && type !== 'supreme');
   }
 
   /** The army aimed at has this unit, or will once it can be trained. */
@@ -1803,7 +1809,7 @@ export class AI {
         if (b.buildLeft > 0 || b.queue.length || w.lacks(this.player, m) || ctx.minerals - gatewaysKeep < d.cost.minerals || (d.cost.energy > 0 && ctx.energy - (m === 'supreme' || m === zTech ? 0 : unitReserve) < d.cost.energy)) return false;
         const have = buildings.filter((o) => o.type === m || o.queue.includes(m)).length + (m === 'casernevolante' ? mine.filter((e) => e.type === 'casernevol').length : 0);
         // Z: the Intelligence suprême and the Pods supérieurs are where its spare energy goes (Z.doc).
-        if (Z_FROM.has(m)) return have === 0 && minute > Z_FROM.get(m)! && !(this.easy && Z_STUDY.includes(m));
+        if (Z_FROM.has(m)) return have === 0 && this.zDue(m, minute);
         if (m === 'podsup') return minute > 8 && have < 3;
         // Humans: one Caserne volante late, the Grand Conseil and the Grande Alchimisterie (its Cuves) mid-game.
         // Humains: one Caserne volante, early with two Casernes for its rush (flyBarracks), else late.
