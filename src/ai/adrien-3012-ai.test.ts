@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, type UnitDef, type UpgradeDef } from '../data';
-import { FP, ticks } from '../sim/fixed';
+import { type BuildingDef, DEFS, FACTIONS, type UnitDef, type UpgradeDef } from '../data';
+import { dist, FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity } from '../sim/world';
 import { AI } from './ai';
@@ -149,5 +149,48 @@ describe('the Z’s AI, Adrien 30/12', () => {
     expect([...asked(false, all)]).toContain('grandetaniere');
     expect([...asked(true, all)]).toEqual([]);
     expect([...asked(true, all.slice(1))]).toEqual(['supreme']);
+  });
+
+  it('the main base full (thermes), a centre goes round another base, on its creep; the other camps’ buildings do not', () => {
+    const built = (faction: 'z' | 'humains', types: string[], type: string) => {
+      const w = createMatch([faction, 'humains'], undefined, 'thermes');
+      w.tick = ticks(12 * 60);
+      w.players[0].minerals = w.players[0].energy = 4000;
+      const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS[faction].hq)!;
+      const s = home.x < (w.grid.width * FP) / 2 ? 1 : -1;
+      types.forEach((t, i) => w.spawn(t, 0, home.x + s * (5 + 4 * i) * FP, home.y + 6 * FP));
+      const gap = (q: number[]) => dist((q[0] + 2) * FP, (q[1] + 2) * FP, home.x, home.y);
+      const [tx, ty] = w.map.sites!.map((q) => q.hq).filter((q) => gap(q) > 8 * FP).sort((m, n) => gap(m) - gap(n))[0];
+      const other = w.spawn(FACTIONS[faction].hq, 0, (tx + 2) * FP, (ty + 2) * FP);
+      const ai = new AI(w, 0);
+      const a = ai as unknown as { spot: (t: string, h: Entity, ...r: unknown[]) => [number, number] | null };
+      const usual = a.spot.bind(ai);
+      a.spot = (t, h, ...r) => (h.id === home.id ? null : usual(t, h, ...r));
+      const cmds: Command[] = [];
+      for (let i = 0; i < ticks(20); i++) {
+        const now = ai.think();
+        cmds.push(...now);
+        w.step(now);
+      }
+      return cmds.flatMap((c) => (c.kind === 'build' && c.type === type ? [dist(c.tx * FP, c.ty * FP, other.x, other.y) < 20 * FP] : []));
+    };
+    expect(built('z', ['pod', 'plateforme', 'plateforme', 'assimilateur', 'centresocles', 'armement'], 'centrerecherche')).toContain(true);
+    expect(built('humains', ['grenier', 'caserne', 'caserne', 'mine'], 'forge')).toEqual([]);
+  });
+
+  it('no site for the Nid: its price is kept no more, the next step goes on', () => {
+    const { ai } = game(14, ['supreme', 'grandetaniere', 'armement', 'centrerecherche'], 1000, 400);
+    const a = ai as unknown as { spot: (t: string, ...r: unknown[]) => unknown; budget: (ctx: unknown) => { zTech?: string; reserve: number } };
+    const [spot, budget] = [a.spot.bind(ai), a.budget.bind(ai)];
+    const kept: (string | undefined)[] = [];
+    a.budget = (ctx) => {
+      const b = budget(ctx);
+      kept.push(b.zTech);
+      return b;
+    };
+    ai.think();
+    a.spot = (t, ...r) => (t === 'nid' ? null : spot(t, ...r));
+    ai.think();
+    expect(kept).toEqual(['nid', undefined]);
   });
 });

@@ -180,6 +180,8 @@ const Z_FROM = new Map(Z_TECH);
 /** The socle of the AI's army a step is there for: its energy is kept only for the Intelligence suprême and for these; the
  * rest comes from what is to spare (kept for every step in turn, no Hexapode ever came: Quadripodes with the Laser only). */
 const Z_FOR: Record<string, string> = { grandetaniere: 'octopode', nid: 'mastodonte', grandnid: 'mastodonte' };
+/** A Z building raised on the creep by a drone: round another base when the main one is full (place). */
+const zBase = (type: string) => { const d = DEFS[type] as BuildingDef; return d.faction === 'z' && !!d.needsPower && !d.morphOnly && !d.energyRate; };
 /** Those that only bring researches: not for the easy AI, which makes none. */
 const Z_STUDY = ['grandetaniere', 'nid', 'grandnid', 'armementplus'];
 /** Z: Tourelles standing from which the Pods fortifiés (their weapon at level 4) come before the other researches. PROVISIONAL. */
@@ -1425,8 +1427,9 @@ export class AI {
     // with the Druides and every Portail research behind it, came late or never.
     const extensionDue = !!nextExtension && minute >= (this.strategy.extensionMinute ?? 6) && !this.easy;
     // Z: the energy of the next step of its tech (Z_TECH) its army needs (Z_FOR) is kept from everything else once its
-    // prerequisites stand; one whose building was lost is passed over for the next that can come, till it stands again.
-    const zNext = f === FACTIONS.z ? Z_TECH.find(([t]) => this.zDue(t, minute) && (t === 'supreme' || this.aims(Z_FOR[t])) && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t) && !w.lacks(this.player, t) && (!(DEFS[t] as BuildingDef).morphOnly || buildings.some((b) => b.buildLeft === 0 && (b.def as BuildingDef).morphs?.includes(t))))?.[0] : undefined;
+    // prerequisites stand; one whose building was lost is passed over for the next that can come, till it stands again; so is one
+    // with no site (the Nid's price was kept for good).
+    const zNext = f === FACTIONS.z ? Z_TECH.find(([t]) => this.zDue(t, minute) && (t === 'supreme' || this.aims(Z_FOR[t])) && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t) && !w.lacks(this.player, t) && ((DEFS[t] as BuildingDef).morphOnly ? buildings.some((b) => b.buildLeft === 0 && (b.def as BuildingDef).morphs?.includes(t)) : !!(this.spot(t, ctx.home) ?? this.aside(t, ctx.home, buildings))))?.[0] : undefined;
     // Not before its prerequisites stand: 400 energy kept for an Intelligence suprême that could not come yet held
     // back every socle from minute 6 (the Z army never grew past 5 to 8 units, its energy piled up unused).
     // Nor with its minerals short and none coming in: its energy, kept for good, held back the socles.
@@ -1585,8 +1588,9 @@ export class AI {
       const shield = fortRoom(DEFS[type] as BuildingDef) && ramp ? this.behind(ramp, buildings, home) : undefined;
       const sheltered = shield && this.spot(type, home, shield, true);
       const close = sheltered && dist((sheltered[0] + def.size / 2) * FP, (sheltered[1] + def.size / 2) * FP, ramp!.x, ramp!.y) <= 10 * FP ? sheltered : null;
-      // The main base full (the Portails' module places, point 321, kept a third of it), round another base of ours.
-      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, fortRoom(DEFS[type] as BuildingDef) ? this.rallyPoint(home) : undefined) || (MODULES[type] && !guards ? this.aside(type, home, buildings) : null);
+      // The main base full (the Portails' module places, point 321, kept a third of it), round another base of ours; the
+      // Z's buildings too, on that base's creep (thermes: no room for the Centre T, and nothing of the tree came).
+      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, fortRoom(DEFS[type] as BuildingDef) ? this.rallyPoint(home) : undefined) || ((MODULES[type] && !guards) || zBase(type) ? this.aside(type, home, buildings) : null);
       // Isdaris (fiche 2010, mod): an Obélisque at rest materialises it, on a spot its side sees; the robots only beam
       // down Obélisques and Récepteurs, for a third more, where no Obélisque can.
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
