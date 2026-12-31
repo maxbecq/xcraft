@@ -18,7 +18,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { DEFS, isGod, LOOKS, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
-import { CYAN_SEAT, fluidHalo, fluidTube } from './fluidtube';
+import { fluidHalo, fluidTube } from './fluidtube';
 import { LIFE_GLSL } from './life';
 import { bakedCopy, bakedTemplate, loadBaked } from './bakedbones';
 import { procRig, RIGS } from './godrig';
@@ -49,13 +49,6 @@ teamPaintedBare.forEach((m) => weather(m, 0.8));
 
 /** Team-coloured light (veins, cores): `team_glow` in Blender models. */
 const teamGlow = TEAM_COLORS.map((c) => veinGlow(mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 1.6 })));
-/**
- * The Métallurgie's tube (the user, 25/12: « Moins de halo, mais le tube doit être cyan tout le long », « il doit rester
- * cyan chez tous les joueurs »): no team colour. Mostly its own light, little of the sun's: as bright, and as little
- * haloed, on every side of the building.
- */
-const TUBE_CYAN = 0x00f4ff;
-const tubeGlow = veinGlow(mat(new Color(TUBE_CYAN).multiplyScalar(0.3).getHex(), { roughness: 0.8, emissive: TUBE_CYAN, emissiveIntensity: 0.6 }));
 /** Light breathing along a material's emission (VEIN_PULSE). */
 function veinGlow(m: MeshStandardMaterial): MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
@@ -120,7 +113,6 @@ const haloOf = (c: Color, reach: number, gain: number): ShaderMaterial =>
     blending: AdditiveBlending,
   });
 const veinHalo = TEAM_COLORS.map((c) => haloOf(new Color(c), 0.13, 0.65));
-const tubeHalo = haloOf(new Color(TUBE_CYAN), 0.045, 0.16);
 const teamCanvas = new Map<Texture, MeshStandardMaterial[]>();
 const cloths: MeshStandardMaterial[][] = [];
 /** Team colours of the Meshy and rigged skins, by seat: recoloured with the palette. */
@@ -762,11 +754,7 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
   };
 }
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
-// The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
-// The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
 const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux', 'tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie', 'conseil'];
-/** Whose tubes of fluid keep the cyan of the line once painted there, whoever plays (754). */
-const CYAN_FLUID = new Set(['grandealchimisterie', 'conseil']);
 /** The Tour's top platform, in its file: what is wholly above it is its cannon and vat (sources-3d tour-sans-canon.py). */
 const TOUR_TOP = 3.09;
 /** The triangles of `root` wholly above `y` (in its own frame) as meshes of their own named `name`, on the same vertices. */
@@ -799,8 +787,6 @@ function splitAbove(root: Object3D, y: number, name: string): void {
  * shown: the Tour's Observatoire once that Tour has researched it (`ext_<research>`, as the Isdaris' extensions, units.ts),
  * and what makes a Grand Conseil a Conseil Itinérant, shown by model() on that type alone (rotors `zrotor_<k>`, hull, nozzles and their jets, cannons). */
 const ADDONS: Record<string, [file: string, node: string][]> = { tour: [['tour-observatoire', 'ext_observation']], grandconseil: [['conseilitinerant-ajout', 'itinerant']] };
-/** Whose dress a type wears when not its own: the Hauts Fourneaux keep the Métallurgie's energy tube, gear and copper balls. */
-const DRESS_OF: Record<string, string> = { hautsfourneaux: 'metallurgie' };
 /** Turn (radians) to face +Z, for static Meshy models that came out facing another way. The Bourdon's bow, its gun in it, is
  * -x: it flew stern first, its gun away from its foes. */
 const STATIC_YAW: Record<string, number> = { bourdon: Math.PI / 2, dirigeable: -Math.PI / 2 };
@@ -2458,7 +2444,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
-              const dress = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${DRESS_OF[type] ?? type}-dress.glb`)).scene;
+              const dress = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-dress.glb`)).scene;
               mergePlain(dress);
               // a tube of fluid's halo lights the building's own picture (fluidtube.ts)
               const skin = (gltf.scene.getObjectsByProperty('isMesh', true) as Mesh[]).find((o) => (o.material as Material).name === 'meshy');
@@ -3761,13 +3747,11 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
-      const tube = type === 'metallurgie' || type === 'hautsfourneaux';
-      o.material = tube ? tubeGlow : teamGlow[ti];
-      veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
+      o.material = teamGlow[ti];
+      veins.push([o, veinHalo[ti]]);
     }
-    const fluid = CYAN_FLUID.has(type) ? CYAN_SEAT : ti;
-    if (name === 'team_tuyau' && ti >= 0) o.material = fluidTube(fluid, veinTime, VEIN_PULSE);
-    if (name === 'team_tuyau_air' && ti >= 0) o.material = fluidHalo(fluid, (o.material as MeshStandardMaterial).map, veinTime, VEIN_PULSE);
+    if (name === 'team_tuyau' && ti >= 0) o.material = fluidTube(ti, veinTime, VEIN_PULSE);
+    if (name === 'team_tuyau_air' && ti >= 0) o.material = fluidHalo(ti, (o.material as MeshStandardMaterial).map, veinTime, VEIN_PULSE);
     if (name === 'tag') {
       const tags = graffiti();
       o.material = tagMaterial(tags[(seed * 7 + tagIndex++) % tags.length]);

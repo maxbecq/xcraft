@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 const fs = 'node:fs';
 
 // The game merges a dress's plain parts: positions packed to small numbers lost the tube its collars, and merged materials its halo (754).
-it.each(['caserne', 'forge', 'grenier', 'mine', 'tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie', 'conseil'])('%s: its tube of fluid ships with its two materials, its uv sets and plain positions', async (type) => {
+it.each(['caserne', 'forge', 'grenier', 'mine', 'metallurgie', 'hautsfourneaux', 'tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie', 'conseil'])('%s: its tube of fluid ships with its two materials, its uv sets and plain positions', async (type) => {
   const { readFileSync } = await import(/* @vite-ignore */ fs);
   const file = readFileSync(`public/models/${type}-dress.glb`);
   const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());

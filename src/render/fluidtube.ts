@@ -12,11 +12,6 @@ import { onPalette, TEAM_COLORS } from '../access';
  * the light; uv1: across and off from the axis; uv2: the building's own picture).
  */
 
-/** The lines that never took the player's colour: a cyan as light as the players' own, a purer one burnt white. */
-const CYAN = 0x2cc8d2;
-/** Its place after the seats of the players. */
-export const CYAN_SEAT = TEAM_COLORS.length;
-
 /** The loop's length in tiles: only the bubbles' roundness asks for it. */
 const LOOP = 11;
 /**
@@ -75,7 +70,7 @@ const halos = new Map<Texture | null, ShaderMaterial[]>();
 
 /** The tube's glass and its fluid, one material a seat, all of one program. */
 export function fluidTube(seat: number, time: { value: number }, pulse: Pulse): MeshStandardMaterial {
-  tubes[0] ??= [...TEAM_COLORS, CYAN].map((c) => {
+  tubes[0] ??= TEAM_COLORS.map((c) => {
     const m = new MeshStandardMaterial({ color: new Color(c).multiplyScalar(0.07), roughness: 0.22, metalness: 0, emissive: c });
     m.onBeforeCompile = (shader) => {
       shader.uniforms.veinTime = time;
@@ -106,7 +101,7 @@ export function fluidTube(seat: number, time: { value: number }, pulse: Pulse): 
 export function fluidHalo(seat: number, map: Texture | null, time: { value: number }, pulse: Pulse): ShaderMaterial {
   let set = halos.get(map);
   if (!set) {
-    set = [...TEAM_COLORS, CYAN].map((c) => new ShaderMaterial({
+    set = TEAM_COLORS.map((c) => new ShaderMaterial({
       name: 'team_tuyau_air',
       uniforms: { color: { value: new Color(c) }, map: { value: map }, veinTime: time },
       vertexShader: `uniform float veinTime;
