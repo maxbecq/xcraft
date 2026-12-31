@@ -23,7 +23,7 @@ describe('éditeur : numéros des départs', () => {
   });
 
   it('un échange de départs entre deux joueurs garde les numéros des points', () => {
-    const f = fromGameFile(MAPS.carrefour ?? MAPS.origine, undefined, 4);
+    const f = fromGameFile(MAPS['carrefour-remastered'], undefined, 4);
     const before = startNumbers(f);
     const points = f.players.map((p, i) => [before[i], p.start.join(',')]);
     [f.players[0].start, f.players[2].start] = [f.players[2].start, f.players[0].start];

@@ -8,15 +8,15 @@ Chaque carte est un fichier JSON de ce dossier. Pour ajouter une carte, déposez
 
 La carte par défaut est `origine-remastered` (`DEFAULT_MAP` dans `src/maps.ts`).
 
-Les quatre premières cartes, `origine`, `carrefour`, `l-anneau` et `le-col`, ne se jouent plus : le jeu et l'éditeur ne montrent que leurs versions remastered (`RETIRED` dans `src/maps.ts`), et un lien ou un choix gardé qui nomme l'une d'elles ouvre sa version remastered. Leurs fichiers restent pour les replays enregistrés dessus ; `origine` est aussi la carte des replays d'avant les fichiers de carte. Ne les modifiez pas et ne les supprimez pas, sinon ces replays ne rejouent plus pareil (un test les fige tuile par tuile).
+Les quatre premières cartes, `origine`, `carrefour`, `l-anneau` et `le-col`, ont été retirées du jeu : un lien, un choix gardé ou un replay qui nomme l'une d'elles joue sa version remastered (`RETIRED` dans `src/maps.ts`). Un tel replay peut ne plus suivre la partie enregistrée ; le jeu le dit avant de le lancer.
 
 ## Le fichier
 
 ```json
 {
   "format": 3,
-  "id": "le-col",
-  "name": "Le Col",
+  "id": "ma-carte",
+  "name": "Ma carte",
   "description": "Une phrase affichée sous les miniatures.",
   "size": 96,
   "players": [2],

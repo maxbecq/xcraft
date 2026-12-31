@@ -4,21 +4,22 @@ import { createMatch } from './setup';
 import type { Entity } from './world';
 
 /**
- * On L'Anneau the AI's workers stood for good on a field's corner, out of its reach (twenty Dieux esprits from minute
- * 16, eleven Z drones from minute 18): below the cliff of the field's plateau, or on a tile whose diagonal step into
- * the field the terrain forbids. Each one, sent from where they stood, must start mining within a few seconds.
+ * On the first L'Anneau (since taken out, backlog 744) the AI's workers stood for good on a field's corner, out of its
+ * reach (twenty Dieux esprits from minute 16, eleven Z drones from minute 18): below the cliff of the field's plateau, or
+ * on a tile whose diagonal step into the field the terrain forbids. Each one, sent from such a place on Thermes, the
+ * map that has them all, must start mining within a few seconds.
  */
 describe('a worker sent to a field it cannot step into from where it stands', () => {
-  // Worker tile, field tile, and the point where they were found standing (in tiles).
+  // Worker tile, field tile, and the point it stands at, hard by the field (in tiles).
   const cases: [string, number, number, number, number][] = [
-    ['below the cliff, at its corner', 44.001, 6.999, 43, 7],
-    ['on the plateau, diagonal to it', 43.001, 16.001, 42, 15],
-    ['below the cliff, under it', 52.999, 79.999, 53, 80],
-    ['below the cliff, at its other corner', 51.999, 89.001, 52, 88],
+    ['below the cliff, at its corner', 61.001, 28.999, 60, 29],
+    ['on the cliff above it, at its corner', 28.001, 81.999, 27, 82],
+    ['below the cliff, under it', 61.5, 32.001, 61, 31],
+    ['below the cliff, at another corner', 83.001, 50.999, 82, 51],
   ];
   for (const [what, x, y, fx, fy] of cases) {
     it(`${what}: mines it, never standing still on its way`, () => {
-      const w = createMatch(['dieux', 'z'], undefined, 'l-anneau');
+      const w = createMatch(['dieux', 'z'], undefined, 'thermes');
       const field = [...w.entities.values()].find((e) => e.type === 'minerai' && e.tx === fx && e.ty === fy)!;
       const esprit = w.spawn('esprit', 0, Math.round(x * FP), Math.round(y * FP));
       // At a cliff's corner the field is not one step away: neither side shared with it can be walked (the detour this tests).

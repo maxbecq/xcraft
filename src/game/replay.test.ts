@@ -4,7 +4,7 @@ import { DEFAULT_MAP, MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { analysisMore, autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
 
-const good = { v: 1, map: 'origine', factions: ['humains', 'z'], teams: [0, 1], biome: 'glace', handicap: [100, 100], ticks: [[3, [{ player: 0, kind: 'stop', ids: [1] }]], [9, [{ player: 1, kind: 'stop', ids: [2] }]]] };
+const good = { v: 1, map: 'origine-remastered', factions: ['humains', 'z'], teams: [0, 1], biome: 'glace', handicap: [100, 100], ticks: [[3, [{ player: 0, kind: 'stop', ids: [1] }]], [9, [{ player: 1, kind: 'stop', ids: [2] }]]] };
 const text = (r: object) => JSON.stringify(r);
 const refused = (r: object | string) => typeof parseReplay(typeof r === 'string' ? r : text(r)) === 'string';
 
@@ -64,9 +64,9 @@ describe('replays read from storage or a file', () => {
 
   it('refuses more sides than the map it plays on has starts', () => {
     const four = { factions: ['humains', 'z', 'dieux', 'isdaris'], teams: [0, 1, 2, 3], handicap: [100, 100, 100, 100] };
-    expect(refused({ ...good, ...four, map: 'le-col' })).toBe(true);
-    expect(refused({ ...good, ...four, map: 'origine' })).toBe(false);
-    expect(refused({ ...good, factions: ['humains', 'z', 'z'], teams: [0, 1, 1], handicap: [100, 100, 100], map: 'l-anneau' })).toBe(true);
+    expect(refused({ ...good, ...four, map: 'le-col-remastered' })).toBe(true);
+    expect(refused({ ...good, ...four, map: 'origine-remastered' })).toBe(false);
+    expect(refused({ ...good, factions: ['humains', 'z', 'z'], teams: [0, 1, 1], handicap: [100, 100, 100], map: 'l-anneau-remastered' })).toBe(true);
     expect(refused({ ...good, ...four, map: 'nulle-part' })).toBe(false); // played on the original map, which has four
   });
 

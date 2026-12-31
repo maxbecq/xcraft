@@ -49,11 +49,11 @@ describe('569: what stands in the fog is found on the spot, never before', () =>
 
   /** A spot on a plateau, a tree on the low ground against it, which does not see up there. */
   const foot = (taken: boolean) => {
-    const w = createMatch(['dieux', 'humains'], undefined, 'origine');
+    const w = createMatch(['dieux', 'humains'], undefined, 'origine-remastered');
     look(w);
     const g = w.grid;
     let at: [number, number] | undefined;
-    for (let ty = 10; ty < w.map.height - 10 && !at; ty++)
+    for (let ty = 32; ty < w.map.height - 10 && !at; ty++) // past the two tiles no way leaves, under the main base
       for (let tx = 10; tx < w.map.width - 10 && !at; tx++) if (w.canPlace('protecteur', tx, ty) && g.stands(tx - 1, ty + 1) && g.level(tx - 1, ty + 1) < g.level(tx, ty)) at = [tx, ty];
     const [tx, ty] = at!;
     if (taken) w.spawn('grenier', 1, tx * FP, ty * FP);

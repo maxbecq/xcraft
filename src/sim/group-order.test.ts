@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFS, type BuildingDef } from '../data';
 import { type Dir, type GameMap, rotateFootprint } from '../map';
 import { FP, ticks, tileOf } from './fixed';
+import type { MapFile } from '../maps';
+import crowdMap from './group-order.map.json';
 import { createMatch } from './setup';
 import { type Entity, type Order, World } from './world';
 
@@ -196,6 +198,9 @@ describe('a body pushed against the corner its way grazes', () => {
   });
 });
 
+/** The first Carrefour's ground, taken out of the game (backlog 744): the counts below are measured on it. */
+const CROWD = crowdMap as unknown as MapFile;
+
 describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
   // The QA's probe set them in rings round the map's middle and round a headquarters. Some stood where no way leads
   // out on foot (a unit flown in, or made by a flying Caserne, can get there): the plateau with no ramp at 31-41 and the
@@ -203,7 +208,7 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
   // mineral fields. The same on 0.9.199. Its click, (70, 70), is the corner of four tiles: one on the plateau opposite,
   // shut too, the others on low ground.
   const ring = (where: 'mid' | 'hq') => {
-    const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'z'], undefined, CROWD);
     const g = w.grid;
     const W = g.width;
     const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
@@ -324,7 +329,7 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
     // when every replan counted progress afresh, Codex review 3 of QA M1).
     const n = 111;
     const ends = [0, 1].map((q) => {
-      const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+      const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, CROWD);
       const g = w.grid;
       const hqs = [...w.entities.values()].filter((e) => e.def.kind === 'building' && e.type === 'conseil');
       const home = hqs.find((e) => e.owner === 0)!;

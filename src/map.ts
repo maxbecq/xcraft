@@ -1,4 +1,4 @@
-import { FIRST_MAP, buildMap, mapFile } from './maps';
+import { DEFAULT_MAP, buildMap, mapFile } from './maps';
 
 export type Dir = 'N' | 'E' | 'S' | 'W';
 
@@ -202,9 +202,9 @@ export function turnDir<D extends RampDir>(d: D, q: number, mirror = false): D {
   return RAMP_DIRS.find((r) => RAMP_STEP[r][0] === dx && RAMP_STEP[r][1] === dy) as D;
 }
 
-/** The original map (src/maps/origine.json) for `players` players; `chasms`: as on the city planet. */
-export function createMap(players = 2, chasms = false): GameMap {
-  return buildMap(mapFile(FIRST_MAP), players, chasms ? 'ville' : '');
+/** The default map for `players` players. */
+export function createMap(players = 2): GameMap {
+  return buildMap(mapFile(DEFAULT_MAP), players);
 }
 
 /** A tile turned `q` quarter turns clockwise around the centre of a square map `size` tiles wide. */

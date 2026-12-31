@@ -87,7 +87,7 @@ describe('IA : remarques d’Adrien du 21/12', () => {
 
   it('442 : les Balistes plasma partent avec les renforts quand la vague dehors les escorte', () => {
     // Late (supply 191), the wave out, three soldiers at home: before, the five Balistes stayed home for good.
-    const w = createMatch(['isdaris', 'humains'], undefined, 'origine');
+    const w = createMatch(['isdaris', 'humains'], undefined, 'origine-remastered');
     const ai = new AI(w, 0, undefined, 'hard');
     const wave = (ai as unknown as { wave: Set<number> }).wave;
     const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
@@ -149,7 +149,7 @@ describe('IA : remarques d’Adrien du 21/12', () => {
 
   it.skipIf(SLOW_OFF)('444 : les Casernes humaines ne restent pas vides plus de 30 s pendant l’épargne pour la base suivante', () => {
     // Carrefour, Humains against Dieux, hard: from 5:40 to 7:30 the Casernes stood idle with up to 1 100 minerals.
-    const w = createMatch(['humains', 'dieux'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'dieux'], undefined, 'carrefour-remastered');
     const ais = [new AI(w, 0, undefined, 'hard'), new AI(w, 1, undefined, 'hard')];
     let since = -1;
     let worst = 0;
@@ -165,7 +165,7 @@ describe('IA : remarques d’Adrien du 21/12', () => {
 
   it.skipIf(SLOW_OFF)('445 : l’IA Isdaris ne monte pas plus de cinq Portails', () => {
     // Origine, Isdaris against Dieux, hard: seven Portails by the 20th minute before.
-    const w = createMatch(['isdaris', 'dieux'], undefined, 'origine');
+    const w = createMatch(['isdaris', 'dieux'], undefined, 'origine-remastered');
     const ais = [new AI(w, 0, undefined, 'hard'), new AI(w, 1, undefined, 'hard')];
     let most = 0;
     while (w.winner === null && w.tick < ticks(18 * 60)) {

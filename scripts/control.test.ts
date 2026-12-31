@@ -7,7 +7,7 @@ import { createMatch } from '../src/sim/setup';
 // A light check that a faction's AI really plays, after a new mechanic: not balance. A score of games against each
 // other faction (7 start delays each), and for each game: who won and when, what the faction made, the god levels it
 // bought, the abilities it cast, and the enemy buildings it brought down (it attacks).
-// Run: CONTROL=dieux npx vitest run scripts/control.test.ts   (CONTROL_MAP=le-col; CONTROL_OUT=file for the report)
+// Run: CONTROL=dieux npx vitest run scripts/control.test.ts   (CONTROL_MAP=le-col-remastered; CONTROL_OUT=file for the report)
 it.skipIf(!process.env.CONTROL)('control', () => {
   const me = process.env.CONTROL as Faction;
   const foes = (['humains', 'isdaris', 'z', 'dieux'] as Faction[]).filter((f) => f !== me);

@@ -15,7 +15,7 @@ const light = (c: Color) => {
 };
 
 it('the minimap shows the Volcan, the asteroids and the night city in the ground’s own dark colour', () => {
-  for (const [id, biome] of [['le-col', 'volcan'], ['asteroides', 'asteroides'], ['ville-nuit', 'villenuit']]) {
+  for (const [id, biome] of [['le-col-remastered', 'volcan'], ['asteroides', 'asteroides'], ['ville-nuit', 'villenuit']]) {
     const map = mapOf(id, biome);
     setBiome(BIOMES[biome]);
     const ground = (f: typeof minimapColor) => {
@@ -29,7 +29,7 @@ it('the minimap shows the Volcan, the asteroids and the night city in the ground
 
 it('every other planet keeps its minimap, and its picture in the menu, as they were', () => {
   for (const b of Object.values(BIOMES)) {
-    const map = mapOf('le-col', b.id);
+    const map = mapOf('le-col-remastered', b.id);
     setBiome(b);
     const same = (f: typeof minimapColor) => {
       for (let y = 0; y < map.height; y += 5) for (let x = 0; x < map.width; x += 5) if (!f(map, x, y).equals(tileColor(map, x, y))) return false;

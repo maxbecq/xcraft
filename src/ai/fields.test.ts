@@ -8,7 +8,7 @@ import { AI } from './ai';
 type Inside = { wayLength(sx: number, sy: number, fx: number, fy: number): number; closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean): Entity | undefined };
 
 it('a road\'s length kept by the AI is the one a new search gives, before and after the grid changes', () => {
-  const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+  const w = createMatch(['humains', 'z'], undefined, 'carrefour-remastered');
   const ai = new AI(w, 0) as unknown as Inside;
   const g = w.grid;
   const fresh = (sx: number, sy: number, fx: number, fy: number) => {
@@ -47,7 +47,7 @@ it('a road\'s length kept by the AI is the one a new search gives, before and af
 });
 
 it('the field picked for a worker is the same asked twice in a thought, and the one a plain scan of the fields gives', () => {
-  const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+  const w = createMatch(['humains', 'z'], undefined, 'carrefour-remastered');
   const ai = new AI(w, 0) as unknown as Inside;
   const bases = [...w.entities.values()].filter((e) => e.owner === 0 && e.def.kind === 'building');
   const workers = [...w.entities.values()].filter((e) => e.owner === 0 && (e.def as { worker?: boolean }).worker);
@@ -74,7 +74,7 @@ it('the field picked for a worker is the same asked twice in a thought, and the 
 });
 
 it('a thought searches no more roads to fields than it may, and a pick with no road known waits', () => {
-  const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+  const w = createMatch(['humains', 'z'], undefined, 'carrefour-remastered');
   const ai = new AI(w, 0) as unknown as { roadsLeft: number; short: boolean; closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean, counted: boolean): Entity | undefined };
   const bases = [...w.entities.values()].filter((e) => e.owner === 0 && e.def.kind === 'building');
   const s = [...w.entities.values()].find((e) => e.owner === 0 && (e.def as { worker?: boolean }).worker)!;

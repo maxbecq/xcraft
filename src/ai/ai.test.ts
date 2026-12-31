@@ -16,7 +16,7 @@ function play(world: World, ais: AI[], minutes: number): { winner: number | null
 
 describe('AI', () => {
   it('never orders a building where its workers cannot get (L\'Anneau: low ground at the foot of the main\'s cliff)', () => {
-    const w = createMatch(['humains', 'isdaris'], undefined, 'l-anneau');
+    const w = createMatch(['humains', 'isdaris'], undefined, 'l-anneau-remastered');
     w.players.forEach((p) => (p.handicap = 130));
     const ais = [new AI(w, 0, undefined, 'hard'), new AI(w, 1, undefined, 'hard')];
     let failed = 0;
@@ -29,7 +29,7 @@ describe('AI', () => {
 
   it('spreads its attacks in a four-player free-for-all: two opponents never pick the same first target', () => {
     // Carrefour: four corners, each at the same distance from its two neighbours.
-    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour-remastered');
     const ais = [0, 1, 2, 3].map((i) => new AI(w, i));
     const focus = teamFocus(w);
     while (focus.size < 4 && w.tick < ticks(15 * 60)) w.step(ais.flatMap((ai) => ai.think()));
@@ -40,7 +40,7 @@ describe('AI', () => {
 
   it('in a free-for-all, a second enemy known at the far corner does not hold back a wave strong enough for the first', () => {
     const goes = (both: boolean) => {
-      const w = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour');
+      const w = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour-remastered');
       const hqs = [0, 1, 2, 3].map((p) => [...w.entities.values()].find((e) => e.owner === p && e.type === FACTIONS.isdaris.hq)!);
       const ours = Array.from({ length: 12 }, (_, i) => w.spawn('archer', 0, hqs[0].x + (6 + (i % 4)) * FP, hqs[0].y + (6 + Math.floor(i / 4)) * FP));
       // Each enemy side's eight Archers, seen by a Voyageur of ours by them.
@@ -73,7 +73,7 @@ describe('AI', () => {
       for (const side of [0, 1]) {
         // On three maps, most games: one mirror game alone turned on a coin (normal against hard on Origine, the
         // stronger side lost at 16:24 once the AI read the enemy; it wins on the two other maps).
-        const wins = ['origine', 'carrefour', 'le-col'].filter((map) => {
+        const wins = ['origine-remastered', 'carrefour-remastered', 'le-col-remastered'].filter((map) => {
           const w = createMatch(undefined, undefined, map);
           w.players[side].handicap = DIFFICULTY[strong];
           w.players[1 - side].handicap = DIFFICULTY[weak];
@@ -361,7 +361,7 @@ describe('AI Z blind spots', () => {
   });
 
   it('gives a worker one build order a turn at most', () => {
-    for (const [factions, map] of [[['z', 'humains'], 'origine'], [['humains', 'isdaris'], 'le-col']] as const) {
+    for (const [factions, map] of [[['z', 'humains'], 'origine-remastered'], [['humains', 'isdaris'], 'le-col-remastered']] as const) {
       const w = createMatch([...factions], undefined, map);
       const ais = [new AI(w, 0), new AI(w, 1)];
       while (w.tick < ticks(10 * 60)) {

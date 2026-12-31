@@ -148,8 +148,8 @@ describe('a map from outside the game', () => {
       removeMap('import-ma-carte');
       expect(MAPS['import-ma-carte']).toBeUndefined();
       expect(store.size).toBe(0);
-      removeMap('origine'); // never one of the game's own
-      expect(MAPS.origine).toBeDefined();
+      removeMap('origine-remastered'); // never one of the game's own
+      expect(MAPS['origine-remastered']).toBeDefined();
     } finally {
       delete (globalThis as { localStorage?: unknown }).localStorage;
     }

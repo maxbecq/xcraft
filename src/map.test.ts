@@ -32,7 +32,7 @@ describe('createMap', () => {
         else expect(down.ramp).toBe(t.ramp);
       }
     }
-    expect(ramps).toBe(26 * RAMP_LENGTH);
+    expect(ramps).toBe(34 * RAMP_LENGTH);
     // Each step rises a fraction of a level: no tile is steeper than 1 / RAMP_LENGTH.
     const [nw, , , sw] = cornerLevels(map, 31, 14);
     expect(nw - cornerLevels(map, 31, 14)[1]).toBe(SUB / RAMP_LENGTH);

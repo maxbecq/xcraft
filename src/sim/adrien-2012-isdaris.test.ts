@@ -7,7 +7,7 @@ import type { Entity, World } from './world';
 
 // Adrien's mail of 20/12, the Isdaris rules (Discord the same day: the Porte temporelle rises in 20 s).
 const isd = () => {
-  const w = createMatch(['isdaris', 'humains'], undefined, 'origine');
+  const w = createMatch(['isdaris', 'humains'], undefined, 'origine-remastered');
   w.players[0].minerals = w.players[0].energy = 50000;
   return w;
 };
@@ -205,7 +205,7 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
   const setup = () => {
     const w = isd();
     w.players[0].upgrades.couloir = 1;
-    const [a, b] = [30, 60].map((x) => Object.assign(w.spawn('espion', 0, x * FP, 40 * FP), { mana: 120 * FP }));
+    const [a, b] = [30, 60].map((x) => Object.assign(w.spawn('espion', 0, x * FP, 47 * FP), { mana: 120 * FP }));
     return { w, a, b };
   };
   const open = (w: World, o: Entity, x: number, y: number) => {
@@ -220,7 +220,7 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
     expect(ABILITIES.couloir).toMatchObject({ mana: 100, range: 6, supply: 8 });
     const { w, a } = setup();
     const [m, e] = [w.players[0].minerals, w.players[0].energy];
-    const g = open(w, a, 33, 40);
+    const g = open(w, a, 33, 47);
     expect([w.players[0].minerals, w.players[0].energy]).toEqual([m - 100, e - 75]);
     const left = a.mana;
     expect(left).toBeLessThan(21 * FP);
@@ -239,12 +239,12 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
 
   it('gone when its Observateur is given an order or dies', () => {
     const { w, a, b } = setup();
-    const g = open(w, a, 33, 40);
+    const g = open(w, a, 33, 47);
     w.step([{ player: 0, kind: 'move', ids: [a.id], x: 20 * FP, y: 20 * FP }]);
     run(w, 1);
     expect(w.entities.has(g.id)).toBe(false);
     expect(w.folded.has(g.id)).toBe(true); // closes on itself (Adrien 23/12)
-    const h = open(w, b, 63, 40);
+    const h = open(w, b, 63, 47);
     b.hp = 0;
     run(w, 2);
     expect(w.entities.has(h.id)).toBe(false);
@@ -253,11 +253,11 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
 
   it('one hold of 8 for all the gates: in by one, out by another; no Orbe plasma; lost with the last gate', () => {
     const { w, a, b } = setup();
-    const ga = open(w, a, 33, 40);
-    const gb = open(w, b, 63, 40);
+    const ga = open(w, a, 33, 47);
+    const gb = open(w, b, 63, 47);
     run(w, ticks(20) + 2);
     expect([ga.buildLeft, gb.buildLeft]).toEqual([0, 0]);
-    const walkers = [0, 1, 2, 3].map((i) => w.spawn('creature', 0, 36 * FP, (38 + i) * FP));
+    const walkers = [0, 1, 2, 3].map((i) => w.spawn('creature', 0, 36 * FP, (45 + i) * FP));
     w.step([{ player: 0, kind: 'smart', ids: walkers.map((u) => u.id), x: ga.x, y: ga.y, target: ga.id }]);
     for (let i = 0; i < ticks(10) && walkers.some((u) => !u.inside); i++) w.step([]);
     expect(walkers.every((u) => u.inside === ga.id)).toBe(true);
@@ -269,7 +269,7 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
     expect(walkers.map((u) => !u.inside)).toEqual([true, false, false, false]);
     expect(walkers[0].x).toBeGreaterThan(55 * FP);
     expect([ga, gb].map((g) => w.garrison(g).length)).toEqual([3, 3]);
-    expect(w.boards(w.spawn('orbemob', 0, 36 * FP, 44 * FP), ga)).toBe(false);
+    expect(w.boards(w.spawn('orbemob', 0, 36 * FP, 51 * FP), ga)).toBe(false);
     w.step([{ player: 0, kind: 'unload', ids: [gb.id] }]);
     expect(walkers.every((u) => !u.inside && u.x > 55 * FP)).toBe(true);
     // In again, and both gates fall: the passengers with them.

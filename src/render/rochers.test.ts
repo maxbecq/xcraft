@@ -55,7 +55,7 @@ describe('the scenery’s big stones', () => {
   });
 
   it('are none on another planet than the map’s own, nor on a map without the list', () => {
-    for (const [def, biome] of [[MAPS['le-col'], 'desert'], [{ ...MAPS['le-col'], rocks: undefined }, 'volcan']] as const) {
+    for (const [def, biome] of [[MAPS['le-col-remastered'], 'desert'], [{ ...MAPS['le-col-remastered'], rocks: undefined }, 'volcan']] as const) {
       const w = createMatch(['humains', 'humains'], undefined, def, biome);
       expect(w.map.rocks).toBeUndefined();
       expect(bigStones(w.map, w, biome)).toEqual([]);

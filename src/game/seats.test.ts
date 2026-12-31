@@ -33,7 +33,7 @@ describe('from the menu to the end of the match', () => {
     return createMatch(
       seats.map((s) => s.faction),
       seats.map((s) => s.team),
-      'carrefour',
+      'carrefour-remastered',
     );
   };
   /** Takes every building of these players off the map, as if destroyed, and lets the match judge (it does every 20 ticks). */
@@ -171,6 +171,6 @@ describe('the seats a match plays', () => {
     expect(new Set([...w.entities.values()].filter((e) => e.owner >= 0).map((e) => e.owner))).toEqual(new Set([0, 1]));
     // On a map for six, the same: four opened, four players; past its starts, the extra seats go.
     expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0,normal.z.1'), MAPS['sanctuaire-six'])).toHaveLength(4);
-    expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0'), MAPS['le-col'])).toHaveLength(2);
+    expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0'), MAPS['le-col-remastered'])).toHaveLength(2);
   });
 });

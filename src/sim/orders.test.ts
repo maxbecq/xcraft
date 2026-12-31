@@ -370,7 +370,7 @@ describe('a mixed group sent far (QA B1)', () => {
     // 20 Z of four kinds before their Intelligence centrale on origine, three Shift moves, then one move across the
     // map. The far order given at these ticks left two Hexapodes pushing each other for good before the fix.
     for (const delay of [0, 21, 47]) {
-      const w = createMatch(['z', 'humains'], [0, 1], 'origine');
+      const w = createMatch(['z', 'humains'], [0, 1], 'origine-remastered');
       for (const e of [...w.entities.values()]) if (e.owner === 1) w.remove(e);
       const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.z.hq)!;
       const kinds = ['drone', 'quadripode', 'hexapode', 'coleoptere'];

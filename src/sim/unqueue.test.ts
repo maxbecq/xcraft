@@ -75,13 +75,13 @@ describe('the queue limit', () => {
 });
 
 describe('unqueue turned with the map', () => {
-  it('leaves the same game from the four corners of carrefour', () => {
+  it('leaves the same game from the four corners of carrefour-remastered', () => {
     const turn = (W: number, x: number, y: number, q: number): [number, number] => {
       for (let k = 0; k < q; k++) [x, y] = [W - y, x];
       return [x, y];
     };
     const runs = [0, 1, 2, 3].map((q) => {
-      const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+      const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour-remastered');
       const S = w.map.width * FP;
       const hq0 = [...w.entities.values()].find((e) => e.type === 'conseil' && e.owner === 0)!;
       const [hx, hy] = turn(S, hq0.x, hq0.y, q);

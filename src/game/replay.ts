@@ -1,7 +1,7 @@
 /** Replays: a game kept as the commands the simulation took, saved, opened from a file and played back. */
 import { keepDa } from '../da';
 import { type Faction, FACTIONS } from '../data';
-import { FIRST_MAP, mapFile, MAPS, type MapFile } from '../maps';
+import { DEFAULT_MAP, mapFile, MAPS, type MapFile, RETIRED } from '../maps';
 import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
 import { commandOk } from '../net';
@@ -21,7 +21,7 @@ export interface Replay {
   /** An imported map, carried whole so the replay plays anywhere (checked again on reading, as any outside map), but
    * for its picture: a replay never shows it, and it weighs more than the rest of the map. */
   carte?: MapFile;
-  /** A map this version does not have, replaced by the original one (said to the viewer: the game may differ). */
+  /** A map this version does not have, replaced by another one (said to the viewer: the game may differ). */
   lostMap?: string;
   factions: Faction[];
   /** Each player's team; missing in replays from before teams (everyone alone). */
@@ -99,11 +99,12 @@ export function parseReplay(text: string): Replay | string {
   }
   if (!r.carte && r.map !== undefined && (typeof r.map !== 'string' || !Object.hasOwn(MAPS, r.map))) {
     r.lostMap = String(r.map).replace(/[^\w.-]/g, '').slice(0, 60); // shown on screen: letters only, never markup
-    delete r.map;
+    if (Object.hasOwn(RETIRED, r.lostMap)) r.map = RETIRED[r.lostMap];
+    else delete r.map;
   }
-  // Every side needs a start on the map it plays on (the original one for a map this version lacks); a map from
+  // Every side needs a start on the map it plays on (another one for a map this version lacks); a map from
   // outside, at a players count it offers (the counts it was checked at).
-  if (n > Math.max(...(r.carte ?? MAPS[r.map ?? FIRST_MAP]).players)) return `${bad} (plus de camps que la carte n’a de places).`;
+  if (n > Math.max(...(r.carte ?? MAPS[r.map ?? DEFAULT_MAP]).players)) return `${bad} (plus de camps que la carte n’a de places).`;
   // A Bac à sable game is one side alone, or two, on any map (Codex, 2026-11-26: refused for an imported one).
   if (r.carte && n > 1 && !r.sandbox && !r.carte.players.includes(n)) return `${bad} (la carte jointe ne se joue pas à ${n}).`;
   if (r.version !== undefined && (typeof r.version !== 'string' || !/^[\w.-]{1,24}$/.test(r.version))) delete r.version;
@@ -275,18 +276,14 @@ export const REPLAY_RULES = 70;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
-/** L'Anneau's « marche » base's wells before the rules 59, which moved them a tile off its headquarters. */
-const OLD_WELLS: [number, number][] = [[51, 13], [51, 8]];
-
 /** The map a replay plays on, its ground as it was then: no big stones before they stopped anyone, nor the notches cut for
  * them, and no parapets shut to buildings before the rules 60. (One of the rules 59 plays on the big stones of today, moved
  * since on the six maps named there: versionNote warns.) */
 export function replayMap(r: Replay): MapFile {
-  const def = r.carte ?? mapFile(r.map ?? FIRST_MAP);
+  const def = r.carte ?? mapFile(r.map);
   if ((r.rules ?? 1) >= PARAPETS_SINCE) return def;
   if ((r.rules ?? 1) >= ROCKS_SINCE) return { ...def, unbuilt: undefined };
-  const bases = !r.carte && def.id === 'l-anneau' ? def.bases.map((b) => (b.wells.some(([x, y]) => x === 52 && y === 12) ? { ...b, wells: OLD_WELLS } : b)) : def.bases;
-  return { ...def, bases, rocks: undefined, rocks4: undefined, unbuilt: undefined };
+  return { ...def, rocks: undefined, rocks4: undefined, unbuilt: undefined };
 }
 
 /** This build's version, written into the replays it saves. */

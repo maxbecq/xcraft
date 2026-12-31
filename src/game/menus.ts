@@ -1,7 +1,7 @@
 /** The title screen's menus: home, options, match setup, joining a friend, the friends' lobby; a match starts by loading its URL. */
 import { DA, daAsked, keepDa, setDa } from '../da';
 import type { Faction } from '../data';
-import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, playedMap, receiveMap, removeMap } from '../maps';
+import { addMap, DEFAULT_MAP, isImported, MAPS, MAX_IMPORTED, type MapFile, mapFile, ownImports, playedMap, receiveMap, removeMap, RETIRED } from '../maps';
 import { MAP_MAX_CHARS, mapPrint, parseMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
 import { mapCards, seatsOf, wireMaps } from '../mappicker';
@@ -51,7 +51,7 @@ interface Setup {
 }
 const CONTROLS: Record<string, string> = { none: 'Fermé', you: 'Vous', easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 
-function readSetup(): Setup {
+export function readSetup(): Setup {
   const fallback: Setup = {
     sides: [
       { faction: myFaction, control: 'you', team: 0 },
@@ -72,7 +72,7 @@ function readSetup(): Setup {
       // Older saves had two seats and no teams.
       const old = s.sides;
       s.sides = fallback.sides.map((_, i) => ({ ...fallback.sides[i], ...old[i], team: old[i]?.team ?? i }));
-      s.map = Object.hasOwn(MAPS, s.map) ? playedMap(s.map).id : fallback.map;
+      s.map = Object.hasOwn(MAPS, s.map) || Object.hasOwn(RETIRED, s.map) ? playedMap(s.map).id : fallback.map;
       return s;
     }
   } catch {

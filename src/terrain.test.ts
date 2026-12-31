@@ -57,7 +57,7 @@ describe('walls of different heights meeting at a corner', () => {
     const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
     vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
     setBiome(BIOMES[biome]);
-    const map = buildMap(MAPS['l-anneau'], 2, biome);
+    const map = buildMap(MAPS['l-anneau-remastered'], 2, biome);
     const g = (buildTerrain(map).children[1] as Mesh).geometry;
     const p = g.getAttribute('position');
     const at = (k: number) => [p.getX(k), p.getY(k), p.getZ(k)];
@@ -335,7 +335,7 @@ describe('the ground under Thor\'s blow (backlog 474)', () => {
     const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
     const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
     vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
-    for (const [id, biome, blows] of [['origine', 'desert', [[24, 24]]], ['les-ponts', 'violet', [[76, 9], [54, 50]]]] as const) {
+    for (const [id, biome, blows] of [['origine-remastered', 'desert', [[24, 24]]], ['les-ponts', 'violet', [[76, 9], [54, 50]]]] as const) {
       setBiome(BIOMES[biome]);
       const all = buildTerrain(buildMap(MAPS[id], 2, biome)).children as Mesh[];
       const [ground, walls] = all;
@@ -410,7 +410,7 @@ function wpTop(p: { count: number; getY: (k: number) => number }): number {
 it("the desert's stony flats lie along the cliffs and on the heights, its ripples out in the open", async () => {
   const { buildMap, MAPS } = await import('./maps');
   setBiome(BIOMES.desert);
-  const map = buildMap(MAPS.origine, 2, 'desert');
+  const map = buildMap(MAPS['origine-remastered'], 2, 'desert');
   const { ripples, stones, flank } = desertZones(map);
   const w = map.width + 1;
   const at = (x: number, z: number) => map.level[Math.min(map.height - 1, Math.max(0, z)) * map.width + Math.min(map.width - 1, Math.max(0, x))];

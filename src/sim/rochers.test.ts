@@ -71,7 +71,7 @@ describe('the scenery’s big stones stop what walks', () => {
   });
 
   it('one under an enemy wall the fog hides is still no ground to build on', () => {
-    const w = createMatch(['humains', 'isdaris'], undefined, 'le-col', 'volcan');
+    const w = createMatch(['humains', 'isdaris'], undefined, 'le-col-remastered', 'volcan');
     const { map, grid, vision } = w;
     const W = map.width;
     const dark = (i: number) => vision[0].tiles[i] === 0 && !grid.blocked[i];
@@ -84,12 +84,12 @@ describe('the scenery’s big stones stop what walks', () => {
   });
 
   it('a replay from before them plays on the ground as it was', () => {
-    const r: Replay = { v: 1, version: GAME_VERSION, rules: 57, map: 'le-col', factions: ['humains', 'z'], biome: 'volcan', handicap: [100, 100], ticks: [] };
+    const r: Replay = { v: 1, version: GAME_VERSION, rules: 57, map: 'le-col-remastered', factions: ['humains', 'z'], biome: 'volcan', handicap: [100, 100], ticks: [] };
     expect(buildMap(replayMap(r), 2, 'volcan').rocks).toBeUndefined();
     expect(replayMap({ ...r, rules: undefined }).rocks).toBeUndefined();
     expect(buildMap(replayMap({ ...r, rules: REPLAY_RULES }), 2, 'volcan').rocks).toBeDefined();
-    expect(replayMap({ ...r, rules: 57, map: undefined, carte: MAPS['le-col'] }).rocks).toBeUndefined();
-    expect(MAPS['le-col'].rocks).toBeDefined(); // the page's own maps as they were
+    expect(replayMap({ ...r, rules: 57, map: undefined, carte: MAPS['le-col-remastered'] }).rocks).toBeUndefined();
+    expect(MAPS['le-col-remastered'].rocks).toBeDefined(); // the page's own maps as they were
     // The Thermes' parapets, built on until the rules 60.
     const parapets = (rules: number) => buildMap(replayMap({ ...r, rules, map: 'thermes' }), 2, 'bains');
     for (const rules of [57, 59]) expect(parapets(rules).unbuilt, `rules ${rules}`).toBeUndefined();
@@ -97,7 +97,7 @@ describe('the scenery’s big stones stop what walks', () => {
     expect(parapets(60).unbuilt).toBeDefined();
   });
 
-  it('nor on their notches, nor on L’Anneau’s wells moved with them; another planet has no notch either', () => {
+  it('nor on their notches; another planet has no notch either', () => {
     const old = (map: string): Replay => ({ v: 1, version: '0.9.301', rules: 58, map, factions: ['humains', 'z'], biome: MAPS[map].biome, handicap: [100, 100], ticks: [] });
     for (const m of maps) {
       const n = Math.max(...m.players);
@@ -110,11 +110,7 @@ describe('the scenery’s big stones stop what walks', () => {
       const other = buildMap(m, n, m.biome === 'desert' ? 'lune' : 'desert');
       expect(other.level, m.id).toEqual(flat.level);
     }
-    expect(maps.filter((m) => m.terrain.some((s) => 'notch' in s && s.notch))).toHaveLength(9); // the art direction trial's two maps among them (backlog 726)
-    // The first extractor of a game recorded on 0.9.301.
-    const well = (r: Replay) => [...createMatch(r.factions, undefined, replayMap(r), r.biome).entities.values()].some((e) => e.type === 'puits' && e.tx === 51 && e.ty === 13);
-    expect(well(old('l-anneau'))).toBe(true);
-    expect(well({ ...old('l-anneau'), rules: REPLAY_RULES })).toBe(false);
+    expect(maps.filter((m) => m.terrain.some((s) => 'notch' in s && s.notch))).toHaveLength(7); // the art direction trial's two maps among them (backlog 726)
   });
 
   it('a body keeps off a cliff’s foot under a big stone as under a bare one', () => {

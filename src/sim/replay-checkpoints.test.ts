@@ -73,13 +73,13 @@ describe('replays checked every 30 s of play', () => {
       const all: Faction[] = ['humains', 'isdaris', 'z', 'dieux'];
       return [`on ${map}`, [all[i % 4], all[(i + 3) % 4]], undefined, map, 240];
     }),
-    ['Dieux against Dieux', ['dieux', 'dieux'], undefined, 'origine', 300],
+    ['Dieux against Dieux', ['dieux', 'dieux'], undefined, 'origine-remastered', 300],
     // Taken over from sim/replay.test.ts (backlog 174): a mirror of another faction, and a duel past 5 minutes.
-    ['Isdaris against Isdaris', ['isdaris', 'isdaris'], undefined, 'origine', 360],
-    ['three players, two against one, Dieux among them', ['dieux', 'z', 'humains'], [0, 1, 0], 'carrefour', 360],
-    ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 360],
+    ['Isdaris against Isdaris', ['isdaris', 'isdaris'], undefined, 'origine-remastered', 360],
+    ['three players, two against one, Dieux among them', ['dieux', 'z', 'humains'], [0, 1, 0], 'carrefour-remastered', 360],
+    ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour-remastered', 360],
     // Taken over from game/replay.test.ts (backlog 174): every order of an 8-minute free-for-all passes a replay's check.
-    ['four players, each for themselves', ['humains', 'z', 'dieux', 'isdaris'], [0, 1, 2, 3], 'origine', 480],
+    ['four players, each for themselves', ['humains', 'z', 'dieux', 'isdaris'], [0, 1, 2, 3], 'origine-remastered', 480],
   ];
   for (const [name, factions, teams, map, seconds] of cases)
     // The 6-minute Isdaris mirror and the 8-minute free-for-all: at night only (nightly.yml), the push CI keeps the shorter ones.
@@ -93,8 +93,8 @@ describe('replays checked every 30 s of play', () => {
 describe('determinism', () => {
   it('the same match played twice in one run gives the same state at every checkpoint (no state left over between matches)', () => {
     const factions: Faction[] = ['dieux', 'z', 'isdaris', 'humains'];
-    const a = play(factions, [0, 0, 1, 1], 'carrefour', 240);
-    const b = play(factions, [0, 0, 1, 1], 'carrefour', 240);
+    const a = play(factions, [0, 0, 1, 1], 'carrefour-remastered', 240);
+    const b = play(factions, [0, 0, 1, 1], 'carrefour-remastered', 240);
     expect(b.record).toEqual(a.record);
     expect(parting(a.marks, b.marks)).toBeNull();
   }, 120_000);
@@ -103,9 +103,9 @@ describe('determinism', () => {
     // Each tick's orders, grouped by player, the players taken last to first (each player's own orders kept in order).
     const byPlayerReversed = (cmds: Command[]) => [...new Set(cmds.map((c) => c.player))].reverse().flatMap((p) => cmds.filter((c) => c.player === p));
     const factions: Faction[] = ['humains', 'z'];
-    const live = play(factions, undefined, 'origine', 300, 20);
+    const live = play(factions, undefined, 'origine-remastered', 300, 20);
     const mixed = live.record.filter(([, c]) => new Set(c.map((x) => x.player)).size > 1).length;
     expect(mixed).toBeGreaterThan(0); // ticks with both players' orders exist
-    expect(parting(live.marks, replay(factions, undefined, 'origine', live, byPlayerReversed))).toBeNull();
+    expect(parting(live.marks, replay(factions, undefined, 'origine-remastered', live, byPlayerReversed))).toBeNull();
   }, 120_000);
 });

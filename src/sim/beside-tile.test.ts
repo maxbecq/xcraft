@@ -5,7 +5,7 @@ import { createMatch } from './setup';
 /** A unit out of a building beside it: the same tile, turned, for the same building turned with the map (Origine, turned half round). */
 describe('besideTile', () => {
   it('rend la case tournée pour le bâtiment tourné, même à égalité de distance', () => {
-    const w = createMatch(['dieux', 'z'], undefined, 'origine');
+    const w = createMatch(['dieux', 'z'], undefined, 'origine-remastered');
     const S = w.map.width * FP;
     const n = w.map.width - 1;
     // The Assimilateur of mirror-game.test (tick 11806): its two tiles nearest the map's middle at the same distance.

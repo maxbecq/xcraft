@@ -139,15 +139,12 @@ export const CORNERS = [0, 2, 1, 3];
 
 const FILES = import.meta.glob<MapFile>('/src/maps/*.json', { eager: true, import: 'default' });
 
-/** The original map: a replay from before the map files, or whose map is lost, plays on it. */
-export const FIRST_MAP = 'origine';
 /** The map when none is picked (the user, 26/12: « Origine remastered devient la carte par défaut »). */
 export const DEFAULT_MAP = 'origine-remastered';
-/** The first four maps, replaced by their remastered twins (the user, 26/12: « Seules les versions remastered subsistent »):
- * never offered nor played any more, their files kept for the replays recorded on them. */
-const RETIRED: Record<string, string> = { origine: DEFAULT_MAP, carrefour: 'carrefour-remastered', 'l-anneau': 'l-anneau-remastered', 'le-col': 'le-col-remastered' };
+/** The first four maps, taken out of the game (backlog 744): an old link, choice, save or replay naming one gets its remastered twin. */
+export const RETIRED: Record<string, string> = { origine: DEFAULT_MAP, carrefour: 'carrefour-remastered', 'l-anneau': 'l-anneau-remastered', 'le-col': 'le-col-remastered' };
 
-/** Every valid map, by id, the retired ones too: the default map first, then by name. offeredMaps for those to show. */
+/** Every valid map, by id: the default map first, then by name. offeredMaps for those to show. */
 export const MAPS: Record<string, MapFile> = Object.fromEntries(
   Object.values(FILES)
     .filter((m) => {
@@ -158,8 +155,8 @@ export const MAPS: Record<string, MapFile> = Object.fromEntries(
     .sort((a, b) => (a.id === DEFAULT_MAP ? -1 : b.id === DEFAULT_MAP ? 1 : a.name.localeCompare(b.name, 'fr')))
     .map((m) => [m.id, m]),
 );
-/** The maps a player may pick: all but the retired ones, and the art direction trial's own maps without its key (da.ts). */
-export const offeredMaps = (): MapFile[] => Object.values(MAPS).filter((m) => !Object.hasOwn(RETIRED, m.id) && (DA || !DA_MAPS.includes(m.id)));
+/** The maps a player may pick: all but the art direction trial's own maps without its key (da.ts). */
+export const offeredMaps = (): MapFile[] => Object.values(MAPS).filter((m) => DA || !DA_MAPS.includes(m.id));
 
 /** Where an imported map is kept in this browser: one entry per map, its checked JSON. */
 const STORE = 'xcraft.carte:';

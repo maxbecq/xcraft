@@ -15,7 +15,7 @@ function mineOut(w: World, spots: [number, number][]): void {
 describe('AI, bases mined out (backlog 136)', () => {
   it('sends its workers to the fields left elsewhere on the map rather than leaving them idle, every faction', () => {
     const camps: Faction[] = ['z', 'dieux', 'isdaris', 'humains'];
-    const w = createMatch(camps, undefined, 'carrefour');
+    const w = createMatch(camps, undefined, 'carrefour-remastered');
     const hqs = [...w.entities.values()].filter((e) => e.def.kind === 'building' && e.owner >= 0);
     mineOut(w, hqs.map((h) => [h.tx, h.ty]));
     const ais = camps.map((_, p) => new AI(w, p));
@@ -29,7 +29,7 @@ describe('AI, bases mined out (backlog 136)', () => {
   }, 60_000);
 
   it('sends a few soldiers to guard the workers mining far from every base', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'humains'], undefined, 'carrefour-remastered');
     const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.humains.hq)!;
     mineOut(w, [[home.tx, home.ty]]);
     const ai = new AI(w, 0);
@@ -44,7 +44,7 @@ describe('AI, bases mined out (backlog 136)', () => {
   }, 60_000);
 
   it('expands to a site outside its own list once every listed site is mined out', () => {
-    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour-remastered');
     const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.humains.hq)!;
     mineOut(w, [[home.tx, home.ty], ...expansions(w, 0)]);
     const ai = new AI(w, 0);

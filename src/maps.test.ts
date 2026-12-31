@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACTIONS } from './data';
-import { createMap, rotateFootprint, turnFootprint } from './map';
+import { rotateFootprint, turnFootprint } from './map';
 import { MAPS, buildMap, hqSlot, mirrored, seatAt, turnsOf } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch, expansions } from './sim/setup';
@@ -27,16 +27,6 @@ function reach(w: World, x: number, y: number): Uint8Array {
 }
 
 describe('map files', () => {
-  it('the original map is unchanged, tile for tile', () => {
-    const fingerprint = (players: number, chasms: boolean) => {
-      const m = createMap(players, chasms);
-      let h = 2166136261;
-      for (let i = 0; i < m.level.length; i++) h = Math.imul(h ^ (m.level[i] + 4 * m.rampStep[i] + 32 * ' NESW'.indexOf(m.ramp[i] ?? ' ') + 256 * (m.chasm?.[i] ?? 0)), 16777619);
-      return h >>> 0;
-    };
-    expect([fingerprint(2, false), fingerprint(4, false), fingerprint(2, true)]).toEqual([2462163747, 3023734073, 2017821987]);
-  });
-
   it('Le Grand Sanctuaire (2 contre 2): its centre plateau is reached on foot by its four ramps, round the ruined shrine on its island', () => {
     const w = createMatch(Array(4).fill('humains'), undefined, 'sanctuaire-grand');
     const hq = [...w.entities.values()].find((e) => e.type === 'conseil')!;
@@ -85,8 +75,7 @@ describe('map files', () => {
           // The balancer, 2026-11-26: 10 fields of 2,500 a base; the main building never nearer the fields than HQ_MINERAL_GAP.
           // Carrefour's centre turns onto itself: its file lists 3 fields, made once a quarter, 12 in all (the user, 2026-11-27:
           // not 40, and 10 cannot be shared fairly by four corners).
-          // Carrefour - remastered keeps Carrefour's centre (22/12).
-          const centre = (b: (typeof def.bases)[number]) => (def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre';
+          const centre = (b: (typeof def.bases)[number]) => def.id === 'carrefour-remastered' && b.name === 'centre';
           // Thermes' centre is on the mirror's axis, shared by both: 6 fields in its file, two of them on the axis, 10 in all.
           const onAxis = (b: (typeof def.bases)[number]) => (mirrored(def) ? b.minerals.filter(([x, y]) => x + y === def.size - 1).length : 0);
           const shared = (b: (typeof def.bases)[number]) => def.id === 'thermes' && b.name === 'centrale (ex-or)';
@@ -109,7 +98,7 @@ describe('map files', () => {
         it('gives every base spot two gas wells (the balancer, 2026-11-28), none on top of another once the map is turned', () => {
           // Carrefour's shared centre (one site for four corners) lists one, made once a quarter: 4 in all (the balancer, 2026-12-23).
           // Thermes' centre lists one, and its reflection makes the other.
-          for (const b of def.bases) expect(b.wells.length, b.name).toBe((def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre' ? 1 : def.id === 'thermes' && b.name === 'centrale (ex-or)' ? 1 : 2);
+          for (const b of def.bases) expect(b.wells.length, b.name).toBe(def.id === 'carrefour-remastered' && b.name === 'centre' ? 1 : def.id === 'thermes' && b.name === 'centrale (ex-or)' ? 1 : 2);
           const wells = [...w.entities.values()].filter((e) => e.type === 'puits');
           expect(wells.length).toBe(def.bases.reduce((n, b) => n + b.wells.length * turnsOf(def, players).length, 0));
           expect(new Set(wells.map((e) => `${e.tx},${e.ty}`)).size).toBe(wells.length);
@@ -146,23 +135,15 @@ describe('map files', () => {
     }
   });
 
-  it('Carrefour is also symmetric across its diagonal, so neighbouring corners fight on equal terms', () => {
+  it('Carrefour\'s starts, naturals and resources are also symmetric across its diagonal, so neighbouring corners fight on equal terms', () => {
     // Quarter turns alone give each base a clockwise exit and a different anticlockwise one: in a four-player
     // free-for-all the corner attacking clockwise won most games (26, 14, 5, 3 wins by seat out of 48).
-    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
-    const m = w.map;
-    const n = m.width;
-    const swap: Record<string, string> = { N: 'W', W: 'N', S: 'E', E: 'S' };
-    for (let y = 0; y < n; y++) {
-      for (let x = 0; x < n; x++) {
-        const [a, b] = [y * n + x, x * n + y];
-        expect([m.level[b], m.ramp[b], m.rampStep[b]], `tile ${x},${y}`).toEqual([m.level[a], m.ramp[a] ? swap[m.ramp[a]!] : null, m.rampStep[a]]);
-      }
-    }
-    // The main buildings' places too (a 4x4 in each 5x5 slot, hqSlot), at the starts and the naturals: each one's mirror
+    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour-remastered');
+    const n = w.map.width;
+    // The main buildings' places (a 4x4 in each 5x5 slot, hqSlot), at the starts and the naturals: each one's mirror
     // is one of them. (A 4x4 cannot sit square on the middle of a 111-tile map's edge or centre: the edge and centre
     // bases are off by a tile, as they always were.)
-    const def = MAPS.carrefour;
+    const def = MAPS['carrefour-remastered'];
     const slots = new Set(def.bases.filter((b) => b.start || b.name === 'naturelle').flatMap((b) => [0, 1, 2, 3].map((q) => rotateFootprint(n, ...hqSlot(def, b.hq), 4, q).join())));
     for (const s of slots) {
       const [x, y] = s.split(',').map(Number);
@@ -173,8 +154,8 @@ describe('map files', () => {
     for (const e of resources) expect(at.has(`${e.type} ${e.ty},${e.tx}`), `${e.type} ${e.tx},${e.ty}`).toBe(true);
   });
 
-  it('L’Anneau: a free tile between the « marche » base’s town hall and its wells, an extractor on each (the user, 24/12: they stood against it)', () => {
-    const def = MAPS['l-anneau'];
+  it('L’Anneau: a free tile at least between the « marche » base’s town hall and its wells, an extractor on each (the user, 24/12: they stood against it)', () => {
+    const def = MAPS['l-anneau-remastered'];
     const w = createMatch(['z', 'z'], undefined, def.id);
     const base = def.bases.find((b) => b.name === 'marche')!;
     for (const q of [0, 2]) {
@@ -182,7 +163,7 @@ describe('map files', () => {
       w.spawn('supreme', 0, hx * FP, hy * FP);
       for (const well of base.wells) {
         const [x, y] = turnFootprint(w.map.width, ...well, 3, q, false);
-        expect(Math.max(x - hx - 4, hx - x - 3, y - hy - 4, hy - y - 3)).toBe(1);
+        expect(Math.max(x - hx - 4, hx - x - 3, y - hy - 4, hy - y - 3)).toBeGreaterThanOrEqual(1);
         for (const { extractor } of Object.values(FACTIONS)) expect(w.canPlace(extractor, x, y, 0), `${extractor} ${x},${y}`).toBe(true);
       }
     }

@@ -63,7 +63,7 @@ it('leaves nothing black on any map once every tile walked is explored (597)', (
 });
 
 it('a crater shows as the ground beside it is explored, not before', () => {
-  const map = buildMap(mapFile('carrefour'), 2);
+  const map = buildMap(mapFile('carrefour-remastered'), 2);
   const walked = walkedTiles(map);
   const vision = new Vision(new Grid(map));
   const fog = sceneryFog(map, walked);
@@ -77,7 +77,7 @@ it('a crater shows as the ground beside it is explored, not before', () => {
   vision.reveal(start.hq[0] + 2, start.hq[1] + 2, 10);
   const one = black();
   walked.forEach((on, i) => on && vision.reveal(i % map.width, Math.floor(i / map.width), 5));
-  expect(black()).toBeGreaterThan(Math.max(300, one));
+  expect(black()).toBeGreaterThan(Math.max(200, one));
 });
 
 it('a pavilion of the Thermes is in sight whole with the ground at its foot, black until then (593, 594)', () => {

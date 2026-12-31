@@ -5,12 +5,12 @@ import type { Faction, UnitDef } from '../src/data';
 import { ticks } from '../src/sim/fixed';
 import { createMatch } from '../src/sim/setup';
 // Long four-AI games (backlog 136): idle workers once the bases run dry, minerals banked after minute 20, outcome.
-// MINAGE_MAPS=origine,carrefour, MINAGE_MINUTES=45, MINAGE_N=2 (rotations of the seats), MINAGE_TEAMS=0,1,0,1 (teams).
+// MINAGE_MAPS=origine-remastered,carrefour-remastered, MINAGE_MINUTES=45, MINAGE_N=2 (rotations of the seats), MINAGE_TEAMS=0,1,0,1 (teams).
 // Run: MINAGE=1 MINAGE_OUT=report.json npx vitest run scripts/minage.test.ts --silent=false
 it.skipIf(!process.env.MINAGE)('minage', async () => {
   // MINAGE_AI: another copy of the AI (a path from this file, e.g. ../src/ai/ai_base.ts copied from git), the one before a change.
   const Ai: typeof AI = process.env.MINAGE_AI ? ((await import(/* @vite-ignore */ process.env.MINAGE_AI)).AI as typeof AI) : AI;
-  const maps = (process.env.MINAGE_MAPS ?? 'origine,carrefour').split(',');
+  const maps = (process.env.MINAGE_MAPS ?? 'origine-remastered,carrefour-remastered').split(',');
   const minutes = Number(process.env.MINAGE_MINUTES ?? 45);
   const n = Number(process.env.MINAGE_N ?? 2);
   const all: Faction[] = ['z', 'dieux', 'isdaris', 'humains'];

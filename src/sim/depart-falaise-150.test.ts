@@ -8,7 +8,7 @@ import { createMatch } from './setup';
  */
 describe('a walker set on a tile edge by a cliff sets out at once (point 150)', () => {
   for (const [id, sx, sy, gx, gy] of [
-    ['origine', 40960, 42496, 41856, 42112],
+    ['origine-remastered', 40960, 42496, 41856, 42112],
     ['les-ponts', 21888, 40960, 22272, 41983],
   ] as const) {
     it.each(['serf', 'scarabee'])(`${id} (${sx},${sy}) to (${gx},${gy}), a %s`, (type) => {

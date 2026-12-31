@@ -113,7 +113,7 @@ describe('a goal out of every body\'s reach by a cliff (backlog 144)', () => {
   });
 
   it('on Origine, a Serf by the dead end at (91, 70) is not sent round the map', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     const u = w.spawn('serf', 0, 95232, 71168);
     w.step([{ player: 0, kind: 'move', ids: [u.id], x: 93820, y: 71768 }]);
     let t = 0;

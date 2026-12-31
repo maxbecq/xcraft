@@ -18,15 +18,15 @@ import { type Command, World } from '../src/sim/world';
 // saved game or a measures file).
 // Run: EMPREINTE=1 npx vitest run scripts/empreinte.test.ts --silent=false
 const GAMES: [Faction[], string][] = [
-  [['humains', 'z'], 'origine'],
-  [['isdaris', 'dieux'], 'le-col'],
-  [['z', 'isdaris'], 'l-anneau'],
+  [['humains', 'z'], 'origine-remastered'],
+  [['isdaris', 'dieux'], 'le-col-remastered'],
+  [['z', 'isdaris'], 'l-anneau-remastered'],
   [['dieux', 'humains'], 'les-ponts'],
-  [['isdaris', 'humains'], 'carrefour'],
-  [['z', 'dieux'], 'origine'],
+  [['isdaris', 'humains'], 'carrefour-remastered'],
+  [['z', 'dieux'], 'origine-remastered'],
   // Four sides: more idle workers at once, bases lost and fields far from every base (the AI's field picks, backlog 152).
-  [['humains', 'isdaris', 'z', 'dieux'], 'carrefour'],
-  [['dieux', 'z', 'isdaris', 'humains'], 'origine'],
+  [['humains', 'isdaris', 'z', 'dieux'], 'carrefour-remastered'],
+  [['dieux', 'z', 'isdaris', 'humains'], 'origine-remastered'],
 ];
 const LIMIT = ticks(25 * 60);
 
@@ -113,7 +113,7 @@ it.skipIf(!process.env.EMPREINTE)('empreintes', () => {
   const file = process.env.EMPREINTE_REPLAY;
   if (file && existsSync(file)) {
     const r = JSON.parse(readFileSync(file, 'utf8'));
-    const world = createMatch(r.factions, r.teams, r.map ?? 'origine', r.biome);
+    const world = createMatch(r.factions, r.teams, r.map ?? 'origine-remastered', r.biome);
     r.handicap.forEach((h: number, i: number) => (world.players[i].handicap = h));
     const byTick = new Map<number, Command[]>(r.ticks);
     play('replay', world, (w) => byTick.get(w.tick) ?? []);

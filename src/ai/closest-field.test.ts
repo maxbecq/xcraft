@@ -51,7 +51,7 @@ const play = (camps: Faction[], map: string, until: number) => {
 
 describe('AI, field for a worker (review 01/12)', () => {
   it('picks the same field as before, with and without a finished base', () => {
-    const { w, ais } = play(['humains', 'isdaris', 'z', 'dieux'], 'carrefour', 6000);
+    const { w, ais } = play(['humains', 'isdaris', 'z', 'dieux'], 'carrefour-remastered', 6000);
     let checked = 0;
     for (const ai of ais) {
       const p = ai as unknown as Private;
@@ -71,7 +71,7 @@ describe('AI, field for a worker (review 01/12)', () => {
   });
 
   it.skipIf(SLOW_OFF)('costs a few path searches, not hundreds, for an AI with no finished base (Origine, tick 16991)', () => {
-    const { w, ais } = play(['z', 'dieux', 'humains', 'isdaris'], 'origine', 16990);
+    const { w, ais } = play(['z', 'dieux', 'humains', 'isdaris'], 'origine-remastered', 16990);
     const g = Grid.prototype as unknown as { findPath: (...a: number[]) => number[] };
     const find = g.findPath;
     let searches = 0;

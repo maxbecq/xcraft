@@ -230,7 +230,7 @@ describe('analyse de partie', () => {
   it('lit un ancien replay sans fin enregistrée jusqu’à la victoire, jouée après le dernier ordre', () => {
     // Orders written out (Codex, 2026-11-27: an AI's last order and its win a tick apart left nothing to play past it):
     // a Serf sent off, then the Humains give up; the win comes at the next judgement, some ticks on.
-    const live = createMatch(['z', 'humains'], undefined, 'origine'); // a replay without a map plays there
+    const live = createMatch(['z', 'humains'], undefined, 'origine-remastered'); // a replay without a map plays there
     const serf = [...live.entities.values()].find((e) => e.owner === 1 && e.type === 'serf')!;
     const record: [number, Command[]][] = [
       [3, [{ player: 1, kind: 'move', ids: [serf.id], x: serf.x + 4 * FP, y: serf.y }]],
@@ -253,7 +253,7 @@ describe('analyse de partie', () => {
 
   it.skipIf(SLOW_OFF)('lit un replay de l’IA jouant jusqu’à la victoire', () => {
     // The Z AI against an idle side, ordering to the end: the replay finds the same win on the same tick.
-    const live = createMatch(['z', 'humains'], undefined, 'origine'); // a replay without a map plays there
+    const live = createMatch(['z', 'humains'], undefined, 'origine-remastered'); // a replay without a map plays there
     const ai = new AI(live, 0);
     const record: [number, Command[]][] = [];
     while (live.tick < 20 * 60 * TICK_RATE && live.winner === null) {
@@ -270,7 +270,7 @@ describe('analyse de partie', () => {
 
   it.skipIf(SLOW_OFF)('rejoue un replay et trouve la même chose que pendant la partie', () => {
     const factions = ['z', 'isdaris'] as const;
-    const live = createMatch([...factions], undefined, 'origine');
+    const live = createMatch([...factions], undefined, 'origine-remastered');
     const ais = [new AI(live, 0), new AI(live, 1)];
     const a = new Analyzer(live);
     const record: [number, Command[]][] = [];

@@ -12,8 +12,8 @@ import { createMatch } from './setup';
 describe('a group attack-moving at a headquarters', () => {
   // 115b : Légionnaire bloqué sur une face du QG (11 sur 12 le frappaient sur ville-nuit). Réglé par e45b83bb (01/12,
   // 0.9.206 : marche vers un bâtiment planifiée au tour du tick, région sans issue cherchée une fois) ; réactivé le 11/12.
-  it('gets there whole and every one strikes it, on ville-nuit and l-anneau', () => {
-    for (const id of ['ville-nuit', 'l-anneau']) {
+  it('gets there whole and every one strikes it, on ville-nuit and l-anneau-remastered', () => {
+    for (const id of ['ville-nuit', 'l-anneau-remastered']) {
       const w = createMatch(['humains', 'humains'], undefined, id);
       const hq = [...w.entities.values()].filter((e) => e.type === 'conseil');
       const [mine, theirs] = [hq.find((e) => e.owner === 0)!, hq.find((e) => e.owner === 1)!];

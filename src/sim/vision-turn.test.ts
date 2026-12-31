@@ -13,7 +13,7 @@ import { createMatch } from './setup';
  */
 describe('sight turned with the map', () => {
   it('reveals the same tiles from the four corners of Carrefour, on and off tile edges', () => {
-    const N = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour').map.width;
+    const N = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour-remastered').map.width;
     const S = N * FP;
     const turn = (x: number, y: number, q: number): [number, number] => {
       for (let k = 0; k < q; k++) [x, y] = [S - y, x];
@@ -23,7 +23,7 @@ describe('sight turned with the map', () => {
     const offsets: [number, number][] = [];
     for (const dx of [-6, -3.5, 0, 0.5, 2, 4.25]) for (const dy of [-5, -2.5, 0, 1.5, 3]) offsets.push([dx, dy]);
     const seen = [0, 1, 2, 3].map((owner) => {
-      const w = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour');
+      const w = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour-remastered');
       const q = CORNERS[owner];
       for (const e of [...w.entities.values()]) if (e.owner >= 0) w.entities.delete(e.id);
       // The natural's spot from the first corner, turned to this owner's.
@@ -56,7 +56,7 @@ describe('sight turned with the map', () => {
     for (const s of seen.slice(1)) expect(s).toEqual(seen[0]);
     // Not empty everywhere (Codex, 2026-11-27): a Créature on the natural's middle sees its middle tiles, and from
     // somewhere about it a Dragon sees a higher tile the cliffs hide from the Créature.
-    const w = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour');
+    const w = createMatch(['isdaris', 'isdaris', 'isdaris', 'isdaris'], undefined, 'carrefour-remastered');
     const [nx, ny] = expansion(w, 0);
     const [lo, hi] = [(size - 1) >> 1, size >> 1];
     const middle = seen[0][offsets.findIndex(([dx, dy]) => dx === 0 && dy === 0)];

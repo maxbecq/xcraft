@@ -11,7 +11,7 @@ import { AI } from './ai';
 
 /** A match with the players' starting units gone (their buildings stay), the AI for player 0. */
 function arena(factions: [Faction, Faction]): { w: World; ai: AI; at: (type: string, owner: number, dx: number, dy: number) => Entity } {
-  const w = createMatch(factions, undefined, { ...MAPS.origine, rocks: undefined }); // no big stone in the scenes
+  const w = createMatch(factions, undefined, { ...MAPS['origine-remastered'], rocks: undefined }); // no big stone in the scenes
   for (const e of [...w.entities.values()]) if (e.owner >= 0 && e.def.kind === 'unit') w.entities.delete(e.id);
   for (const p of w.players) [p.minerals, p.energy] = [0, 0];
   const [cx, cy] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];

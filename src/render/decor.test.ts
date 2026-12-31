@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../maps';
-import { CLIFF_FOOT, heightAt, tileAt } from '../map';
+import { CLIFF_FOOT, heightAt, setLip, tileAt } from '../map';
 import { createMatch } from '../sim/setup';
 import { landed } from '../terrain';
 import { BIOMES } from './biome';
@@ -17,7 +17,7 @@ describe('scattered scenery', () => {
   });
 
   it('adds the Mars pieces on the desert only, never on a base, a field or a ramp', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     const add = { open: [['hoodoos', 0.004], ['pillars', 0.004], ['fossil', 0.0015], ['yardang', 0.002]] as [string, number][], border: [['mesa', 0.05], ['yardang', 0.04]] as [string, number][] };
     const desert = (new Decor(w.map, w, undefined, false, undefined, false, [], add) as unknown as { placed: { type: string; tx: number; ty: number }[] }).placed;
     const plain = (new Decor(w.map, w) as unknown as { placed: { type: string }[] }).placed;
@@ -34,15 +34,16 @@ describe('scattered scenery', () => {
     const { BIOMES } = await import('./biome');
     const { bigStones } = await import('../../tools/maps/gros-rochers');
     expect(BIOMES.desert.decorSkip).toContain('yardang');
-    for (const id of ['origine', 'origine-remastered', 'quatre-contre-quatre', 'trois-contre-trois']) {
+    for (const id of ['origine-remastered', 'quatre-contre-quatre', 'trois-contre-trois']) {
       const w = createMatch(['humains', 'humains'], undefined, id);
       expect(bigStones(w.map, w, 'desert').some((s) => s.type === 'yardang'), id).toBe(false);
     }
   });
 
   it('sets one heap of boulders a part of the desert, in the stead of round stones, on level ground', async () => {
+    setLip(null); // the levels alone, not the worn lip an earlier test's planet draws at the cliffs' tops
     const { BIOMES } = await import('./biome');
-    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     w.map.rocks = new Uint8Array(w.map.width * w.map.height).fill(1); // big stones wherever the scenery sets them (which stay: rochers.test.ts)
     w.map.stones = undefined; // the map's own hold heaps too
     type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
@@ -79,7 +80,7 @@ describe('scattered scenery', () => {
 describe('the ice planet\'s rocks', () => {
   it('are all angular, and the blocks fallen from the cliffs lie on the low ground at their feet', async () => {
     const { BIOMES } = await import('./biome');
-    const w = createMatch(['humains', 'humains'], undefined, 'l-anneau');
+    const w = createMatch(['humains', 'humains'], undefined, 'l-anneau-remastered');
     type P = { type: string; tx: number; ty: number };
     const at = (fallen: number, rocks?: 'glace') => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, rocks, fallen }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(0), at(0.35)];
@@ -140,7 +141,7 @@ describe('the planets\' own plants', () => {
     type P = { type: string; tx: number; ty: number };
     for (const [biome, own] of [['volcan', /^vol_/], ['desert', /^des_/], ['violet', /^vio_/]] as const) {
       setBiome(BIOMES[biome]);
-      const w = createMatch(['humains', 'humains'], undefined, 'le-col');
+      const w = createMatch(['humains', 'humains'], undefined, 'le-col-remastered');
       const at = (flora?: string) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES[biome].decorAdd, flora }) as unknown as { placed: P[] }).placed;
       const [before, after] = [at(), at(BIOMES[biome].decorAdd?.flora)];
       const plants = after.filter((p) => own.test(p.type));
@@ -192,7 +193,7 @@ describe('the lip of a bottomless chasm', () => {
 // Backlog point 400 (study 391): the scenery placed as on StarCraft II's maps.
 describe('scenery placed as on StarCraft II', () => {
   it('keeps the starts clear, lines the edges and is the same on each part of the map', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'le-col');
+    const w = createMatch(['humains', 'humains'], undefined, 'le-col-remastered');
     const m = w.map;
     const placed = (new Decor(m, w) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed
       .map((p) => ({ type: p.type, x: p.matrix.elements[12], z: p.matrix.elements[14] }))

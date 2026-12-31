@@ -10,7 +10,7 @@ import type { Command } from '../sim/world';
 import { parseReplay, type Replay } from './replay';
 
 /** Le Col, imported under another name: a playable map from outside the game. */
-const imported = (): MapFile => checkMap({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'col-perso', name: 'Mon col' }) as MapFile;
+const imported = (): MapFile => checkMap({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'col-perso', name: 'Mon col' }) as MapFile;
 
 /** Two AIs play `seconds` on the map; the orders they gave, by tick, as a replay keeps them, and the world's hash at the end. */
 function play(def: MapFile, seconds: number): { ticks: [number, Command[]][]; hash: number } {
@@ -72,7 +72,7 @@ describe('an imported map in a replay', () => {
     const def = imported();
     const base = { v: 1, factions: ['humains', 'z'], teams: [0, 1], biome: 'volcan', handicap: [100, 100], ticks: [] };
     expect(parseReplay(JSON.stringify({ ...base, map: def.id, carte: { ...def, size: 5000 } }))).toMatch(/carte jointe : « size »/);
-    expect(parseReplay(JSON.stringify({ ...base, map: 'origine', carte: def }))).toMatch(/carte jointe/);
+    expect(parseReplay(JSON.stringify({ ...base, map: 'origine-remastered', carte: def }))).toMatch(/carte jointe/);
     expect(parseReplay(JSON.stringify({ ...base, map: def.id, carte: { ...def, name: '<b>' } }))).toMatch(/carte jointe/);
     expect(MAPS[def.id]).toBeUndefined();
   });
@@ -147,7 +147,7 @@ describe('a friend\'s imported map with the id of one of the guest\'s own', () =
 
   it('keeps an id of 32 letters readable once prefixed, and once suffixed too', () =>
     withStorage(() => {
-      const long = checkMap({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'a'.repeat(32) }) as MapFile;
+      const long = checkMap({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'a'.repeat(32) }) as MapFile;
       expect(long.id).toBe('import-' + 'a'.repeat(32));
       expect(checkMap({ ...long, id: 'a'.repeat(33) })).toMatch(/id/);
       addMap(long, true);
@@ -253,9 +253,9 @@ describe('a map the browser refuses to keep', () => {
 describe('format 3 : la vignette dans le fichier', () => {
   const base = { v: 1, factions: ['humains', 'z'], teams: [0, 1], biome: 'desert', handicap: [100, 100], ticks: [] };
   it('un ancien replay sur une carte du jeu se relit : il la nomme, sans la porter', () => {
-    const r = parseReplay(JSON.stringify({ ...base, map: 'le-col' }));
+    const r = parseReplay(JSON.stringify({ ...base, map: 'le-col-remastered' }));
     if (typeof r === 'string') throw new Error(r);
-    expect([r.carte, r.lostMap, r.map]).toEqual([undefined, undefined, 'le-col']);
+    expect([r.carte, r.lostMap, r.map]).toEqual([undefined, undefined, 'le-col-remastered']);
   });
   it('un ancien replay sur une carte importée est refusé : sa carte est au format 1', () => {
     const old = { ...JSON.parse(JSON.stringify(imported())), format: 1 };
@@ -263,7 +263,7 @@ describe('format 3 : la vignette dans le fichier', () => {
     expect(parseReplay(JSON.stringify({ ...base, map: old.id, carte: old }))).toMatch(/carte jointe : Carte à l'ancien format \(1\)/);
   });
   it('un fichier à l\'ancien format est refusé à l\'import, en le disant ; un fichier sans vignette aussi', () => {
-    const old = { ...JSON.parse(JSON.stringify(MAPS['le-col'])), format: 1 };
+    const old = { ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), format: 1 };
     delete old.thumb;
     expect(parseMap(JSON.stringify(old))).toMatch(/ancien format \(1\), que le jeu ne lit plus\.$/);
     expect(parseMap(JSON.stringify({ ...old, format: 3 }))).toMatch(/« thumb »/);
@@ -277,8 +277,8 @@ describe('format 3 : la vignette dans le fichier', () => {
       return `data:image/png;base64,${btoa(`\x89PNG\r\n\x1a\n${be(13)}IHDR${be(w)}${be(h)}\x08\x06\x00\x00\x00abcd`)}`;
     };
     expect(pngSize(png(192, 192))).toEqual([192, 192]);
-    expect(pngSize(MAPS['le-col'].thumb)).toEqual([192, 192]);
-    const def = { ...JSON.parse(JSON.stringify(MAPS['le-col'])) };
+    expect(pngSize(MAPS['le-col-remastered'].thumb)).toEqual([192, 192]);
+    const def = { ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])) };
     expect(typeof parseMap(JSON.stringify({ ...def, thumb: png(512, 512) }))).toBe('object');
     expect(parseMap(JSON.stringify({ ...def, thumb: png(100_000, 100_000) }))).toMatch(/« thumb ».*512/);
     expect(parseMap(JSON.stringify({ ...def, thumb: png(192, 513) }))).toMatch(/« thumb ».*512/);
@@ -286,12 +286,12 @@ describe('format 3 : la vignette dans le fichier', () => {
   });
   it('une carte importée à l\'ancien format est effacée du navigateur au chargement ; une autre carte refusée y reste, une d\'un format futur aussi', async () => {
     const store = new Map<string, string>([
-      ['xcraft.carte:import-vieille', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-vieille', format: 1 })],
-      ['xcraft.carte:import-future', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-future', format: 4 })],
-      ['xcraft.carte:import-abimee', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-abimee', size: 9999 })],
-      ['xcraft.carte:import-bonne', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-bonne' })],
+      ['xcraft.carte:import-vieille', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'import-vieille', format: 1 })],
+      ['xcraft.carte:import-future', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'import-future', format: 4 })],
+      ['xcraft.carte:import-abimee', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'import-abimee', size: 9999 })],
+      ['xcraft.carte:import-bonne', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'import-bonne' })],
       ['xcraft.amis', JSON.stringify(['import-ami'])],
-      ['xcraft.ami:import-ami', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-ami', format: 1 })],
+      ['xcraft.ami:import-ami', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col-remastered'])), id: 'import-ami', format: 1 })],
       ['autre', 'x'],
     ]);
     const ls = { get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null, getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
@@ -339,7 +339,7 @@ describe('a map file sent to a friend', () => {
   it('is refused when its checked copy, written again, would not read back', () => {
     const def = JSON.parse(JSON.stringify(imported()));
     // Numbers that grow when written again (1e-6 → 0.000001): small as sent, too big once kept.
-    def.terrain = Array.from({ length: 35 }, () => ({ shape: 'polygon', points: Array.from({ length: 256 }, () => [1e-6, 1e-6]), level: 1 }));
+    def.terrain = Array.from({ length: 30 }, () => ({ shape: 'polygon', points: Array.from({ length: 256 }, () => [1e-6, 1e-6]), level: 1 }));
     const text = JSON.stringify(def).replace(/0\.000001/g, '1e-6');
     expect(text.length).toBeLessThan(MAP_MAX_CHARS);
     expect(JSON.stringify(checkMap(JSON.parse(text))).length).toBeGreaterThan(MAP_MAX_CHARS);

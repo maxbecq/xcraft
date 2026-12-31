@@ -13,7 +13,7 @@ import { type Entity, World } from './world';
 describe('cliffs', () => {
   const KEEP = Math.trunc((FP * 45) / 100);
   const BAND = Math.round(CLIFF_FOOT * FP);
-  /** Four low tiles in a row, each with a higher plateau north of it and open ground south. */
+  /** Four low tiles in a row, each with a higher plateau north of it (none cut at its corner, where there is no band) and open ground south. */
   const foot = (w: ReturnType<typeof createMatch>): [number, number] => {
     const g = w.grid;
     for (let ty = 2; ty < w.map.height - 3; ty++) {
@@ -21,7 +21,7 @@ describe('cliffs', () => {
         let ok = true;
         for (let i = 0; i < 4 && ok; i++) {
           const l = g.flatLevel(tx + i, ty);
-          ok = l >= 0 && g.open(tx + i, ty) && g.open(tx + i, ty + 1) && g.flatLevel(tx + i, ty + 1) === l && g.level(tx + i, ty - 1) > l && !g.canStep(tx + i, ty, tx + i, ty - 1, true);
+          ok = l >= 0 && g.open(tx + i, ty) && g.open(tx + i, ty + 1) && g.flatLevel(tx + i, ty + 1) === l && g.level(tx + i, ty - 1) > l && cutCorner(w.map, tx + i, ty - 1) < 0 && !g.canStep(tx + i, ty, tx + i, ty - 1, true);
         }
         if (ok) return [tx, ty];
       }
@@ -31,7 +31,7 @@ describe('cliffs', () => {
   const big = Object.keys(DEFS).find((k) => DEFS[k].kind === 'unit' && (DEFS[k] as UnitDef).radius >= 0.6 && !(DEFS[k] as UnitDef).flying && (DEFS[k] as UnitDef).faction === 'humains')!;
 
   const run = () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     const [tx, ty] = foot(w);
     const edge = ty * FP;
     const a = w.spawn(big, 0, tx * FP + FP / 2, edge + FP - 30);
@@ -71,7 +71,7 @@ describe('cliffs', () => {
   });
 
   it('Le Col: the widest god walks out of its base, down the ramp from the plateau, to the far side of the map', () => {
-    const w = createMatch(['dieux', 'humains'], undefined, 'le-col');
+    const w = createMatch(['dieux', 'humains'], undefined, 'le-col-remastered');
     const god = w.spawn('gaia', 0, 14 * FP, 22 * FP);
     const [gx, gy] = [70 * FP, 52 * FP];
     w.step([{ player: 0, kind: 'move', ids: [god.id], x: gx, y: gy }]);
@@ -84,7 +84,7 @@ describe('cliffs', () => {
 
   it('a foot facing a side no unit crosses (a cliff\'s top, a chasm): the body keeps off the foot, not the middle', () => {
     let seen = 0;
-    for (const map of ['origine', 'carrefour']) {
+    for (const map of ['origine-remastered', 'carrefour-remastered']) {
       const w = createMatch(['humains', 'humains'], undefined, map);
       const { feet, sides } = masks(w);
       for (let ty = 0; ty < w.map.height; ty++) {
@@ -104,7 +104,7 @@ describe('cliffs', () => {
   });
 
   it('beside a diagonal cliff\'s cut corner, drawn as low ground with no band, no foot', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     const { feet } = masks(w);
     const W = w.map.width;
     let seen = 0;
@@ -124,7 +124,7 @@ describe('cliffs', () => {
   });
 
   it('a move ordered onto a tile between two feet ends beside it, without replanning for good', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'le-col');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     const { narrow } = masks(w);
     const g = w.grid;
     let goal: [number, number] | null = null;
@@ -300,7 +300,7 @@ describe('cliffs', () => {
     });
 
     it('Origine, Le Col, Les Ponts: a move onto the edges and corners of a tile by a cliff, from the tile beside it, ends', () => {
-      for (const id of ['origine', 'le-col', 'les-ponts']) {
+      for (const id of ['origine-remastered', 'le-col-remastered', 'les-ponts']) {
         const w0 = createMatch(['humains', 'humains'], undefined, id);
         const g0 = w0.grid;
         const { steps, narrow } = g0 as unknown as { steps: Uint8Array; narrow(x: number, y: number): boolean };
@@ -331,7 +331,7 @@ describe('cliffs', () => {
 
   // Codex, 2026-11-26: a Char Pégase landed on a tile between two cliff feet, which no unit walks into.
   it('a Char Pégase does not land on a tile between two cliff feet, and lands beside it', () => {
-    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine-remastered');
     const g = w.grid;
     const { narrow } = g as unknown as { narrow(x: number, y: number): boolean };
     let tile: [number, number] | null = null;
@@ -354,7 +354,7 @@ describe('cliffs', () => {
   // Assembling 0.9.173: an Orbe turned into a unit stands on its footprint's middle, a corner of four tiles; kept
   // off the cliffs as a point of the tile after it (floor), the game and its mirror moved it to different places.
   it('a point on a tile\'s edge or corner is kept off the cliffs the same way on the map turned round (Carrefour, four corners)', () => {
-    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour-remastered');
     const g = w.grid;
     const S = w.map.width * FP;
     const turn = ([x, y]: number[]) => [S - y, x]; // a quarter turn

@@ -22,7 +22,7 @@ describe.skipIf(SLOW_OFF)('whether a map can be played, its terrain built once',
 
   // The Grid keeps the map's chasms as they are, not a copy: a world that wrote to its map would change the next camp's.
   it('leaves the terrain it shares as it was: every camp started on it, and a match played on it (chasms too)', () => {
-    for (const id of ['le-col', 'asteroides']) {
+    for (const id of ['le-col-remastered', 'asteroides']) {
       const def = MAPS[id];
       const built = buildMap(def, 2, def.biome);
       const before = structuredClone(built);

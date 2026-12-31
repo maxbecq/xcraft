@@ -689,25 +689,25 @@ describe('group waiting room messages', () => {
     { control: 'easy', faction: 'isdaris', team: 7 },
   ];
   it('are checked for shape', () => {
-    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 1 })).toBe(true);
-    expect(groupLobbyOk({ setup: { seats: seats.slice(0, 6), map: 'origine' }, you: 1 })).toBe(false); // eight seats, always (an older build's six too)
-    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 7), { ...seats[7], team: 8 }], map: 'origine' }, you: 5 })).toBe(false);
-    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 7 })).toBe(true);
-    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 8 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats, map: 'origine-remastered' }, you: 1 })).toBe(true);
+    expect(groupLobbyOk({ setup: { seats: seats.slice(0, 6), map: 'origine-remastered' }, you: 1 })).toBe(false); // eight seats, always (an older build's six too)
+    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 7), { ...seats[7], team: 8 }], map: 'origine-remastered' }, you: 5 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats, map: 'origine-remastered' }, you: 7 })).toBe(true);
+    expect(groupLobbyOk({ setup: { seats, map: 'origine-remastered' }, you: 8 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1', map: 'trois-contre-trois', seed: 5, seat: 5, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0,net.z.1', map: 'quatre', seed: 5, seat: 7, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0,net.z.1,net.z.0', map: 'quatre', seed: 5, seat: 5, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'quatre', seed: 5, seat: 8, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
-    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 7), { control: 'evil', faction: 'z', team: 0 }], map: 'origine' }, you: 1 })).toBe(false);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 7), { control: 'evil', faction: 'z', team: 0 }], map: 'origine-remastered' }, you: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine-remastered', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine-remastered', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine-remastered', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
     expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
     // A greeting hidden in another kind: checked as that kind, then read as a greeting (qualité 01/12).
-    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 0, hi: '', v: 'x' })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats, map: 'origine-remastered' }, you: 0, hi: '', v: 'x' })).toBe(false);
     expect(groupLobbyOk({ camp: 'z', hi: '', v: 'x' })).toBe(false);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1, v: 'x' })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine-remastered', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1, v: 'x' })).toBe(false);
     expect(groupLobbyOk({ hi: 'abc', v: 'x' })).toBe(true);
     expect(groupLobbyOk({ v: 'x' })).toBe(true);
     expect(readPrint('https://x/?groupe=ABCDEF&h=0123456789abcdef')).toBe('0123456789abcdef');

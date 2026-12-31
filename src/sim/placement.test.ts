@@ -56,7 +56,7 @@ describe('building placement by cliffs', () => {
   });
 
   it('leaves every start and expansion headquarters spot of every map valid, for every faction', () => {
-    for (const id of ['origine', 'carrefour', 'le-col', 'les-ponts', 'l-anneau']) {
+    for (const id of ['origine-remastered', 'carrefour-remastered', 'le-col-remastered', 'les-ponts', 'l-anneau-remastered']) {
       const w = createMatch(['humains', 'humains'], undefined, id);
       for (const s of w.map.sites ?? []) {
         for (const f of Object.values(FACTIONS)) {

@@ -49,7 +49,7 @@ describe('units on the ground, unmovable for their foes', () => {
     w.step([{ player: 1, kind: 'attack', ids: all.map((c) => c.id), x: e.x, y: e.y, target: e.id }]);
     return all;
   };
-  const strong = (w: World, type: string) => Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { hp: 1e6, maxHp: 1e6 });
+  const strong = (w: World, type: string, x = 40) => Object.assign(w.spawn(type, 0, x * FP, 60 * FP), { hp: 1e6, maxHp: 1e6 });
 
   it.each([['creature', 12], ['creature', 30], ['legionnaire', 20], ['esprit', 6]])('a Sphinx in stone among %s (%i) never moves', (type, n) => {
     const w = world();
@@ -73,10 +73,10 @@ describe('units on the ground, unmovable for their foes', () => {
 
   it.each(['thor', 'osiris', 'gaia', 'athena'])('%s walking on through six Esprits is never sent backwards', (type) => {
     const w = world();
-    const e = strong(w, type);
+    const e = strong(w, type, 20);
     mob(w, e, 'esprit', 6);
     run(w, 4);
-    w.step([{ player: 0, kind: 'move', ids: [e.id], x: 60 * FP, y: 60 * FP }]);
+    w.step([{ player: 0, kind: 'move', ids: [e.id], x: 40 * FP, y: 60 * FP }]);
     // Nothing but Esprits in its way, straight along x.
     let least = 0;
     run(w, 8, () => (least = Math.min(least, e.x - e.px)));

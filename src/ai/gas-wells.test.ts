@@ -9,7 +9,7 @@ import { AI } from './ai';
 describe('AI, the second gas well', () => {
   for (const faction of ['humains', 'isdaris', 'z', 'dieux'] as const) {
     it(`${faction}: its main's second well taken before its expansion's headquarters stands`, () => {
-      const w = createMatch([faction, faction], undefined, 'le-col');
+      const w = createMatch([faction, faction], undefined, 'le-col-remastered');
       const ais = [new AI(w, 0), new AI(w, 1)];
       const f = FACTIONS[faction];
       const hq0 = [...w.entities.values()].find((e) => e.owner === 0 && e.type === f.hq)!;
@@ -31,7 +31,7 @@ describe('AI, the second gas well', () => {
 describe('AI, a raid and the wells still free', () => {
   /** Whether a Mine is asked for, the centre's wells the only free ones by them (and the one at `free`), `bases` taken, foes standing by `raid`. */
   const mines = (bases: [number, number][], raid: [number, number], free?: [number, number]) => {
-    const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+    const w = createMatch(['humains', 'z'], undefined, 'carrefour-remastered');
     const ai = new AI(w, 0);
     const put = (type: string, tx: number, ty: number) => w.spawn(type, 0, tx * FP, ty * FP);
     for (const [x, y] of bases) put('conseil', x, y);

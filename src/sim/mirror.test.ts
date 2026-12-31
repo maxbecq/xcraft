@@ -10,7 +10,7 @@ import { createMatch } from './setup';
  * standing at a ramp's edge for good.
  */
 describe('moves turned with the map', () => {
-  for (const id of ['origine', 'carrefour']) {
+  for (const id of ['origine-remastered', 'carrefour-remastered']) {
     it(`are the same from the four corners of ${id}`, () => {
       const turn = (W: number, x: number, y: number, q: number): [number, number] => {
         for (let k = 0; k < q; k++) [x, y] = [W - y, x];

@@ -10,7 +10,7 @@ import { Grid } from '../src/sim/grid';
 // Each game is played RUNS times (3) and every tick keeps its shortest time: the games are the same tick for tick, and
 // one run alone says little (a busy machine gave 41 ticks over 50 ms on a game that had none the next time).
 // Run: PERF=1 npx vitest run scripts/perf.test.ts
-//   GAME=carrefour:humains,isdaris,z,dieux:1070   that game alone (map, sides, seconds) instead of the usual ones
+//   GAME=carrefour-remastered:humains,isdaris,z,dieux:1070   that game alone (map, sides, seconds) instead of the usual ones
 //   ROADS=1000  no cap on the roads to fields searched in one thought (the AI before backlog 152's piste 4)
 //   TIME=tend   the time of that one method of the AI, by tick
 //   PROFILE=1   where the time goes, sampled by V8's own profiler during the last run (AT=16940: that tick alone)

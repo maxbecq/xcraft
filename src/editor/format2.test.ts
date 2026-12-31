@@ -77,7 +77,7 @@ describe('format 2', () => {
   });
 
   // Fable 25/12: opened and saved again, a map lost its big stones, and its notches stood empty.
-  for (const [id, players] of [['carrefour', 4], ['origine', 2], ['origine', 4]] as const) {
+  for (const [id, players] of [['carrefour-remastered', 4], ['origine-remastered', 2], ['origine-remastered', 4]] as const) {
     it(`${id} à ${players} : les gros rochers et leurs encoches gardés, retirés si le terrain change`, () => {
       const def = MAPS[id];
       const a = buildMap(def, players, def.biome);
@@ -357,7 +357,7 @@ describe('export pour le jeu (format 3)', () => {
       expect(unplayable(out as MapFile)).toBe(unplayable(def));
     }, 120_000);
   }
-  it('les vingt cartes du jeu (les deux de l’essai 726 comprises) passent toutes, sauf Thermes, en miroir, et Ville de nuit, à rampes en biais', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([20, 18]));
+  it('les seize cartes du jeu (les deux de l’essai 726 comprises) passent toutes, sauf Thermes, en miroir, et Ville de nuit, à rampes en biais', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([16, 14]));
   it('Ville de nuit : refusée avec son message, pas ouverte à moitié', () => expect(() => fromGameFile(MAPS['ville-nuit'])).toThrow(/rampes en biais/));
   it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
     const f = fromGameFile(MAPS['quatre-contre-quatre']);
@@ -366,7 +366,7 @@ describe('export pour le jeu (format 3)', () => {
     expect(() => parseMap({ ...JSON.parse(JSON.stringify(f)), players: [{ ...f.players[0], workers: [1.5, 0] }] })).toThrow(/players/);
     // Origine in quarters, made two halves: player 3 now of the first part, at the game's own place (Fable: it took
     // player 1's, the wrong way round for its turn).
-    const o = { ...fromGameFile(MAPS.origine), symmetry: 'rot180' as const };
+    const o = { ...fromGameFile(MAPS['origine-remastered']), symmetry: 'rot180' as const };
     expect(o.players[2].workers).toBeUndefined();
     expect(exported(o).map.bases.filter((b) => b.start)[1].workers).toBeUndefined();
   });
@@ -433,7 +433,7 @@ describe('export pour le jeu (format 3)', () => {
 
 describe('format 2 : équipes', () => {
   it('passe les équipes au format 3 du jeu et les relit', () => {
-    const f = fromGameFile(MAPS.origine, MAPS.origine.biome, 2);
+    const f = fromGameFile(MAPS['origine-remastered'], MAPS['origine-remastered'].biome, 2);
     f.players[0].team = 1;
     f.players[1].team = 0;
     const { map } = exported(f);
@@ -441,12 +441,12 @@ describe('format 2 : équipes', () => {
     expect(def.seats?.map((s) => s.team)).toEqual([1, 0]);
     expect(fromGameFile(def).players.map((p) => p.team)).toEqual([1, 0]);
     // No team: the menu's, nothing written.
-    const free = fromGameFile(MAPS.origine, MAPS.origine.biome, 2);
+    const free = fromGameFile(MAPS['origine-remastered'], MAPS['origine-remastered'].biome, 2);
     expect(exported(free).map.seats).toBeUndefined();
   });
 
   it('refuse une équipe hors de 0 à 7 dans un fichier de l\'éditeur', () => {
-    const f = JSON.parse(JSON.stringify(fromGameFile(MAPS.origine, MAPS.origine.biome, 2)));
+    const f = JSON.parse(JSON.stringify(fromGameFile(MAPS['origine-remastered'], MAPS['origine-remastered'].biome, 2)));
     f.players[0].team = 8;
     expect(() => parseMap(f)).toThrow(/players/);
     f.players[0].team = 2;
@@ -468,7 +468,7 @@ describe('format 2 : 3 contre 3 et 4 contre 4', () => {
 
   it('place les joueurs comme le jeu (placeOf), jusqu\'à 8', () => {
     for (const symmetry of ['rot180', 'rot90'] as const) {
-      for (let i = 0; i < 8; i++) expect(seatPlace(symmetry, i)).toEqual(placeOf({ ...MAPS.origine, symmetry }, 8, i));
+      for (let i = 0; i < 8; i++) expect(seatPlace(symmetry, i)).toEqual(placeOf({ ...MAPS['origine-remastered'], symmetry }, 8, i));
     }
   });
 
@@ -532,7 +532,7 @@ describe('format 2 : 3 contre 3 et 4 contre 4', () => {
 
 describe('format 2 : déclencheurs', () => {
   it("garde les déclencheurs dans le fichier de l'éditeur et les passe au jeu par l'export", () => {
-    const f = JSON.parse(JSON.stringify(fromGameFile(MAPS.origine, MAPS.origine.biome, 2)));
+    const f = JSON.parse(JSON.stringify(fromGameFile(MAPS['origine-remastered'], MAPS['origine-remastered'].biome, 2)));
     f.triggers = { regions: [{ id: 'nid', rect: [10, 10, 4, 4] }], vars: [{ id: 'vague', value: 0 }], triggers: [{ id: 'Vague', folder: '', enabled: true, once: false, when: { every: 45 }, do: [{ spawn: 'auxiliaire', count: '2 + vague', owner: 1, in: 'nid' }] }] };
     const back = parseMap(JSON.parse(JSON.stringify(f)));
     expect(back.triggers).toEqual(f.triggers);
@@ -584,12 +584,12 @@ describe('format 2 : revue Codex', () => {
 // the bound was said exported, then refused at the import.
 describe('le texte exporté pour le jeu', () => {
   it('est celui qui a été contrôlé : refusé s\'il dépasse la limite une fois écrit', () => {
-    const big = { ...MAPS['le-col'], id: 'gros-col', description: '', terrain: [...MAPS['le-col'].terrain] } as MapFile;
+    const big = { ...MAPS['le-col-remastered'], id: 'gros-col', description: '', terrain: [...MAPS['le-col-remastered'].terrain] } as MapFile;
     const poly = MAPS.asteroides.terrain.find((t) => t.shape === 'polygon' && !('arch' in t && t.arch))!;
     while (JSON.stringify({ ...big, terrain: [...big.terrain, poly] }).length <= MAP_MAX_CHARS - 2000) big.terrain.push(poly);
     expect(typeof parseMapText(JSON.stringify(big))).toBe('object'); // compact, it passes
     expect(() => gameText(big)).toThrow(); // as saved, it would not
-    const text = gameText(MAPS['le-col']);
+    const text = gameText(MAPS['le-col-remastered']);
     expect(typeof parseMapText(text)).toBe('object');
   });
 });

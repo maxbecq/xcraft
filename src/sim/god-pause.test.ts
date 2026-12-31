@@ -212,13 +212,13 @@ describe('a god summoning given an explicit order (E3, balance designer 2026-11-
 
 /** The same from each corner of a map for four, turned a quarter round each time: pause, move and resumption alike. */
 describe('a paused god turned with the map', () => {
-  it('pauses, walks and takes its summoning up again the same from the four corners of origine', () => {
+  it('pauses, walks and takes its summoning up again the same from the four corners of origine-remastered', () => {
     const turn = (W: number, x: number, y: number, q: number): [number, number] => {
       for (let k = 0; k < q; k++) [x, y] = [W - y, x];
       return [x, y];
     };
     const runs = [0, 1, 2, 3].map((q) => {
-      const w = createMatch(['dieux', 'dieux', 'dieux', 'dieux'], undefined, 'origine');
+      const w = createMatch(['dieux', 'dieux', 'dieux', 'dieux'], undefined, 'origine-remastered');
       const S = w.map.width * FP;
       const hq = [...w.entities.values()].find((e) => e.type === 'asgaard' && e.owner === 0)!;
       const [hx, hy] = turn(S, hq.x, hq.y, q);

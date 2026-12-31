@@ -83,12 +83,13 @@ describe('Adrien 06/12, Dieux', () => {
 
   it('Communion avec les Esprits: own Esprits round Gaïa +0.5 / 1 / 1.5 hp a second within 8 / 10 / 12', () => {
     noRegen();
-    const w = createMatch(['dieux', 'humains'], undefined, 'origine');
+    const w = createMatch(['dieux', 'humains'], undefined, 'origine-remastered');
     const [gaia] = of(w, 0, 'gaia');
     expect(unit('gaia').passives).toContain('communion');
     const near = w.spawn('esprit', 0, gaia.x + 7 * FP, gaia.y);
     const far = w.spawn('esprit', 0, gaia.x + 9 * FP, gaia.y);
     const foe = w.spawn('esprit', 1, gaia.x + 3 * FP, gaia.y);
+    run(w, 1); // between two of Gaïa's beats, which fall by her id
     for (const e of [near, far, foe]) e.hp = 10;
     run(w, 10);
     expect(near.hp).toBe(15);

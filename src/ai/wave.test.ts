@@ -10,7 +10,7 @@ type Inner = { body(a: Entity[]): { x: number; y: number } | undefined; wave: Se
 const inner = (ai: AI) => ai as unknown as Inner;
 
 function duel(): { w: World; ai: AI; home: Entity } {
-  const w = createMatch(['humains', 'humains'], undefined, 'carrefour');
+  const w = createMatch(['humains', 'humains'], undefined, 'carrefour-remastered');
   const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.humains.hq)!;
   return { w, ai: new AI(w, 0), home };
 }
