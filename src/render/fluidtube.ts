@@ -13,19 +13,25 @@ import { onPalette, TEAM_COLORS } from '../access';
  */
 
 /** The fluid's lengths of light and dark round the loop (whole numbers: it closes on itself), and how many go by a second. */
-const CELLS = [23, 61], RATE = [0.85, 1.8];
-/** The light in the fluid at a place of the loop, 0.12 to about 1.3; `blur`: how much of its fine detail is lost (0..1). */
+const CELLS = [37, 83], RATE = [1.37, 2.45];
+/** The light in the fluid at a place of the loop, 0.2 to about 1.15; `blur`: how much of its fine detail is lost (0..1). */
 const FLUID = `
   float tubeHash(float i, float k) { return fract(sin(i * 12.9898 + k * 78.233) * 43758.5453); }
   float tubeNoise(float x, float n, float k) {
     float i = floor(x), f = x - i;
     return mix(tubeHash(mod(i, n), k), tubeHash(mod(i + 1.0, n), k), f * f * (3.0 - 2.0 * f));
   }
+  float tubeCurl(vec2 p, vec2 n, float k) { // closed both ways: along the loop and round the tube
+    vec2 i = floor(p), f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 a = mod(i, n), b = mod(i + 1.0, n);
+    return mix(mix(tubeHash(a.x, k + a.y), tubeHash(b.x, k + a.y), f.x), mix(tubeHash(a.x, k + b.y), tubeHash(b.x, k + b.y), f.x), f.y);
+  }
   float tubeFluid(float s, float t, float blur) {
     float a = tubeNoise(s * ${CELLS[0]}.0 - mod(t * ${RATE[0].toFixed(3)}, ${CELLS[0]}.0) + ${CELLS[0]}.0, ${CELLS[0]}.0, 1.0);
     float b = tubeNoise(s * ${CELLS[1]}.0 - mod(t * ${RATE[1].toFixed(3)}, ${CELLS[1]}.0) + ${CELLS[1]}.0, ${CELLS[1]}.0, 4.0);
-    float v = smoothstep(0.16, 0.74, a + (b - 0.5) * 0.55 * (1.0 - blur));
-    return 0.12 + 1.15 * v;
+    float v = smoothstep(0.14, 0.86, a + (b - 0.5) * 0.7 * (1.0 - blur));
+    return 0.2 + 0.95 * v;
   }`;
 /** The seconds a building runs ahead of the clock, by its place: no two flow alike, and one that flies off (the Caserne volante) shows no jump. */
 const AHEAD = `dot(modelMatrix[3].xz, vec2(0.9, 1.3))`;
@@ -48,12 +54,15 @@ export function fluidTube(seat: number, time: { value: number }, pulse: Pulse): 
       shader.fragmentShader = `varying vec2 vTube;\nvarying float vClock;\nvarying float vCore;\n${FLUID}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vTube.x < -0.5) totalEmissiveRadiance *= 1.6 * vCore;
         else {
-          // threads of it twist round the tube, so it reads as a liquid, not a lamp
-          float thread = tubeNoise(vTube.x * 110.0 - mod(vClock * 3.4, 110.0) + 110.0 + 1.5 * sin(6.2831853 * vTube.y), 110.0, 6.0);
-          float lit = tubeFluid(vTube.x, vClock, 0.0) * (0.55 + 0.9 * thread);
+          // curls of mixed sizes, drawn out along the current and bent by it, so it reads as a liquid, not a lamp
+          float bend = tubeNoise(vTube.x * 97.0 - mod(vClock * 3.1, 97.0) + 97.0, 97.0, 9.0) - 0.5;
+          float big = tubeCurl(vec2(vTube.x * 71.0 - mod(vClock * 2.5, 71.0) + 71.0, vTube.y * 3.0 + bend * 2.2 + 3.0), vec2(71.0, 3.0), 2.0);
+          float small = tubeCurl(vec2(vTube.x * 173.0 - mod(vClock * 7.3, 173.0) + 173.0, vTube.y * 5.0 - bend * 3.0 + 5.0), vec2(173.0, 5.0), 7.0);
+          float thread = smoothstep(0.28, 0.78, big * 0.62 + small * 0.38);
+          float lit = tubeFluid(vTube.x, vClock, 0.0) * (0.4 + 1.1 * thread);
           // deepest through the middle, the glass's edge darker
           float deep = pow(clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 1.3);
-          totalEmissiveRadiance = emissive * (0.03 + (0.16 + 0.5 * thread * thread) * deep + 1.05 * lit * (0.3 + 0.7 * deep)) + mix(emissive, vec3(1.0), 0.5) * pow(max(lit - 0.45, 0.0), 2.0) * deep * 0.5;
+          totalEmissiveRadiance = emissive * (0.05 + (0.2 + 0.4 * thread) * deep + 1.05 * lit * (0.3 + 0.7 * deep)) + mix(emissive, vec3(1.0), 0.5) * pow(max(lit - 0.45, 0.0), 2.0) * deep * 0.5;
         }`);
     };
     m.customProgramCacheKey = () => 'fluid-tube';
