@@ -7,7 +7,7 @@ import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
-import { anchorCreep, readStands } from './creepanchor';
+import { anchorCreep, FILM, readStands } from './creepanchor';
 import { creep as creepNow, creepRim } from './creepzones';
 import { paintBoard } from './pcb';
 import { GLTFLoader, SMALL } from './gltf';
@@ -525,7 +525,7 @@ export class PowerNet {
       for (let i = 0; i < pos.count; i++) {
         const x = cx + pos.getX(i);
         const z = cz - pos.getY(i);
-        pos.setXYZ(i, x, heightAt(this.map, x, z) + 0.08, z);
+        pos.setXYZ(i, x, heightAt(this.map, x, z) + FILM, z);
       }
       geo.computeBoundingSphere();
       if (isCreep) {
