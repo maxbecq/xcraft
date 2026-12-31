@@ -347,6 +347,7 @@ const MINIMAP_GLOW = 0.125;
  */
 export function minimapColor(map: GameMap, x: number, y: number): Color {
   const at = y * map.width + x;
+  if (map.chasm?.[at] && B.chasm.minimap) return B.chasm.minimap.clone();
   if (!B.thumb || (map.chasm?.[at] && !(B.thumb.roofs && map.block?.[at]))) return tileColor(map, x, y);
   return thumbColor(map, x, y, B, MINIMAP_GLOW).convertLinearToSRGB().multiplyScalar(B.thumb.minimap ?? 1);
 }

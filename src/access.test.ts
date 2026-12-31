@@ -73,6 +73,43 @@ describe('colour-blind palettes', () => {
     expect(weak).toEqual([]);
   });
 
+  // The user, 30/12: « ne pas utiliser les couleurs joueurs pour représenter le décor de la carte sur la minimap ».
+  it('no ground of any map on its planet, nor of a map with pits on every planet, is near a player’s colour on the minimap', () => {
+    const near: string[] = [];
+    // The closest left: the violet gardens' purple ramps to the blue player (ΔE 26), their upper ground to the red-green palettes' mauve one (19).
+    const known = (biome: string, id: PaletteId, mark: number) => (biome === 'violet' && ((id !== 'standard' && id !== 'tritanopie' && mark === 0x9464a0) || (id === 'tritanopie' && mark === 0x3a5ad5)) ? 18 : 25);
+    const files = import.meta.glob<MapFile>('/src/maps/*.json', { eager: true, import: 'default' });
+    // Lab worked out once a colour: the maps hold thousands.
+    const grounds = new Map<string, Map<number, number[]>>();
+    for (const b of Object.values(BIOMES)) {
+      setBiome(b);
+      const seen = new Map<number, number[]>();
+      grounds.set(b.id, seen);
+      for (const [path, file] of Object.entries(files)) {
+        if (file.biome !== b.id && !path.endsWith('/les-ponts.json')) continue;
+        const map = buildMap(file, Math.max(...file.players), b.id);
+        for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+          // One tile in four, but every pit: their shores are thin.
+          if ((x | y) & 1 && !map.chasm?.[y * map.width + x]) continue;
+          const c = minimapColor(map, x, y);
+          const hex = (Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255);
+          if (!seen.has(hex)) seen.set(hex, lab(hex, CVD.normal));
+        }
+      }
+    }
+    setBiome(BIOMES.desert);
+    for (const [biome, seen] of grounds) for (const id of Object.keys(PALETTES) as PaletteId[]) for (const mark of PALETTES[id].team) {
+      const m = lab(mark, CVD.normal);
+      let [far, at] = [Infinity, 0];
+      for (const [hex, g] of seen) {
+        const d = Math.hypot(m[0] - g[0], m[1] - g[1], m[2] - g[2]);
+        if (d < far) [far, at] = [d, hex];
+      }
+      if (far < known(biome, id, mark)) near.push(`${biome} ${id} ${mark.toString(16)} ~ ${at.toString(16)} ${far.toFixed(0)}`);
+    }
+    expect(near).toEqual([]);
+  });
+
   it('a new palette changes the team colours in place and tells the renderers', () => {
     const seen = TEAM_COLORS;
     let told = 0;

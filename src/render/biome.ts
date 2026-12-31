@@ -95,6 +95,8 @@ export interface Biome {
   chasm: {
     depth: number;
     floor: Color;
+    /** Its colour on the minimap, where the floor's own would pass for a player's (access.test.ts). */
+    minimap?: Color;
     glow?: Color;
     glossy?: boolean;
     lava?: boolean;
@@ -223,7 +225,7 @@ export const BIOMES: Record<string, Biome> = {
     dunes: 0.6,
     greyStones: true,
     // A glacier in a hollow: a smooth sheet of blue ice a level and a half down.
-    chasm: { depth: 1.6, floor: new Color(0x6aa2c8), glow: new Color(0x1c5a8a), glossy: true },
+    chasm: { depth: 1.6, floor: new Color(0x6aa2c8), minimap: new Color(0x5a8094), glow: new Color(0x1c5a8a), glossy: true },
   },
   // Black basalt in wide cracked slabs, lava glowing in the cracks and filling the chasms, a smoky red sky.
   volcan: {
@@ -248,7 +250,7 @@ export const BIOMES: Record<string, Biome> = {
     thumb: { ground: new Color(0x6e5743), glow: new Color(0xff5a14), fog: 1.3 },
     greyStones: true,
     // Lava a short way down, bright and glossy.
-    chasm: { depth: 1.0, floor: new Color(0xd84a10), glow: new Color(0xff3a00), glossy: true, lava: true },
+    chasm: { depth: 1.0, floor: new Color(0xd84a10), minimap: new Color(0x4f3d38), glow: new Color(0xff3a00), glossy: true, lava: true },
   },
   // Flat basalt asteroids over space, joined by natural arches, a banded gas giant beyond (its own map: asteroides.json).
   asteroides: {
