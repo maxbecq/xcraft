@@ -188,7 +188,7 @@
     "nid": { "cls": "S", "hp": 2800, "armor": 3, "sight": 10, "supply": 0, "cost": { "minerals": 300, "energy": 200 }, "buildTime": 70 },
     "grandnid": { "cls": "S", "hp": 3050, "armor": 3, "sight": 10, "supply": 0, "cost": { "minerals": 300, "energy": 400 }, "buildTime": 70 },
     "armement": { "cls": "S", "hp": 2000, "armor": 4, "sight": 10, "supply": 0, "cost": { "minerals": 250, "energy": 0 }, "buildTime": 50 },
-    "armementplus": { "cls": "S", "hp": 2000, "armor": 4, "sight": 10, "supply": 0, "cost": { "minerals": 600, "energy": 200 }, "buildTime": 70 },
+    "armementplus": { "cls": "S", "hp": 2250, "armor": 4, "sight": 10, "supply": 0, "cost": { "minerals": 600, "energy": 200 }, "buildTime": 70 },
     "centrerecherche": { "cls": "S", "hp": 2000, "armor": 4, "sight": 7, "supply": 0, "cost": { "minerals": 400, "energy": 0 }, "buildTime": 50 },
     "optimisation": { "cls": "S", "hp": 2500, "armor": 2, "sight": 7, "supply": 0, "cost": { "minerals": 400, "energy": 500 }, "buildTime": 85 },
     "rquadripode": {"cost": { "minerals": 100, "energy": 0 }, "buildTime": 25},

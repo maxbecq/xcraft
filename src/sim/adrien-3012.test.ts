@@ -93,7 +93,7 @@ describe("Adrien's mail of 30/12: the tree", () => {
     expect(shape('nid')).toEqual([300, 200, 70, 2800, 3, { centresocles: 1, supreme: 1 }]);
     expect(shape('grandetaniere')).toEqual([500, 300, 70, def('centresocles').hp + 250, def('centresocles').armor, { supreme: 1 }]);
     expect(shape('grandnid')).toEqual([300, 400, 70, 3050, 3, { supreme: 1 }]);
-    expect(shape('armementplus')).toEqual([600, 200, 70, def('armement').hp, def('armement').armor, { supreme: 1 }]);
+    expect(shape('armementplus')).toEqual([600, 200, 70, def('armement').hp + 250, def('armement').armor, { supreme: 1 }]);
     expect(shape('centrek')).toEqual([400, 500, 95, def('optimisation').hp + 500, def('optimisation').armor + 1, undefined]);
     expect(def('podsup').requires).toEqual({ centrerecherche: 1 });
     expect([def('centresocles').morphs, def('nid').morphs, def('armement').morphs, def('optimisation').morphs]).toEqual([['grandetaniere'], ['grandnid'], ['armementplus'], ['centrek']]);
@@ -373,6 +373,14 @@ describe("Adrien's mail of 30/12: growing without losing anything", () => {
       expect(b.type).toBe(to);
       expect(met()).toEqual(before);
     }
+  });
+
+  it('the Centre A+ has 250 hit points more than the Centre A; one hurt keeps its share of them (Q159)', () => {
+    const w = setup();
+    const b = w.spawn('armement', 0, 36 * FP, 60 * FP);
+    b.hp = 1000;
+    w.morph(b, 'armementplus');
+    expect([b.hp, b.maxHp]).toEqual([1125, 2250]);
   });
 
   it('a research under way holds the evolution back; one queued behind the evolution ends in the grown building', () => {
