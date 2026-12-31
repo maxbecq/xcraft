@@ -3209,15 +3209,15 @@ export const overVoid = (map: GameMap, x: number, z: number) =>
 const FAR_OUT = 4;
 const bordered = new WeakMap<GameMap, GameMap>();
 
-/** The map a drawing with its border is of, and the border's width (withBorder). */
 /**
  * In a map drawn with its border, whether a tile of a river of lava's land (in the drawing's tiles) is drawn as any tile is, the
  * bed's own a level down and cliffs round it as round any plateau (backlog 718: its bank was the plateau's ground dug in a slope, its
- * picture drawn out down it). Where the border stands a level high or more: lower, the bed stays dug in the land (bankTile).
+ * picture drawn out down it). Where the border is low ground too: the bed is a chasm there (withBorder).
  */
 const riverWalls = (map: GameMap, X: number, Y: number): boolean => !!(map as { walled?: Uint8Array }).walled?.[Y * map.width + X];
 /** A tile the lava's own floor reaches, in the map's own tiles: one of the bed's. */
 const riverBed = (map: GameMap, x: number, z: number): boolean => [0, 0.5, 1].some((b) => [0, 0.5, 1].some((a) => lavaBed(map, x + a, z + b)[0] >= 0.9));
+/** The map a drawing with its border is of, and the border's width (withBorder). */
 const innerOf = (map: GameMap) => (map as { inner?: { of: GameMap; by: number } }).inner;
 const riverLands = new WeakMap<GameMap, Map<number, boolean>>();
 /**

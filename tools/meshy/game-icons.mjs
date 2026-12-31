@@ -1,12 +1,12 @@
 // HUD icons of models dressed at load (leaf cards, the Porte's vortex), which tools/meshy/icons.py (Blender, the bare glb) cannot show.
-// Needs the dev server and playwright (not a dependency): node tools/meshy/game-icons.mjs http://localhost:5173/xcraft/ <outdir> type...
+// Needs the dev server and playwright (found as by tools/film/film.mjs): node tools/meshy/game-icons.mjs http://localhost:5173/xcraft/ <outdir> type...
 // Writes <type>-512.png; scale to 128 for public/icons (ffmpeg -vf scale=128:128:flags=lanczos).
 // node icones.mjs <url-base> <outdir> type...: HUD icons from the game's own models (render/models.ts preview, as the
 // selection portrait), lit as the portrait, from icons.py's angle (front-right, 35° down), 512 px then 128.
-import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { browserOptions, loadPlaywright } from '../film/browser.mjs';
 const [base, out, ...types] = process.argv.slice(2);
-const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] });
+const b = await loadPlaywright(process.cwd()).chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] });
 const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 p.on('pageerror', (e) => console.error('pageerror', e.message));
 await p.goto(`${base}?sandbox&camp=dieux&map=carrefour-remastered&biome=desert&outils=unlimited,reveal&nostats&ai0=none`);

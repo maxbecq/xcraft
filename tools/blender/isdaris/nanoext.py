@@ -129,7 +129,7 @@ for nom in os.environ.get("VUES", ",".join(VUES)).split(","):
     az, el, cible, larg = VUES[nom]; shot(R_(nom), az, cible, larg, RES, el)
 
 # ---- Icônes des modules (public/icons/mod*.png) : ICONES=<dossier> rend chaque extension seule, fond transparent, à la vue du jeu.
-# Puis réduire à 128 px (voir icones.py) et relancer python3 tools/hud/icon_fit.py.
+# Puis réduire à 128 px (voir icones.py) et relancer python3 tools/hud/icon_fit.py modassembleur modbalise modtotem.
 if os.environ.get("ICONES"):
     bpy.context.scene.render.film_transparent = True
     for nom, cible, larg in (("modassembleur", (AX, (AV + AY1) / 2, 1.1), 6.6), ("modbalise", (BX, BY, 1.75), 5.2), ("modtotem", (cx, cy, 1.5), 4.6)):
