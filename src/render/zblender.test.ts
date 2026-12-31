@@ -23,7 +23,7 @@ function gltf(name: string): Gltf {
 // body and one per glow, at most 8 000 triangles (cut again on 23/12, points 399 and 451; the user, 20/12: SC2's buildings hold 4 000 on average, 9 600 the
 // largest; tools/blender/z_cut.sh), and the building within its footprint.
 it('the Z Blender buildings stay cheap and within their footprint', () => {
-  for (const [name, cap] of [['centresocles', 8000], ['armement', 8000], ['optimisation', 8000], ['centrek', 8000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000]] as const) {
+  for (const [name, cap] of [['centresocles', 8000], ['armement', 8000], ['optimisation', 8000], ['centrek', 8000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000], ['nid', 8000], ['grandnid', 8000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;

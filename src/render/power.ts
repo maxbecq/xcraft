@@ -635,7 +635,8 @@ export class PowerNet {
    */
   private wire(a: Entity, b: Entity, pts: [number, number][]): void {
     const foe = this.foe(a.owner);
-    const edge = (e: Entity) => ((e.def as BuildingDef).size / 2) * 0.8;
+    // the Nid and the Grand Nid are open: further in, the plug lay in sight on their assembly floor; its plate meets their rim
+    const edge = (e: Entity) => (e.type === 'nid' || e.type === 'grandnid' ? 1.78 : ((e.def as BuildingDef).size / 2) * 0.8);
     const out = (x: number, z: number, e: Entity) => Math.hypot(x - e.x / FP, z - e.y / FP) > edge(e);
     const kept = pts.filter(([x, z]) => out(x, z, a) && out(x, z, b));
     if (kept.length < 3) return;

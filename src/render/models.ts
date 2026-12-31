@@ -488,6 +488,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the Pod supérieur on the Pod's own plinth and dome (tools/blender/z_podsup.py, 20/12), its slanted fins the node zfins
   // (zfx.ts spinFins), the crown of track N2 in place of the crane arm
   'podsup',
+  // the Nid and the Grand Nid, two ajar wing cases over an assembly floor (745, tools/blender/z_nid.sh, 31/12; the user: « Validé »)
+  'nid', 'grandnid',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
   'octopode', 'mastodonte', 'supreme',
   // and with Rodin (fal) or Tripo: the last Blender sketches
@@ -708,7 +710,7 @@ const REVIVED = new Set(['plesiosaure']);
 const DULL = new Set(['cadavre']);
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
-const NO_RIM = new Set(['artefacterie', 'intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'optimisation', 'vacarme', 'nain', 'gaia']);
+const NO_RIM = new Set(['artefacterie', 'intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'nid', 'grandnid', 'optimisation', 'vacarme', 'nain', 'gaia']);
 /** Models whose team colour is held to their cape's band of the atlas (texture v past this, as glTF reads it): Hadès v4
  * (tools/meshy/hadescape.py, the cape painted below the Meshy texture), his night-blue robe would else have turned the
  * team's colour with it (the user, 15/12: « Il faut refaire la cape de Hadès en bleu »). */
