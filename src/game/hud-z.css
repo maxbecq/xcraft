@@ -182,6 +182,7 @@
 :root body.z.z .cmd-tip .need { color: var(--zamber); }
 :root body.z.z .cmd-menu { background: var(--zc-tl), var(--zc-tr), var(--zc-bl), var(--zc-br), var(--zgrid), var(--zfill); border: 1.5px solid var(--g); }
 :root body.z.z .cmd-menu-item { color: var(--g2); font-family: var(--lcd); border-color: var(--gdim); }
+:root body.z.z .cmd-menu-item:not(.off):is(:hover, .vhover) { color: #04120a; font-weight: 900; } /* dark on the lit band, as the commands; its dots, small, drawn thicker to read */
 :root body.z.z .cmd-menu-item.off { color: var(--zlock); border-color: rgba(77, 255, 126, 0.14); }
 :root body.z.z .hud-toast { font-family: var(--lcd); }
 :root body.z.z .hud-toast.alert { color: var(--zamber); }
