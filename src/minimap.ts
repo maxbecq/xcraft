@@ -29,12 +29,12 @@ export class Minimap {
   /** The fog last drawn into `image`, tile by tile. */
   private drawn: Uint8Array | null = null;
 
-  /** Called with a right-clicked map point, in tiles. */
-  onOrder: (x: number, y: number) => void = () => {};
+  /** Called with a right-clicked map point, in tiles; `queue`: Shift held, after what the units are doing (as on the ground). */
+  onOrder: (x: number, y: number, queue: boolean) => void = () => {};
   /** Attack alerts: red rings spreading from the spot for a few seconds. */
   private pings: { x: number; y: number; t: number }[] = [];
   /** Left-click hook (e.g. attack-move); return true to keep the camera still. */
-  intercept: (x: number, y: number) => boolean = () => false;
+  intercept: (x: number, y: number, queue: boolean) => boolean = () => false;
 
   /** Touch: called when a finger held still on this map opens the big one (true), and when it lifts (false). While
    * open, the view frame goes where the finger is on the big map (`relay`); off it, the frame stays. */
@@ -166,9 +166,9 @@ export class Minimap {
       release();
       touch = e.pointerType === 'touch';
       const p = point(e);
-      if (e.button === 2) return this.onOrder(p.x, p.y);
+      if (e.button === 2) return this.onOrder(p.x, p.y, e.shiftKey);
       // A finger may still slide or hold, to move the view: an armed command takes its spot at the lift (717).
-      if (e.button !== 0 || (!touch && this.intercept(p.x, p.y))) return;
+      if (e.button !== 0 || (!touch && this.intercept(p.x, p.y, e.shiftKey))) return;
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch {
@@ -207,7 +207,7 @@ export class Minimap {
         aimAt(e as PointerEvent);
         const p = point(e as PointerEvent);
         // A short tap is an armed command's spot; a slide or a hold only moves the view, the command still armed (717).
-        if (this.aim && (slid || held || !this.intercept(p.x, p.y))) this.rig.lookAt(this.aim.x, this.aim.y);
+        if (this.aim && (slid || held || !this.intercept(p.x, p.y, false))) this.rig.lookAt(this.aim.x, this.aim.y);
       }
       dragging = false;
       release();

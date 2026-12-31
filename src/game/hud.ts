@@ -551,13 +551,16 @@ export class Hud {
     if (ground && this.placing) this.pin = ground.clone();
   }
 
-  /** Left-click or tap on the minimap: the armed order's spot (attack, move, patrol, rally…). False: it moves the view. */
-  minimapClick(x: number, y: number): boolean {
+  /**
+   * Left-click or tap on the minimap: the armed order's spot (attack, move, patrol, rally…), queued and still armed
+   * with Shift, as on the ground (click). False: it moves the view.
+   */
+  minimapClick(x: number, y: number, shift = false): boolean {
     if (!this.targeting || this.aimed === 'dummy') return false; // there it moves the view, to place further on
     // An armed spell too, still armed: it is aimed on the ground alone (717, the user 29/12).
     if (this.scanning && !NOT_RAPID.has(this.aimed!)) return false;
-    this.aim(x, y);
-    this.setTargeting(false);
+    this.aim(x, y, undefined, shift);
+    if (!shift) this.setTargeting(false);
     return true;
   }
 

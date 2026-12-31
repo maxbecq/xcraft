@@ -553,7 +553,7 @@ hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;
 hud.mapSlot.append(minimap.canvas);
 /** Room enough for the minimap's décor: the same condition as in hud-z.css and hud-isdaris.css. */
 const roomy = matchMedia('(min-height: 561px) and (min-width: 821px)');
-minimap.onOrder = (x, y) => input.orderAt(x, y);
+minimap.onOrder = (x, y, queue) => input.orderAt(x, y, undefined, queue);
 /** The big minimap (² on AZERTY, ` on QWERTY): a larger target to move the view or send units, over the middle of
  * the screen; a left click (or drag) there moves the view and closes it, as does the key again or Escape. Drawn only while open. */
 const bigMap = new Minimap(map, rig, 440);
@@ -563,12 +563,12 @@ bigBox.className = 'bigmap';
 bigBox.hidden = true;
 bigBox.append(bigMap.canvas);
 document.body.append(bigBox);
-bigMap.onOrder = (x, y) => input.orderAt(x, y);
+bigMap.onOrder = minimap.onOrder;
 // Shapes by side on the minimaps (Options): seen from our seat, none when watching.
 minimap.player = bigMap.player = SPECTATE ? -1 : PLAYER;
-bigMap.intercept = (x, y) => hud.minimapClick(x, y);
-// Closes once the left button is let go (it may drag the view about first).
-bigMap.canvas.addEventListener('pointerup', (e) => e.button === 0 && (bigBox.hidden = true));
+bigMap.intercept = (x, y, queue) => hud.minimapClick(x, y, queue);
+// Closes once the left button is let go (it may drag the view about first), but for an armed order Shift keeps for its next spot.
+bigMap.canvas.addEventListener('pointerup', (e) => e.button === 0 && !(e.shiftKey && hud.targeting) && (bigBox.hidden = true));
 const toggleBigMap = (open = bigBox.hidden) => {
   bigBox.hidden = !open || TOUCH;
   if (!bigBox.hidden) updateFog();
@@ -598,7 +598,7 @@ hud.ping = (x, y) => {
   bigMap.ping(x, y);
 };
 hud.focus = (x, y) => rig.lookAt(x, y);
-minimap.intercept = (x, y) => hud.minimapClick(x, y);
+minimap.intercept = (x, y, queue) => hud.minimapClick(x, y, queue);
 const fxScene = new Scene();
 const effects = new Effects(fxScene, scene, map, audio);
 effects.muzzle = (id, second, toward) => units.muzzle(id, second, toward);

@@ -29,8 +29,10 @@ function minimap(touch: boolean) {
   m.relay = big;
   m.onHold = () => {};
   m.intercept = (x, y) => state.armed && (aimed.push([x, y]), (state.armed = false), true);
-  const at = (t: string, x: number, y: number) => on[t]({ type: t, pointerType: touch ? 'touch' : 'mouse', button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 });
-  return { at, view, aimed, state, use: (f: typeof m.intercept) => (m.intercept = f) };
+  const ordered: unknown[][] = [];
+  m.onOrder = (...o) => void ordered.push(o);
+  const at = (t: string, x: number, y: number, keys: object = {}) => on[t]({ type: t, pointerType: touch ? 'touch' : 'mouse', button: 0, shiftKey: false, ...keys, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y, pointerId: 1 });
+  return { at, view, aimed, ordered, state, use: (f: typeof m.intercept) => (m.intercept = f) };
 }
 
 /** The real HUD's part in it, an order waiting for its spot; `sent`: what it gave. */
@@ -76,7 +78,7 @@ it('the mouse gives the order at the press, as before', () => {
 it.each([['rappel', true], ['rappel', false], ['canonorbital', true], ['canonorbital', false]])('%s armed, a click on the minimap moves the view, no order given, still armed (touch: %s)', (spell, touch) => {
   const { at, view, use } = minimap(touch as boolean);
   const { hud, sent } = armed(true, spell as string);
-  use((x, y) => hud.minimapClick(x, y));
+  use((x, y, queue) => hud.minimapClick(x, y, queue));
   at('pointerdown', 50, 50), at('pointerup', 50, 50);
   expect([view, sent, hud.targeting, hud.aimed]).toEqual([[[50, 50]], [], true, spell]);
 });
@@ -84,7 +86,26 @@ it.each([['rappel', true], ['rappel', false], ['canonorbital', true], ['canonorb
 it.each([[undefined, false], ['move', false], ['patrol', false], ['rally', true], ['atterrissage', true]])('an armed order (%s) still takes its spot there', (order, scan) => {
   const { at, view, use } = minimap(false);
   const { hud, sent } = armed(scan as boolean, order as string | undefined);
-  use((x, y) => hud.minimapClick(x, y));
+  use((x, y, queue) => hud.minimapClick(x, y, queue));
   at('pointerdown', 50, 50), at('pointerup', 50, 50);
   expect([view, sent.length, hud.targeting]).toEqual([[], 1, false]);
+});
+
+// Backlog 742 (the user, 30/12): « L'ordre shift+clic doit pouvoir fonctionner sur la minimap ».
+it('Shift held, a right click on the minimap comes after what the units are doing', () => {
+  const { at, ordered } = minimap(false);
+  at('pointerdown', 50, 50, { button: 2, shiftKey: true }), at('pointerdown', 90, 50, { button: 2, shiftKey: true }), at('pointerdown', 20, 20, { button: 2 });
+  expect(ordered).toEqual([[50, 50, true], [90, 50, true], [20, 20, false]]);
+});
+
+it.each([[undefined, 'attack'], ['move', 'move'], ['patrol', 'patrol']])('Shift held, an armed order (%s) is queued there and stays armed for the next spot', (order, kind) => {
+  const { at, use } = minimap(false);
+  const { hud, sent } = armed(false, order);
+  use((x, y, queue) => hud.minimapClick(x, y, queue));
+  const press = (x: number, shiftKey: boolean) => (at('pointerdown', x, 50, { shiftKey }), at('pointerup', x, 50, { shiftKey }));
+  press(50, true), press(90, true);
+  expect([sent.length, hud.targeting]).toEqual([2, true]);
+  expect(sent.map((c) => (c as [object])[0])).toMatchObject([{ kind, queue: true }, { kind, queue: true }]);
+  press(20, false);
+  expect([(sent[2] as [object])[0], hud.targeting]).toMatchObject([{ kind, queue: false }, false]);
 });
