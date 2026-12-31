@@ -28,6 +28,7 @@ import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { HeavyUnits } from './gravityfx';
 import { ZShots } from './zshots';
+import { type Bore, GAS_OUT, GAS_WAIT, GasClouds } from './gascloud';
 import { type Blade, Miasma } from './miasma';
 import { RocketTrails } from './rockettrail';
 import { BALISE, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
@@ -276,6 +277,8 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 0, color: 0xffa040 },
 };
 
+/** How steeply the Réservoir's gas sets off (its rise over its run): over the beast's head. */
+const GAS_RISE = 0.22;
 /** Seconds the Réservoir's jet of acid takes to its target (the flight its round had), for a distance times its pace. */
 const jetFlight = (paced: number) => Math.max(0.15, paced);
 /** The speed a drop leaves `from` at to fall on `to` after that flight (humanfx.ts Drops: they fall at 14 a second). */
@@ -672,7 +675,12 @@ export function spellSamples(faction: string): Object3D[] {
     const h = new Holos(s);
     for (const kind of kinds) h.put(kind, kind, o, 1, 1, 0);
   };
-  if (faction === 'humains') new Nets(s).cast(0, up, o, 1, 1); // Filet
+  if (faction === 'humains') {
+    new Nets(s).cast(0, up, o, 1, 1); // Filet
+    const gas = new GasClouds(s, () => 0); // Gaz euphorisants
+    gas.cast(() => ({ mouth: up, axis: up }), o, 1, 0.01);
+    gas.step(1);
+  }
   if (faction === 'isdaris') {
     holos('phase', 'veil', 'sphere', 'mark'); // Porte de déphasage, Manteau, Renvoi, Ciblage
     new SmokeWalls(s).put('', o, 1, 1, 0); // Bouclier plasma
@@ -857,6 +865,7 @@ export class Effects {
   /** The Belluaire's blade where it was last frame (MIASMA), by id. */
   private readonly miasmaAt = new Map<number, Blade>();
   private readonly miasma = new Miasma();
+  private readonly gas: GasClouds;
   private readonly rocketTrails = new RocketTrails();
   /** What each unit wore last frame, as colours (the Dissipation's shards take them: by then the sim has cleared it). */
   private readonly wore = new Map<number, number[]>();
@@ -985,6 +994,8 @@ export class Effects {
   muzzle: (id: number, second?: boolean, toward?: Vector3) => Vector3 | undefined = () => undefined;
   /** The Réservoir's cannon laid along a jet (units.ts boreAlong): its mouth. */
   boreAlong: (id: number, way: (mouth: Vector3, out: Vector3) => Vector3 | undefined, hold: number) => Vector3 | undefined = () => undefined;
+  /** The same cannon as it is this frame (units.ts boreOf). */
+  boreOf: (id: number) => Bore | undefined = () => undefined;
   /** Points along the bolts now crackling between an Arc's jaws (world). */
   arcs: (id: number) => Vector3[] = () => [];
   private arcClock = 0;
@@ -1021,6 +1032,7 @@ export class Effects {
     fx.add(this.flyParts.mesh);
     fx.add(this.streaks.mesh);
     scene.add(this.miasma.mesh);
+    this.gas = new GasClouds(scene, (x, z) => heightAt(this.map, x, z));
     scene.add(this.rocketTrails.mesh);
     this.fireAuras = new FireAuras(fx, scene);
     this.blasts = new Blasts(scene, (id, at, h, r) => this.fireAuras.step(id, at, heightAt(this.map, at.x, at.z), 0, h, r, this.density));
@@ -1864,13 +1876,16 @@ export class Effects {
         return true;
       }
       case 'gazeuphorisants': {
-        // Gaz euphorisants: the Réservoir lobs a canister; it bursts and a thick pink gas rolls out over the zone.
+        // Gaz euphorisants (746, the user 31/12: « un nuage sortant également du canon »): out of the cannon's mouth, the
+        // cannon tipped along the way it sets off and held so while it pours (render/gascloud.ts).
         const R = BALANCE.abilities.gazeuphorisants.radius ?? 4;
         const cuve = this.casterOf(world, 'cuve', c.x, c.y);
-        this.flask(cuve ? this.at(cuve.x, cuve.y, 1.1) : p.clone().setY(p.y + 1), p, 0xe07ab8, () => {
-          this.vapour(p, 0xe890c8, 55, R, 2.6, 1.7, 0.08, 0.5);
-          this.vapour(p, 0xf4bcdc, 24, R * 0.7, 3.4, 2.1, 0.3, 0.4);
-        });
+        const above = { mouth: p.clone().setY(p.y + 1), axis: new Vector3(0, 1, 0) };
+        if (cuve) {
+          this.boreAlong(cuve.id, (mouth, out) => out.subVectors(p, mouth).setY(0).normalize().setY(GAS_RISE).normalize(), GAS_WAIT + GAS_OUT);
+          FACE_TO.set(cuve.id, { x: c.x, y: c.y, until: performance.now() / 1000 + GAS_WAIT + GAS_OUT });
+        }
+        this.gas.cast(() => (cuve ? this.boreOf(cuve.id) : above), p, R, this.density);
         return true;
       }
       case 'acidedissolvant': {
@@ -5904,6 +5919,7 @@ export class Effects {
     this.pulses.step(dt);
     this.stasis.step(dt);
     this.miasma.step(dt);
+    this.gas.step(dt);
     this.rocketTrails.step(dt);
     this.fronts.step(dt);
     this.owls.step(dt);

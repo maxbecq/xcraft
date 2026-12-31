@@ -2184,6 +2184,15 @@ export class EntityRenderer {
     return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
   }
 
+  /** The Réservoir's cannon as it stands: its mouth and the way its bore points (world); none for a unit gone or without one. */
+  boreOf(id: number): { mouth: Vector3; axis: Vector3 } | undefined {
+    const v = this.views.get(id);
+    const bore = v?.type === 'cuve' ? v.model.getObjectByName('canon') : undefined;
+    if (!bore) return undefined;
+    bore.updateWorldMatrix(true, false);
+    return { mouth: new Vector3(0, BORE_MOUTH, 0).applyMatrix4(bore.matrixWorld), axis: new Vector3().setFromMatrixColumn(bore.matrixWorld, 1).normalize() };
+  }
+
   muzzle(id: number, second = false, toward?: Vector3): Vector3 | undefined {
     const v = this.views.get(id);
     // The Tour under its Observatoire: the gun port of its face turned to the target (the user 30/12: « Les canons sortiront
