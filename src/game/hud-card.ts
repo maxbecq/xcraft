@@ -404,6 +404,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   }
   // Passive effects (the Humains' Échevins, Planification, Tour's detector): an icon that does nothing, its effect in the tooltip.
   const passives = new Set(same.flatMap((o) => [...((o.def as BuildingDef).passives ?? []), ...(o.kit === 'laserlourd' ? ['attaqueenfaisceau'] : [])]));
+  // The Centre K's under its kits, on a row of its own (Adrien 30/12).
+  if (b.type === 'centrek' && !h.alt) while (list.length % (h.mobile ? 5 : 4)) list.push({ label: '', key: '', blank: true, action: () => {} });
   for (const p of passives) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
   // Z Tourelle and Assimilateur: a weapon bought once, for those that have none yet.
   if ((b.def as BuildingDef).weapons) {
@@ -428,14 +430,18 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     };
     list.push({ label: d.name, icon: t, key: d.hotkey, cost: d.cost, reason, action: pick });
   }
-  // Isdaris: turning into a stronger building, in place.
-  for (const t of b.def.morphs ?? []) {
-    const d = DEFS[t] as BuildingDef;
-    // The Alchimisterie: its Grande Alchimisterie queued behind what it makes (the balancer, 2026-11-22).
-    const idle = same.find((o) => o.queue.length === 0 || ((b.def as BuildingDef).queuesMorph && !o.queue.includes(t) && o.queue.length < 5));
-    if (!idle) continue;
-    list.push({ label: `→ ${d.name}`, icon: t, key: d.hotkey, cost: d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: [idle.id], type: t }) });
-  }
+  // Turning into a stronger building, in place: after its research on a Z building (Adrien 30/12, its rows kept whole).
+  const morphs = () => {
+    for (const t of (b.def as BuildingDef).morphs ?? []) {
+      const d = DEFS[t] as BuildingDef;
+      // The Alchimisterie: its Grande Alchimisterie queued behind what it makes (the balancer, 2026-11-22).
+      const idle = same.find((o) => o.queue.length === 0 || ((b.def as BuildingDef).queuesMorph && !o.queue.includes(t) && o.queue.length < 5));
+      if (!idle) continue;
+      list.push({ label: `→ ${d.name}`, icon: t, key: d.hotkey, cost: d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: [idle.id], type: t }) });
+    }
+  };
+  const morphsLast = (b.def as BuildingDef).faction === 'z' && !!b.def.researches;
+  if (!morphsLast) morphs();
   // Marché: trade one resource for the other.
   if (b.type === 'marche') {
     const { give, get } = BALANCE.rules.trade;
@@ -455,7 +461,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const nextRow = () => {
       // The Créaturium's Festin opens its second row (Adrien, mail of 29/12).
       const festin = b.type === 'creaturium' && t === 'festin' && !h.alt;
-      if (!festin && ((b.type !== 'orbecommandement' && (b.type !== 'nanoassembleur' || h.alt)) || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host))) return;
+      // The Centre A's second row, and the third of the Centre A+ (Adrien 30/12); the alternative console groups its own.
+      const own = h.alt ? undefined : CENTRE_A_ROWS.find((r) => r.includes(t));
+      if (own ? list.some((x) => own.includes(x.type ?? '')) : !festin && ((b.type !== 'orbecommandement' && (b.type !== 'nanoassembleur' || h.alt)) || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host))) return;
       const row = h.mobile || b.type === 'nanoassembleur' ? 5 : 4; // as the grid is drawn: five a row on the phone, and for the Psycho-assembleur's 12 to 14 commands
       // Its research all done: the first row left blank, the extensions keep their places and keys (Fable review 19/12).
       while (list.length % row || !list.length) list.push({ label: '', key: '', blank: true, action: () => {} });
@@ -489,6 +497,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const weapon = Object.keys(WEAPONS).find((k) => WEAPONS[k].research === d.line || WEAPONS[k].research === t);
     list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: lackAt(t) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }), weapon });
   }
+  if (morphsLast) morphs();
   // A defence of ours fires at what we point out, an ally too, until told to stop (équilibreur 24/11); on A and S unless
   // the card has them already (a Tourelle's Arc électrique).
   if (b.owner === h.player && h.world.weapon(b)) {
@@ -502,6 +511,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   if (cancellable) list.push(cancel(cancellable));
   return FOLDED.has(b.type) ? folded(h, b, list) : list;
 }
+
+/** The weapons' researches that open a row of the Centre A's card. */
+const CENTRE_A_ROWS = [['rreparateur', 'rjetsonique', 'raccumulateur'], ['rlaserlourd', 'rarc', 'rcanonx04']];
 
 /** Why a command at rest is greyed (its tooltip; its label says how long). */
 const RESTING = 'En recharge';
@@ -563,7 +575,7 @@ export function updateCard(h: Hud): void {
   h.menu.innerHTML = h.menuItems
     .map((b) => {
       const off = b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
-      return `<button class="cmd-menu-item${off}" data-wkey="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}><kbd>${b.key}</kbd>${weaponIcon(b.weapon)}</button>`;
+      return `<button class="cmd-menu-item${off}" data-wkey="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}><kbd>${b.key}</kbd>${weaponIcon(b.weapon)}<span>${b.label}</span>${costHtml(b)}</button>`;
     })
     .join('');
   const hover = !h.tip.hidden ? h.tipHover : null;
@@ -685,10 +697,12 @@ function kbdHtml(h: Hud, b: Button): string {
 /** The command behind a button, whatever its label says at the moment. */
 const whatOf = (b: Button): string => b.ability ?? b.cmd ?? b.type ?? b.icon ?? '';
 
+const costHtml = (b: Button) => (b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '');
+
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {
   if (b.blank) return '<div class="cmd-blank" aria-hidden="true"></div>';
   const p = h.world.players[h.player];
-  const cost = b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
+  const cost = costHtml(b);
   const off = b.passive ? ' passive' : b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
   // At rest the seconds take the « + »'s place (720); hidden, not dropped: recentreGlyphs would move the drawing.
   const pic = b.dial ? picture(h, b).replace(`${ART_PLUS}"/>`, `"/><path d="${ART_PLUS}" visibility="hidden"/>`) : picture(h, b);

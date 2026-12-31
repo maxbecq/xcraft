@@ -116,6 +116,50 @@ describe('command cards', () => {
   });
 });
 
+describe("the Z cards of Adrien's mail of 30/12", () => {
+  const rows = (type: string, menus: Record<string, unknown> = {}, per = 4) => {
+    const w = createMatch(['z', 'humains']);
+    w.spawn('supreme', 0, 60 * FP, 60 * FP);
+    const labels = card(w, [w.spawn(type, 0, 40 * FP, 60 * FP)], menus).map((b) => b.label);
+    return Array.from({ length: Math.ceil(labels.length / per) }, (_, i) => labels.slice(i * per, i * per + per));
+  };
+
+  it('the Centre A: the Réparateur, the Jet sonique and the Accumulateur on the second row, the Centre A+ behind; its own three on the third', () => {
+    expect(rows('armement')).toEqual([['Laser', 'Lance-flammes', 'Lance-roquettes', 'Déchiqueteur'], ['Réparateur', 'Jet sonique', 'Accumulateur', '→ Centre A+']]);
+    expect(rows('armementplus').slice(1)).toEqual([['Réparateur', 'Jet sonique', 'Accumulateur', ''], ['Laser lourd', 'Arc électrique', 'Canon X-04']]);
+    expect(rows('armement', { mobile: true }, 5)[1]).toEqual(['Réparateur', 'Jet sonique', 'Accumulateur', '→ Centre A+']);
+  });
+
+  it('the second row keeps its place once the first is researched', () => {
+    const w = createMatch(['z', 'humains']);
+    for (const r of ['laser', 'lanceflammes', 'lanceroquettes', 'rdechiqueteur', 'rreparateur']) w.players[0].upgrades[r] = 1;
+    expect(card(w, [w.spawn('armement', 0, 40 * FP, 60 * FP)]).map((b) => b.label)).toEqual(['', '', '', '', 'Jet sonique', 'Accumulateur', '→ Centre A+']);
+  });
+
+  it('the Centre K: its passive under the kits', () => {
+    expect(rows('centrek').slice(1)).toEqual([['Optimisation perfectionnée (passif)']]);
+    expect(rows('centrek', { mobile: true }, 5)[1]).toEqual(['Optimisation perfectionnée (passif)']);
+  });
+
+  it('no blank in the alternative interface, which groups its commands', () => {
+    for (const t of ['armement', 'armementplus', 'centrek']) expect(rows(t, { alt: true }).flat()).not.toContain('');
+  });
+
+  it("a weapon's choice: its name, and what the unit costs with it under it", () => {
+    const w = createMatch(['z', 'humains']);
+    const deck = w.spawn('plateforme', 0, 40 * FP, 60 * FP);
+    const net = () => ({ innerHTML: '', hidden: true, dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false }, querySelector: () => null, querySelectorAll: () => [] });
+    const hud = Object.assign(Object.create(Hud.prototype), {
+      world: w, player: 0, input: { own: () => [deck] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: 'quadripode',
+      selKey: `${deck.id}`, menuItems: [], buttons: [], card: net(), menu: net(), tip: net(), tipPinned: null, tipHover: null, pressed: { key: '', at: 0, anim: '' }, issue: () => {},
+    });
+    updateCard(hud);
+    // Quadripode 160, the Lance-roquettes 75 and 40 more.
+    expect(hud.menu.innerHTML).toContain('<span>Mitrailleuse</span><small>◆160</small>');
+    expect(hud.menu.innerHTML).toContain('<span>Lance-roquettes</span><small class="two">◆235 ⚡40</small>');
+  });
+});
+
 describe('a passenger picked in its shelter', () => {
   it('has a Sortir button, greyed while its shelter is held', () => {
     const w = createMatch(['humains', 'humains']);
