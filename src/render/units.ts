@@ -1421,7 +1421,11 @@ const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme']);
 /** The socles that fold themselves up into their egg (zfold.ts): the walkers; the flyers draw in, until they are redesigned. */
 const FOLDS = new Set(['quadripode', 'hexapode', 'octopode']);
 /** The Z buildings that evolve through the Z egg (zmorph.ts), and into what. */
-const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup' };
+const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup', nid: 'grandnid', centresocles: 'grandetaniere', armement: 'armementplus', optimisation: 'centrek' };
+/** Their egg widened and heightened past its fit (zmorph.ts grow), so it holds both buildings, corners and tops: a round egg on a square foot. */
+const ZEGG_GROW: Record<string, [number, number]> = { podsup: [1.3, 1.25], grandnid: [0.85, 1.1], grandetaniere: [1.35, 1.5], armementplus: [1.38, 1.13], centrek: [1.2, 1.25] };
+/** The share of the Intelligence's debris its plates throw up, by the building's size in tiles. */
+const ZEGG_DEBRIS: Record<number, number> = { 2: 0.35, 3: 0.65, 4: 1 };
 
 /** Isis's Résurrection: how far from her a new unit counts as raised (tiles, past her largest radius), how long it takes to stand. */
 const RAISE_REACH = 14;
@@ -3212,7 +3216,8 @@ export class EntityRenderer {
 
   /**
    * The Z evolution (zmorph.ts): a Z building evolving through the Z egg over the sim's whole morph, as treeMorph: the Intelligence
-   * centrale into the Intelligence suprême, the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod
+   * centrale into the Intelligence suprême, the Nid into the Grand Nid, the Tanière into the Grande Tanière, the Centre A
+   * into the Centre A+, the Centre O into the Centre K (745, the user 31/12), the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod
    * et la version supérieure reprendra celle de l'intelligence, en plus petit évidemment »: the egg is sized on the two).
    */
   private zMorph(v: View, e: Entity, dt: number): void {
@@ -3224,12 +3229,16 @@ export class EntityRenderer {
       const body = model(to, teamMaterials[e.owner] ?? neutral, e.id);
       body.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
       body.position.y -= SEATED[to]?.sink ?? 0; // as create seats it
+      // its warning lamp, unlit: it came only once the egg was gone
+      const next: Entity = Object.create(e, { type: { value: to }, abilityCd: { value: 0 } });
+      if (to === 'armementplus') forgeFx(body, next).update(0, 0);
+      if (to === 'centrek') beaconFx(body, next).update(0, 0);
       const pivot = new Group();
       pivot.add(body);
       v.root.add(pivot);
       // the ground's colour there, for the earth its plates throw up (as the Antre's, swell)
       const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
-      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), to, to === 'podsup' ? [1.3, 1.25] : undefined, to === 'podsup' ? 0.35 : 1), p: 0 };
+      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), to, ZEGG_GROW[to], ZEGG_DEBRIS[(DEFS[to] as BuildingDef).size]), p: 0 };
     }
     a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
     if (raw === 0 && a.p < 1e-3) {
@@ -5642,6 +5651,17 @@ export class EntityRenderer {
             v.morph.scaffold.wreck();
             v.model.attach(v.morph.scaffold.root);
             if (v.morph.parts?.visible) v.model.attach(v.morph.parts);
+          }
+          // evolving in its egg: the egg blown away, as a socle's above, its dust left to settle; it stood whole over the heap.
+          // shortcut: the Intelligence's and the Pod's still do, to be kept as they were (745); drop the condition once agreed.
+          if (v.zm && v.type !== 'intelligence' && v.type !== 'pod') {
+            const { pivot, dust } = v.zm.z;
+            this.scene.attach(dust.group);
+            this.settling.push(dust);
+            zmorphEnd(v.zm.z, true);
+            pivot.removeFromParent();
+            free(pivot);
+            v.zm = undefined;
           }
           this.ruinQueue.push({ v, id, wait: 0 });
         } else {

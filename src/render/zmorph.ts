@@ -1,4 +1,4 @@
-import { Box3, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Matrix4, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Box3, type BufferGeometry, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Matrix4, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { YAW } from '../camera';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
@@ -17,7 +17,8 @@ import { ZShell } from './zshell';
  * (zshell.ts), its plates splayed, comes up out of the ground round it and shuts over it, its LCD band filling; hidden
  * in it, the old building gives way to the new one; the egg sinks back into the ground, showing the Suprême, its traces
  * dying out. The same for the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod et la version
- * supérieure reprendra celle de l'intelligence, en plus petit évidemment »; validated 20/12). Always on.
+ * supérieure reprendra celle de l'intelligence, en plus petit évidemment »; validated 20/12). Always on. And the
+ * Nid, the Tanière, the Centre A and the Centre O into what they become (745, the user 31/12: « OK »), in the Intelligence's egg at their size.
  */
 
 type U = { value: number };
@@ -254,7 +255,16 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
     });
   // just round both at their foot and just over the Suprême, its bowl half sunk in the ground (SEAT): widened and
   // heightened apart, so it keeps close to the building
-  const box = new Box3().setFromObject(oldBody).union(new Box3().setFromObject(pivot)).applyMatrix4(back);
+  // (not the lights laid on it, a lamp's beam turning (unitfx.ts): two of a kind would have eggs of two sizes)
+  const box = new Box3(), part = new Box3();
+  for (const body of [oldBody, pivot])
+    body.traverse((o) => {
+      const g = (o as Mesh).geometry as BufferGeometry | undefined;
+      if (!g || o.userData.noPick) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      box.union(part.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
+    });
+  box.applyMatrix4(back);
   const half = Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z);
   const tall = (z.hi + 0.1) / (SEAT + 1.2);
   shell.mesh.scale.set(half * 1.2 * grow[0], tall * grow[1], half * 1.2 * grow[0]);

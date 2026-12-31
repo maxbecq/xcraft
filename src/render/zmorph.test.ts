@@ -1,8 +1,9 @@
 import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DEFS } from '../data';
+import { type BuildingDef, DEFS } from '../data';
 import { setLite } from './textures';
 import { fromGhost, toGhost, type View } from './views';
+import { eggHold } from './zeggpaint';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 
 vi.mock('./zeggpaint', async (load) => ({ ...(await load<typeof import('./zeggpaint')>()), paintEgg: () => [] }));
@@ -89,5 +90,26 @@ it.each([false, true])('no puff nor clod still in the air is taken back for the 
     zmorphEnd(z);
   } finally {
     setLite(false);
+  }
+});
+
+it('every Z building that evolves has an egg to do it in, of one size whatever way the lights on it are turned', () => {
+  const into = Object.values(DEFS).flatMap((d) => ((d as BuildingDef).faction === 'z' && d.kind === 'building' && (d as BuildingDef).morphs) || []);
+  expect(into).toHaveLength(6);
+  for (const kind of into) {
+    expect(eggHold(kind)).toBeGreaterThan(0.9);
+    const width = (lamp: boolean) => {
+      const root = new Group(), old = building(), next = building();
+      if (lamp) {
+        const beam = new Mesh(new BoxGeometry(9, 0.1, 0.1), new MeshStandardMaterial());
+        beam.userData.noPick = true;
+        old.body.add(beam);
+      }
+      root.add(old.body, next.body);
+      const z = zmorphStart(root, old.body, next.body, 1, new Color(), kind);
+      zmorphEnd(z);
+      return z.shell.mesh.scale.x;
+    };
+    expect(width(true)).toBe(width(false));
   }
 });

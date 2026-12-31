@@ -605,7 +605,8 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
   const group = new Group();
   const crystal = body.getObjectByName('cristal_glow') as Mesh | undefined;
   const src = crystal?.material as MeshStandardMaterial | undefined;
-  const mat = src ? owned(asBuilt(src).clone()) : undefined;
+  const built = src && asBuilt(src);
+  const mat = built && owned(built.clone());
   const base = src?.emissiveIntensity || 1;
   const lit = (src?.color ?? new Color()).clone();
   const halo = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0x5ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
@@ -620,7 +621,7 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
     update(_dt, t) {
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
-      if (crystal && mat && crystal.material !== mat) crystal.material = mat; // put on once built: the print puts its own back
+      if (crystal && mat && crystal.material === built) crystal.material = mat; // put on once built: the print puts its own back; the evolution (zmorph.ts) has its own on
       const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 7 + phase));
       // dim to bright, the ring with it (the vigie, 20/12: too alike; then the user: « diminuer l'amplitude »)
       if (mat) (mat.emissiveIntensity = base * (0.3 + 1.3 * breath)), mat.color.copy(lit).multiplyScalar(0.6 + 0.4 * breath);

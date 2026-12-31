@@ -13,7 +13,7 @@ const PLATES = 8;
  * drawn at the shape each panel has there: a quarter of the egg an image, from its point down to FOOT; `-dos`, a
  * plate's inside, then its rim in the last fifth.
  */
-const EGG: Record<string, string> = { supreme: 'ic', podsup: 'pod' };
+const EGG: Record<string, string> = { supreme: 'ic', podsup: 'pod', grandnid: 'ic', grandetaniere: 'ic', armementplus: 'ic', centrek: 'ic' };
 /** The foot of the images, from the egg's middle: what is lower is sunk in the ground. */
 const FOOT = MathUtils.degToRad(-25);
 /**
@@ -22,7 +22,7 @@ const FOOT = MathUtils.degToRad(-25);
  * ones, then the upper: as much as leaves the building clear of their inside (the Suprême's pipes at 0.945 of the shell
  * by its foot, its orb at 0.917 under its point, the Pod's arm at 0.899).
  */
-const THICK: Record<string, readonly [number, number]> = { supreme: [0.05, 0.08], podsup: [0.1, 0.1] };
+const THICK: Record<string, readonly [number, number]> = { supreme: [0.05, 0.08], podsup: [0.1, 0.1], grandnid: [0.05, 0.08], grandetaniere: [0.05, 0.08], armementplus: [0.05, 0.08], centrek: [0.05, 0.08] };
 /** How far out the building may show in its shut egg, of its shell: to the middle of its thinner plates. */
 export const eggHold = (kind: string) => 1 - Math.min(...THICK[kind]) / 2;
 /** How far the shell of models/zoeuf-meshy.glb stands from its middle, from its foot to its top by even angles, its
