@@ -59,6 +59,7 @@ cam.data.type = "ORTHO"
 sc.render.engine = "CYCLES"
 sc.cycles.samples, sc.cycles.use_denoising = 24, True
 sc.view_settings.view_transform = "Standard"
+top = max(v.co.z for v in bpy.data.objects["corps"].data.vertices)
 SC, CX, CY = 287.0, 621.0, 799.0
 for v in views:
     el, px, span = {"planche": (26, 1254, 1254 / SC), "jeu": (35, 1254, 1254 / SC), "face": (4, 1254, 3.4), "dessus": (89.9, 1254, 3.4)}[v]
@@ -67,7 +68,7 @@ for v in views:
     if v in ("planche", "jeu"):
         mid = Vector((-(CX - px / 2) / SC, 0, 0)) + up * ((CY - px / 2) / SC)
     else:
-        mid = up * (0.9 * math.cos(e))
+        mid = up * (max(0.9, top / 2) * math.cos(e))
     cam.location = mid + back * 20
     cam.rotation_euler = (-back).to_track_quat("-Z", "Y").to_euler()
     cam.data.ortho_scale = span

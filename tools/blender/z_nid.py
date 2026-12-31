@@ -2,8 +2,9 @@
 assembly floor, an amber ring, three welding arms and a beetle on it. Built low from the start (under 8 000 triangles):
 large flush masses, its seams, rust and shade painted (z_nid_paint.py), no rivet standing out.
 Drawn as the board sees it: X right, Y away, Z up, one unit a tile. The game's file is turned 45 degrees to face the camera.
-Usage: Blender -b --factory-startup -P tools/blender/z_nid.py -- <work dir> [bake=<size>]   (writes nid.blend; with bake, the
-maps z_nid_paint.py paints from: where each texel stands, its piece, its edges, its shade)
+Usage: Blender -b --factory-startup -P tools/blender/z_nid.py -- <work dir> [bake=<size>] [grand]   (writes nid.blend; with
+bake, the maps z_nid_paint.py paints from: where each texel stands, its piece, its edges, its shade)
+With grand: the Grand Nid (Max, 31/12): the same base and beetle, taller and slimmer wing cases, larger welding arms.
 """
 import math
 import os
@@ -16,6 +17,7 @@ from mathutils import Matrix, Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT = args[0]
 BAKE = next((int(a[5:]) for a in args if a.startswith("bake=")), 0)
+GRAND = "grand" in args
 os.makedirs(OUT, exist_ok=True)
 rad = math.radians
 
@@ -125,7 +127,7 @@ def seen(p):
 # ------------------------------------------------------------------------------------------------ the base
 R = 1.42
 turn([(R - 0.02, 0), (R, 0.02), (R, 0.075), (R - 0.012, 0.085), (R - 0.012, 0.195), (R, 0.205), (R, 0.265), (R - 0.018, 0.28), (R - 0.115, 0.28),
-      (R - 0.13, 0.265), (R - 0.14, 0.17), (0.99, 0.17), (0.985, 0.202), (0.97, 0.21), (0.632, 0.21), (0.6, 0.21), (0, 0.21)],
+      (R - 0.13, 0.265), (R - 0.14, 0.17), (0.99, 0.17), (0.985, 0.202), (0.97, 0.21), (0.627, 0.21), (0.603, 0.21), (0, 0.21)],
      ["sombre", "sombre", "sombre", "bandeau", "rouille", "rouille", "rouille", "rouille", "rouille", "sombre", "sol", "acier", "acier", "disque", "ambre", "disque"], 56)
 for a in (27, 59, 127, 161):
     for s in (-1, 1):
@@ -138,7 +140,7 @@ for a in (0, 43, -43, 110, -110, 144, -144, 180):
 SHELL = {}
 
 
-def shell(side, way_, a0, a1, bulge, nu=30, nv=13, thick=0.075):
+def shell(side, way_, a0, a1, bulge, nu=30, nv=15, thick=0.075):
     """A wing case: from the rim (angles a0 to a1 from the front) over to its free edge, the arch of way_, from the front foot by the
     tip to the back foot. Its own coordinates: along the rim (0 front, 1 back), up to the edge (0 to 1), its side."""
     way_ = [Vector(((x - CX) / SC, y, ((CY - py) / SC - y * math.sin(EL)) / math.cos(EL))) for x, py, y in way_]
@@ -204,6 +206,7 @@ def shell(side, way_, a0, a1, bulge, nu=30, nv=13, thick=0.075):
     SHELL[side] = (at, normal, P)
 
 
+first = len(VS)
 # the free edges as the board draws them: pixels, and how far back each point stands
 shell(-1, [(328, 634, -0.21), (378, 512, -0.05), (408, 468, 0.05), (494, 382, 0.22), (570, 332, 0.35), (640, 299, 0.45), (618, 338, 0.60), (585, 392, 0.76),
            (545, 470, 1.0), (489, 552, 1.23)], -76, -159.5, (0.36, 0.76, 0.50, 0.17))
@@ -211,8 +214,9 @@ shell(1, [(830, 648, -0.45), (785, 535, -0.24), (745, 482, -0.15), (700, 428, -0
           (753, 550, 1.24)], 54, 159.5, (0.38, 0.80, 0.54, 0.44))
 
 
+cases = [(first, len(VS))]
 for a in (-157, 157):                                                # the heel each case turns on, at the back
-    arcbox(a, 4.2, 1.29, 1.375, 0.27, 0.36, "sombre")
+    arcbox(a, 5.0, 1.28, 1.39, 0.27, 0.47 if GRAND else 0.385, "rouille")
 
 
 def pick(side, x, y):
@@ -234,12 +238,14 @@ def pick(side, x, y):
     return best[1], best[2]
 
 
+first = len(VS)
 for side, marks in ((-1, ((349, 387, 429), (333, 371, 446), (319, 356, 464))), (1, ((830, 881, 495), (843, 894, 517), (856, 906, 540)))):
     P = SHELL[side][2]
     for x0, x1, y in marks:
         k = 3.5 * -side
         q = [P(*pick(side, x0 + (x1 - x0) * i / 3 + j * k, y - 5 * j), 0.007) for i in range(4) for j in (-1, 1)]
         add(q, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(3)], "cyan")
+cases.append((first, len(VS)))
 if "mesure" in args:                                               # where the board's own seams run on the cases
     for side, pts in ((-1, ((490, 300), (400, 340), (335, 395), (290, 470), (245, 590), (235, 660), (349, 429), (319, 464))),
                       (1, ((700, 350), (780, 385), (900, 450), (975, 555), (985, 700), (800, 385), (835, 342), (1030, 510), (830, 495), (906, 540)))):
@@ -250,6 +256,16 @@ for side, pts in ((-1, ((402, 480), (290, 535), (212, 612))), (1, ((797, 552), (
     n = (b - a).cross(c - a).normalized()
     BANDS[side] = [*(n if n.z > 0 else -n), a.dot(n if n.z > 0 else -n)]
 
+if GRAND:                                                          # drawn up from the rim: same feet, same width, taller by TALL
+    TALL, Z0 = 1.55, 0.262
+    for i in (i for c in cases for i in range(*c)):
+        VS[i].z = Z0 + (VS[i].z - Z0) * TALL
+    for b in BANDS.values():                                       # their bands' planes with them
+        b[3] -= b[2] * Z0 * (1 - 1 / TALL)
+        b[2] /= TALL
+        k = math.hypot(*b[:3])
+        b[:] = [x / k for x in b]
+
 # ------------------------------------------------------------------------------------------------ the hinges
 for side, a, r, z in ((-1, -68.5, 1.27, 0.445), (1, 47, 1.275, 0.445)):
     t = rad(a)
@@ -257,8 +273,8 @@ for side, a, r, z in ((-1, -68.5, 1.27, 0.445), (1, 47, 1.275, 0.445)):
     c = o * r + Vector((0, 0, z))
     d = (o + Vector((0, -0.45, 0))).normalized()
     m = axes(c, d)
-    w = 0.155
-    turn([(0, -0.13), (w - 0.012, -0.13), (w, -0.118), (w, -0.012), (w - 0.014, 0), (w, 0.012), (w, 0.098), (w - 0.014, 0.11), (0.098, 0.11), (0.092, 0.125),
+    w = 0.14
+    turn([(0, -0.06), (w - 0.012, -0.06), (w, -0.048), (w, 0.0), (w - 0.014, 0.012), (w, 0.024), (w, 0.098), (w - 0.014, 0.11), (0.098, 0.11), (0.092, 0.125),
           (0.062, 0.125), (0.056, 0.115), (0, 0.115)],
          ["sombre", "rouille", "rouille", "sombre", "sombre", "rouille", "rouille", "rouille", "acier", "acier", "acier", "cyan"], 20, m)
     bar((c.x, c.y, 0.26), (c.x, c.y, z - 0.06), (0.17, 0.17), (0.12, 0.14), "sombre", d, ends=(False, False))   # its cradle, on the rim
@@ -271,6 +287,9 @@ def arm(foot, a, b, tip, s=1.0):
     turn([(0.088 * s, 0), (0.088 * s, 0.055), (0.066 * s, 0.075), (0.054 * s, 0.078), (0.054 * s, 0.125), (0.04 * s, 0.14), (0, 0.14)],
          ["sombre", "sombre", "sombre", "bras", "bras", "bras"], 6, Matrix.Translation(foot))
     bar(foot + Vector((0, 0, 0.12)), a, (0.062 * s, 0.062 * s), (0.05 * s, 0.05 * s), "bras", side, ends=(False, False))
+    if s > 1.5:                                                    # a large arm's post, in two lengths
+        o, d = foot + Vector((0, 0, 0.12)), a - foot - Vector((0, 0, 0.12))
+        bar(o + d * 0.50, o + d * 0.58, (0.07 * s, 0.07 * s), (0.068 * s, 0.068 * s), "acier", side)
     for j, w in ((a, 0.04), (b, 0.036)):
         turn([(0, -0.034 * s), (w * s, -0.034 * s), (w * s, 0.034 * s), (0, 0.034 * s)], ["acier", "bras", "acier"], 10, axes(j, side))
     bar(a, b, (0.044 * s, 0.044 * s), (0.036 * s, 0.036 * s), "bras", ends=(False, False))
@@ -281,12 +300,17 @@ def arm(foot, a, b, tip, s=1.0):
     turn([(0.017 * s, 0), (0.012 * s, 0.03 * s), (0, 0.07 * s)], "cyan", 6, axes(e + d * 0.022 * s, d))
 
 
-arm((-0.80, -0.26, 0.17), (-0.81, -0.26, 0.60), (-0.64, -0.17, 0.68), (-0.46, -0.08, 0.51), 1.08)
-arm((0.51, -0.78, 0.17), (0.505, -0.78, 0.535), (0.335, -0.62, 0.55), (0.245, -0.45, 0.60), 1.08)
-arm((0.31, 1.06, 0.17), (0.25, 1.05, 0.60), (0.035, 0.70, 0.68), (-0.015, 0.45, 0.545), 1.08)
+if GRAND:
+    arm((-0.83, -0.22, 0.17), (-0.86, -0.20, 0.98), (-0.55, -0.10, 1.16), (-0.36, 0.0, 0.72), 1.75)
+    arm((0.60, -0.85, 0.17), (0.62, -0.86, 0.86), (0.36, -0.72, 0.93), (0.12, -0.44, 0.50), 1.75)
+    arm((0.20, 1.06, 0.17), (0.15, 1.06, 1.08), (-0.05, 0.74, 1.24), (-0.09, 0.48, 0.72), 1.75)
+else:
+    arm((-0.80, -0.26, 0.17), (-0.81, -0.26, 0.60), (-0.64, -0.17, 0.68), (-0.46, -0.08, 0.51), 1.08)
+    arm((0.51, -0.78, 0.17), (0.505, -0.78, 0.535), (0.335, -0.62, 0.55), (0.245, -0.45, 0.60), 1.08)
+    arm((0.31, 1.06, 0.17), (0.25, 1.05, 0.60), (0.035, 0.70, 0.68), (-0.015, 0.45, 0.545), 1.08)
 
 # ------------------------------------------------------------------------------------------------ the beetle
-T = Matrix.Translation((0.0, 0.235, 0.21)) @ Matrix.Rotation(rad(-38), 4, "Z") @ Matrix.Scale(1.14, 4)
+T = Matrix.Translation((0.0, 0.235, 0.21)) @ Matrix.Rotation(rad(-38), 4, "Z") @ Matrix.Scale(1.22, 4)
 
 
 def egg(c, r, kind, nu=12, nv=6, u0=0.0, u1=2 * math.pi, v0=0.0, m=None, up=False):
@@ -331,7 +355,7 @@ for s in (-1, 1):
     q = [(0.032 * s, -0.372, 0.170), (0.086 * s, -0.336, 0.172), (0.080 * s, -0.326, 0.200), (0.036 * s, -0.358, 0.198)]
     add(turned_(*q), [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)], "cyan")
     # wings, a leaf of thin metal each: root, edge ahead, tip, edge behind
-    for lobe, (y, reach, wide) in enumerate(((0.0 if s < 0 else 0.14, 0.55 if s < 0 else 0.48, 0.10), (0.15 if s < 0 else 0.30, 0.42 if s < 0 else 0.38, 0.085))):
+    for lobe, (y, reach, wide) in enumerate(((0.0 if s < 0 else 0.14, 0.55 if s < 0 else 0.42, 0.10), (0.15 if s < 0 else 0.30, 0.42 if s < 0 else 0.33, 0.085))):
         k, top = 9 - 2 * lobe, []
         for i in range(k + 1):
             t = i / k
@@ -408,7 +432,7 @@ def paint(name, col, glow=0.0):
 body = paint("meshy", (0.3, 0.3, 0.3))
 corps.data.materials.append(body)
 cyan.data.materials.append(paint("cyan_glow", (0.05, 0.9, 0.85), 0.8))      # as the other Z buildings'
-ambre.data.materials.append(paint("amber_glow", (1.0, 0.52, 0.04), 0.8))
+ambre.data.materials.append(paint("amber_glow", (1.0, 0.42, 0.03), 0.8))
 
 if BAKE:
     bpy.context.view_layer.objects.active = corps
