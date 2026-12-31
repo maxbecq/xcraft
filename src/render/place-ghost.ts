@@ -206,7 +206,8 @@ export class PlaceGhost {
       this.own.push(...[m.material].flat());
       // The sparks of the Porte d'Asgaard, a mesh of quads placed by its own shader: with no normals the ghost's shader gave
       // NaN, which the bloom spread over the whole picture, black on the graphics chips that keep it (Adrien 28/12, 704).
-      if (!m.geometry.attributes.normal) o.visible = false;
+      // A tube of fluid's halo too: round glows its shader opens, spikes under the ghost's (fluidtube.ts).
+      if (!m.geometry.attributes.normal || [m.material].flat()[0].name === 'team_tuyau_air') o.visible = false;
       m.material = body as Material;
       m.castShadow = m.receiveShadow = false;
       m.renderOrder = 3;

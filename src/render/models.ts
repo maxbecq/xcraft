@@ -18,6 +18,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { DEFS, isGod, LOOKS, RESERVE_SHIFT } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
+import { fluidHalo, fluidTube } from './fluidtube';
 import { LIFE_GLSL } from './life';
 import { bakedCopy, bakedTemplate, loadBaked } from './bakedbones';
 import { procRig, RIGS } from './godrig';
@@ -2457,6 +2458,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             try {
               const dress = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${DRESS_OF[type] ?? type}-dress.glb`)).scene;
               mergePlain(dress);
+              // a tube of fluid's halo lights the building's own picture (fluidtube.ts)
+              const skin = (gltf.scene.getObjectsByProperty('isMesh', true) as Mesh[]).find((o) => (o.material as Material).name === 'meshy');
+              dress.traverse((o) => {
+                if (!(o instanceof Mesh) || o.material.name !== 'team_tuyau_air') return;
+                o.material.map = (skin?.material as MeshStandardMaterial | undefined)?.map ?? null;
+                Object.assign(o.userData, { noShadow: true, noPick: true, noAo: true });
+              });
               gltf.scene.add(dress);
             } catch {
               // not built yet: the bare Meshy model
@@ -3755,6 +3763,8 @@ function makeModel(type: string, team: Material, seed = 0): Group {
       o.material = tube ? tubeGlow : teamGlow[ti];
       veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
     }
+    if (name === 'team_tuyau' && ti >= 0) o.material = fluidTube(ti, veinTime, VEIN_PULSE);
+    if (name === 'team_tuyau_air' && ti >= 0) o.material = fluidHalo(ti, (o.material as MeshStandardMaterial).map, veinTime, VEIN_PULSE);
     if (name === 'tag') {
       const tags = graffiti();
       o.material = tagMaterial(tags[(seed * 7 + tagIndex++) % tags.length]);
