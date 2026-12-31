@@ -998,8 +998,8 @@ export class Effects {
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number, second?: boolean, toward?: Vector3) => Vector3 | undefined = () => undefined;
-  /** The Réservoir's cannon laid along a jet (units.ts boreAlong): its mouth. */
-  boreAlong: (id: number, way: (mouth: Vector3, out: Vector3) => Vector3 | undefined, hold: number) => Vector3 | undefined = () => undefined;
+  /** The Réservoir's cannon laid along a jet (units.ts boreAlong): its mouth once there, and the seconds it takes. */
+  boreAlong: (id: number, way: (mouth: Vector3, out: Vector3) => Vector3 | undefined, hold: number) => { mouth: Vector3; wait: number } | undefined = () => undefined;
   /** The same cannon as it is this frame (units.ts boreOf). */
   boreOf: (id: number) => Bore | undefined = () => undefined;
   /** Points along the bolts now crackling between an Arc's jaws (world). */
@@ -1910,7 +1910,9 @@ export class Effects {
         const to = b ? this.at(b.x, b.y, 0.45 * (this.top(b.id) ?? 1.5)) : p.clone().setY(p.y + 0.5);
         // out of its cannon's mouth, the cannon tipped along the way the drops set off and held so through the three bursts
         const ACID_T = 0.32;
-        if (cuve) from = this.boreAlong(cuve.id, (mouth, out) => out.subVectors(to, mouth).divideScalar(ACID_T).setY(out.y + 0.5 * 14 * ACID_T).normalize(), 1.3) ?? from;
+        const laid = cuve && this.boreAlong(cuve.id, (mouth, out) => out.subVectors(to, mouth).divideScalar(ACID_T).setY(out.y + 0.5 * 14 * ACID_T).normalize(), 1.3);
+        const wait = laid?.wait ?? 0; // its mount coming round
+        if (laid) from = laid.mouth;
         // Not a thin even stream (the user 07/12: « ressemble à un jet de pipi »): thick glossy drops of a yellow-green
         // liquid (Drops), fired under pressure (the user's pick, 07/12: « Je prends A »). Where it lands it splashes and steams, a sickly green.
         const floorAt = (v: Vector3) => heightAt(this.map, v.x, v.z) + 0.02;
@@ -1933,7 +1935,7 @@ export class Effects {
           for (let burst = 0; burst < 3; burst++)
             for (let i = 0; i < 26; i++)
               this.later.push({
-                t: burst * 0.38 + i * 0.008,
+                t: wait + burst * 0.38 + i * 0.008,
                 fn: () => {
                   const spread = 0.04 + (i / 26) * 0.16;
                   const v = vel.clone().multiplyScalar(0.9 + Math.random() * 0.2).add(rnd(vel.length() * spread));
@@ -1941,10 +1943,10 @@ export class Effects {
                   if (i % 4 === 0) this.spawn(this.tex.smoke, 0xb0c878, from.clone().lerp(to, 0.2 + Math.random() * 0.5), v.clone().multiplyScalar(0.15), 1.2, 0.2, 0.8, 0.35, 0, false);
                 },
               });
-          for (let burst = 0; burst < 3; burst++) this.later.push({ t: T + burst * 0.38, fn: () => splash(to, 10) });
+          for (let burst = 0; burst < 3; burst++) this.later.push({ t: wait + T + burst * 0.38, fn: () => splash(to, 10) });
         }
-        if (b) this.later.push({ t: T, fn: () => this.corrode(b, from) });
-        else this.later.push({ t: T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
+        if (b) this.later.push({ t: wait + T, fn: () => this.corrode(b, from) });
+        else this.later.push({ t: wait + T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
         return true;
       }
       case 'explosioncuve': {
@@ -3757,14 +3759,11 @@ export class Effects {
           fn: () => {
             const body = Math.sin((Math.PI * (i + 0.5)) / N); // thin, full, thin
             // out of the mouth where it now is, the way the cannon now points: a Réservoir still turning to its target
-            // sweeps its jet round to it (its mouth stands ahead of its middle, on its axis)
-            const e = s.id !== undefined ? world?.entities.get(s.id) : undefined;
-            const mouth = (e && this.muzzle(e.id)) || from;
+            // sweeps its jet round to it
+            const b = s.id !== undefined && world?.entities.has(s.id) ? this.boreOf(s.id) : undefined;
+            const mouth = b?.mouth ?? from;
             const v = vel.clone();
-            if (e) {
-              const ahead = mouth.clone().sub(this.at(e.x, e.y, 0)).setY(0);
-              if (ahead.lengthSq() > 1e-4) v.copy(ahead.setLength(Math.hypot(vel.x, vel.z))).setY(vel.y);
-            }
+            if (b) v.copy(b.axis.setY(0).setLength(Math.hypot(vel.x, vel.z))).setY(vel.y);
             v.multiplyScalar(0.97 + Math.random() * 0.06).add(rnd(vel.length() * (0.012 + 0.02 * body)));
             this.drops.spawn(mouth, v, 0.026 + 0.046 * body * (0.6 + 0.4 * Math.random()), floor, T + 0.03);
             if (i % 5 === 2) this.spawn(this.tex.smoke, 0xb0c878, from.clone().lerp(to, 0.15 + Math.random() * 0.4).setY(from.y + vel.y * 0.2 * T), v.clone().multiplyScalar(0.12), 0.9, 0.15, 0.6, 0.3, 0, false);

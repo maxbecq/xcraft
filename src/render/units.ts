@@ -1243,7 +1243,17 @@ const FIST_M = new Matrix4();
 const BORE_MOUTH = 0.601;
 /** `way`: where what leaves a mouth there sets off (a unit direction into `out`); kept while `hold` (s) lasts. */
 type BoreWay = (mouth: Vector3, out: Vector3) => Vector3 | undefined;
-type Bore = { rest: Quaternion; up: number; way?: BoreWay; hold?: number };
+type Bore = { rest: Quaternion; mount: Quaternion; up: number; yaw: number; way?: BoreWay; hold?: number };
+/** How far its mount turns to either side, and how fast (rad, rad/s): 746, the user 31/12, option B of the turning cannon. */
+const BORE_ARC = Math.PI / 3;
+const BORE_TURN = 5;
+const boreKept = (v: View, bore: Object3D): Bore => (v.model.userData.bore ??= { rest: bore.quaternion.clone(), mount: bore.parent!.quaternion.clone(), up: 0, yaw: 0 }) as Bore;
+const wrapped = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** The way (rad) a Réservoir faces to aim its cannon along `to`: as it stands while the mount reaches it, else turned just enough. */
+export const boreStance = (heading: number, to: number): number => {
+  const d = wrapped(to - heading);
+  return Math.abs(d) <= BORE_ARC ? heading : to - Math.sign(d) * BORE_ARC;
+};
 const [BORE_A, BORE_B, BORE_M, BORE_W] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 const [BORE_Q, BORE_P] = [new Quaternion(), new Quaternion()];
 /** The launcher in its own frame (sources-3d/humains-phalange-0304/armement/arme.py): the fist's middle on each grip and the way up it, its butt. */
@@ -2170,18 +2180,21 @@ export class EntityRenderer {
 
   /**
    * The Réservoir's cannon laid along a jet of its own (its Acide dissolvant: the user 31/12, « J'avais oublié que le
-   * réservoir envoyait un jet d'acide. L'animation du canon devra le prendre en compte »): tipped at once along `way`,
-   * held so `hold` seconds. Its mouth, where the jet leaves; undefined: no such cannon.
+   * réservoir envoyait un jet d'acide. L'animation du canon devra le prendre en compte »): turned and tipped along `way`,
+   * held so `hold` seconds. Its mouth once there, where the jet leaves, and the seconds its mount takes to come round;
+   * undefined: no such cannon.
    */
-  boreAlong(id: number, way: BoreWay, hold: number): Vector3 | undefined {
+  boreAlong(id: number, way: BoreWay, hold: number): { mouth: Vector3; wait: number } | undefined {
     const v = this.views.get(id);
     const bore = v?.type === 'cuve' ? v.model.getObjectByName('canon') : undefined;
     if (!v || !bore) return undefined;
-    const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
-    b.way = way;
-    b.up = this.boreUp(bore, b, way);
-    b.hold = hold;
-    return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
+    const b = boreKept(v, bore);
+    const { up, yaw } = this.boreTo(bore, b, way);
+    const mouth = bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
+    const wait = Math.abs(yaw - b.yaw) / BORE_TURN;
+    Object.assign(b, { way, up, hold: hold + wait });
+    this.tipBore(bore, b, b.up, b.yaw);
+    return { mouth, wait };
   }
 
   /** The Réservoir's cannon as it stands: its mouth and the way its bore points (world); none for a unit gone or without one. */
@@ -2219,11 +2232,11 @@ export class EntityRenderer {
     const bore = v?.type === 'cuve' ? v.model.getObjectByName('canon') : undefined;
     if (bore && v && toward) {
       // laid along this very shot before it leaves, and held there a moment (layBore)
-      const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
+      const b = boreKept(v, bore);
       const to = toward.clone();
       b.way = (mouth, out) => lobLaunch('cuve', mouth, to, out);
-      b.up = this.boreUp(bore, b, b.way);
-      b.hold = 0.9;
+      const { up, yaw } = this.boreTo(bore, b, b.way);
+      Object.assign(b, { up, yaw, hold: 0.9 });
     }
     if (bore) return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
     const gun = v?.model.getObjectByName('zcanon') ?? v?.model.getObjectByName('zturret');
@@ -6023,7 +6036,7 @@ export class EntityRenderer {
       // Its gun on a turret (mount): this one turns to the foe, the body keeps its way (the user 23/12: « une vraie tourelle mobile »).
       const turret = TURRETS.has(e.type) && !!v.weapon?.fixed;
       const going = e.x !== e.px || e.y !== e.py;
-      if (v.aimAt !== undefined && !turret) v.target = v.aimAt;
+      if (v.aimAt !== undefined && !turret) v.target = e.type === 'cuve' ? boreStance(v.heading, v.aimAt) : v.aimAt; // the Réservoir's cannon turns on its cart
       // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
       // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
       // With the Trébuchet intégré, at a building or a unit of class S (Adrien 23/12, Q86), it throws from the catapult
@@ -6068,7 +6081,10 @@ export class EntityRenderer {
       }
       const face = FACE_TO.get(e.id);
       if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
-      else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
+      else if (face) {
+        v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
+        if (e.type === 'cuve') v.target = boreStance(v.heading, v.target);
+      }
       // The Baliste turns to its shell's zone while it charges, smoothly, its half-turn done well before the shot.
       const obus = e.type === 'baliste' ? obusFacing(e, world, v.obus, (x, y) => !world.hostile(e.owner, player) || seenAt(x, y), going || v.aimAt !== undefined) : undefined;
       v.obus = obus?.shell;
@@ -7187,10 +7203,11 @@ export class EntityRenderer {
 
   /** Moves a skeleton on by `dt`, or, off screen, keeps the time for when it is seen again. */
   /**
-   * The Réservoir's cannon tipped on its trunnions by `up` (rad) from where its clip leaves it: about the level axis across
-   * its bore, the way it faces kept.
+   * The Réservoir's mount turned by `yaw` and its cannon tipped on its trunnions by `up` (rad) from where its clip leaves it:
+   * about the level axis across its bore.
    */
-  private tipBore(bore: Object3D, b: Bore, up: number): void {
+  private tipBore(bore: Object3D, b: Bore, up: number, yaw: number): void {
+    bore.parent!.quaternion.setFromAxisAngle(BORE_B.set(0, 1, 0), yaw).premultiply(b.mount);
     bore.quaternion.copy(b.rest);
     bore.updateWorldMatrix(true, false);
     const along = BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize();
@@ -7201,36 +7218,58 @@ export class EntityRenderer {
   }
 
   /**
-   * How far up (rad) its cannon tips so that its bore lies along the way its shot sets off (`way`, from its mouth: the mouth
-   * moves as it tips, hence the few rounds); the cannon left tipped so.
+   * How far its mount turns and its cannon tips (rad) so that its bore lies along the way its shot sets off (`way_`, from its
+   * mouth: the mouth moves with them, hence the few rounds); `off`, how far to the side the shot lies past what the mount
+   * reaches. The cannon is left so.
    */
-  private boreUp(bore: Object3D, b: Bore, way_: BoreWay): number {
-    let up = b.up;
-    for (let i = 0; i < 4; i++) {
-      this.tipBore(bore, b, up);
+  private boreTo(bore: Object3D, b: Bore, way_: BoreWay): { up: number; yaw: number; off: number } {
+    let { up, yaw } = b;
+    let off = 0;
+    for (let i = 0; i < 6; i++) {
+      this.tipBore(bore, b, up, yaw);
       const way = way_(BORE_M.set(0, BORE_MOUTH, 0).applyMatrix4(bore.matrixWorld), BORE_W);
       if (!way) break;
-      up += Math.asin(way.y) - Math.asin(BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize().y);
+      const at = BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize();
+      up += Math.asin(way.y) - Math.asin(at.y);
+      const want = yaw + wrapped(Math.atan2(way.x, way.z) - Math.atan2(at.x, at.z));
+      yaw = MathUtils.clamp(want, -BORE_ARC, BORE_ARC);
+      off = want - yaw;
     }
-    this.tipBore(bore, b, up);
-    return up;
+    this.tipBore(bore, b, up, yaw);
+    return { up, yaw, off };
+  }
+
+  /** The Réservoir's jet waits for its cannon to bear: its mount to come round, and the beast if that is not enough (boreStance). */
+  private boreOn(v: View, s: Shot): void {
+    const bore = v.model.getObjectByName('canon');
+    if (!bore) return;
+    const b = boreKept(v, bore);
+    const to = new Vector3(s.x2 / FP, heightAt(this.map, s.x2 / FP, s.y2 / FP) + 0.5, s.y2 / FP);
+    const way: BoreWay = (mouth, out) => lobLaunch('cuve', mouth, to, out);
+    const { yaw, off } = this.boreTo(bore, b, way);
+    this.tipBore(bore, b, b.up, b.yaw);
+    const wait = Math.max(Math.abs(yaw - b.yaw) / BORE_TURN, Math.abs(off) > 0.01 ? Math.abs(off) / TURN_SPEED + 0.05 : 0);
+    if (wait < 0.02) return;
+    Object.assign(b, { way, hold: wait + 0.1 });
+    const fires = performance.now() / 1000 + wait;
+    FACE_TO.set(s.id!, { x: s.x2, y: s.y2, until: fires + 0.3, fires });
   }
 
   /**
    * The Réservoir's cannon follows its shot (the user 31/12: « Il faut que l'angle du canon s'adapte à l'angle de tir réel du
-   * projectile. »): raised along the arc to what it fights, or to where it last fired for a moment, then back down.
+   * projectile. »): turned to what it fights, or to where it last fired for a moment, and raised along the arc, then back.
    */
   private layBore(v: View, dt: number): void {
     const bore = v.model.getObjectByName('canon');
     if (!bore || !this.inView(v.root.position.x, v.root.position.z)) return;
-    const b = (v.model.userData.bore ??= { rest: bore.quaternion.clone(), up: 0 }) as Bore;
+    const b = boreKept(v, bore);
     b.hold = Math.max(0, (b.hold ?? 0) - dt);
     const at = v.aimAt !== undefined ? v.aimTo : undefined;
     const way: BoreWay | undefined = b.hold ? b.way : at ? (mouth, out) => lobLaunch('cuve', mouth, at, out) : undefined;
-    const up = b.up;
-    const want = way ? this.boreUp(bore, b, way) : 0;
-    b.up = up + (want - up) * (1 - Math.exp(-dt * (way ? 9 : 3)));
-    this.tipBore(bore, b, b.up);
+    const want = way ? this.boreTo(bore, b, way) : { up: 0, yaw: 0 };
+    b.up += (want.up - b.up) * (1 - Math.exp(-dt * (way ? 9 : 3)));
+    b.yaw += way ? MathUtils.clamp(want.yaw - b.yaw, -dt * BORE_TURN, dt * BORE_TURN) : -b.yaw * (1 - Math.exp(-dt * 3));
+    this.tipBore(bore, b, b.up, b.yaw);
   }
 
   private pose(v: View, dt: number): void {
@@ -7726,6 +7765,7 @@ export class EntityRenderer {
       if (foe) this.aimBow(v!, foe);
       if (v?.type === 'auxiliaire' && s.kind === 'ranged') this.shoulder(v, s);
       if (v?.type === 'bourdon') this.bowOn(v, s);
+      if (v?.type === 'cuve') this.boreOn(v, s);
       const bow = v?.type === 'plesiosaure' && this.bowOf(v);
       if (bow) this.loose(v!, bow, s);
     }
