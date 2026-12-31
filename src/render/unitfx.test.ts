@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Plane, Vector3 } from 'three';
-import { centreFx, setFxLite, spyEyeFx, wingFx } from './unitfx';
+import { centreFx, eyesFx, setFxLite, spyEyeFx, wingFx } from './unitfx';
 import { toCorpse } from './views';
 import { asBuilt, owned, standsFor } from './models';
 import type { Entity } from '../sim/world';
@@ -28,6 +28,30 @@ describe('centreFx', () => {
     expect(now).not.toBe(glass);
     expect(now.name).toBe('centre_verre');
     expect(now.clippingPlanes?.length ?? 0).toBe(0);
+  });
+});
+
+describe('eyesFx', () => {
+  it("the Centrale's eyes pulse on their own copies, and leave the growth's and the evolution's materials alone", () => {
+    const eye = new MeshStandardMaterial({ name: 'decal_yeux' }), wall = new MeshStandardMaterial({ name: 'meshy' });
+    const mesh = new Mesh(new BoxGeometry(), eye), rest = new Mesh(new BoxGeometry(), wall);
+    const e = { id: 0, buildLeft: 10 } as unknown as Entity;
+    const fx = eyesFx(new Group().add(mesh, rest), e);
+    fx.update(0.016, 1);
+    expect(mesh.material).toBe(eye); // a site: dark until built
+    e.buildLeft = 0;
+    fx.update(0.016, 0);
+    const own = mesh.material as MeshStandardMaterial;
+    expect(own).not.toBe(eye);
+    const low = own.emissiveIntensity;
+    fx.update(0.016, 2.5);
+    expect(own.emissiveIntensity).toBeGreaterThan(low * 2);
+    expect(eye.emissiveIntensity).toBe(1);
+    expect(rest.material).toBe(wall);
+    const morph = new MeshStandardMaterial();
+    mesh.material = morph;
+    fx.update(0.016, 3);
+    expect(mesh.material).toBe(morph);
   });
 });
 

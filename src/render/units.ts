@@ -59,7 +59,7 @@ import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING
 import { Batcher } from './batch';
 import { ZFeet } from './zfoot';
 import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, FOOT_REACH, footShadow, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, eyesFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
@@ -8841,6 +8841,7 @@ export class EntityRenderer {
     fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur' || e.type === 'deflecteur') ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'centrerecherche') fx = centreFx(body, e, fx); // its gyroscope (spin_*, floaters) and its light breathing
+    if (e.type === 'intelligence') fx = eyesFx(body, e);
     if ((LOOKS[e.type] ?? e.type) === 'armement') fx = forgeFx(body, e);
     if (e.type === 'optimisation') fx = optimFx(body, e);
     if (e.type === 'centrek') fx = beaconFx(body, e);
