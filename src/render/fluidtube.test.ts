@@ -12,7 +12,7 @@ it('the Caserne’s tube of fluid ships with its two materials, its uv sets and 
   const [tube, ...tubes] = part('team_tuyau');
   const [halo, ...halos] = part('team_tuyau_air');
   expect([tubes.length, halos.length]).toEqual([0, 0]); // one draw each
-  expect(Object.keys(tube.attributes)).toEqual(expect.arrayContaining(['NORMAL', 'TEXCOORD_0']));
+  expect(Object.keys(tube.attributes)).toEqual(expect.arrayContaining(['NORMAL', 'TEXCOORD_0', 'TEXCOORD_1']));
   expect(Object.keys(halo.attributes)).toEqual(expect.arrayContaining(['NORMAL', 'TEXCOORD_0', 'TEXCOORD_1', 'TEXCOORD_2']));
   for (const m of gltf.meshes) for (const p of m.primitives) expect(gltf.accessors[p.attributes.POSITION].componentType).toBe(5126);
 });
