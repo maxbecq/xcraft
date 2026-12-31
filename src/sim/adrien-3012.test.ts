@@ -252,6 +252,26 @@ describe("Adrien's mail of 30/12: a socle evolving", () => {
       expect([type, side, e.x - x, e.y - y]).toEqual([type, side, 0, 0]);
     }
   });
+
+  it('a wall set under it leaves it where it is; hatched, it walks off by itself and takes its orders', () => {
+    for (const type of ['quadripode', 'octopode']) for (const field of [false, true]) {
+      const { w, e } = start(type);
+      const [x, y] = [e.x, e.y];
+      const n = w.grid.width;
+      const tiles = [-3, -2, -1, 0, 1, 2, 3].flatMap((dy) => [-3, -2, -1, 0, 1, 2, 3].map((dx) => (40 + dy) * n + 40 + dx));
+      const other = w.spawn('quadripode', 0, 42 * FP, 40 * FP);
+      w.forbid(1, tiles, ticks(300), field);
+      expect(w.caught(other)).toBe(false); // the others pushed off as before
+      while (e.evolving > 1) w.step([]);
+      expect([type, field, e.x - x, e.y - y]).toEqual([type, field, 0, 0]);
+      for (let i = 0; i < 200; i++) w.step([]);
+      expect([type, field, w.caught(e)]).toEqual([type, field, false]);
+      w.step([{ player: 0, kind: 'move', ids: [e.id], x: 40 * FP, y: 52 * FP }]);
+      for (let i = 0; i < 400; i++) w.step([]);
+      expect(Math.hypot(e.x - 40 * FP, e.y - 52 * FP)).toBeLessThan(3 * FP); // (as near as the rocks there let it)
+      expect(w.walls.length).toBe(1); // the wall still there all along
+    }
+  });
 });
 
 describe("Adrien's mail of 30/12: the Lance-flammes on the flying socles", () => {

@@ -1208,7 +1208,7 @@ export function separate(this: World): void {
 // A god paused (by an order, or waiting for room in the supply) is not summoning: it is pushed as any unit.
 // Nor is a Sphinx in stone, by anyone (Adrien 25/12: « Il ne doit plus du tout bouger »).
 // Nor is a Z socle evolving, even by its own side (Adrien 30/12); a Jeune Drake in its cocoon still is, as before.
-const evolves = (e: Entity) => e.evolving > 0 && !!(e.def as UnitDef).tiers;
+export const evolves = (e: Entity) => e.evolving > 0 && !!(e.def as UnitDef).tiers;
 const fixedInPlace = (e: Entity) => evolves(e) || e.burrowed || e.rooted > 0 || e.statue > 0 || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
 /** A god, or a building uprooted to walk (the Orbe plasma, the Yggdrasill): never pushed back by a foe (équilibreur 13/12, point 355). */
 const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');

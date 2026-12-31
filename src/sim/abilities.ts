@@ -2,7 +2,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, type DamageClass, DEFS, depthOf, halfOf, isGod, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef, weaponAt } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
-import { standsOn } from './movement';
+import { evolves, standsOn } from './movement';
 import { startSite } from './setup';
 import { flies, jolted, soars, type Entity, type Order, type World } from './world';
 import { clsOf, type FuseImpact, kitLevel, netted } from './combat';
@@ -1083,7 +1083,8 @@ export function forbid(this: World, owner: number, tiles: number[], left: number
   this.grid.changes++;
   this.walls.push(field ? { owner, tiles, left, field } : { owner, tiles, left });
   const on = new Set(tiles);
-  for (const u of this.entities.values()) if (u.def.kind === 'unit' && !soars(u) && !u.inside && on.has(tileOf(u.y) * this.grid.width + tileOf(u.x))) this.place(u, u.x, u.y);
+  // (not a socle evolving, which moves not at all: it walks off once hatched, as one caught under a building)
+  for (const u of this.entities.values()) if (u.def.kind === 'unit' && !soars(u) && !evolves(u) && !u.inside && on.has(tileOf(u.y) * this.grid.width + tileOf(u.x))) this.place(u, u.x, u.y);
 }
 
 /** Redéploiement (équilibreur 24/11): an Orbe plasma bound for a spot of the construction zone, still and silent 17 s,
