@@ -5653,8 +5653,7 @@ export class EntityRenderer {
             if (v.morph.parts?.visible) v.model.attach(v.morph.parts);
           }
           // evolving in its egg: the egg blown away, as a socle's above, its dust left to settle; it stood whole over the heap.
-          // shortcut: the Intelligence's and the Pod's still do, to be kept as they were (745); drop the condition once agreed.
-          if (v.zm && v.type !== 'intelligence' && v.type !== 'pod') {
+          if (v.zm) {
             const { pivot, dust } = v.zm.z;
             this.scene.attach(dust.group);
             this.settling.push(dust);
