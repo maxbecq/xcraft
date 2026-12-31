@@ -69,7 +69,7 @@ import { baseMarks } from './render/basemarks';
 import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture, withBorder } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
-import { DA, DaGlow, daBiome, daGlowOf, daShaders, daTracks, type Glow } from './render/da';
+import { DA, DA_HAZE, DaGlow, daBiome, daGlowOf, daShaders, daTracks, type Glow } from './render/da';
 import { borderScenery, Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
 import { tornGround } from './render/volcan-holes';
@@ -360,7 +360,7 @@ if (outerSanctuary) {
 const sceneryVision = sanctuary?.sceneryVision ?? sceneryFog(map, walkedTiles(map), [], !!pools?.mapped);
 if (sanctuary) {
   scene.add(sanctuary.root);
-  scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
+  scene.fog = new Fog(DA ? DA_HAZE : SANCTUARY_HAZE, 90, 150);
 }
 const city = biome.style === 'city' && !painted ? [cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z))] : [];
 if (city.length) scene.add(...city);
@@ -725,7 +725,7 @@ let renderHeight = viewH();
 renderer.setSize(renderWidth, renderHeight);
 const rain = painted ? new Rain() : null;
 if (rain) fxScene.add(rain.mesh);
-const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
+const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary && !DA ? 1 : 0); // (on trial, render/da.ts: a pale sanctuary, its own soft frame enough)
 /** What shows in play with a material never drawn waits out of the picture while its programs compile (firstdraw.ts). */
 const firstDraw = new FirstDraw(renderer);
 post.xray = GFX.xray;

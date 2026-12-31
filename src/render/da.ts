@@ -68,6 +68,16 @@ export function daBiome(b: Biome): Biome {
       decorTint: new Color(0.72, 0.8, 0.94),
       chasm: { ...b.chasm, floor: new Color(0x6498b8), glow: new Color(0x1a4c74) },
     };
+  // The sanctuary at the day's end: pale warm stone under a low soft sun, mauve shade; the braziers and the black water as they were.
+  if (b.id === 'sanctuaire')
+    return {
+      ...b,
+      sun: { color: 0xffe0b4, intensity: 4.6 },
+      sky: { color: 0x8c90cc, ground: 0x6c5c50, intensity: 1.35 },
+      sunFrom: [-30, 24, 18],
+      exposure: 1.22,
+      decorTint: new Color(0.7, 0.68, 0.6),
+    };
   return b;
 }
 
@@ -143,6 +153,19 @@ export function daShaders(id = ''): void {
   {
     vec3 daN = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.55)) * 0.42;
     diffuseColor.rgb = mix(daN, dot(daN, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 0.9, 1.15), 0.6);
+  }
+  #endif
+  `;
+  // The sanctuary's green-grey stone turned to a pale warm one; its plants still green, its dark water still dark, the Z's blue circuits kept.
+  if (id === 'sanctuaire') ShaderChunk.roughnessmap_fragment += /* glsl */ `
+  #ifdef DA_SCENERY
+  {
+    float daL = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+    float daLeaf = smoothstep(0.25, 0.5, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 0.01));
+    float daBlue = smoothstep(1.12, 1.4, diffuseColor.b / max(diffuseColor.g, 0.01));
+    float daRed = smoothstep(1.15, 1.5, diffuseColor.r / max(diffuseColor.b, 0.01)); // the base marks' mosaic
+    float daKeep = max(max(daLeaf * 0.75, max(daBlue, daRed)), 1.0 - step(0.2, roughnessFactor)); // (its water alone is smooth)
+    diffuseColor.rgb = mix(pow(max(daL, 0.0), 0.72) * vec3(1.4, 1.2, 0.96), diffuseColor.rgb, max(0.12, daKeep));
   }
   #endif
   `;
@@ -251,6 +274,9 @@ export function daPass(): ShaderPass {
       }`,
   });
 }
+
+/** The air of the trial's sanctuary, in place of its teal haze. */
+export const DA_HAZE = new Color(0x3a3440);
 
 /** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour; `pool`: how much of it shows whatever the ground's own dark colour. */
 export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number, pool?: number];
