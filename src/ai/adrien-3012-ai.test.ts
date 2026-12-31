@@ -118,6 +118,20 @@ describe('the Z’s AI, Adrien 30/12', () => {
     expect(a.weaponFor(DEFS.mastodonte as UnitDef, 200)).toBeUndefined();
   });
 
+  it('with room in the supply, the Octopode and the Mastodonte come once researched', () => {
+    for (const t of ['octopode', 'mastodonte']) {
+      const { w, ai } = game(20, ['supreme', 'plateforme', 'podsup']);
+      Object.assign(w.players[0].upgrades, { rquadripode: 1, rhexapode: 1, [`r${t}`]: 1 });
+      const cmds: Command[] = [];
+      for (let i = 0; i < ticks(5); i++) {
+        const now = ai.think();
+        cmds.push(...now);
+        w.step(now);
+      }
+      expect(trains(cmds, t).length, t).toBeGreaterThan(0);
+    }
+  });
+
   it('an empty Barge at home evolves', () => {
     const { w, home, s, ai } = game(20, ['supreme']);
     w.players[0].upgrades.rbarge = 2;
