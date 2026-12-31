@@ -181,12 +181,15 @@ describe("Adrien's mail of 30/12: the Centre T's and the Centre O's researches",
     const at = (t: string, x: number) => w.spawn(t, 0, x * FP, 60 * FP);
     const [pod, sup, deck, gun, other] = [at('pod', 20), at('podsup', 24), at('plateforme', 28), at('tourelle', 32), at('centrerecherche', 36)];
     const site = w.site('pod', 0, 40, 60);
+    const half = w.site('pod', 0, 48, 60);
+    half.hp = 950;
     pod.hp = 1000;
     const armor = [pod, sup, deck, gun, other].map((e) => w.armorBonus(e));
     w.finish(other, 'titane');
     expect([pod, sup, deck, gun, other].map((e, i) => w.armorBonus(e) - armor[i])).toEqual([2, 2, 2, 2, 0]);
     expect([pod, sup, deck, gun, other].map((e) => e.maxHp - (e.def as BuildingDef).hp)).toEqual([250, 250, 250, 250, 0]);
     expect([pod.hp, sup.hp]).toEqual([1250, sup.maxHp]); // its wounds kept
+    expect([site.hp, half.hp]).toEqual([190 + 25, 950 + 125]); // a site: its share of them, the rest as it goes up
     while (site.buildLeft > 0) w.step([]);
     expect([site.hp, site.maxHp]).toEqual([2150, 2150]);
     expect([at('pod', 44).hp, at('centresocles', 48).hp]).toEqual([2150, 3000]);
@@ -251,6 +254,56 @@ describe("Adrien's mail of 30/12: a socle evolving", () => {
       for (let i = 0; i < 60; i++) w.step([]);
       expect(e.evolving).toBeGreaterThan(0);
       expect([type, side, e.x - x, e.y - y]).toEqual([type, side, 0, 0]);
+    }
+  });
+
+  it("not the Jeune Drake's cocoon", () => {
+    const w = createMatch(['dieux', 'z']);
+    const d = w.spawn('drake', 0, 40 * FP, 40 * FP);
+    const before = w.armorBonus(d);
+    d.evolving = ticks(5);
+    expect(w.armorBonus(d)).toBe(before);
+  });
+
+  it('an ally whose only way it bars waits behind it, never walks through it', () => {
+    const w = createMatch(['z', 'z']);
+    w.players[0].minerals = w.players[0].energy = 9999;
+    w.players[0].upgrades.rquadripode = 2;
+    // Open ground, shut from end to end but for one tile, the socle in it.
+    const [n, x, y] = [w.grid.width, 55 * FP + FP / 2, 10 * FP + FP / 2];
+    const e = w.spawn('quadripode', 0, x, y);
+    const ally = w.spawn('quadripode', 0, x - 3 * FP, y);
+    w.forbid(1, Array.from({ length: n }, (_, ty) => ty).filter((ty) => ty !== 10).flatMap((ty) => [54, 55, 56].map((tx) => ty * n + tx)), ticks(300));
+    w.step([{ player: 0, kind: 'evolve', ids: [e.id] }]);
+    w.step([{ player: 0, kind: 'move', ids: [ally.id], x: x + 4 * FP, y }]);
+    for (let i = 0; i < 100; i++) {
+      w.step([]);
+      expect(Math.hypot(ally.x - e.x, ally.y - e.y)).toBeGreaterThan((ally.radius + e.radius) * 0.95);
+    }
+    expect(e.evolving).toBeGreaterThan(0);
+    expect([e.x, e.y]).toEqual([x, y]);
+    for (let i = 0; i < 200; i++) w.step([]);
+    expect(ally.x).toBeGreaterThan(x + FP); // hatched, it lets it by
+  });
+
+  it("beside a cliff's foot, a body against it does not get it shoved off the foot", () => {
+    for (const first of [true, false]) {
+      const w = createMatch(['z', 'z']);
+      w.players[0].minerals = w.players[0].energy = 9999;
+      w.players[0].upgrades.rquadripode = 2;
+      // Either of the two may be the pair's first body.
+      const pair = [w.spawn('quadripode', 0, 40 * FP, 40 * FP), w.spawn('quadripode', 0, 44 * FP, 44 * FP)];
+      const [e, ally] = first ? pair : pair.reverse();
+      w.step([{ player: 0, kind: 'evolve', ids: [e.id] }]);
+      const g = w.grid;
+      // An open spot whose body the cliff would hold further off.
+      const at = Array.from({ length: g.width * g.height }, (_, i) => [i % g.width, Math.floor(i / g.width)]).filter(([tx, ty]) => g.open(tx, ty)).map(([tx, ty]) => [tx * FP + FP / 2, ty * FP + FP / 2])
+        .find(([x, y]) => g.keepOff(x, y, e.radius).some((v, i) => v !== [x, y][i]))!;
+      w.placeAt(e, at[0], at[1]);
+      w.placeAt(ally, at[0] + 100, at[1] + 100);
+      for (let i = 0; i < 20; i++) w.step([]);
+      expect(e.evolving).toBeGreaterThan(0);
+      expect([first, e.x, e.y]).toEqual([first, ...at]);
     }
   });
 
