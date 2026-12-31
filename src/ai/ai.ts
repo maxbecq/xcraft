@@ -656,6 +656,7 @@ export class AI {
     this.advance(ctx);
     this.giants(ctx);
     this.breakOut(ctx);
+    this.spareAcid(ctx);
     const before = ctx.out.length;
     this.gates(ctx);
     const gated = ctx.out.splice(before);
@@ -687,6 +688,39 @@ export class AI {
   }
 
   /**
+   * Any order ends a Réservoir's Acide: none of this turn's to one whose acid goes on, whatever gave it (backlog 756).
+   * But when it may well die there: its group fleeing a fight it would be massacred in (withdraw), or itself under fire
+   * at less than half its hit points. Then it may leave or blow up, not cast its Gaz nor go for a foe. The zones that
+   * would kill it: dodge. Called home meanwhile (a raid, the escorts), it goes once its acid is over.
+   */
+  private readonly later = new Map<number, { x: number; y: number }>();
+  private spareAcid(ctx: Turn): void {
+    const w = this.world;
+    // Those about to cast it too: the wave's order of the same turn, behind the cast, ended it at once.
+    const casts = (c: Command) => c.kind === 'ability' && c.name === 'acidedissolvant';
+    const casting = new Set(ctx.out.filter(casts).flatMap((c) => c.ids));
+    const acid = ctx.mine.filter((u) => u.acid || casting.has(u.id) || (u.order?.kind === 'cast' && u.order.ability === 'acidedissolvant'));
+    for (const [id, to] of this.later) {
+      const u = w.entities.get(id);
+      if (u && acid.includes(u)) continue;
+      this.later.delete(id);
+      if (u && !u.order && !this.wave.has(id) && !ctx.out.some((c) => c.ids.includes(id))) ctx.out.push({ player: this.player, kind: 'move', ids: [id], ...to });
+    }
+    if (!acid.length) return;
+    const risk = new Set(acid.filter((u) => this.fled.has(u.id) || (u.hp * 2 < u.maxHp && w.tick - u.lastHit < ticks(2))).map((u) => u.id));
+    const kept = new Set(acid.map((u) => u.id));
+    const orders = ctx.out.splice(0).flatMap((c) => {
+      if (casts(c) || !c.ids.some((id) => kept.has(id))) return [c];
+      const leaves = c.kind === 'move' || c.kind === 'smart' || (c.kind === 'attack' && c.target === undefined) || (c.kind === 'ability' && c.name === 'explosioncuve');
+      const ids = c.ids.filter((id) => !kept.has(id) || (leaves && risk.has(id)));
+      // Out of the wave, the order is given once: kept for later.
+      if (c.kind === 'move' || (c.kind === 'attack' && c.target === undefined)) for (const id of c.ids) if (kept.has(id) && !risk.has(id) && !this.wave.has(id)) this.later.set(id, { x: c.x, y: c.y });
+      return ids.length ? [{ ...c, ids }] : [];
+    });
+    ctx.out.push(...orders);
+  }
+
+  /**
    * Backlog 443 (Adrien, Discord 21/12, from the normal AI up): a unit of ours caught in a zone that hurts it walks out
    * of it instead of standing in it. Toxic clouds (by the unit's edge), Pluies de feu, Tempêtes de Zeus brewing, Tirs
    * d'obus and Canon orbital shots (by its centre) strike friend and foe, whoever cast them; an enemy Tempête de sable
@@ -703,12 +737,13 @@ export class AI {
     const kept: number[] = [];
     if (this.easy) return { out, kept };
     const w = this.world;
-    const all: { x: number; y: number; r: number; edge?: boolean }[] = [
-      ...w.clouds.map((c) => ({ x: c.x, y: c.y, r: c.r, edge: true })),
-      ...w.rains,
-      ...w.zeus,
-      ...w.shells.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.tirobus.radius!) })),
-      ...w.strikes.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.canonorbital.radius!) })),
+    // `harm`: what it still has to deal, armour aside (`share`: in hundredths of the unit's full hit points).
+    const all: { x: number; y: number; r: number; edge?: boolean; harm: number; share?: boolean }[] = [
+      ...w.clouds.map((c) => ({ x: c.x, y: c.y, r: c.r, edge: true, harm: c.damage * c.hits })),
+      ...w.rains.map((c) => ({ x: c.x, y: c.y, r: c.r, harm: c.damage * c.hits })),
+      ...w.zeus.map((c) => ({ x: c.x, y: c.y, r: c.r, harm: c.damage, share: true })),
+      ...w.shells.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.tirobus.radius!), harm: ABILITIES.tirobus.damage! * s.hits })),
+      ...w.strikes.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.canonorbital.radius!), harm: ABILITIES.canonorbital.damage! })),
     ];
     // Its own side's too: nobody shoots out of one (Adrien 22/12).
     const storms = w.storms;
@@ -728,6 +763,8 @@ export class AI {
     const [mx, my] = [(w.map.width - 0.5) * FP, (w.map.height - 0.5) * FP];
     for (const u of mine) {
       if (u.def.kind !== 'unit' || u.hp <= 0 || u.inside || skip.has(u.id)) continue;
+      // A Réservoir's Acide would end: only out of what would kill it (backlog 756).
+      if (u.acid && all.reduce((n, z) => n + (dist(u.x, u.y, z.x, z.y) <= z.r + (z.edge ? u.radius : 0) ? (z.share ? idiv((u.maxHp + u.maxShield) * z.harm, 100) : z.harm) : 0), 0) < u.hp) continue;
       const z = within(u, u.x, u.y);
       if (!z || u.speed <= 0 || u.held > 0 || u.frozen > 0 || u.rooted > 0 || u.burrowed || u.statue > 0 || w.busy(u)) continue;
       if (orders.some((c) => (c.kind === 'ability' ? c.name === 'retourasgaard' || c.name === 'voyage' : c.kind === 'build' && !c.queue && clear(u, c)) && 'ids' in c && c.ids.includes(u.id))) continue;
@@ -3943,6 +3980,8 @@ export class AI {
           const ours = around(army, u.x, u.y, r).filter((a) => a !== u && !flies(a)).length;
           if ((hit >= 5 && ours * 2 <= hit) || (u.hp * 4 < u.maxHp && hit >= 2 && ours < hit)) cmd = self(u, name);
         } else if (name === 'gazeuphorisants') {
+          // It would end its Acide (756).
+          if (u.acid) continue;
           // On the thickest group of our living soldiers in a fight.
           const fighting = allies.filter((a) => !(a.def as UnitDef).mechanical && this.engaged(a) !== undefined);
           const best = fighting.map((a) => [a, around(fighting, a.x, a.y, radius).length] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];

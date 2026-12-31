@@ -126,6 +126,117 @@ describe('the Humains’ AI, Adrien 29/12', () => {
     expect([cuve.acid, trone.hp]).toEqual([trone.id, 90000 - 3 * 150]);
   });
 
+  /** A Réservoir of a wave with its Acide on a Trône, its escort `lead` tiles ahead of it (behind: below 0), one Nain in sight. */
+  const acidWave = (lead: number, mana = 200) => {
+    const { w, home } = game(8, 0, 0);
+    const s = side(home, w);
+    const ai = new AI(w, 0);
+    w.players[0].upgrades.acide = 1;
+    const [x, y] = [home.x + 40 * s * FP, home.y];
+    const cuve = Object.assign(w.spawn('cuve', 0, x, y), { mana: mana * FP });
+    const trone = Object.assign(w.spawn('trone', 1, x + 4 * s * FP, y - 6 * FP), { hp: 900, shield: 0, maxShield: 0 });
+    const nain = Object.assign(w.spawn('nain', 1, x + (lead + 5) * s * FP, y), { frozen: ticks(900), held: ticks(900) });
+    const escort = [-3, -1, 1, 3].map((dy) => Object.assign(w.spawn('legionnaire', 0, x + lead * s * FP, y + dy * FP), { hp: 5000, maxHp: 5000, frozen: ticks(900) }));
+    for (const u of [cuve, ...escort]) (ai as unknown as { wave: Set<number> }).wave.add(u.id);
+    w.step([{ player: 0, kind: 'ability', ids: [cuve.id], name: 'acidedissolvant', x: trone.x, y: trone.y }]);
+    expect(cuve.acid).toBe(trone.id);
+    while (w.tick % 10 !== 0) w.step([]);
+    /** The orders the AI gives the Réservoir now. */
+    const given = () => ai.think().filter((c) => c.ids.includes(cuve.id));
+    return { w, s, ai, cuve, trone, nain, escort, given };
+  };
+
+  it('the Réservoir casts no Gaz euphorisants while its Acide goes on (756)', () => {
+    const { cuve, nain, escort, given } = acidWave(1);
+    for (const u of escort) u.order = { kind: 'attack', target: nain.id, auto: false, lx: nain.x, ly: nain.y };
+    cuve.abilityCd = 0;
+    expect(given()).toEqual([]);
+    // Its acid over: the Gaz goes to the four in the fight.
+    cuve.acid = 0;
+    expect(given()).toContainEqual(expect.objectContaining({ kind: 'ability', name: 'gazeuphorisants' }));
+  });
+
+  it('the Réservoir ahead of its wave is not called back while its Acide goes on, but when it may die (756)', () => {
+    const { w, cuve, given } = acidWave(-4);
+    cuve.abilityCd = ticks(60);
+    expect(given()).toEqual([]);
+    // Badly hurt a while ago: it stays on. Under fire: back behind the front.
+    cuve.hp = Math.floor(cuve.maxHp / 3);
+    cuve.lastHit = w.tick - ticks(5);
+    expect(given()).toEqual([]);
+    cuve.lastHit = w.tick;
+    expect(given()).toContainEqual(expect.objectContaining({ kind: 'attack' }));
+    cuve.hp = cuve.maxHp;
+    cuve.acid = 0;
+    expect(given()).toContainEqual(expect.objectContaining({ kind: 'attack' }));
+  });
+
+  it('the Réservoir falls back with a wave outmatched, its Acide on or not (756)', () => {
+    const { cuve, nain, escort, given } = acidWave(1);
+    cuve.abilityCd = ticks(60);
+    for (const u of escort) u.hp = 100;
+    Object.assign(nain, { hp: 90000, maxHp: 90000 });
+    expect(given()).toEqual([expect.objectContaining({ kind: 'smart' })]);
+  });
+
+  it('the Réservoir leaves its Acide for a zone that would kill it, not for a puddle nor a Tempête de sable (756)', () => {
+    const { w, cuve, given } = acidWave(1);
+    cuve.abilityCd = ticks(60);
+    const at = { owner: 1, x: cuve.x, y: cuve.y };
+    w.clouds.push({ ...at, r: 2 * FP, damage: 3, hits: 3, next: w.tick + 1, ground: true });
+    expect(given()).toEqual([]);
+    w.clouds.length = 0;
+    w.storms.push({ ...at, r: 4 * FP, until: w.tick + ticks(15) });
+    expect(given()).toEqual([]);
+    w.storms.length = 0;
+    w.strikes.push({ ...at, left: ticks(5) });
+    expect(given()).toEqual([expect.objectContaining({ kind: 'move' })]);
+    w.strikes.length = 0;
+    // The Tempête de Zeus takes half of its full hit points: 185.
+    w.zeus.push({ ...at, r: 5 * FP, damage: 50, building: 50, at: w.tick + ticks(7) });
+    expect(given()).toEqual([]);
+    cuve.hp = 185;
+    expect(given()).toEqual([expect.objectContaining({ kind: 'move' })]);
+  });
+
+  it('the Réservoir about to cast its Acide gets no other order in the same turn, and casts it (756)', () => {
+    const { w, ai, cuve, trone } = acidWave(1);
+    Object.assign(cuve, { acid: 0, abilityCd: 0, order: null, mana: 100 * FP, spellCd: {} });
+    const cmds = ai.think();
+    expect(cmds.filter((c) => c.ids.includes(cuve.id))).toEqual([expect.objectContaining({ kind: 'ability', name: 'acidedissolvant' })]);
+    w.step(cmds);
+    expect(cuve.acid).toBe(trone.id);
+  });
+
+  it('the Réservoir about to die blows up in the thick of the enemy, its Acide on, rather than wish for its Gaz (756)', () => {
+    const { w, cuve, nain, escort, given } = acidWave(1);
+    for (const u of escort) u.order = { kind: 'attack', target: nain.id, auto: false, lx: nain.x, ly: nain.y };
+    for (let i = 0; i < 8; i++) Object.assign(w.spawn('nain', 1, cuve.x - 3 * FP, cuve.y + (i - 4) * FP), { frozen: ticks(900) });
+    while (w.tick % 10 !== 0 || !w.sees(0, nain)) w.step([]);
+    w.step([]);
+    while (w.tick % 10 !== 0) w.step([]);
+    Object.assign(cuve, { hp: 60, lastHit: w.tick, abilityCd: 0, mana: 180 * FP });
+    expect(cuve.acid).toBeGreaterThan(0);
+    expect(given()).toContainEqual(expect.objectContaining({ kind: 'ability', name: 'explosioncuve' }));
+  });
+
+  it('a raid at home calls the wave back, its Réservoir only once its Acide is over (756)', () => {
+    const { w, ai, cuve, escort, given } = acidWave(1);
+    cuve.abilityCd = ticks(60);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    for (let i = 0; i < 12; i++) Object.assign(w.spawn('nain', 1, home.x + 5 * FP, home.y + (i - 6) * FP), { frozen: ticks(900) });
+    w.step([]);
+    while (w.tick % 10 !== 0) w.step([]);
+    const wave = (ai as unknown as { wave: Set<number> }).wave;
+    expect(given()).toEqual([]);
+    expect([wave.has(cuve.id), escort.some((u) => wave.has(u.id))]).toEqual([false, false]);
+    // The raid over before its acid: it still goes home.
+    for (const e of w.entities.values()) if (e.type === 'nain' && e.x < home.x + 10 * FP) w.entities.delete(e.id);
+    expect(given()).toEqual([]);
+    cuve.acid = 0;
+    expect(given()).toContainEqual(expect.objectContaining({ kind: 'move' }));
+  });
+
   it('the Conseil Itinérant: late, from a Grand Conseil away from home, with two of them and a Conseil’s price to spare; never the easy AI', () => {
     const asked = (minute: number, minerals: number, level?: 'easy', far = true) => {
       const { w, home } = game(minute, minerals);
