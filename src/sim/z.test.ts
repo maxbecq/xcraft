@@ -91,7 +91,7 @@ describe('Z', () => {
     run(w, 71);
     expect(ic.type).toBe('supreme');
     expect(w.supply(0).max).toBe(15);
-    expect(w.trainTime(ic, 'drone')).toBe(ticks(15));
+    expect(w.trainTime(ic, 'drone')).toBe(Math.floor(ticks(19) * 0.75));
   });
 
   it('a socle evolves in the field into its next tier once researched: paid, standing still, stronger', () => {
@@ -106,12 +106,12 @@ describe('Z', () => {
     expect(quad.evolving).toBe(0); // T2 not researched
     p.upgrades.rquadripode = 2;
     evolve();
-    expect(p.minerals).toBe(1000 - 85);
+    expect(p.minerals).toBe(1000 - 75);
     expect(quad.held).toBeGreaterThan(0);
     run(w, 9);
     expect(quad.tier).toBe(2);
-    expect(quad.maxHp).toBe(180);
-    expect(quad.hp).toBeGreaterThanOrEqual(140); // its 40 hp of wounds kept (and some repair)
+    expect(quad.maxHp).toBe(190);
+    expect(quad.hp).toBeGreaterThanOrEqual(150); // its 40 hp of wounds kept (and some repair)
     expect(w.weapon(quad)!.damage).toBe(15); // machine gun N2: 14 + 10 % (équilibreur 01/12)
     evolve();
     expect(quad.evolving).toBe(0); // T3 not researched
@@ -147,7 +147,7 @@ describe('Z', () => {
     w.step([{ player: 0, kind: 'arm', ids: [assim.id, turret.id], weapon: 'laser' }]);
     expect(assim.kit).toBe('laser');
     expect(w.weapon(assim)!.damage).toBe(16); // Laser N2: 15 + 1
-    expect(p.minerals).toBe(1000 - 2 * 70);
+    expect(p.minerals).toBe(1000 - 2 * 10);
     w.step([{ player: 0, kind: 'arm', ids: [turret.id], weapon: 'roquettes' }]);
     expect(turret.kit).toBe('laser'); // once
   });
@@ -939,7 +939,7 @@ describe('Z on Adrien 20/12', () => {
     p.upgrades.rhexapode = 3;
     const minerals = p.minerals;
     w.step([{ player: 0, kind: 'evolve', ids: [hexa.id] }]);
-    expect(minerals - p.minerals).toBe(150);
+    expect(minerals - p.minerals).toBe(125);
     run(w, 11);
     expect(hexa.tier).toBe(3);
     expect(hexa.maxHp).toBe(440);

@@ -31,8 +31,8 @@ describe('the balancer 01/12, Z', () => {
     expect(weaponAt('flammes', 1)!.vs).toEqual([21, 21, 21, 21, 21, 21]);
     expect(weaponAt('jetsonique', 1)!.vs).toEqual([53, 53, 53, 53, 53, 53]);
     expect(weaponAt('laserlourd', 1)!.vs).toEqual([62, 62, 62, 62, 62, 62]);
-    expect(weaponAt('arc', 1)!.vs).toEqual([14, 14, 14, 14, 14, 14]);
-    expect(weaponAt('canonx04', 1)!.vs).toEqual([19, 19, 19, 38, 75, 38]);
+    expect(weaponAt('arc', 1)!.vs).toEqual([19, 19, 19, 19, 19, 19]); // Adrien 30/12
+    expect(weaponAt('canonx04', 1)!.vs).toEqual([19, 38, 19, 38, 150, 38]);
   });
 
   it('no Déchiqueteur offered on a flying socle (answer 2: D)', () => {

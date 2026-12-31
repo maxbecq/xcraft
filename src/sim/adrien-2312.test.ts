@@ -6,8 +6,8 @@ import { createMatch } from './setup';
 
 /** Adrien's mail of 22/12, the Z and the Isdaris. */
 describe('Adrien 22/12, figures', () => {
-  it('506: the Drone de combat at 120 minerals', () => {
-    expect((DEFS.dronecombat as UnitDef).cost).toEqual({ minerals: 120, energy: 0 });
+  it('506: the Drone de combat at 115 minerals (Adrien 30/12)', () => {
+    expect((DEFS.dronecombat as UnitDef).cost).toEqual({ minerals: 115, energy: 0 });
   });
 
   it('508: the Canon X-04 every 3.7 s, its blast 0.75 round', () => {

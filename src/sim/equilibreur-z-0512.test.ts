@@ -26,11 +26,11 @@ describe('équilibreur 05/12, Z', () => {
 
   it('prices: Centre de recherche, Centre d\'armement researches, Octopode, Mastodonte, kit de détection', () => {
     expect(cost('centrerecherche')).toEqual([400, 0]);
-    expect(cost('rlaserlourd')).toEqual([200, 100]);
-    expect(cost('rarc')).toEqual([150, 150]);
-    expect(cost('rreparateur')).toEqual([100, 100]);
-    expect(cost('octopode')).toEqual([675, 250]);
-    expect(cost('mastodonte')).toEqual([550, 375]);
+    expect(cost('rlaserlourd')).toEqual([250, 250]);
+    expect(cost('rarc')).toEqual([200, 300]);
+    expect(cost('rreparateur')).toEqual([150, 150]);
+    expect(cost('octopode')).toEqual([575, 175]);
+    expect(cost('mastodonte')).toEqual([525, 375]);
     expect([ABILITIES.kitdetection.minerals, ABILITIES.kitdetection.energy]).toEqual([50, 100]);
   });
 
@@ -95,7 +95,7 @@ describe('équilibreur 06/12, Z (réponses aux questions 18 à 22)', () => {
     const at = (k: string) => [1, 2, 3, 4, 5].map((l) => weaponAt(k, l)!.range);
     expect(at('roquettes')).toEqual([5, 6, 7, 8, 9]);
     expect(at('laserlourd')).toEqual([5, 5.75, 6.5, 7.25, 8]);
-    expect(at('canonx04')).toEqual([7, 8, 9, 10, 11]);
+    expect(at('canonx04')).toEqual([9, 10, 11, 12, 13]);
     // Damage: the same step again at level 5 (machine gun 14: +1 a level; Canon X-04 against BL 19: +1).
     expect([3, 4, 5].map((l) => weaponAt('mitrailleuse', l)!.damage)).toEqual([16, 17, 18]);
     expect(weaponAt('canonx04', 5)!.vs![4] - weaponAt('canonx04', 4)!.vs![4]).toBe(weaponAt('canonx04', 4)!.vs![4] - weaponAt('canonx04', 3)!.vs![4]);

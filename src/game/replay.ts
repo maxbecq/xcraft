@@ -272,7 +272,9 @@ export function parseReplay(text: string): Replay | string {
 //     off the flyers' least distance, shooting as it flies on, and a building for the defeat.
 //     Q151: zone spells do not add up by kind only (two Pluies de feu, two Explosifs toxiques, two puddles, two Balises
 //     de vacarme); two of different kinds each bite.
-export const REPLAY_RULES = 70;
+// 71: Adrien's mail of 30/12 (« XCRAFT MaJ Z »). The numbers: the Drones, the Pods, the Intelligence suprême, the socles
+//     and their evolutions, the researches, the weapons' surcharges, the Arc électrique at 19, the Canon X-04 at 9 of range.
+export const REPLAY_RULES = 71;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;
 
