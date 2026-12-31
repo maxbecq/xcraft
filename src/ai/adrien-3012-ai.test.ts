@@ -207,4 +207,15 @@ describe('the Z’s AI, Adrien 30/12', () => {
     };
     expect([evolves(0), evolves(25), evolves(0, true), evolves(0, false, true)]).toEqual([true, false, false, false]);
   });
+
+  it('the Centre A grows into the Centre A+ rather than take one more research; no building asked for both at once', () => {
+    const { at, ai } = game(20, ['supreme', 'grandetaniere', 'grandnid', 'armement', 'centrerecherche']);
+    const cmds = ai.think();
+    expect(cmds.filter((c) => c.kind === 'train' && c.ids.includes(at.armement.id)).map((c) => (c as { type: string }).type)).toEqual(['armementplus']);
+    // Its price not there: a research, and only that.
+    const poor = game(20, ['supreme', 'grandetaniere', 'grandnid', 'armement', 'centrerecherche'], 500, 4000);
+    const then = poor.ai.think().filter((c) => c.kind === 'train' && c.ids.includes(poor.at.armement.id));
+    expect(then).toHaveLength(1);
+    expect(trains(then, 'armementplus')).toHaveLength(0);
+  });
 });

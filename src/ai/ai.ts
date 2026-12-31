@@ -1691,7 +1691,7 @@ export class AI {
 
   /** Workers, research and Isdaris extensions. */
   private research(ctx: Turn): void {
-    const { w, f, p, mine, serfs, buildings, minute, wants, techUp, unlocked, nextExtension, saving, reserve, researchReserve, zTech, zKeep } = ctx;
+    const { w, f, p, mine, serfs, buildings, minute, wants, techUp, unlocked, nextExtension, saving, reserve, researchReserve, unitReserve, zTech, zKeep } = ctx;
     // Serfs, then soldiers.
     const serfTarget = this.serfTarget(ctx);
     const workerHome = this.workerHome(ctx);
@@ -1720,9 +1720,15 @@ export class AI {
     // The Festin likewise, once an Allosaure is out (Adrien 23/12: a research of its own).
     const listed = [...(mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet'] : []), ...(mine.some((u) => u.type === 'allosaure') ? ['festin'] : []), ...this.researchOrder(mine)];
     // Z: the building that grows next (Z_TECH) takes no research more once most of the energy for it is there, nor do the
-    // others take its minerals: never idle, it never grew.
-    const growing = zTech !== 'supreme' && zKeep > 0 && (DEFS[zTech!] as BuildingDef).morphOnly ? zTech! : undefined;
-    const growKeep = growing ? zKeep : 0;
+    // others take its minerals: never idle, it never grew. Those whose energy is not kept (the Centre A+): once the
+    // bank holds their whole price above what is kept, their building idle, so that none waits for minerals spent elsewhere.
+    const growing = f !== FACTIONS.z ? [] : Z_TECH.map(([t]) => t).filter((t) => {
+      const d = DEFS[t] as BuildingDef;
+      if (t === 'supreme' || !d.morphOnly) return false;
+      if (t === zTech) return zKeep > 0;
+      return this.zDue(t, minute) && !w.lacks(this.player, t) && !mine.some((b) => b.type === t || b.queue.includes(t)) && buildings.some((b) => b.buildLeft === 0 && !b.queue.length && (b.def as BuildingDef).morphs?.includes(t)) && ctx.minerals >= d.cost.minerals && ctx.energy - unitReserve >= d.cost.energy;
+    });
+    const growKeep = growing.reduce((n, t) => n + (DEFS[t] as BuildingDef).cost.minerals, 0);
     for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? [...this.researchList, ...LATE[p.faction]] : [])])]) {
       // An extension goes through its own step below (the Totem, in both, was paid for twice in the turn's budget).
       if (saving || pressed || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
@@ -1736,7 +1742,7 @@ export class AI {
       // A production building researches when idle, with minerals to spare. With three of them or more, one takes the
       // listed research behind the unit it trains, at its price: the Isdaris Portails, never idle nor 300 ahead, did no
       // research in 35 minutes.
-      const hosts = buildings.filter((b) => !researching.has(b.id) && !(growing && (b.def as BuildingDef).morphs?.includes(growing)) && b.buildLeft === 0 && (b.def as BuildingDef).researches?.includes(t) && w.researchable(this.player, t, b) && !w.lacks(this.player, t, undefined, b));
+      const hosts = buildings.filter((b) => !researching.has(b.id) && !growing.some((g) => (b.def as BuildingDef).morphs?.includes(g)) && b.buildLeft === 0 && (b.def as BuildingDef).researches?.includes(t) && w.researchable(this.player, t, b) && !w.lacks(this.player, t, undefined, b));
       // Three of its kind (the one with the Laboratoire for its research): that one takes it behind its units.
       // Off the list, a module too (the Cuve génétique: no Portail was ever idle for it, backlog 479), one rising at a time.
       const module = hosts.length > 0 && !!MODULES[hosts[0].type]?.some(([x]) => x === t) && !buildings.some((b) => b.queue.includes(t));
@@ -1805,6 +1811,8 @@ export class AI {
     // One of each a turn: nothing forbids a second Grand Conseil any more, and both Conseils asked for it at once.
     const asked = new Set<string>();
     for (const b of buildings) {
+      // Z: a building given something this turn takes no other order: the second was refused, its price counted as spent.
+      if (f === FACTIONS.z && ctx.out.some((c) => c.kind === 'train' && c.ids.includes(b.id))) continue;
       const into = (b.def as BuildingDef).morphs?.find((m) => {
         const d = DEFS[m] as BuildingDef;
         if (asked.has(m)) return false;
