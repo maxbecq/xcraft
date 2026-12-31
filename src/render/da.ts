@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, type ShaderMaterial, SpotLight, SpriteMaterial, UnsignedByteType, Vector2 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, RGBAFormat, RepeatWrapping, SRGBColorSpace, ShaderChunk, type ShaderMaterial, SpotLight, SpriteMaterial, UnsignedByteType, Vector2, Vector3 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DA } from '../da';
 import type { Biome } from './biome';
@@ -50,6 +50,24 @@ export function daBiome(b: Biome): Biome {
       veins: new Color(0xd86410),
       chasm: { ...b.chasm, floor: new Color(0xff7a22), glow: new Color(0xff5a10) },
     };
+  // A polar morning: a low cold sun grazing the snow, never burnt out, long blue shadows; the ice's cracks fainter.
+  if (b.id === 'glace')
+    return {
+      ...b,
+      levels: [new Color(0xaec2d4), new Color(0xbccddd), new Color(0xd2deea)],
+      patch: new Color(0x7494b4),
+      sand: new Color(0xe0e9f2),
+      ramp: new Color(0xb8c8d8),
+      wall: b.wall && { ...b.wall, top: new Color(1.7, 1.86, 2.1), foot: new Color(0.4, 0.5, 0.74) },
+      veins: new Color(0x2c6c8c),
+      sun: { color: 0xf8f5ee, intensity: 5.8 },
+      sky: { color: 0x6496e4, ground: 0x5a7898, intensity: 1.2 },
+      sunFrom: [-30, 22, 18],
+      exposure: 1.0,
+      warmShadows: 0,
+      decorTint: new Color(0.72, 0.8, 0.94),
+      chasm: { ...b.chasm, floor: new Color(0x6498b8), glow: new Color(0x1a4c74) },
+    };
   return b;
 }
 
@@ -75,17 +93,20 @@ export function daCamp(g: Object3D, faction: string | undefined): void {
 
 let patched = false;
 let nightMode = false;
+let planet = '';
 /** The trial's night (the volcano): its glow takes a picture's place in every material, the grey room's reflection gives its own up (render/post.ts). */
 export const daNight = (): boolean => nightMode;
 /**
  * Every lit material at once, through three's own shader chunks (before any material compiles): matte, hardly any
  * metal shine; and out of the direct light a surface shows its picture blurred to a quiet mass (a high mip of it),
- * its details coming in with the light. `night`: the volcano's night.
+ * its details coming in with the light. `id`: the planet's; the volcano's is a night.
  */
-export function daShaders(night = false): void {
+export function daShaders(id = ''): void {
+  const night = id === 'volcan';
   if (!DA || patched) return;
   patched = true;
   nightMode = night;
+  planet = id;
   // A copy keeps its camp's mark: three's own copies drop the defines.
   for (const { prototype: p } of [MeshStandardMaterial, MeshPhysicalMaterial, MeshLambertMaterial, MeshBasicMaterial, SpriteMaterial] as { prototype: Material }[]) {
     const copy = p.copy;
@@ -108,7 +129,7 @@ export function daShaders(night = false): void {
     float daUp = (daR * normalize(vNormal)).y;
     float daS = fract((daR * (-vViewPosition - viewMatrix[3].xyz)).y * 6.4);
     float daRamp = smoothstep(0.995, 0.975, daUp) * smoothstep(0.86, 0.92, daUp);
-    diffuseColor.rgb *= 1.0 + daRamp * (0.1 * daS - 0.42 * smoothstep(0.82, 0.96, daS));
+    diffuseColor.rgb *= 1.0 + daRamp * (0.1 * daS - ${id === 'sanctuaire' ? '0.0' : id === 'glace' ? '0.2' : '0.42'} * smoothstep(0.82, 0.96, daS));
   }
   #endif
   `;
@@ -125,7 +146,7 @@ export function daShaders(night = false): void {
   }
   #endif
   `;
-  ShaderChunk.roughnessmap_fragment += '\nroughnessFactor = max(roughnessFactor, 0.92);\n';
+  ShaderChunk.roughnessmap_fragment += id === 'sanctuaire' ? '\nroughnessFactor = roughnessFactor < 0.2 ? 0.3 : max(roughnessFactor, 0.92);\n' : '\nroughnessFactor = max(roughnessFactor, 0.92);\n';
   ShaderChunk.metalnessmap_fragment += '\nmetalnessFactor *= 0.3;\n';
   // The models (all but the scenery, which the fog of war marks: terrain.ts fogMaterial): their paint faded and worn,
   // a little paler, with slow stains.
@@ -175,6 +196,9 @@ export function daShaders(night = false): void {
       // (a screen's cyan, not the team's blue, is told by its green)
       daLamp = max(daLamp, ${night ? '0.95' : '0.6'} * smoothstep(0.55, 0.8, totalEmissiveRadiance.g / max(totalEmissiveRadiance.b, 0.001)));
     #endif
+    ${id === 'glace' || id === 'sanctuaire' ? `#ifdef DA_CREEP
+      daLamp = 0.8; // the creep's circuits, on pale snow and stone
+    #endif` : ''}
     totalEmissiveRadiance *= daLamp;
   #endif
   #if NUM_SPOT_LIGHT_MAPS > 0
@@ -210,16 +234,16 @@ export function daShaders(night = false): void {
  */
 export function daPass(): ShaderPass {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 } },
+    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.88, 0.96, 1.16] : planet === 'sanctuaire' ? [0.92, 0.94, 1.12] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [0.99, 1.0, 1.02] : [1.05, 1.0, 0.92])) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; uniform float night; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float night; uniform vec3 shade, light; varying vec2 vUv;
       void main() {
         vec4 c = texture2D(tDiffuse, vUv);
         float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
         float lit = smoothstep(0.02, 0.3, l);
         c.rgb = mix(vec3(l), c.rgb, mix(0.92, 0.97, lit));
-        c.rgb *= mix(mix(vec3(0.8, 0.92, 1.3), vec3(0.9, 0.96, 1.14), night), mix(vec3(1.05, 1.0, 0.92), vec3(1.0), night), lit);
+        c.rgb *= mix(mix(shade, vec3(0.9, 0.96, 1.14), night), mix(light, vec3(1.0), night), lit);
         c.rgb += vec3(0.011, 0.014, 0.028) * (1.0 - lit) * smoothstep(0.0, 0.01, l); // the dark past the map's edge stays black
         vec2 v = vUv - 0.5;
         c.rgb *= 1.0 - dot(v, v) * 0.3;

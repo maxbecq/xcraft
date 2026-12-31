@@ -41,6 +41,13 @@ describe('the trial\'s camps (render/da.ts)', () => {
     expect(b.glow.fragmentShader).toBe(was);
   });
 
+  it('draws its own planets, any other as it is, and none without the key', async () => {
+    const { BIOMES } = await import('./biome');
+    const drawn = async (on: boolean) => { const { daBiome } = await load(on); return Object.keys(BIOMES).filter((id) => daBiome(BIOMES[id]) !== BIOMES[id]); };
+    expect((await drawn(true)).sort()).toEqual(['desert', 'glace', 'volcan']);
+    expect(await drawn(false)).toEqual([]);
+  });
+
   it('a copy of a marked material keeps its mark', async () => {
     const { daCamp, daShaders } = await load(true);
     daShaders();

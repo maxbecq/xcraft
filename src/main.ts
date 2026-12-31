@@ -135,7 +135,7 @@ screen.orientation?.addEventListener('change', island);
 window.addEventListener('orientationchange', island);
 renderer.toneMapping = ACESFilmicToneMapping;
 const biome = daBiome(pickBiome(withReplayBiome(params, REPLAY), MAP));
-daShaders(biome.id === 'volcan');
+daShaders(biome.id);
 renderer.toneMappingExposure = biome.exposure;
 if (biome.neutral) renderer.toneMapping = NeutralToneMapping;
 renderer.shadowMap.enabled = GFX.shadows > 0;

@@ -181,7 +181,7 @@ export function creepOnView(b: Entity, visible: (tx: number, ty: number) => bool
 }
 
 /** The creep's material, before its shader patch. */
-const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().board, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
+const creepLook = () => Object.assign(new MeshLambertMaterial({ map: pcbTextures().board, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide }), DA ? { defines: { DA_CREEP: '' } } : {}); // (told by render/da.ts)
 
 /** Tiles covered by one repeat of the circuit texture. */
 const PCB_TILE = 12;
