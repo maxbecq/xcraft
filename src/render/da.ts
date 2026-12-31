@@ -69,12 +69,12 @@ export function daBiome(b: Biome): Biome {
       decorTint: new Color(0.72, 0.8, 0.94),
       chasm: { ...b.chasm, floor: new Color(0x4a7488), glow: new Color(0x173c52), drifts: 0.2 },
     };
-  // The sanctuary at the day's end: pale warm stone under a low soft sun, mauve shade; the braziers and the black water as they were.
+  // The sanctuary at the day's end: its green stone, softened, under a low warm sun, long grey-blue shadows; the braziers and the black water as they were.
   if (b.id === 'sanctuaire')
     return {
       ...b,
       sun: { color: 0xffe0b4, intensity: 4.6 },
-      sky: { color: 0x8c90cc, ground: 0x6c5c50, intensity: 1.35 },
+      sky: { color: 0x8aa4bc, ground: 0x5c665c, intensity: 1.35 },
       sunFrom: [-30, 24, 18],
       exposure: 1.22,
       decorTint: new Color(0.7, 0.68, 0.6),
@@ -157,7 +157,7 @@ export function daShaders(id = ''): void {
   }
   #endif
   `;
-  // The sanctuary's green-grey stone turned to a pale warm one; its plants still green, its dark water still dark, the Z's blue circuits kept.
+  // The sanctuary's stone keeps its green, softened (the user 31/12: « Oui, mais tu peux adoucir la couleur »), paler for the low sun; its plants still green, its dark water still dark, the Z's blue circuits kept.
   if (id === 'sanctuaire') ShaderChunk.roughnessmap_fragment += /* glsl */ `
   #ifdef DA_SCENERY
   {
@@ -166,7 +166,8 @@ export function daShaders(id = ''): void {
     float daBlue = smoothstep(1.12, 1.4, diffuseColor.b / max(diffuseColor.g, 0.01));
     float daRed = smoothstep(1.15, 1.5, diffuseColor.r / max(diffuseColor.b, 0.01)); // the base marks' mosaic
     float daKeep = max(max(daLeaf * 0.75, max(daBlue, daRed)), 1.0 - step(0.2, roughnessFactor)); // (its water alone is smooth)
-    diffuseColor.rgb = mix(pow(max(daL, 0.0), 0.72) * vec3(1.4, 1.2, 0.96), diffuseColor.rgb, max(0.12, daKeep));
+    diffuseColor.rgb = mix(pow(max(daL, 0.0), 0.72) * vec3(0.41, 1.14, 0.98), diffuseColor.rgb, max(0.12, daKeep));
+    if (roughnessFactor < 0.2) diffuseColor.rgb *= vec3(0.45, 0.72, 0.6); // the basins stay dark and green under the stronger sun
   }
   #endif
   `;
@@ -243,7 +244,7 @@ export function daShaders(id = ''): void {
       daLamp = 0.8; // the creep's circuits, on pale snow and stone
     #endif` : ''}
     totalEmissiveRadiance *= daLamp;
-    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.55, 1.42, 1.28); // the snow all round lights their shaded sides' : ''}
+    ${id === 'glace' ? 'reflectedLight.indirectDiffuse *= vec3(1.55, 1.42, 1.28); // the snow all round lights their shaded sides' : id === 'sanctuaire' ? 'reflectedLight.indirectDiffuse *= vec3(1.5, 1.42, 1.34); // the pale stone as well' : ''}
   #endif
   #if NUM_SPOT_LIGHT_MAPS > 0
   {
@@ -278,7 +279,7 @@ export function daShaders(id = ''): void {
  */
 export function daPass(): ShaderPass {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.93, 0.97, 1.08] : planet === 'sanctuaire' ? [0.92, 0.94, 1.12] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : [1.05, 1.0, 0.92])) } },
+    uniforms: { tDiffuse: { value: null }, resolution: { value: new Vector2(1, 1) }, warmShadows: { value: 0 }, night: { value: nightMode ? 1 : 0 }, shade: { value: new Vector3(...(planet === 'glace' ? [0.93, 0.97, 1.08] : planet === 'sanctuaire' ? [0.9, 0.98, 1.06] : [0.8, 0.92, 1.3])) }, light: { value: new Vector3(...(planet === 'glace' ? [1.02, 1.0, 0.98] : [1.05, 1.0, 0.92])) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D tDiffuse; uniform float night; uniform vec3 shade, light; varying vec2 vUv;
@@ -297,7 +298,7 @@ export function daPass(): ShaderPass {
 }
 
 /** The air of the trial's sanctuary, in place of its teal haze. */
-export const DA_HAZE = new Color(0x3a3440);
+export const DA_HAZE = new Color(0x2c3a3a);
 
 /** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour; `pool`: how much of it shows whatever the ground's own dark colour. */
 export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number, pool?: number];
