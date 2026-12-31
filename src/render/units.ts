@@ -59,7 +59,7 @@ import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING
 import { Batcher } from './batch';
 import { ZFeet } from './zfoot';
 import { scaffoldMaterial, buildingSite, siteDust, POOLS, PLAZAS, plaza, pool, FOOT_REACH, footShadow, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, centreFx, eyesFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, eyesFx, forgeFx, optimFx, centreKFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
@@ -1423,7 +1423,7 @@ const FOLDS = new Set(['quadripode', 'hexapode', 'octopode']);
 /** The Z buildings that evolve through the Z egg (zmorph.ts), and into what. */
 const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup', nid: 'grandnid', centresocles: 'grandetaniere', armement: 'armementplus', optimisation: 'centrek' };
 /** Their egg widened and heightened past its fit (zmorph.ts grow), so it holds both buildings, corners and tops: a round egg on a square foot. */
-const ZEGG_GROW: Record<string, [number, number]> = { podsup: [1.3, 1.25], grandnid: [0.85, 1.1], grandetaniere: [1.42, 1.55], armementplus: [1.38, 1.13], centrek: [1.37, 1.2] };
+const ZEGG_GROW: Record<string, [number, number]> = { podsup: [1.3, 1.25], grandnid: [0.85, 1.1], grandetaniere: [1.42, 1.55], armementplus: [1.38, 1.13], centrek: [1.46, 1.2] };
 /** The share of the Intelligence's debris its plates throw up, by the building's size in tiles. */
 const ZEGG_DEBRIS: Record<number, number> = { 2: 0.35, 3: 0.65, 4: 1 };
 
@@ -3232,7 +3232,6 @@ export class EntityRenderer {
       // its warning lamp, unlit: it came only once the egg was gone
       const next: Entity = Object.create(e, { type: { value: to }, abilityCd: { value: 0 } });
       if (to === 'armementplus') forgeFx(body, next).update(0, 0);
-      if (to === 'centrek') beaconFx(body, next).update(0, 0);
       const pivot = new Group();
       pivot.add(body);
       v.root.add(pivot);
@@ -8893,7 +8892,7 @@ export class EntityRenderer {
     if (e.type === 'intelligence') fx = eyesFx(body, e);
     if ((LOOKS[e.type] ?? e.type) === 'armement') fx = forgeFx(body, e);
     if (e.type === 'optimisation') fx = optimFx(body, e);
-    if (e.type === 'centrek') fx = beaconFx(body, e);
+    if (e.type === 'centrek') fx = centreKFx(body, e);
     if (e.type === 'artefacterie') fx = artefactFx(body, e); // its ring of fire (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'coleoptere') fx = wingFx(body, e);

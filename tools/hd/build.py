@@ -108,6 +108,8 @@ for name in ('minealchimique', 'plateforme', 'minechimique', 'cuve', 'bourdon', 
     SOURCES[name] = f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/couleur-joueur-687/{name}-couleur.png'
 # the Tanière with its ramp and the two evolutions (745): the same 2048 px images, the band of their new pieces below (sources-3d/z-evolutions-3112/hd.py)
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-evolutions-3112/{t}-couleur.png' for t in ('centresocles', 'grandetaniere', 'armementplus')})
+# the Centre K made from the Centre O (745): the Centre O's image, the band of its new pieces below
+SOURCES['centrek'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-evolutions-3112/centrek-couleur.png'
 # the Drone's again, its legs' paint in its tracks' places (745, sources-3d/drone-pattes-745/refaire.sh)
 SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-pattes-745/drone-couleur-2048.png'
 

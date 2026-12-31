@@ -32,7 +32,7 @@ export const FOOT: Record<string, [west: number, east: number, north: number, so
   armement: [-1.46, 1.46, -1.14, 1.15, 0.06],
   armementplus: [-1.46, 1.46, -1.14, 1.15, 0.06],
   centrerecherche: [-1.37, 1.37, -1.37, 1.51, 0.74],
-  centrek: [-1.57, 1.57, -1.57, 1.64, 0.12],
+  centrek: [-1.41, 1.41, -1.41, 1.41, 0.06],
   optimisation: [-1.35, 1.35, -1.22, 1.22, 0.68],
   balisecreep: [-0.61, 0.61, -0.56, 0.5, 0.2],
   vacarme: [-0.61, 0.61, -0.56, 0.5, 0.2],

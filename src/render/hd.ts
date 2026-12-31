@@ -189,7 +189,7 @@ export async function hdSkin(type: string, scene: Object3D): Promise<void> {
     const slot = m?.map ? 'map' : m?.emissiveMap ? 'emissiveMap' : null;
     const old = slot && m![slot];
     if (!m || !slot || !old || old === tex) return; // a material shared by several parts: once
-    if (m.name.startsWith('decal_')) return; // a Blender model's own pictures (the Pod's screen and portholes) keep theirs
+    if (m.name.startsWith('decal_') || m.name === 'cristal_glow') return; // a Blender model's own pictures (the Pod's screen and portholes, the Centre K's crystal) keep theirs
     if (type === 'ankylosaure' && m.name === 'Material_0') return; // its catapult's own picture, not in the pack
     tex.wrapS = old.wrapS;
     tex.wrapT = old.wrapT;

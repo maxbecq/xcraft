@@ -600,8 +600,9 @@ export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: n
 /**
  * The Z Centre d'optimisation's crystal breathing (the user, 20/12: « une animation lente de la luminosité du sommet »):
  * its glow rising and falling over 7 s, a soft cyan halo round it swelling with it. Nothing while it is printed.
+ * `y`, `size`: its middle and its size, the Centre O's by default; the Centre K's stands higher and is larger.
  */
-export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt: number, t: number): void } {
+export function optimFx(body: Object3D, e: Entity, y = 1.86, size = 1): { group: Object3D; update(dt: number, t: number): void } {
   const group = new Group();
   const crystal = body.getObjectByName('cristal_glow') as Mesh | undefined;
   const src = crystal?.material as MeshStandardMaterial | undefined;
@@ -610,7 +611,7 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
   const base = src?.emissiveIntensity || 1;
   const lit = (src?.color ?? new Color()).clone();
   const halo = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0x5ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
-  halo.position.set(0, 1.86, 0); // round the crystal (measured on the model: its tip at 2.0)
+  halo.position.set(0, y, 0); // round the crystal (measured on the model: the Centre O's tip at 2.0)
   halo.userData.noPick = true;
   group.add(halo);
   group.userData.ownMaterials = true;
@@ -626,57 +627,39 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
       // dim to bright, the ring with it (the vigie, 20/12: too alike; then the user: « diminuer l'amplitude »)
       if (mat) (mat.emissiveIntensity = base * (0.3 + 1.3 * breath)), mat.color.copy(lit).multiplyScalar(0.6 + 0.4 * breath);
       (halo.material as SpriteMaterial).opacity = 0.08 + 0.42 * breath;
-      halo.scale.setScalar(0.45 + 0.45 * breath);
+      halo.scale.setScalar((0.45 + 0.45 * breath) * size);
     },
   };
 }
 
 /**
- * The Z Centre K's red beacon over its gate (the user 20/12: « prévoir une lumière rouge d'alerte sur le fronton du
- * portail, qui s'animera lors d'une recherche »): its glass (gyrophare_glow, tools/blender/z_centrek.py) dim at rest;
- * while a research is under way a beam swept round inside it, a turn every 1.2 s, the glass flaring and a flash as
- * the beam faces the camera, as the Centre d'armement's lamp. Nothing while it is printed.
+ * The Z Centre K's red alert light over its gate (the user 20/12: « prévoir une lumière rouge d'alerte sur le fronton du
+ * portail, qui s'animera lors d'une recherche »), at the eye over its burrow since 31/12 (745), the eye itself left as it
+ * is: while it readies its next kit a beam swept round, a turn every 1.2 s, and a flash as the beam faces the camera, as the
+ * Centre d'armement's lamp; its crystal breathes as the Centre O's (optimFx). Nothing while it is printed.
  */
-export function beaconFx(body: Object3D, e: Entity): { group: Object3D; update(dt: number, t: number): void } {
-  const group = new Group();
-  const glass = body.getObjectByName('gyrophare_glow') as Mesh | undefined;
-  const src = glass?.material as MeshStandardMaterial | undefined;
-  const mat = src ? owned(asBuilt(src).clone()) : undefined;
-  // A plain red lens, as on H2: the baked map and its tint read orange in game.
-  const lit = new Color(0xff1a0c);
-  if (mat) { mat.map = null; mat.emissiveMap = null; mat.emissive.set(0xff1408); mat.needsUpdate = true; }
-  const at = new Vector3();
-  if (glass) {
-    body.updateWorldMatrix(true, true);
-    glass.geometry.computeBoundingBox();
-    glass.geometry.boundingBox!.getCenter(at);
-    body.worldToLocal(glass.localToWorld(at));
-  }
-  group.position.copy(at);
+export function centreKFx(body: Object3D, e: Entity): { group: Object3D; update(dt: number, t: number): void } {
+  const crystal = optimFx(body, e, 2.15, 1.7);
+  const beacon = new Group();
+  beacon.position.set(0.64, 1.15, 0.6); // a hair out of the front eye (measured on the model)
   const sweep = new Group();
-  const beamMat = owned(new MeshBasicMaterial({ map: warm(), color: 0xff2a14, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }));
+  const beamMat = owned(new MeshBasicMaterial({ map: warm(), color: 0xff2a14, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }));
   sweep.add(new Mesh(new PlaneGeometry(0.5, 0.1).translate(0.25, 0, 0), beamMat), new Mesh(new PlaneGeometry(0.5, 0.1).rotateX(Math.PI / 2).translate(0.25, 0, 0), beamMat));
   const flash = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0xff3018, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
-  group.add(sweep, flash);
-  group.traverse((o) => (o.userData.noPick = true));
-  group.userData.ownMaterials = true;
-  body.add(group);
+  beacon.add(sweep, flash);
+  beacon.traverse((o) => (o.userData.noPick = true));
+  crystal.group.add(beacon);
   const seed = e.id * 1.7;
   return {
-    group,
-    update(_dt, t) {
-      group.visible = e.buildLeft === 0;
-      if (!group.visible) return;
-      if (glass && mat && glass.material !== mat) glass.material = mat; // put on once built: the print puts its own back
-      // The Centre K researches nothing: it lights while it readies its next kit (its cooldown), or a research if one is ever given.
-      const on = researching(e) || e.abilityCd > 0;
-      sweep.visible = on;
+    group: crystal.group,
+    update(dt, t) {
+      crystal.update(dt, t);
+      // It researches nothing: it lights while it readies its next kit (its cooldown), or a research if one is ever given.
+      beacon.visible = researching(e) || e.abilityCd > 0;
+      if (!beacon.visible) return;
       sweep.rotation.y = t * 5.2 + seed;
       const facing = Math.max(0, Math.cos(sweep.rotation.y + Math.PI / 4)) ** 4;
-      if (mat) mat.color.copy(lit).multiplyScalar(on ? 0.55 + 0.45 * facing : 0.35);
-      if (mat) mat.emissiveIntensity = on ? 0.8 + 2.2 * facing : 0.25;
-      beamMat.opacity = on ? 0.55 : 0;
-      (flash.material as SpriteMaterial).opacity = on ? 0.9 * facing : 0;
+      flash.material.opacity = 0.9 * facing;
       flash.scale.setScalar(0.1 + 0.25 * facing);
     },
   };
