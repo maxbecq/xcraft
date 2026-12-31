@@ -1210,12 +1210,15 @@ body.z .cmd.open { outline-color: var(--phos); box-shadow: 0 0 10px rgba(141, 25
   background: rgba(141, 255, 138, 0.04); border: 1px solid var(--phos-dim, #3c8a44); border-radius: 0;
   color: inherit; font: 12px/1 var(--lcd, monospace); letter-spacing: -0.03em; text-shadow: var(--glow, none); cursor: pointer;
 }
-.cmd-menu-item:is(:hover, .vhover) { background: var(--phos, #8dff8a); color: #04120a; text-shadow: none; }
-.cmd-menu-item.off { opacity: 0.38; }
+.cmd-menu-item:not(.off):is(:hover, .vhover) { background: var(--phos, #8dff8a); color: #04120a; text-shadow: none; }
+/* Not to be had: its picture, key and frame fade; its name and cost, plain grey, still read (over 4.5 to 1). */
+.cmd-menu-item.off { background: none; border-color: rgba(77, 255, 126, 0.14); text-shadow: none; }
+.cmd-menu-item.off :is(span, small) { color: #97a59c; }
 .cmd-menu-item kbd { position: absolute; top: 2px; left: 3px; font: 10px/1 var(--lcd, monospace); opacity: 0.85; }
 .cmd-menu-item .ico-weapon { width: 100%; height: 100%; }
 /* The weapon's name and, under it, what the unit costs with it (Adrien 30/12); a long name on two lines. */
 .cmd-menu-item :is(span, small) { max-width: 100%; font-size: 8.5px; line-height: 9px; letter-spacing: -0.06em; text-align: center; }
+.cmd-menu-item.off :is(kbd, .ico-weapon) { opacity: 0.38; }
 .cmd-menu-item small { margin-top: 1px; white-space: nowrap; }
 /* A Z weapon's pictogram (game/hud.ts weaponIcon): on the weapon panel, the command card (researches, a Tourelle's or
    an Assimilateur's weapons) and in tooltips, drawn in the text's colour. */

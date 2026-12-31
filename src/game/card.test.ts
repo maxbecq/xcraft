@@ -158,6 +158,26 @@ describe("the Z cards of Adrien's mail of 30/12", () => {
     expect(hud.menu.innerHTML).toContain('<span>Mitrailleuse</span><small>◆160</small>');
     expect(hud.menu.innerHTML).toContain('<span>Lance-roquettes</span><small class="two">◆235 ⚡40</small>');
   });
+
+  it("the socle's tooltip gives way to its weapons' menu, the other commands' and a long press's stay", () => {
+    vi.stubGlobal('document', { body: { classList: { contains: () => false } } });
+    Object.assign(globalThis.window, { innerWidth: 1600, innerHeight: 900 });
+    const w = createMatch(['z', 'humains']);
+    const box = { left: 0, top: 0, bottom: 0, width: 0, height: 0 };
+    const button = (label: string) => ({ dataset: { key: label[0] }, getAttribute: () => label, closest: () => null, getBoundingClientRect: () => box }) as unknown as HTMLElement;
+    const [socle, other] = [button('Quadripode'), button('Octopode')];
+    const h = {
+      world: w, player: 0, weaponMenu: null as string | null, tipPinned: null as HTMLElement | null, tip: { hidden: true, innerHTML: '', style: {}, getBoundingClientRect: () => box }, menuItems: [],
+      buttons: [['Quadripode', 'quadripode'], ['Octopode', 'octopode']].map(([label, icon]) => ({ label, icon, key: label[0], action: () => {} })),
+    } as unknown as Parameters<typeof showTip>[0];
+    const shown = (el: HTMLElement) => (showTip(h, el), !h.tip.hidden);
+    expect(shown(socle)).toBe(true);
+    h.weaponMenu = 'quadripode';
+    expect([shown(socle), shown(other), shown(socle)]).toEqual([false, true, false]);
+    h.tipPinned = socle;
+    expect(shown(socle)).toBe(true);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('a passenger picked in its shelter', () => {

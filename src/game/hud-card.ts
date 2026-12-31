@@ -1059,6 +1059,8 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   // A command, or a weapon in the socle's menu.
   const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : buttonOf(h, button));
   if (!b) return;
+  // A socle whose weapons are open: its tooltip would lie over their names and costs (a long press still asks for it).
+  if (h.weaponMenu && b.icon === h.weaponMenu && h.tipPinned !== button) return void (h.tip.hidden = true);
   const d = DEFS[b.type ?? b.icon ?? ''] as UnitDef | BuildingDef | UpgradeDef | undefined;
   const p = h.world.players[h.player];
   const lines: string[] = [`${b.weapon ? weaponIcon(b.weapon) : ''}<b>${b.label}</b>${b.key ? ` <kbd>${keyLabel(h, b)}</kbd>` : ''}`];
