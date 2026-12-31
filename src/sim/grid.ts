@@ -220,6 +220,8 @@ export class Grid {
     // one tile wide between a drop and a plateau, which the path takes (point 759).
     const reach = FOOT + c;
     const room = (side: number, k: number, l: number, v: number): number => {
+      // (a tile between two feet, no path's: as it was)
+      if ((f & 5) === 5 || (f & 10) === 10) return FP;
       let least = f & side ? FP - reach : FP;
       if (f & (16 << k) && v < reach) least = Math.min(least, FP - 1 - isqrt(reach * reach - v * v));
       if (f & (16 << l) && FP - v < reach) least = Math.min(least, FP - 1 - isqrt(reach * reach - (FP - v) * (FP - v)));

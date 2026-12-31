@@ -921,6 +921,8 @@ const pressed = new Map<Entity, Entity[]>();
 /** Walkers sent back from foes this tick (pushApart), with how far in all: no further than their own step (Adrien 25/12). */
 const repelled = new Map<Entity, [number, number]>();
 const note = (m: Map<Entity, Entity[]>, e: Entity, body: Entity) => (m.get(e) ?? m.set(e, []).get(e)!).push(body);
+/** Walkers an ally met head-on gave way to this tick (pushApart), each with every such ally. */
+const passing = new Map<Entity, Entity[]>();
 /** Two foes one in the other (set there by an unload or an exit), not merely touching. */
 const embedded = (a: Entity, b: Entity, overlap: number) => overlap >= Math.min(a.radius, b.radius);
 /**
@@ -948,6 +950,7 @@ export function separate(this: World): void {
   aimed.clear();
   squeezing.clear();
   pressed.clear();
+  passing.clear();
   repelled.clear();
   const index = new Map<number, number>();
   /** Per bucket: its units (indices into units), its widest body, the most any of them has moved so far. */
@@ -1068,6 +1071,14 @@ export function separate(this: World): void {
     // same, its order dropped in its turn (it pressed there for good).
     const b = rounded.has(e) ? undefined : bodies.find((b) => bars(this, e, b, posts));
     if (b) rounded.set(e, b);
+  }
+  // The one giving way could not back out (one told to hold, a building behind it): the other never goes through it, back
+  // where it stood. A second so before one that does not move, and it is the one to give way.
+  for (const [e, givers] of passing) {
+    const b = givers.find((g) => depth(e, g, e.x, e.y) > Math.max(FP / 5, depth(e, g, e.px, e.py)));
+    if (!b) continue;
+    [e.x, e.y] = [e.px, e.py];
+    if (e.still >= STILL && dist(b.px, b.py, b.x, b.y) <= FP / 16) [e.giveWay, b.giveWay] = [this.tick + GIVE, 0];
   }
   // One its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12). The foe it was pushed
   // the deepest into, past where its tick began (the oldest of equals: the buckets' order turns with the map).
@@ -1206,6 +1217,7 @@ export function separate(this: World): void {
   aimed.clear();
   squeezing.clear();
   pressed.clear();
+  passing.clear();
   repelled.clear();
   standing = [];
 }
@@ -1299,6 +1311,7 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // alone, one heading at its middle stood there for good (an Esprit behind Gaïa summoning, 05/12).
   const [ax, ay] = fb ? this.roundBody(a, b, -dx, -dy, d, pa) : [0, 0];
   const [bx, by] = fa ? this.roundBody(b, a, dx, dy, d, pb) : [0, 0];
+  if (met) note(passing, met > 0 ? a : b, met > 0 ? b : a);
   const [ax0, ay0, bx0, by0] = [a.x, a.y, b.x, b.y];
   // (a rooted Baliste, a socle evolving, not even kept off a cliff's foot by the shove: they move not at all till they may)
   if (!a.rooted && !evolves(a)) this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay, fb);

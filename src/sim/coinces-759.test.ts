@@ -65,12 +65,34 @@ describe('a passage one tile wide between a drop and a plateau', () => {
             { player: 0, kind: 'move', ids: a.map((u) => u.id), x: q[0] * FP, y: q[1] * FP },
             { player: 0, kind: 'move', ids: b.map((u) => u.id), x: p[0] * FP, y: p[1] * FP },
           ]);
-          expect(walk(w, [...a, ...b], ticks(90)), `${types} ${n}`).toBeLessThan(MOST);
+          // (sixteen: the last wait their turn a little longer)
+          expect(walk(w, [...a, ...b], ticks(90)), `${types} ${n}`).toBeLessThan(n === 8 ? ticks(15) : MOST);
           expect(near(a, q) + near(b, p), `${types} ${n}`).toBe(2 * n);
         }
       }
     });
   }
+
+  it('Sanctuaire: the one giving way shut in behind (an ally told to hold, a building), the other never goes through it', () => {
+    for (const shut of ['quadripode', 'intelligence'])
+      for (const elder of [0, 1]) {
+        const w = empty('sanctuaire', ['z', 'z']);
+        const at = [[65.05, 45], [65.05, 46.6]].map(([x, y]) => [Math.round(x * FP), Math.round(y * FP)]);
+        const us: Entity[] = [];
+        for (const i of [elder, 1 - elder]) us[i] = w.spawn('quadripode', 0, at[i][0], at[i][1]);
+        if (shut === 'quadripode') w.spawn(shut, 0, Math.round(65.05 * FP), 49 * FP).stand = true;
+        else w.spawn(shut, 0, 63 * FP, 48 * FP);
+        w.step([{ player: 0, kind: 'move', ids: [us[0].id], x: 62 * FP, y: 52 * FP }, { player: 0, kind: 'move', ids: [us[1].id], x: 68 * FP, y: 37 * FP }]);
+        let least = Infinity;
+        for (let i = 0; i < ticks(40); i++) {
+          w.step([]);
+          least = Math.min(least, Math.hypot(us[0].x - us[1].x, us[0].y - us[1].y));
+        }
+        expect(least, `${shut} ${elder}`).toBeGreaterThan(0.75 * 2 * us[0].radius);
+        // The one that could not back out goes first in the end.
+        expect(near([us[1]], [68, 37]), `${shut} ${elder}`).toBe(1);
+      }
+  });
 
   it('Sanctuaire: the same meeting in the passage across the map ends turned round', () => {
     const run = (turned: boolean) => {
