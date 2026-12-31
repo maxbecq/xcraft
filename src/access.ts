@@ -89,10 +89,10 @@ export function setPalette(id: PaletteId): void {
 
 /** The interface's size now (1 = as designed): the one chosen, held to what the window takes. Elements placed in screen
  * pixels inside a zoomed panel divide by it. */
-export const uiScale = () => (typeof window === 'undefined' ? ACCESS.scale : Math.min(ACCESS.scale, uiCap(window.innerWidth)));
-/** The slider's figure: the size chosen, and the one shown when the window holds it lower. */
-const scaleText = () => {
-  const [chosen, shown] = [ACCESS.scale, uiScale()].map((v) => `${Math.round(v * 100)} %`);
+export const uiScale = (chosen = ACCESS.scale) => (typeof window === 'undefined' ? chosen : Math.min(chosen, uiCap(window.innerWidth)));
+/** The slider's figure: the size chosen (or the one its handle is on), and the one shown when the window holds it lower. */
+const scaleText = (at = ACCESS.scale) => {
+  const [chosen, shown] = [at, uiScale(at)].map((v) => `${Math.round(v * 100)} %`);
   return shown === chosen ? chosen : `${chosen} (limitée à ${shown} par la largeur de la fenêtre)`;
 };
 /** The widths a layout changes at, told on the body as `w1800`, `w1700` and `w1400`: the room left at most that wide. Media queries
@@ -120,6 +120,16 @@ export function setScale(v: number): void {
 applyScale();
 // The choice is kept as it is: a wider window gives it back.
 if (typeof window !== 'undefined' && !TOUCH) window.addEventListener('resize', scaleChanged);
+/** An arrow key held on the size's slider: each repeat is a `change` of its own (a press of the pointer ends it, a key let go unseen). */
+let keyHeld = false;
+/** The slider let go (the mouse or the finger lifted, the key up, the focus gone elsewhere): the size taken now, not while it slides. */
+export function scaleReleased(e: Event): void {
+  const field = e.target as HTMLInputElement | null;
+  if (field?.dataset?.k !== 'uiscale') return;
+  keyHeld = e.type === 'keydown' || (e.type === 'change' && keyHeld);
+  if (!keyHeld && Number(field.value) !== ACCESS.scale) setScale(Number(field.value));
+}
+if (typeof window !== 'undefined') for (const type of ['pointerdown', 'keydown', 'keyup', 'change', 'focusout']) window.addEventListener(type, scaleReleased, true); // captured: the pause menu keeps its keys to itself
 
 /** Options' fields (title screen and pause menu, touch screens too). */
 export function accessFields(): string {
@@ -131,10 +141,12 @@ export function accessFields(): string {
       <label><input type="checkbox" data-k="shapes"${ACCESS.shapes ? ' checked' : ''}> Formes sur la minicarte : carré à vous, rond allié, losange ennemi ; bâtiments plus gros et cerclés de noir</label>
     </fieldset>`;
 }
-/** One of accessFields' fields changed: applied and kept. False for any other field. */
+/** One of accessFields' fields changed: applied and kept (the size once let go: scaleReleased). False for any other field. */
 export function accessChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (field.dataset.k === 'uiscale') {
-    setScale(Number(field.value));
+    // The figure alone follows the handle: the size changing under the finger moved the slider away from it (739).
+    const out = field.nextElementSibling;
+    if (out) out.textContent = scaleText(Number(field.value));
     return true;
   }
   if (field.dataset.k === 'shapes') {

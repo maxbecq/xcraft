@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { minimapColor, setBiome } from './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
 import { type MapFile, buildMap } from './maps';
 import { BIOMES } from './render/biome';
-import { ACCESS, accessFields, onPalette, PALETTES, type PaletteId, setPalette, setScale, TEAM_COLORS, UI_RANGE, uiCap, uiRoom, uiScale } from './access';
+import { ACCESS, accessChange, accessFields, onPalette, PALETTES, type PaletteId, scaleReleased, setPalette, setScale, TEAM_COLORS, UI_RANGE, uiCap, uiRoom, uiScale } from './access';
 
 /** Colour-vision deficiencies at full severity, in linear RGB (Machado, Oliveira and Fernandes 2009). */
 const CVD = {
@@ -135,6 +135,31 @@ describe('interface size', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  // Backlog 739 (the user, 30/12): « La taille ne doit pas changer en temps réel tant que le contrôleur n’est pas relâché. »
+  it('changes once the slider is let go, by the pointer or by the keys, its figure alone following', () => {
+    const out = { textContent: '' };
+    const field = { dataset: { k: 'uiscale' }, value: '1', nextElementSibling: out } as unknown as HTMLInputElement;
+    const on = (type: string, target: object = field) => scaleReleased({ type, target } as unknown as Event);
+    const slide = (value: string) => ((field.value = value), accessChange(field));
+    setScale(1);
+    slide('1.2'), slide('1.3');
+    expect([ACCESS.scale, out.textContent]).toEqual([1, '130 %']);
+    on('change'), accessChange(field);
+    expect([ACCESS.scale, out.textContent]).toEqual([1.3, '130 %']);
+    // An arrow held: the browser tells a change at each repeat.
+    for (const value of ['1.25', '1.2']) on('keydown'), slide(value), on('change');
+    expect(ACCESS.scale).toBe(1.3);
+    on('keyup');
+    expect(ACCESS.scale).toBe(1.2);
+    // The key let go out of the page.
+    on('keydown'), slide('1.1'), on('change'), on('focusout');
+    expect(ACCESS.scale).toBe(1.1);
+    // Another field, or the page itself.
+    on('change', { dataset: { k: 'volume' }, value: '0.8' }), on('keyup', {});
+    expect(ACCESS.scale).toBe(1.1);
+    setScale(1);
+  });
 
   it('is held by the window on a computer: 100 % up to 1280 px, 112 % at 1440, 150 % from 1920', () => {
     expect([800, 1280, 1440, 1600, 1919, 1920, 3840].map((w) => uiCap(w, false))).toEqual([1, 1, 1.12, 1.25, 1.49, 1.5, 1.5]);
