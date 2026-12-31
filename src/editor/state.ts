@@ -3,18 +3,18 @@
  * The view (main.ts) and the panels (shell.ts, panels.ts) read it; a change is announced with `changed`, and each
  * part draws itself again.
  */
-import type { Dir } from '../map';
+import type { BorderPiece, Dir } from '../map';
 import { ICON_LOOKS, LOOKS } from '../data';
 import { DEFAULT_MAP, MAPS } from '../maps';
 import { fromGameFile, type MapFile2 } from './format2';
 import type { Triggers } from '../sim/triggers';
 
-export type Tool = 'select' | 'relief' | 'ramp' | 'minerai' | 'puits' | 'base' | 'depart' | 'decor' | 'unite' | 'region';
+export type Tool = 'select' | 'relief' | 'ramp' | 'minerai' | 'puits' | 'base' | 'depart' | 'decor' | 'bordure' | 'unite' | 'region';
 export const TOOL_NAMES: Record<Tool, string> = {
-  select: 'Sélection', relief: 'Relief', ramp: 'Rampe', minerai: 'Minerai', puits: 'Puits', base: 'Base libre', depart: 'Départ', decor: 'Décor', unite: 'Unités', region: 'Régions',
+  select: 'Sélection', relief: 'Relief', ramp: 'Rampe', minerai: 'Minerai', puits: 'Puits', base: 'Base libre', depart: 'Départ', decor: 'Décor', bordure: 'Bordure', unite: 'Unités', region: 'Régions',
 };
 export const TOOL_HELP: Record<Tool, string> = {
-  select: 'Clic : choisir un objet (unité, décor, départ, base, puits, rampe, minerai). Suppr : l\'enlever.',
+  select: 'Clic : choisir un objet (unité, décor, pièce de la bordure, départ, base, puits, rampe, minerai). Suppr : l\'enlever.',
   relief: 'Clic : peindre. Clic droit : remettre au niveau 0. Touches 0, 1, 2, X : niveau ou gouffre ; [ ] : taille.',
   ramp: 'Clic : rampe dont la tuile du haut est sous le curseur. Clic droit : l\'enlever.',
   minerai: 'Glisser : poser des gisements un par un (taille 1 à 4). Clic droit ou gomme : en enlever. [ ] : taille.',
@@ -22,18 +22,20 @@ export const TOOL_HELP: Record<Tool, string> = {
   base: 'Clic : emplacement de base libre (QG 4×4). Clic droit : l\'enlever.',
   depart: 'Clic : départ du joueur choisi (QG 4×4). Avec une symétrie, le départ du joueur 1 place les autres.',
   decor: 'Clic : poser l\'objet. Clic droit : enlever le plus proche.',
+  bordure: 'Clic hors du repère jaune : poser la pièce choisie (recopiée selon la symétrie), puis la tourner et l\'agrandir dans Propriétés. Clic droit : enlever la plus proche.',
   unite: 'Clic : poser pour le propriétaire choisi. Clic droit : enlever le plus proche.',
   region: 'Glisser : dessiner une région, pour les déclencheurs. Clic droit : enlever la région sous le curseur.',
 };
 
 /** What can be shown or hidden, locked or not (the « Calques » panel). */
-export type Layer = 'relief' | 'ramps' | 'resources' | 'decorPlaced' | 'decorSeeded' | 'units' | 'starts' | 'regions' | 'grid';
+export type Layer = 'relief' | 'ramps' | 'resources' | 'decorPlaced' | 'decorSeeded' | 'decorBorder' | 'units' | 'starts' | 'regions' | 'grid';
 export const LAYERS: { id: Layer; name: string; hide: boolean; lock: boolean }[] = [
   { id: 'relief', name: 'Relief et gouffres', hide: false, lock: true },
   { id: 'ramps', name: 'Rampes', hide: false, lock: true },
   { id: 'resources', name: 'Ressources', hide: true, lock: true },
   { id: 'decorPlaced', name: 'Décor posé', hide: true, lock: true },
   { id: 'decorSeeded', name: 'Décor semé par le biome', hide: true, lock: false },
+  { id: 'decorBorder', name: 'Décor de la bordure', hide: true, lock: true },
   { id: 'units', name: 'Unités et bâtiments placés', hide: true, lock: true },
   { id: 'starts', name: 'Départs et bases libres', hide: true, lock: true },
   { id: 'regions', name: 'Régions (déclencheurs)', hide: true, lock: true },
@@ -41,12 +43,12 @@ export const LAYERS: { id: Layer; name: string; hide: boolean; lock: boolean }[]
 ];
 /** The layer a tool writes to. */
 export const TOOL_LAYER: Record<Tool, Layer | null> = {
-  select: null, relief: 'relief', ramp: 'ramps', minerai: 'resources', puits: 'resources', base: 'starts', depart: 'starts', decor: 'decorPlaced', unite: 'units', region: 'regions',
+  select: null, relief: 'relief', ramp: 'ramps', minerai: 'resources', puits: 'resources', base: 'starts', depart: 'starts', decor: 'decorPlaced', bordure: 'decorBorder', unite: 'units', region: 'regions',
 };
 
 /** One thing picked with the selection tool, by its place in the file's lists. */
 export type Selection =
-  | { kind: 'unit' | 'decor' | 'base' | 'well' | 'ramp' | 'mineral' | 'region'; i: number }
+  | { kind: 'unit' | 'decor' | 'base' | 'well' | 'ramp' | 'mineral' | 'region' | 'border'; i: number }
   | { kind: 'start'; i: number };
 
 export const ed = {
@@ -66,6 +68,8 @@ export const ed = {
   unitType: 'caserne',
   unitOwner: 0,
   decorType: 'rocks_a',
+  /** The piece the « Bordure » tool places (borderpieces.ts), one of the planet's. */
+  borderType: 'gres_groupe',
   view: '3d' as '3d' | 'top',
   hidden: new Set<Layer>(['grid']),
   locked: new Set<Layer>(),
@@ -104,6 +108,18 @@ interface Actions {
   redrawAll(): void;
   /** Units, scenery, markers drawn again (not the terrain). */
   redrawThings(): void;
+  /** The border's scenery and the selection drawn again, nothing else. */
+  redrawBorder(): void;
+  /** The border's scenery as the game draws it: listed, or scattered by the game. To read. */
+  borderPieces(): BorderPiece[];
+  /** The same, to change: from then on the file lists it (and has a border). After `snapshot`. */
+  borderList(): BorderPiece[];
+  /** Whether a piece may stand at (x, y): on the border, not in a chasm. */
+  borderFree(x: number, y: number): boolean;
+  /** How much playable ground the border's piece `i` hides from the game's camera, in tiles. */
+  borderHides(i: number): number;
+  /** The border's scenery scattered once by the game's rules, in the place of what it had. */
+  fillBorder(): void;
   /** A new file: new camera, everything drawn again. */
   open(f: MapFile2, name?: string): void;
   lookAt(x: number, y: number): void;

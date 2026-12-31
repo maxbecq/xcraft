@@ -215,3 +215,4 @@ kbd { background: #11141a; border: 1px solid var(--line); border-radius: 3px; pa
 .palette .sites li:hover { background: #ffffff14; }
 .palette .sites li.ok { color: #8fd98f; }
 .palette .sites li.bad { color: #ff8a7a; }
+.props .warn { color: #ffb454; }

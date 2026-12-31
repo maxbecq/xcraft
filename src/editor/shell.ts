@@ -396,7 +396,7 @@ function shortcut(e: KeyboardEvent): boolean {
 }
 
 // ---- toolbar ----
-const TOOLBAR: [Tool, string][] = [['select', '⬚'], ['relief', '⛰'], ['ramp', '◢'], ['minerai', '◆'], ['puits', '✺'], ['base', '▢'], ['depart', '⚑'], ['decor', '🌵'], ['unite', '⚔'], ['region', '▭']];
+const TOOLBAR: [Tool, string][] = [['select', '⬚'], ['relief', '⛰'], ['ramp', '◢'], ['minerai', '◆'], ['puits', '✺'], ['base', '▢'], ['depart', '⚑'], ['decor', '🌵'], ['bordure', '🏔'], ['unite', '⚔'], ['region', '▭']];
 function toolbar(): HTMLElement {
   const bar = h('<div class="toolbar"></div>');
   const btn = (icon: string, label: string, run: () => void, cls = '') => {
@@ -509,7 +509,7 @@ function say(text: string): void {
   msgTimer = window.setTimeout(() => (msg.hidden = true), Math.max(5000, text.length * 70));
 }
 const statusBar = h('<div class="statusbar"></div>');
-const SEL_NAMES = { unit: 'unité', decor: 'décor', base: 'base libre', start: 'départ', well: 'puits', ramp: 'rampe', mineral: 'minerai', region: 'région' };
+const SEL_NAMES = { unit: 'unité', decor: 'décor', border: 'pièce de bordure', base: 'base libre', start: 'départ', well: 'puits', ramp: 'rampe', mineral: 'minerai', region: 'région' };
 function status(): void {
   const f = ed.f;
   const s = hooks.stats();

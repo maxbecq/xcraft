@@ -48,7 +48,7 @@ export interface MapFile2 {
   units: { type: string; owner: number; at: [number, number] }[];
   /** Regions, variables and triggers (sim/triggers.ts), passed to the game by the export, which runs them (sim/scenario.ts). */
   triggers?: Triggers;
-  /** The border round the map (map.ts Border): painted like the map, where nothing stands nor goes. */
+  /** The border round the map (map.ts Border): painted like the map, where nothing stands nor goes, and its scenery. */
   border?: Border;
   /** The players counts the game file offers (format 3 `players`), when not all those its symmetry allows (gameCounts). */
   counts?: number[];

@@ -8,6 +8,7 @@ import type { Dir } from '../map';
 import { BIOMES, hasFloor } from '../render/biome';
 import { DEFS, type Faction, HQ_MINERAL_GAP, START } from '../data';
 import { PLANETS } from '../mapcheck';
+import { BORDER_PIECES, PIECE_SIZE } from '../borderpieces';
 import { DECOR, footOf, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmetricStart, type Symmetry } from './format2';
 import { act, changed, ed, iconOf, LAYERS, onChanged, startNumbers, type Tool, triggersOf } from './state';
 import { NAME, renameRegion, RESERVED } from '../sim/triggers';
@@ -23,6 +24,15 @@ const DECOR_NAMES: Record<string, string> = {
   rocks_a: 'Rochers', rocks_b: 'Rochers (2)', rubble: 'Gravats', shopfront: 'Devanture', streetlamp: 'Lampadaire', techbox: 'Boîtier', terminal: 'Terminal',
   trash: 'Détritus', vending: 'Distributeur', vent: 'Aération', walldoor: 'Mur (porte)', wallpanel: 'Mur (panneau)', wallpipe: 'Mur (tuyau)',
 };
+/** Names shown for the border's own pieces (borderpieces.ts), besides the doodads'. */
+const PIECE_NAMES: Record<string, string> = {
+  des_epineux: 'Épineux', des_herbe: 'Touffe d\'herbe', des_agave: 'Agave', crystal_palm0: 'Palmier de cristal', crystal_palm1: 'Palmier de cristal (2)', crystal_palm2: 'Palmier de cristal (3)',
+  fern_tree0: 'Fougère arbre', fern_tree1: 'Fougère arbre (2)', fern_tree2: 'Fougère arbre (3)', gres_groupe: 'Rochers bas', gres_tas: 'Tas de rochers', gres_bloc: 'Grand bloc', gres_pointes: 'Rochers pointus',
+  gres_ronds: 'Pierres rondes', gres_pierres: 'Petites pierres', gres_debris: 'Éboulis', cheminee_grande: 'Cheminée (grande)', cheminee_moyenne: 'Cheminée (moyenne)', cheminee_trapue: 'Cheminée (trapue)',
+  etr_crosse: 'Crosses', etr_meduse: 'Cloches', etr_liane: 'Liane', etr_urne: 'Urnes', etr_urnette: 'Jeunes urnes', vol_arbre0: 'Arbre brûlé', vol_arbre1: 'Arbre brûlé (2)', vol_arbre2: 'Arbre brûlé (3)', vol_lames: 'Lames', vol_cloques: 'Cloques',
+  glowtree: 'Arbre lumineux', planter: 'Jardinière', planterlong: 'Jardinière longue', vio_urne: 'Urnes', vio_urnette: 'Jeunes urnes',
+};
+const pieceName = (t: string) => PIECE_NAMES[t] ?? DECOR_NAMES[t] ?? t;
 const DIR_NAMES: Record<Dir, string> = { N: 'N', E: 'E', S: 'S', W: 'O' };
 
 function pickTool(t: Tool): void {
@@ -121,6 +131,36 @@ export function palettePanel(): HTMLElement {
   });
   dec.appendChild(decGrid);
 
+  // The border's scenery: the planet's own list, filled again when the planet changes.
+  const bor = section('Décor de la bordure', '');
+  const borGrid = h('<div class="tiles small"></div>');
+  const borNote = h('<p class="note"></p>');
+  const borFill = h('<button class="chip">Pré-remplir la bordure</button>');
+  borFill.title = 'Sème une fois le décor de la planète sur toute la bordure, à la place de ce qui s\'y trouve ; tout se retouche ensuite.';
+  borFill.onclick = () => act.fillBorder();
+  bor.append(borGrid, borNote, borFill);
+  let borOf = '';
+  let borB: [string, HTMLElement][] = [];
+  const fillBorderGrid = () => {
+    const pieces = BORDER_PIECES[ed.f.biome] ?? [];
+    if (borOf !== ed.f.biome) {
+      borOf = ed.f.biome;
+      borB = pieces.map((d) => {
+        const b = h(`<button class="tile"><span>${esc(pieceName(d))}</span></button>`);
+        b.onclick = () => {
+          ed.borderType = d;
+          pickTool('bordure');
+        };
+        return [d, b];
+      });
+      borGrid.replaceChildren(...borB.map(([, b]) => b));
+    }
+    if (pieces.length && !pieces.includes(ed.borderType)) ed.borderType = pieces[0];
+    borFill.style.display = pieces.length ? '' : 'none';
+    borNote.textContent = pieces.length ? 'À poser hors du repère jaune, là où personne ne va.' : 'Cette planète dessine elle-même sa bordure : rien à y poser.';
+    for (const [d, b] of borB) b.classList.toggle('on', ed.tool === 'bordure' && ed.borderType === d);
+  };
+
   // Units and buildings.
   const un = section('Unités et bâtiments', 'U');
   const tabs = h(`<div class="tabs">${RACES.map((r) => `<button data-r="${r}">${RACE_NAMES[r]}</button>`).join('')}</div>`);
@@ -167,6 +207,7 @@ export function palettePanel(): HTMLElement {
     for (const [d, b] of dirB) b.classList.toggle('on', ed.rampDir === d);
     for (const [t, b] of resB) b.classList.toggle('on', ed.tool === t);
     for (const [d, b] of decB) b.classList.toggle('on', ed.tool === 'decor' && ed.decorType === d);
+    fillBorderGrid();
     tabs.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('on', b.dataset.r === unitRace));
     ownerRow.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('on', b.dataset.k === unitKind));
     const sel = ownerRow.querySelector('select')!;
@@ -288,7 +329,7 @@ export function propertiesPanel(): HTMLElement {
   const build = () => {
     const f = ed.f;
     const s = ed.selection;
-    const k = JSON.stringify([s, s && thing(), s?.kind === 'region' ? f.triggers?.regions[s.i] : 0, f.name, f.id, f.description, f.biome, f.symmetry, f.size]);
+    const k = JSON.stringify([s, s && thing(), s?.kind === 'region' ? f.triggers?.regions[s.i] : 0, f.name, f.id, f.description, f.biome, f.symmetry, f.size, s?.kind === 'border' ? [act.borderPieces()[s.i], act.borderHides(s.i)] : 0]);
     if (k === key) return;
     key = k;
     pane?.dispose();
@@ -320,7 +361,7 @@ export function propertiesPanel(): HTMLElement {
     const actions = () => {
       p.addButton({ title: 'Centrer la vue dessus' }).on('click', () => {
         const at = thing()?.at;
-        if (at) act.lookAt(at[0] + 1, at[1] + 1);
+        if (at) act.lookAt(at[0] + (s!.kind === 'border' ? 0 : 1), at[1] + (s!.kind === 'border' ? 0 : 1));
       });
       p.addButton({ title: 'Enlever (Suppr)' }).on('click', () => act.removeSelected());
     };
@@ -329,6 +370,10 @@ export function propertiesPanel(): HTMLElement {
       switch (s.kind) {
         case 'unit': return f.units[s.i] ?? null;
         case 'decor': return f.decor[s.i] ?? null;
+        case 'border': {
+          const d = act.borderPieces()[s.i];
+          return d ? { at: [d[1], d[2]] } : null;
+        }
         case 'start': return f.players[s.i] ? { at: f.players[s.i].start } : null;
         case 'base': return f.bases[s.i] ? { at: f.bases[s.i] } : null;
         case 'well': return f.wells[s.i] ? { at: f.wells[s.i] } : null;
@@ -376,6 +421,32 @@ export function propertiesPanel(): HTMLElement {
         field(o, 'type', { label: 'Objet', options: Object.fromEntries(DECOR.map((n) => [DECOR_NAMES[n] ?? n, n])) }, (v) => (d.type = String(v)));
         field(o, 'yaw', { label: 'Orientation', min: -3.14, max: 3.14, step: 0.01 }, (v) => (d.yaw = Math.round(Number(v) * 100) / 100));
         xy(d.at, 1);
+        break;
+      }
+      case 'border': {
+        const [type, x, y, yaw, size] = act.borderPieces()[s.i];
+        root.prepend(h('<h4>Pièce de la bordure</h4>'));
+        const hides = act.borderHides(s.i);
+        if (hides > 1) root.querySelector('h4')!.after(h(`<p class="note warn">⚠ Cache la zone jouable sur ${hides.toFixed(1).replace('.', ',')} cases, vue de la caméra du jeu : l'éloigner ou la réduire.</p>`));
+        const o = { type, yaw, size, x, y };
+        const set = (name: keyof typeof o, opts: Record<string, unknown>, to: (v: string | number) => Partial<typeof o>) => p.addBinding(o, name, opts).on('change', (ev) => {
+          if (ev.last === false) return;
+          const next = { type, yaw, size, x, y, ...to(ev.value) };
+          if (!act.borderFree(next.x, next.y)) {
+            act.say('Une pièce de la bordure se pose hors de la zone jouable, pas dans un gouffre.');
+            key = ''; // the field shows the place kept again
+            return changed();
+          }
+          act.snapshot();
+          act.borderList()[s.i] = [next.type, next.x, next.y, next.yaw, next.size];
+          act.redrawBorder();
+        });
+        const cut = (v: unknown) => Math.round(Number(v) * 100) / 100;
+        set('type', { label: 'Pièce', options: Object.fromEntries(BORDER_PIECES[f.biome].map((n) => [pieceName(n), n])) }, (v) => ({ type: String(v) }));
+        set('yaw', { label: 'Orientation', min: -3.14, max: 3.14, step: 0.01 }, (v) => ({ yaw: cut(v) }));
+        set('size', { label: 'Taille', min: PIECE_SIZE[0], max: PIECE_SIZE[1], step: 0.05 }, (v) => ({ size: cut(v) }));
+        set('x', { label: 'Colonne', step: 0.1 }, (v) => ({ x: cut(v) }));
+        set('y', { label: 'Ligne', step: 0.1 }, (v) => ({ y: cut(v) }));
         break;
       }
       case 'start':
@@ -471,7 +542,7 @@ export function layersPanel(): HTMLElement {
   };
   const count = (id: string) => {
     const f = ed.f;
-    return { ramps: f.ramps.length, resources: f.minerals.length + f.wells.length, decorPlaced: f.decor.length, units: f.units.length, starts: `${f.players.length} + ${f.bases.length}`, regions: f.triggers?.regions.length ?? 0, decorSeeded: 'auto' }[id] ?? '';
+    return { ramps: f.ramps.length, resources: f.minerals.length + f.wells.length, decorPlaced: f.decor.length, decorBorder: f.border?.decor?.length ?? (f.border ? 'auto' : 0), units: f.units.length, starts: `${f.players.length} + ${f.bases.length}`, regions: f.triggers?.regions.length ?? 0, decorSeeded: 'auto' }[id] ?? '';
   };
   onChanged(draw);
   return root;

@@ -1120,7 +1120,7 @@ export class Decor {
     const cut = (v: number) => Math.floor(v * 1000) / 1000;
     return this.placed.filter((p) => !inForest(p.type)).map(({ type, matrix: { elements: e } }) => {
       const s = Math.hypot(e[0], e[2]);
-      return [type, cut(e[12] - this.band), cut(e[14] - this.band), Math.round(Math.atan2(e[8], e[0]) * 1000) / 1000, Math.round(s * 1000) / 1000];
+      return [type, cut(e[12] - this.band), cut(e[14] - this.band), Math.round(Math.atan2(e[8], e[0]) * 1000) / 1000 + 0, Math.round(s * 1000) / 1000];
     });
   }
 
@@ -1343,6 +1343,16 @@ export class Decor {
         im.boundingSphere = null; // worked out again over the blocks drawn
       });
     }
+  }
+
+  /** How high the piece at place `i` stands above its foot, once drawn (load); 0 for one left out. */
+  rise(i: number): number {
+    const p = this.placed[i];
+    const set = p && this.sorted.find((s) => s.ims === this.meshes.get(p.type));
+    if (!set) return 0;
+    const slot = set.at[this.placed.slice(0, i).filter((q) => q.type === p.type).length];
+    const tops = set.ims.map((im, k) => (im.geometry.boundingBox ?? (im.geometry.computeBoundingBox(), im.geometry.boundingBox!)).clone().applyMatrix4(new Matrix4().fromArray(set.mats[k], slot * 16)).max.y);
+    return Math.max(...tops) - p.matrix.elements[13];
   }
 
   /** Hides scenery under a new building's footprint. */

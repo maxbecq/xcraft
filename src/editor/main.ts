@@ -5,7 +5,7 @@
  * dockview: palettes, players, minimap, properties, layers.
  */
 import {
-  ACESFilmicToneMapping, BufferGeometry, OrthographicCamera, Cache, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial,
+  ACESFilmicToneMapping, BufferGeometry, OrthographicCamera, Cache, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, type InstancedMesh, LineBasicMaterial,
   LineSegments, type Material, Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, Plane, PlaneGeometry, Raycaster, Scene, Sprite, SpriteMaterial, Vector2,
   Vector3, WebGLRenderer,
 } from 'three';
@@ -13,11 +13,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
 import { buildBorder, buildTerrain, drawnBridgeTiles, drawnWings, landed, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
-import { type Border, BORDER_WIDTH, type GameMap, heightAt, rotateTile } from '../map';
+import { BORDER_PIECES, MAX_BORDER_PIECES, onBorder } from '../borderpieces';
+import { type Border, BORDER_WIDTH, type BorderPiece, type GameMap, heightAt, rotateTile } from '../map';
 import { BIOMES, decorStreets } from '../render/biome';
 import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
-import { Decor } from '../render/decor';
+import { borderScenery, Decor } from '../render/decor';
 import { addDeposits } from '../render/deposits';
 import { loadModels, MINERAL_VARIANTS, TEAM_COLORS } from '../render/models';
 import { EntityRenderer, WEAPON_MODELS } from '../render/units';
@@ -25,6 +26,7 @@ import { Space } from '../render/space';
 import { FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
 import { DECOR, footOf, isPit, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
+import { facing, groundAt, hidden, nearestPiece, scattered, turnPiece } from './border';
 import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
@@ -144,13 +146,14 @@ function badge(text: string, color: number, on: boolean): Sprite {
 /** A flat square over the ground (tiles x, y, w × h), for footprints and markers. */
 function square(x: number, y: number, w: number, h: number, mat: Material): Mesh {
   const m = new Mesh(new PlaneGeometry(w, h).rotateX(-Math.PI / 2), mat);
-  m.position.set(x + w / 2, heightAt(map, x + w / 2, y + h / 2) + 0.08, y + h / 2);
+  m.position.set(x + w / 2, groundAt(map, x + w / 2, y + h / 2) + 0.08, y + h / 2);
   m.renderOrder = 5;
   return m;
 }
 
-/** What the file changed since the view was drawn: the things on the ground ('quick': no scattered scenery, while a stroke goes on). */
-let dirty: false | 'quick' | 'full' = 'full';
+/** What the file changed since the view was drawn: the things on the ground ('quick': no scattered scenery, while a stroke goes on; 'border': the border's scenery and the selection alone). */
+type Things = 'border' | 'quick' | 'full';
+let dirty: false | Things = 'full';
 /** Terrain to draw again: all of it, or the tiles [x0, y0, x1, y1) a stroke touched. */
 let groundDirty: 'all' | [number, number, number, number] | null = 'all';
 let building = false;
@@ -190,7 +193,7 @@ function touched(x0: number, y0: number, x1: number, y1: number): void {
     const r: [number, number, number, number] = [x0 - REACH, y0 - REACH, x1 + REACH, y1 + REACH];
     groundDirty = groundDirty ? [Math.min(groundDirty[0], r[0]), Math.min(groundDirty[1], r[1]), Math.max(groundDirty[2], r[2]), Math.max(groundDirty[3], r[3])] : r;
   }
-  dirty ||= 'quick';
+  if (dirty !== 'full') dirty = 'quick';
   bump();
 }
 
@@ -198,6 +201,7 @@ const freeMesh = (root: Object3D) =>
   root.traverse((o) => {
     const m = o as Mesh;
     m.geometry?.dispose();
+    (o as InstancedMesh).isInstancedMesh && (o as InstancedMesh).dispose();
     for (const mat of m.material ? ([] as Material[]).concat(m.material) : []) mat.dispose(); // the pictures stay: terrain.ts keeps them per planet
     if (m.customDepthMaterial?.userData.own) m.customDepthMaterial.dispose(); // a bridge flank's shaken shadow (not a shared one)
   });
@@ -256,7 +260,7 @@ function redrawGround(which: 'all' | [number, number, number, number]): void {
 }
 
 /** Draws again what changed: the terrain pieces touched, then (`things`) what stands on it. */
-async function rebuild(things: false | 'quick' | 'full'): Promise<void> {
+async function rebuild(things: false | Things): Promise<void> {
   building = true;
   const t0 = performance.now();
   try {
@@ -267,7 +271,9 @@ async function rebuild(things: false | 'quick' | 'full'): Promise<void> {
     groundDirty = null;
     if (ground) redrawGround(ground);
     if (ground && !things) drawTop();
-    if (things) rebuildThings(things === 'full');
+    if (things === 'border') markSelection();
+    else if (things) rebuildThings(things === 'full');
+    if (things) void drawBorder();
     buildMs = Math.round(performance.now() - t0);
   } catch (e) {
     console.error(e);
@@ -365,9 +371,35 @@ function rebuildThings(full: boolean): void {
   }
   if (!shown.has('grid')) layer.add(grid());
   if (f.border) layer.add(limit(0.7, 0x10141c), limit(0.35, 0xffc21a));
-  const sel = selectionBox();
-  if (sel) layer.add(sel);
+  markSelection();
   drawTop();
+}
+
+// ---- the border's scenery, drawn apart: a change of it leaves the rest as it is ----
+let borderDecor: { decor: Decor; key: string; shown: number[] } | null = null;
+let borderKey = '';
+/** The border's pieces the planet draws, by their place in the list. */
+const drawnPieces = (list: BorderPiece[]) => [...list.keys()].filter((i) => BORDER_PIECES[f.biome]?.includes(list[i][0]));
+/** Draws it as the game does, the old one standing until the new one's models are there. */
+async function drawBorder(): Promise<void> {
+  const off = !map.border || ed.hidden.has('decorBorder');
+  const key = off ? '' : JSON.stringify([f.biome, f.id, f.border, f.tiles, f.ramps, f.border!.decor ? 0 : [f.symmetry, f.bases, f.players.map((p) => p.start)]]);
+  if (key === borderKey) return;
+  borderKey = key;
+  let next: typeof borderDecor = null;
+  if (!off) {
+    const list = act.borderPieces();
+    const shown = drawnPieces(list);
+    next = { decor: borderScenery(map, BIOMES[f.biome] ?? BIOMES.desert, shown.map((i) => list[i])), key, shown };
+    await next.decor.load(new Scene(), noFog);
+  }
+  if (key !== borderKey) return next ? freeMesh(next.decor.root) : undefined; // changed again meanwhile
+  if (borderDecor) (scene.remove(borderDecor.decor.root), freeMesh(borderDecor.decor.root));
+  borderDecor = next;
+  if (next) scene.add(next.decor.root);
+  const s = ed.selection;
+  if (s?.kind === 'border' && act.borderHides(s.i) > 1) say('Cette pièce cache une partie de la zone jouable, vue de la caméra du jeu : l\'éloigner ou la réduire.');
+  changed();
 }
 
 /** Tile edges, following the ground. */
@@ -417,6 +449,10 @@ function footprintOf(s: Selection): [number, number, number, number] | null {
       return [...u.at, ...footOf(u.type)];
     }
     case 'decor': return f.decor[s.i] ? [...f.decor[s.i].at, 1, 1] : null;
+    case 'border': {
+      const p = act.borderPieces()[s.i];
+      return p ? [p[1] - p[4] * 0.6, p[2] - p[4] * 0.6, p[4] * 1.2, p[4] * 1.2] : null;
+    }
     case 'base': return f.bases[s.i] ? [...f.bases[s.i], 4, 4] : null;
     case 'start': return f.players[s.i] ? [...f.players[s.i].start, 4, 4] : null;
     case 'well': return f.wells[s.i] ? [...f.wells[s.i], 3, 3] : null;
@@ -435,6 +471,12 @@ function footprintOf(s: Selection): [number, number, number, number] | null {
     }
   }
 }
+let selectionMark: Object3D | null = null;
+function markSelection(): void {
+  if (selectionMark) (selectionMark.removeFromParent(), freeMesh(selectionMark));
+  selectionMark = selectionBox();
+  if (selectionMark) layer.add(selectionMark);
+}
 function selectionBox(): Object3D | null {
   const s = ed.selection && footprintOf(ed.selection);
   if (!s) return null;
@@ -452,7 +494,9 @@ function lastIndex<T>(a: T[], ok: (x: T) => boolean): number {
 function pick(x: number, y: number): Selection | null {
   const inside = (fx: number, fy: number, w: number, h: number) => x >= fx && y >= fy && x < fx + w && y < fy + h;
   const near = (a: [number, number], r: number) => Math.abs(a[0] - x) <= r && Math.abs(a[1] - y) <= r;
-  let i = f.decor.findIndex((d) => near(d.at, 0));
+  let i = f.border && !ed.hidden.has('decorBorder') && onBorder(...pointed, f.size) ? nearestPiece(act.borderPieces(), f.biome, ...pointed, 1.5) : -1;
+  if (i >= 0) return { kind: 'border', i };
+  i = f.decor.findIndex((d) => near(d.at, 0));
   if (i >= 0) return { kind: 'decor', i };
   i = f.units.findIndex((u) => inside(...u.at, ...footOf(u.type)));
   if (i >= 0) return { kind: 'unit', i };
@@ -476,10 +520,15 @@ function pick(x: number, y: number): Selection | null {
 function removeSelected(): void {
   const s = ed.selection;
   if (!s || !footprintOf(s)) return;
-  const layerOf = { unit: 'units', decor: 'decorPlaced', base: 'starts', start: 'starts', well: 'resources', mineral: 'resources', ramp: 'ramps', region: 'regions' } as const;
+  const layerOf = { unit: 'units', decor: 'decorPlaced', base: 'starts', start: 'starts', well: 'resources', mineral: 'resources', ramp: 'ramps', region: 'regions', border: 'decorBorder' } as const;
   if (ed.locked.has(layerOf[s.kind])) return say('Calque verrouillé.');
   if (s.kind === 'start') return say('Un départ ne s\'enlève pas : baisser le nombre de joueurs.');
   snapshot();
+  if (s.kind === 'border') {
+    act.borderList().splice(s.i, 1);
+    ed.selection = null;
+    return act.redrawBorder();
+  }
   if (s.kind === 'ramp') {
     const [r] = f.ramps.splice(s.i, 1);
     touchRamp(r);
@@ -605,11 +654,11 @@ function restore(from: string[], to: string[]): void {
   changed();
 }
 
-/** A border for the map, as its edges carried on: each tile the map's nearest (a chasm's: low ground). */
+/** A border for the map, as its edges carried on: each tile the map's nearest (a chasm's: low ground); bare, but on a planet that draws its border's scenery itself. */
 function newBorder(): Border {
   const n = f.size + 2 * BORDER_WIDTH;
   const near = (v: number) => Math.min(f.size - 1, Math.max(0, v - BORDER_WIDTH));
-  return { width: BORDER_WIDTH, tiles: Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (isPit(f.tiles[near(y)][near(x)]) ? '0' : f.tiles[near(y)][near(x)])).join('')) };
+  return { width: BORDER_WIDTH, ...(BORDER_PIECES[f.biome]?.length ? { decor: [] } : {}), tiles: Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (isPit(f.tiles[near(y)][near(x)]) ? '0' : f.tiles[near(y)][near(x)])).join('')) };
 }
 
 function setTile(x: number, y: number, c: string): void {
@@ -621,6 +670,11 @@ function setTile(x: number, y: number, c: string): void {
     const line = f.border.tiles[by];
     if (line[bx] === c) return;
     f.border.tiles[by] = line.slice(0, bx) + c + line.slice(bx + 1);
+    // No scenery left standing over a chasm.
+    if (isPit(c) && f.border.decor?.some((p) => Math.floor(p[1]) === x && Math.floor(p[2]) === y)) {
+      f.border.decor = f.border.decor.filter((p) => Math.floor(p[1]) !== x || Math.floor(p[2]) !== y);
+      if (ed.selection?.kind === 'border') ed.selection = null;
+    }
     groundDirty = 'all';
     return;
   }
@@ -696,7 +750,7 @@ function apply(x: number, y: number, erase: boolean, first: boolean): void {
       place(x, y, erase);
       bump();
   }
-  dirty ||= 'quick';
+  dirty ||= ed.tool === 'bordure' ? 'border' : 'quick';
 }
 const strokeSeen = new Set<number>();
 
@@ -709,7 +763,7 @@ function place(x: number, y: number, erase: boolean): void {
   switch (ed.tool) {
     case 'select':
       ed.selection = pick(x, y);
-      dirty = 'quick';
+      dirty ||= 'border'; // its mark alone
       changed();
       break;
     case 'ramp': {
@@ -758,6 +812,26 @@ function place(x: number, y: number, erase: boolean): void {
         if (at >= 0) f.decor.splice(at, 1);
       } else for (const at of copies(x, y)) f.decor.push({ type: ed.decorType, at, yaw: Math.round(Math.random() * 628) / 100 });
       break;
+    case 'bordure': {
+      const [px, py] = pointed;
+      if (!BORDER_PIECES[f.biome]?.length) return say('Cette planète dessine elle-même sa bordure.');
+      if (!act.borderFree(px, py)) return say('Une pièce de la bordure se pose hors de la zone jouable, pas dans un gouffre.');
+      if (!f.border && erase) return;
+      if (!f.border) (groundDirty = 'all'), (dirty = 'full');
+      const list = act.borderList();
+      if (erase) {
+        const at = nearestPiece(list, f.biome, px, py, 1.5);
+        if (at >= 0) list.splice(at, 1);
+        ed.selection = null;
+        break;
+      }
+      const yaw = facing(ed.borderType) ?? Math.random() * Math.PI * 2;
+      const next = turns().map((q) => turnPiece([ed.borderType, px, py, yaw, 1], f.size, q)).filter((p) => act.borderFree(p[1], p[2]));
+      if (list.length + next.length > MAX_BORDER_PIECES) return say(`La bordure est pleine : ${MAX_BORDER_PIECES} pièces au plus.`);
+      ed.selection = { kind: 'border', i: list.length };
+      list.push(...next);
+      break;
+    }
     case 'unite': {
       if (erase) {
         const at = f.units.findIndex((u) => near(u.at, x, y, 2));
@@ -777,16 +851,19 @@ function place(x: number, y: number, erase: boolean): void {
 // ---- pointer ----
 const raycaster = new Raycaster();
 const ground = new Plane(new Vector3(0, 1, 0), 0);
+/** Where the pointer last was on the ground, in tiles. */
+let pointed: [number, number] = [0, 0];
 function tileUnder(e: { clientX: number; clientY: number }): [number, number] | null {
   const r = canvas.getBoundingClientRect();
   raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam());
   const hit = raycaster.intersectObject(terrainRoot, true).find((h) => !h.object.userData.noPick)?.point; // not a bridge's wing: for the eye only
   const p = hit ?? raycaster.ray.intersectPlane(ground, new Vector3());
   if (!p) return null;
+  pointed = [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100];
   const x = Math.floor(p.x);
   const y = Math.floor(p.z);
-  // Past the edges, the border's tiles: the relief alone is painted there (nothing stands nor goes).
-  const out = ed.tool === 'relief' ? BORDER_WIDTH : 0;
+  // Past the edges, the border's tiles: its relief and its scenery alone (nothing stands nor goes there).
+  const out = ['relief', 'bordure', 'select'].includes(ed.tool) ? BORDER_WIDTH : 0;
   return x >= -out && y >= -out && x < f.size + out && y < f.size + out ? [x, y] : null;
 }
 
@@ -827,9 +904,9 @@ function moveCursor(t: [number, number] | null): void {
     const [x, y, w, h] = cursorRect(t);
     cursor.scale.set(w, 1, h);
     (cursor.material as MeshBasicMaterial).color.set(ed.tool === 'minerai' && ed.mineErase ? 0xff5050 : 0xffe080);
-    cursor.position.set(x + w / 2, heightAt(map, t[0] + 0.5, t[1] + 0.5) + 0.15, y + h / 2);
+    cursor.position.set(x + w / 2, groundAt(map, t[0] + 0.5, t[1] + 0.5) + 0.15, y + h / 2);
     const c = tileOf(f, t[0], t[1]);
-    ed.hover = `Curseur (${t[0]}, ${t[1]}) · ${c === 'v' ? 'gouffre sans fond' : c === 'x' ? 'gouffre' : `niveau ${c}`}${map.ramp[t[1] * f.size + t[0]] ? ' · rampe' : ''}`;
+    ed.hover = `Curseur (${t[0]}, ${t[1]}) · ${c === 'v' ? 'gouffre sans fond' : c === 'x' ? 'gouffre' : `niveau ${c}`}${onBorder(...t, f.size) ? ' · bordure' : map.ramp[t[1] * f.size + t[0]] ? ' · rampe' : ''}`;
   } else ed.hover = '';
   shell.status();
 }
@@ -908,7 +985,7 @@ function up(): void {
     say(`Région « zone${n} » ajoutée : la renommer dans Propriétés, l'utiliser dans les déclencheurs.`);
   }
   if (painting >= 0 && ed.tool !== 'select') {
-    dirty = 'full';
+    if (ed.tool !== 'bordure') dirty = 'full';
     changed();
   }
   painting = -1;
@@ -987,7 +1064,7 @@ const frame = (now: number) => {
   // While a stroke goes on: the terrain it touched, often; what stands on it (heights, units) once it ends, except for
   // the tools that place things.
   if (!building && (groundDirty || (dirty && (painting < 0 || ed.tool !== 'relief'))) && (painting < 0 || now - lastBuild > 60)) {
-    const things = painting < 0 ? dirty : ed.tool === 'relief' ? false : dirty && 'quick';
+    const things = painting < 0 || dirty === 'border' ? dirty : ed.tool === 'relief' ? false : dirty && 'quick';
     if (things) dirty = false;
     lastBuild = now;
     void rebuild(things);
@@ -1024,6 +1101,31 @@ Object.assign(act, {
   },
   lookAt: (x: number, y: number) => (ed.view === '3d' ? rig.lookAt(x, y) : Object.assign(above, { x, z: y })),
   removeSelected,
+  redrawBorder: () => {
+    dirty ||= 'border';
+    bump();
+    changed();
+  },
+  borderPieces: () => f.border?.decor ?? scattered(f),
+  borderList: () => {
+    f.border ??= newBorder();
+    return (f.border.decor ??= structuredClone(scattered(f)));
+  },
+  borderFree: (x: number, y: number) => onBorder(x, y, f.size) && !isPit(tileOf(f, Math.floor(x), Math.floor(y))),
+  borderHides: (i: number) => {
+    const p = act.borderPieces()[i];
+    const at = borderDecor?.shown.indexOf(i) ?? -1;
+    return p && at >= 0 && borderDecor!.key === borderKey ? hidden(map, p[1], p[2], borderDecor!.decor.rise(at)) : 0;
+  },
+  fillBorder: () => {
+    snapshot();
+    f.border ??= newBorder();
+    f.border.decor = structuredClone(scattered(f));
+    ed.selection = null;
+    redrawAll();
+    changed();
+    say(`Bordure pré-remplie : ${f.border.decor.length} pièces, à retoucher avec l'outil Bordure ou la Sélection.`);
+  },
   picture: () => topImage,
   say,
 });
