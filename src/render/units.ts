@@ -1243,10 +1243,13 @@ const FIST_M = new Matrix4();
 const BORE_MOUTH = 0.601;
 /** `way`: where what leaves a mouth there sets off (a unit direction into `out`); kept while `hold` (s) lasts. */
 type BoreWay = (mouth: Vector3, out: Vector3) => Vector3 | undefined;
-type Bore = { rest: Quaternion; mount: Quaternion; up: number; yaw: number; way?: BoreWay; hold?: number };
+type Bore = { rest: Quaternion; mount: Quaternion; up: number; yaw: number; way?: BoreWay; hold?: number; lag?: number; free?: number };
 /** How far its mount turns to either side, and how fast (rad, rad/s): 746, the user 31/12, option B of the turning cannon. */
 const BORE_ARC = Math.PI / 3;
 const BORE_TURN = 5;
+/** Held on its shot while its jet leaves (0.44 s, effects.ts), then eased back onto its foe over so long (s): the user 31/12, « Oui, corrige ». */
+const BORE_HOLD = 0.5;
+const BORE_CATCH = 0.25;
 const boreKept = (v: View, bore: Object3D): Bore => (v.model.userData.bore ??= { rest: bore.quaternion.clone(), mount: bore.parent!.quaternion.clone(), up: 0, yaw: 0 }) as Bore;
 const wrapped = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The way (rad) a Réservoir faces to aim its cannon along `to`: as it stands while the mount reaches it, else turned just enough. */
@@ -2236,7 +2239,7 @@ export class EntityRenderer {
       const to = toward.clone();
       b.way = (mouth, out) => lobLaunch('cuve', mouth, to, out);
       const { up, yaw } = this.boreTo(bore, b, b.way);
-      Object.assign(b, { up, yaw, hold: 0.9 });
+      Object.assign(b, { up, yaw, hold: BORE_HOLD });
     }
     if (bore) return bore.localToWorld(new Vector3(0, BORE_MOUTH, 0));
     const gun = v?.model.getObjectByName('zcanon') ?? v?.model.getObjectByName('zturret');
@@ -7263,11 +7266,20 @@ export class EntityRenderer {
     const bore = v.model.getObjectByName('canon');
     if (!bore || !this.inView(v.root.position.x, v.root.position.z)) return;
     const b = boreKept(v, bore);
+    const held = !!b.hold;
     b.hold = Math.max(0, (b.hold ?? 0) - dt);
     const at = v.aimAt !== undefined ? v.aimTo : undefined;
     const way: BoreWay | undefined = b.hold ? b.way : at ? (mouth, out) => lobLaunch('cuve', mouth, at, out) : undefined;
     const want = way ? this.boreTo(bore, b, way) : { up: 0, yaw: 0 };
     b.up += (want.up - b.up) * (1 - Math.exp(-dt * (way ? 9 : 3)));
+    // Let go, it makes up what its foe gained meanwhile smoothly, following it all along.
+    if (b.hold) b.lag = 0;
+    else if (held && way) Object.assign(b, { lag: b.yaw - want.yaw, free: 0 });
+    if (b.lag) {
+      b.free! += dt;
+      want.yaw += b.lag * (1 - MathUtils.smoothstep(b.free!, 0, BORE_CATCH));
+      if (b.free! >= BORE_CATCH) b.lag = 0;
+    }
     b.yaw += way ? MathUtils.clamp(want.yaw - b.yaw, -dt * BORE_TURN, dt * BORE_TURN) : -b.yaw * (1 - Math.exp(-dt * 3));
     this.tipBore(bore, b, b.up, b.yaw);
   }

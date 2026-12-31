@@ -61,3 +61,21 @@ it('its beast stands while the mount reaches the foe, and turns just enough past
   expect(boreStance(0, Math.PI / 2)).toBeCloseTo(Math.PI / 2 - ARC, 9);
   expect(Math.abs(Math.atan2(Math.sin(boreStance(3, -3)), Math.cos(boreStance(3, -3))))).toBeCloseTo(3, 9);
 });
+
+it('its cannon holds still while its jet leaves, then comes back onto a foe that walked on without a jump', () => {
+  shoot(0);
+  const units = new EntityRenderer(new Scene(), map) as unknown as { views: Map<number, unknown>; inView: () => boolean; muzzle(id: number, second: boolean, to: Vector3): Vector3; layBore(v: unknown, dt: number): void };
+  units.inView = () => true;
+  const model = cart();
+  const v = { type: 'cuve', model, root: model, aimAt: 0, aimTo: new Vector3(12, 0.5, 18) };
+  units.views.set(7, v);
+  units.muzzle(7, false, v.aimTo.clone());
+  v.aimTo.x += 2; // some 20 degrees on
+  const yaw = () => (model.userData.bore.yaw * 180) / Math.PI;
+  const start = yaw(), at: number[] = [];
+  for (let i = 0; i < 60; i++) (units.layBore(v, 1 / 60), at.push(yaw()));
+  expect(at.slice(0, 27).every((y) => Math.abs(y - start) < 1e-6)).toBe(true); // 0.45 s, the jet's 0.44
+  expect(Math.max(...at.map((y, i) => Math.abs(y - (at[i - 1] ?? start))))).toBeLessThan(2.5);
+  expect(at[47] - start).toBeGreaterThan(15);
+  expect(at[59]).toBeCloseTo(at[47], 1);
+});
