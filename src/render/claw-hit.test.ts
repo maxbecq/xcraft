@@ -84,3 +84,24 @@ it('a blow on a target with a halo (a Sprite) in its model lands on its wall, no
   const world = { entities: new Map([[1, { id: 1, radius: FP / 2, def: { kind: 'building' } }]]) };
   expect(struck.call(fx, { to: 1, x2: 5, y2: 5 }, new Vector3(0, 0, 5), new Vector3(5, 0, 5), world).at.x).toBeCloseTo(4.5);
 });
+
+it('the acid is looked for on its building alone, and stains its walls (backlog 730)', () => {
+  const corrode = (Effects.prototype as unknown as { corrode(...a: unknown[]): void }).corrode;
+  const later: { fn: () => void }[] = [];
+  const [scene, root, model] = [new Group(), new Group(), new Group()];
+  const ground = new Mesh(new BoxGeometry(100, 0.1, 100), new MeshStandardMaterial());
+  root.position.set(5, 0, 5);
+  scene.add(ground, root.add(model.add(new Mesh(new BoxGeometry(2, 4, 2), new MeshStandardMaterial()))));
+  scene.updateMatrixWorld(true);
+  const other = vi.spyOn(ground, 'raycast');
+  const fx = { at: (x: number, y: number, up: number) => new Vector3(x / FP, up, y / FP), top: () => 2, ray: effectsRay(), scene, model: (): Group | undefined => model, corrosion: [] as { at: Vector3 }[], later, corrode };
+  const b = { id: 1, radius: FP, x: 5 * FP, y: 5 * FP };
+  corrode.call(fx, b, new Vector3(0, 0, 5));
+  expect(fx.corrosion.length).toBeLessThanOrEqual(12); // a few rays at a time, the rest just after
+  while (later.length) later.shift()!.fn();
+  expect(other).not.toHaveBeenCalled();
+  expect(fx.corrosion.length).toBe(32);
+  for (const { at } of fx.corrosion) expect(Math.max(Math.abs(at.x - 5), Math.abs(at.z - 5), at.y - 1)).toBeCloseTo(1);
+  corrode.call({ ...fx, model: () => undefined }, b, new Vector3()); // gone or out of sight: nothing to stain
+  expect(fx.corrosion.length).toBe(32);
+});

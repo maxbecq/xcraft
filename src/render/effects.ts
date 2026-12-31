@@ -662,6 +662,12 @@ interface Debris {
 /** The ray that finds where a blow or the acid lands. three.js throws on a Sprite (a halo in a model) met by a ray with no camera; any camera will do, sprites are passed over. */
 export const effectsRay = (): Raycaster => Object.assign(new Raycaster(), { camera: new PerspectiveCamera() });
 
+/** The whole view `model` belongs to, scaffolding included: its ancestor laid in `scene` itself. */
+function viewOf(model: Object3D | undefined, scene: Object3D): Object3D | undefined {
+  while (model?.parent && model.parent !== scene) model = model.parent;
+  return model;
+}
+
 /**
  * Particle effects: muzzle flashes, tracers, sparks, heal glints, dust, explosions, smoke and fire.
  * Only what the player can see is spawned.
@@ -1603,34 +1609,39 @@ export class Effects {
   }
 
   /** Green stains and runs of acid laid on a building's own surface, where rays from all round it meet it. */
-  private corrode(b: Entity, from: Vector3): void {
+  private corrode(b: Entity, from: Vector3, tried = 0, stains = 0): void {
     const R = b.radius / FP;
     const top = this.top(b.id) ?? 1.5;
     const centre = this.at(b.x, b.y, 0);
-    const hits: { at: Vector3; n: Vector3 }[] = [];
+    // The building's own view alone, as for a blow (struck), and a few rays at a time: up to 60 of them at once through
+    // the whole scene and its ground held the picture 200 ms and more (backlog 730).
+    const root = viewOf(this.model(b.id), this.scene);
+    if (!root) return;
+    const [BATCH, GAP] = [12, 0.05];
+    const since = (tried / BATCH) * GAP; // the first stain's age by now: each keeps its turn
     // From all round it and a little above, the side facing the Réservoir first: the acid eats the whole of it.
     const toward = Math.atan2(from.z - centre.z, from.x - centre.x);
-    for (let i = 0; i < 60 && hits.length < 32; i++) {
-      const a = i < 8 ? toward + (Math.random() - 0.5) * 1.2 : Math.random() * 6.2832;
+    for (const end = tried + BATCH; tried < end && stains < 32; tried++) {
+      const a = tried < 8 ? toward + (Math.random() - 0.5) * 1.2 : Math.random() * 6.2832;
       const eye = centre.clone().add(new Vector3(Math.cos(a) * (R + 3), top + 1 + Math.random() * 1.5, Math.sin(a) * (R + 3)));
       const aim = centre.clone().add(new Vector3((Math.random() - 0.5) * R * 1.2, top * (0.15 + Math.random() * 0.75), (Math.random() - 0.5) * R * 1.2));
       this.ray.set(eye, aim.sub(eye).normalize());
-      for (const h of this.ray.intersectObjects(this.scene.children, true)) {
+      for (const h of this.ray.intersectObject(root, true)) {
         // (not the stream itself, nor flying matter, nor marks and rings)
         if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
         if (Math.hypot(h.point.x - centre.x, h.point.z - centre.z) > R + 0.3 || h.point.y < centre.y + 0.05) break;
-        hits.push({ at: h.point.clone(), n: h.face.normal.clone().transformDirection(h.object.matrixWorld) });
+        const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        const i = stains++;
+        const run = i % 3 === 2;
+        const mesh = new Mesh(run ? this.runGeo : this.stainGeo, new MeshBasicMaterial({ color: i % 2 ? 0x5aa818 : 0x3d7a0e, alphaMap: this.stain, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+        mesh.position.copy(h.point).addScaledVector(n, 0.012);
+        mesh.lookAt(h.point.clone().add(n));
+        this.scene.add(mesh);
+        this.corrosion.push({ mesh, age: since - i * 0.07, grow: 1.6 + Math.random(), size: 0.35 + Math.random() * 0.4, run, at: h.point.clone() });
         break;
       }
     }
-    for (const [i, h] of hits.entries()) {
-      const run = i % 3 === 2;
-      const mesh = new Mesh(run ? this.runGeo : this.stainGeo, new MeshBasicMaterial({ color: i % 2 ? 0x5aa818 : 0x3d7a0e, alphaMap: this.stain, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-      mesh.position.copy(h.at).addScaledVector(h.n, 0.012);
-      mesh.lookAt(h.at.clone().add(h.n));
-      this.scene.add(mesh);
-      this.corrosion.push({ mesh, age: -i * 0.07, grow: 1.6 + Math.random(), size: 0.35 + Math.random() * 0.4, run, at: h.at });
-    }
+    if (tried < 60 && stains < 32) this.later.push({ t: GAP, fn: () => this.corrode(b, from, tried, stains) });
   }
 
   /** Something solid thrown from → to on an arc, turning over by `spin` (radians a second about x, y, z); `trail` each
@@ -4304,8 +4315,7 @@ export class Effects {
     this.ray.set(c.clone().addScaledVector(dir, -(R + 1.5)).setY(y), dir);
     this.ray.far = R + 1.6;
     // its view alone (scaffolding included), not the whole scene and its ground
-    let root = s.to !== undefined ? this.model(s.to) : undefined;
-    while (root?.parent && root.parent !== this.scene) root = root.parent;
+    const root = s.to !== undefined ? viewOf(this.model(s.to), this.scene) : undefined;
     for (const h of root ? this.ray.intersectObject(root, true) : []) {
       // not what of it stands out beyond its radius, nor effects, marks or rings
       if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
