@@ -23,6 +23,9 @@ describe('the trial\'s camps (render/da.ts)', () => {
     daCamp(b.g, 'z'); // each copy of a model shares its materials
     expect([b.own, b.team, b.plain, b.halo].map(camp)).toEqual([[1, undefined], [undefined, undefined], [undefined, undefined], [undefined, '']]);
     expect(b.glow.fragmentShader.match(/\*= 0\.7/g)).toHaveLength(1);
+    const d = body();
+    daCamp(d.g, 'dieux');
+    expect(camp(d.own)).toEqual([2, undefined]);
     for (const other of ['humains', 'isdaris', undefined]) {
       const c = body();
       daCamp(c.g, other);

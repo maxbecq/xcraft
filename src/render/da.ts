@@ -54,12 +54,13 @@ export function daBiome(b: Biome): Biome {
 }
 
 /**
- * The Z's own share of the trial (daShaders reads DA_CAMP): their rust stays warm in the shade, and their screens stay lit (the user's picture of the night: rust hulls, cyan windows). `DA_DIM`: their
+ * The Z's and the gods' own share of the trial (daShaders reads DA_CAMP): their warm paint, rust and gold, stays warm in
+ * the shade, and the Z's screens stay lit (the user's picture of the night: rust hulls, cyan windows). `DA_DIM`: their
  * additive halos and auras, held back so the body reads. Called on each copy of a model (models.ts); a material shared
- * with other camps (the team colours', unnamed, the plain parts' `surface`) is left as it is.
+ * with the other camps (the team colours', unnamed, the plain parts' `surface`) is left as it is.
  */
 export function daCamp(g: Object3D, faction: string | undefined): void {
-  if (!DA || faction !== 'z') return;
+  if (!DA || (faction !== 'z' && faction !== 'dieux')) return;
   g.traverse((o) => {
     for (const m of [(o as Mesh).material ?? []].flat()) {
       if (m.blending === AdditiveBlending) {
@@ -67,7 +68,7 @@ export function daCamp(g: Object3D, faction: string | undefined): void {
         m.defines = { ...m.defines, DA_DIM: '' };
         const s = m as ShaderMaterial;
         if (s.isShaderMaterial) s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb *= 0.7;\n}');
-      } else if (m.name && m.name !== 'surface' && !m.name.startsWith('team')) (m.defines ??= {}).DA_CAMP = 1;
+      } else if (m.name && m.name !== 'surface' && !m.name.startsWith('team')) (m.defines ??= {}).DA_CAMP = faction === 'z' ? 1 : 2;
     }
   });
 }
@@ -156,11 +157,11 @@ export function daShaders(night = false): void {
     #endif
     vec3 daLift = vec3(0.035);
     #ifdef DA_CAMP
-      // rust: the paint's own colour kept, its dark faded to brown, not to slate
-      daWarm = smoothstep(0.04, 0.3, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.02)) * smoothstep(-0.25, 0.0, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, 0.02));
+      // rust and gold (the gods' cream marble left out): the paint's own colour kept, its dark faded to brown, not to slate
+      daWarm = smoothstep(DA_CAMP == 1 ? 0.04 : 0.34, DA_CAMP == 1 ? 0.3 : 0.62, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.02)) * smoothstep(-0.25, 0.0, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, 0.02));
       vec3 daOwn = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.86));
       daC = mix(daC, daOwn * dot(daC, vec3(0.3, 0.6, 0.1)) / max(dot(daOwn, vec3(0.3, 0.6, 0.1)), 0.001), 0.85 * daWarm);
-      daLift = mix(daLift, vec3(0.085, 0.048, 0.028), daWarm);
+      daLift = mix(daLift, DA_CAMP == 1 ? vec3(0.085, 0.048, 0.028) : vec3(0.05, 0.03, 0.016), daWarm);
     #endif
     diffuseColor.rgb = daC + daLift * (1.0 - daL); // dark paint faded: a wall in the shade is a slate mass, not a black one
   }
@@ -196,7 +197,7 @@ export function daShaders(night = false): void {
   }
   #endif
   #if defined( DA_CAMP ) && defined( STANDARD )
-    // the shade's blue sky turned rust to slate: the ground's warm bounce on them
+    // the shade's blue sky turned rust and gold to slate: the ground's warm bounce on them
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), ${night ? 'vec3(3.4, 1.5, 0.7)' : 'vec3(2.6, 1.35, 0.7)'}, daWarm);
     ${night ? 'reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.5, 1.0, 0.6), daWarm);' : ''}
   #endif
@@ -230,12 +231,14 @@ export function daPass(): ShaderPass {
 /** A warm or cold light on the night's ground: where (tiles), how far it carries (tiles), its colour; `pool`: how much of it shows whatever the ground's own dark colour. */
 export type Glow = [x: number, z: number, reach: number, r: number, g: number, b: number, pool?: number];
 /** What a building throws round it by night: the Humans' windows, the Isdaris' cold lines, the Z's screens and the amber of
- * their Intelligence's door (south of it). `x`, `z`, `size` in tiles. */
+ * their Intelligence's door (south of it), the gods' forge, crystals and portal. `x`, `z`, `size` in tiles. */
 export function daGlowOf(type: string, faction: string, x: number, z: number, size: number): Glow[] {
   if (faction === 'humains') return [[x, z, 2.2 + size / 2, 0.55, 0.3, 0.1]];
   if (faction === 'isdaris') return [[x, z, 1.6 + size / 2, 0.08, 0.2, 0.3]];
   if (faction === 'z') return type === 'intelligence' || type === 'supreme' ? [[x, z + size / 2 + 0.6, 3.4, 1.0, 0.5, 0.12, 0.3], [x, z, 1.8 + size / 2, 0.06, 0.24, 0.3]] : [[x, z, 1.8 + size / 2, 0.1, 0.42, 0.5]];
-  return [];
+  if (type === 'artefacterie') return [[x, z, 2.2 + size / 2, 0.95, 0.42, 0.1]];
+  if (type === 'puitsdivin' || type === 'fontaine' || type === 'asgaard' || type === 'antre') return [[x, z, 2.2 + size / 2, 0.14, 0.42, 0.56]];
+  return faction === 'dieux' ? [[x, z, 1.6 + size / 2, 0.4, 0.29, 0.12]] : [];
 }
 const LAVA: [number, number, number] = [1.0, 0.36, 0.07];
 /**
