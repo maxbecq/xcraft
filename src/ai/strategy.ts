@@ -111,9 +111,9 @@ const ISDARIS_TECH = 18;
 
 // Dieux (équilibreur 05/12): the Nain, made in masses in most build orders, and the Sphinx are the base of every army.
 /**
- * Z strategies built on the Hexapode: its socle is researched only once a Centre de recherche stands, and that comes
- * after the Centre d'armement (équilibreur 05/12), at minute 10 by ai.extra: none came before minute 11 and their
- * armies were drones de combat and Quadripodes (analysis of 19/12, src/analysis/plan.ts). The Centre d'armement at 4.
+ * Z strategies built on the Hexapode: its socle is researched only once a Centre T stands, and that comes
+ * after the Centre A (équilibreur 05/12), at minute 10 by ai.extra: none came before minute 11 and their
+ * armies were drones de combat and Quadripodes (analysis of 19/12, src/analysis/plan.ts). The Centre A at 4.
  */
 const HEXAPODE_TECH: [string, number][] = [['armement', 4]];
 
@@ -219,7 +219,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       name: 'Artillerie',
       // Hexapodes with rockets and Octopodes, held back for big waves from minute 10 (light socles early, Quadripodes and
       // drones de combat in waves of 12 to 16, won 22 of 48 against the AI as it was: dropped).
-      // Octopodes (Intelligence suprême, Centre d'optimisation, then their research) only once they can come.
+      // Octopodes (Intelligence suprême, Grande Tanière, then their research) only once they can come.
       army: { hexapode: 4, quadripode: 2 },
       later: { octopode: 2 },
       research: ['lanceroquettes', 'rhexapode', 'rhexapode2', 'zdist1', 'roctopode'],
@@ -233,8 +233,8 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       family: 'power',
       name: 'Blindés',
       // Hexapodes, Octopodes and Mastodontes behind a few Quadripodes: slower, heavier waves.
-      // Octopodes and Mastodontes only once they can come: in the games of 23/11 they never did (no Centre
-      // d'optimisation in 11 minutes), and the waves left with Quadripodes alone.
+      // Octopodes and Mastodontes only once they can come: in the games of 23/11 they never did (their
+      // buildings not there in 11 minutes), and the waves left with Quadripodes alone.
       army: { hexapode: 3, quadripode: 2 },
       later: { octopode: 2, mastodonte: 2 },
       research: ['rhexapode', 'lanceroquettes', 'zblindage1', 'rhexapode2', 'rmastodonte', 'roctopode'],

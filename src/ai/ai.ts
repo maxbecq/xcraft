@@ -169,7 +169,21 @@ const LATE: Record<string, string[]> = Object.fromEntries(
 );
 /** Late buildings besides ai.extra, by faction: [type, from minute], one of each (Métallurgie: the Humans' vehicles). */
 // The Alchimisterie at minute 5 (its Soigneurs early with the Auxiliaires, équilibreur 05/12).
-const MORE_EXTRA: Record<string, [string, number][]> = { humains: [['metallurgie', 12], ['alchimisterie', 5]], isdaris: [['trone', 18]] };
+const MORE_EXTRA: Record<string, [string, number][]> = { humains: [['metallurgie', 12], ['alchimisterie', 5]], isdaris: [['trone', 18]], z: [['nid', 10]] };
+/**
+ * Z: the steps of its tree (Adrien's mail of 30/12) after the first centres, in order, and the minute each is wanted
+ * from: the Octopode's Grande Tanière, the Mastodonte's Nid and Grand Nid, the heavy weapons' Centre A+, then the
+ * Centre O, which no socle needs any more, and its Centre K. PROVISIONAL minutes (the AI's own).
+ */
+const Z_TECH: [string, number][] = [['supreme', 6], ['grandetaniere', 8], ['nid', 10], ['grandnid', 11.5], ['armementplus', 13], ['optimisation', 15], ['centrek', 18]];
+const Z_FROM = new Map(Z_TECH);
+/** The socle of the AI's army a step is there for: its energy is kept only for the Intelligence suprême and for these; the
+ * rest comes from what is to spare (kept for every step in turn, no Hexapode ever came: Quadripodes with the Laser only). */
+const Z_FOR: Record<string, string> = { grandetaniere: 'octopode', nid: 'mastodonte', grandnid: 'mastodonte' };
+/** Those that only bring researches: not for the easy AI, which makes none. */
+const Z_STUDY = ['grandetaniere', 'nid', 'grandnid', 'armementplus'];
+/** Z: Tourelles standing from which the Pods fortifiés (their weapon at level 4) come before the other researches. PROVISIONAL. */
+const FORTIFY_FROM = 2;
 /** `e` is a `type`, or a building turned from one (Grand Conseil, Intelligence suprême, Caserne volante). */
 /** Z socle weapons, by weight (ai.kits), the Accumulateur too: its four powers are part of the camp. */
 const KITS: Record<string, number> = { ...BALANCE.ai.kits, accumulateur: 1 };
@@ -1278,7 +1292,7 @@ export class AI {
     if (f.defense && count(f.defense) < defenses && !building(f.defense) && !w.lacks(this.player, f.defense) && !(f === FACTIONS.z && ctx.minerals < 500)) wants.push(f.defense);
     // Late buildings (Marché, Alchimisterie, Orbe de commandement), one each, once their time has come.
     // One that needs the tech building waits for its first unit (the Orbe de commandement took all the energy of the first Discobole).
-    for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= from && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
+    for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= Math.max(from, Z_FROM.get(type) ?? 0) && !(this.easy && Z_STUDY.includes(type)) && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
     // Humans: a Fortin by the rally point, manned by four soldiers kept back from the waves.
     const bunker = f.buildable.find((t) => fortRoom(DEFS[t] as BuildingDef) && !(DEFS[t] as BuildingDef).dropoff && !(DEFS[t] as BuildingDef).energyRate);
     if (bunker && minute > 5 && count(bunker) - buildings.filter((b) => b.type === bunker && this.outpost(b)).length === 0 && count(f.barracks) >= 2 && !building(bunker)) wants.push(bunker);
@@ -1410,15 +1424,15 @@ export class AI {
     // assembleur too: Créatures and Archers spent every mineral and point of energy as they came, and the Laboratoire,
     // with the Druides and every Portail research behind it, came late or never.
     const extensionDue = !!nextExtension && minute >= (this.strategy.extensionMinute ?? 6) && !this.easy;
-    // Z: once its prerequisites stand, the energy of the next step of its tech (Intelligence suprême, Centre
-    // O; the Centre K, evolved since Adrien 30/12, from what is to spare) is kept from everything else.
-    const zNext = f === FACTIONS.z ? (['supreme', 'optimisation'] as const).find((t, i) => minute > 6 + 4 * i && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t)) : undefined;
+    // Z: the energy of the next step of its tech (Z_TECH) its army needs (Z_FOR) is kept from everything else once its
+    // prerequisites stand; one whose building was lost is passed over for the next that can come, till it stands again.
+    const zNext = f === FACTIONS.z ? Z_TECH.find(([t, from]) => minute > from && (t === 'supreme' || this.aims(Z_FOR[t])) && !(this.easy && Z_STUDY.includes(t)) && !mine.some((b) => kin(b, t) || b.queue.includes(t)) && !builders.some((d) => d.order?.kind === 'build' && d.order.type === t) && !w.lacks(this.player, t) && (!(DEFS[t] as BuildingDef).morphOnly || buildings.some((b) => b.buildLeft === 0 && (b.def as BuildingDef).morphs?.includes(t))))?.[0] : undefined;
     // Not before its prerequisites stand: 400 energy kept for an Intelligence suprême that could not come yet held
     // back every socle from minute 6 (the Z army never grew past 5 to 8 units, its energy piled up unused).
     // Nor with its minerals short and none coming in: its energy, kept for good, held back the socles.
     // Nor with its energy short and none coming in (no Assimilateur standing).
-    const zTech = zNext && !w.lacks(this.player, zNext) && (w.tick - this.lastIncome < ticks(60) || p.minerals >= (DEFS[zNext] as BuildingDef).cost.minerals) && (p.energy >= (DEFS[zNext] as BuildingDef).cost.energy || buildings.some((b) => (b.def as BuildingDef).energyRate && b.buildLeft === 0)) ? zNext : undefined;
-    const wantSupreme = zTech === 'supreme' && !w.lacks(this.player, 'supreme');
+    const zTech = zNext && (w.tick - this.lastIncome < ticks(60) || p.minerals >= (DEFS[zNext] as BuildingDef).cost.minerals) && (p.energy >= (DEFS[zNext] as BuildingDef).cost.energy || buildings.some((b) => (b.def as BuildingDef).energyRate && b.buildLeft === 0)) ? zNext : undefined;
+    const wantSupreme = zTech === 'supreme';
     // The Intelligence is kept idle for its turn into the suprême (no drone, no Espion) only with its price there and a
     // drone left, or drones enough to mine it: raided down to a few, it waited for 300 minerals no drone was left to mine.
     const supreme = (DEFS.supreme as BuildingDef).cost;
@@ -1430,7 +1444,7 @@ export class AI {
     // research on a production building (Isdaris Portail) waits for spare resources instead.
     // Not for the easy AI, which researches nothing: the minerals kept for it held back its units for good.
     // Nor with no minerals coming in: its price, kept for good, held back the last units.
-    const nextResearch = this.easy || army.length < this.plan.wave || w.tick - this.lastIncome >= ticks(60) ? undefined : this.researchList.find((t) => w.researchable(this.player, t) && !w.lacks(this.player, t) && buildings.some((b) => b.buildLeft === 0 && !(b.def as BuildingDef).trains?.length && (b.def as BuildingDef).researches?.includes(t)));
+    const nextResearch = this.easy || army.length < this.plan.wave || w.tick - this.lastIncome >= ticks(60) ? undefined : this.researchOrder(mine).find((t) => w.researchable(this.player, t) && !w.lacks(this.player, t) && buildings.some((b) => b.buildLeft === 0 && !(b.def as BuildingDef).trains?.length && (b.def as BuildingDef).researches?.includes(t)));
     // Research comes before the tech building it would otherwise wait for (Forge upgrades before the Créaturium).
     // Isdaris: the Psycho-assembleur comes first, its Portail upgrades only make the gateway army stronger.
     // Not once the tech building is three minutes late: the Forge's research took every point of energy as it came,
@@ -1462,7 +1476,30 @@ export class AI {
     // ate them all: the Centre d'optimisation never came, and the 500 energy kept for it piled up past 600, unspent).
     // Only while minerals come in: with none, it held every socle for a building that could not come.
     const zKeep = zTech && p.energy >= ((DEFS[zTech] as BuildingDef).cost.energy * 3) / 4 && w.tick - this.lastIncome < ticks(60) ? (DEFS[zTech] as BuildingDef).cost.minerals : 0;
-    return { reserve, researchReserve, unitReserve, wantSupreme, holdSupreme, gatewaysKeep, nextResearch, zKeep };
+    return { reserve, researchReserve, unitReserve, wantSupreme, holdSupreme, gatewaysKeep, nextResearch, zTech, zKeep };
+  }
+
+  /**
+   * The researches in order. Z (Adrien's mail of 30/12): of the Attaques physiques and rayonnantes, the levels of those
+   * most of its weapons follow (by the supply that carries them) come first, in the places of the others; the Pods
+   * fortifiés ahead of all once it has Tourelles enough; the socles its army does not aim at left out, among the late
+   * ones, from what is to spare (the Coléoptère's three levels took 450 energy as soon as the Nid stood).
+   */
+  private researchOrder(mine: Entity[]): string[] {
+    if (this.faction !== FACTIONS.z) return this.researchList;
+    let rays = 0;
+    for (const u of mine) {
+      const a = u.def.kind === 'unit' && !(u.def as UnitDef).worker ? this.world.fightsWith(u) : undefined;
+      if (a) rays += (this.world.attackLine(u, a) === 'zrayon' ? 1 : -1) * (u.def as UnitDef).supply;
+    }
+    const list = rays > 0 ? this.researchList.map((t) => t.replace(/^z(dist|rayon)(?=\d)/, (_, l) => (l === 'dist' ? 'zrayon' : 'zdist'))) : this.researchList;
+    const aimed = list.filter((t) => !['coleoptere', 'octopode', 'mastodonte'].some((u) => t.startsWith(`r${u}`) && !this.aims(u)));
+    return mine.filter((b) => b.type === 'tourelle' && b.buildLeft === 0).length >= FORTIFY_FROM ? [...new Set(['titane', ...aimed])] : aimed;
+  }
+
+  /** The army aimed at has this unit, or will once it can be trained. */
+  private aims(type: string): boolean {
+    return this.armyList.some(([t]) => t === type) || type in (this.strategy.later ?? {});
   }
 
   /** Wanted buildings: add-ons on their hosts, the rest by a builder, while the bank allows. */
@@ -1532,7 +1569,8 @@ export class AI {
         if (type === f.supply && ctx.supplyShort && w.tick - this.lastIncome < ticks(60)) ctx.minerals = Math.min(ctx.minerals, 0);
         break; // save up for the most urgent one
       }
-      if (ctx.energy < def.cost.energy) continue;
+      // Z: a step of its tech takes nothing of the energy kept for the one before it.
+      if (ctx.energy - (ctx.zTech && ctx.zTech !== type && Z_FROM.has(type) ? ctx.reserve : 0) < def.cost.energy) continue;
       // A Fortin, a tower or an Orbe plasma at the top of the base's ramp, on its plateau (équilibreur 05/12); the
       // Fortin by the rally point where the base has none.
       const guards = fortRoom(DEFS[type] as BuildingDef) || ((type === f.defense || type === f.detector) && type !== f.supply && !(DEFS[type] as BuildingDef).addon);
@@ -1643,7 +1681,7 @@ export class AI {
 
   /** Workers, research and Isdaris extensions. */
   private research(ctx: Turn): void {
-    const { w, f, p, mine, serfs, buildings, minute, wants, techUp, unlocked, nextExtension, saving, reserve, researchReserve } = ctx;
+    const { w, f, p, mine, serfs, buildings, minute, wants, techUp, unlocked, nextExtension, saving, reserve, researchReserve, zTech, zKeep } = ctx;
     // Serfs, then soldiers.
     const serfTarget = this.serfTarget(ctx);
     const workerHome = this.workerHome(ctx);
@@ -1670,8 +1708,12 @@ export class AI {
     const pressed = f === FACTIONS.isdaris && !this.easy && minute < 4.5 && ctx.p.minerals < 3000 && w.players.some((o) => o.faction === 'humains' && w.hostile(o.id, this.player));
     // Équilibreur 05/12: the Trébuchet first once an Ankylosaure is out (it came late).
     // The Festin likewise, once an Allosaure is out (Adrien 23/12: a research of its own).
-    const listed = [...(mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet'] : []), ...(mine.some((u) => u.type === 'allosaure') ? ['festin'] : []), ...this.researchList];
-    for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? LATE[p.faction] : [])])]) {
+    const listed = [...(mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet'] : []), ...(mine.some((u) => u.type === 'allosaure') ? ['festin'] : []), ...this.researchOrder(mine)];
+    // Z: the building that grows next (Z_TECH) takes no research more once most of the energy for it is there, nor do the
+    // others take its minerals: never idle, it never grew.
+    const growing = zTech !== 'supreme' && zKeep > 0 && (DEFS[zTech!] as BuildingDef).morphOnly ? zTech! : undefined;
+    const growKeep = growing ? zKeep : 0;
+    for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? [...this.researchList, ...LATE[p.faction]] : [])])]) {
       // An extension goes through its own step below (the Totem, in both, was paid for twice in the turn's budget).
       if (saving || pressed || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
       // The Laboratoire's place kept on a Portail (two modules at most, backlog 708): the Druides and its research need it.
@@ -1684,7 +1726,7 @@ export class AI {
       // A production building researches when idle, with minerals to spare. With three of them or more, one takes the
       // listed research behind the unit it trains, at its price: the Isdaris Portails, never idle nor 300 ahead, did no
       // research in 35 minutes.
-      const hosts = buildings.filter((b) => !researching.has(b.id) && b.buildLeft === 0 && (b.def as BuildingDef).researches?.includes(t) && w.researchable(this.player, t, b) && !w.lacks(this.player, t, undefined, b));
+      const hosts = buildings.filter((b) => !researching.has(b.id) && !(growing && (b.def as BuildingDef).morphs?.includes(growing)) && b.buildLeft === 0 && (b.def as BuildingDef).researches?.includes(t) && w.researchable(this.player, t, b) && !w.lacks(this.player, t, undefined, b));
       // Three of its kind (the one with the Laboratoire for its research): that one takes it behind its units.
       // Off the list, a module too (the Cuve génétique: no Portail was ever idle for it, backlog 479), one rising at a time.
       const module = hosts.length > 0 && !!MODULES[hosts[0].type]?.some(([x]) => x === t) && !buildings.some((b) => b.queue.includes(t));
@@ -1694,7 +1736,7 @@ export class AI {
       // The researches off the list only with resources to spare, after the units' energy.
       const spare = listed.includes(t) ? 0 : 200;
       // No research worth more than half the bank (above TECH_FLOOR): SC2's melee AI keeps its upgrades to 50 %.
-      if (!host || (this.doctrine !== LEGACY && cost.minerals > Math.max(TECH_FLOOR, ctx.p.minerals / 2)) || ctx.minerals < cost.minerals + spare + ((host.def as BuildingDef).trains?.length && !many ? 300 : 0) || ctx.energy - (spare ? ctx.unitReserve + 100 : researchReserve) < cost.energy) continue;
+      if (!host || (this.doctrine !== LEGACY && cost.minerals > Math.max(TECH_FLOOR, ctx.p.minerals / 2)) || ctx.minerals < cost.minerals + growKeep + spare + ((host.def as BuildingDef).trains?.length && !many ? 300 : 0) || ctx.energy - (spare ? ctx.unitReserve + 100 : researchReserve) < cost.energy) continue;
       ctx.out.push({ player: this.player, kind: 'train', ids: [host.id], type: t });
       researching.add(host.id);
       ctx.minerals -= cost.minerals;
@@ -1748,7 +1790,7 @@ export class AI {
 
   /** Buildings turned into others, the Marché, Fortin crews. */
   private morph(ctx: Turn): void {
-    const { w, f, mine, army, buildings, minute, saving, unitReserve, gatewaysKeep } = ctx;
+    const { w, f, mine, army, buildings, minute, saving, unitReserve, gatewaysKeep, zTech } = ctx;
     // Isdaris turn buildings into defences: a Récepteur armé from mid-game, Pylônes sanglants when the tech allows.
     // One of each a turn: nothing forbids a second Grand Conseil any more, and both Conseils asked for it at once.
     const asked = new Set<string>();
@@ -1757,11 +1799,11 @@ export class AI {
         const d = DEFS[m] as BuildingDef;
         if (asked.has(m)) return false;
         // The Caserne volante is a raiding tool the AI does not play: its casernes stay on the ground.
-        // The Intelligence suprême comes before the energy kept for units: the Z tech waits on it.
-        if (b.buildLeft > 0 || b.queue.length || w.lacks(this.player, m) || ctx.minerals - gatewaysKeep < d.cost.minerals || (d.cost.energy > 0 && ctx.energy - (m === 'supreme' ? 0 : unitReserve) < d.cost.energy)) return false;
+        // The next step of the Z tech (Intelligence suprême first) comes before the energy kept for units: it is kept for it.
+        if (b.buildLeft > 0 || b.queue.length || w.lacks(this.player, m) || ctx.minerals - gatewaysKeep < d.cost.minerals || (d.cost.energy > 0 && ctx.energy - (m === 'supreme' || m === zTech ? 0 : unitReserve) < d.cost.energy)) return false;
         const have = buildings.filter((o) => o.type === m || o.queue.includes(m)).length + (m === 'casernevolante' ? mine.filter((e) => e.type === 'casernevol').length : 0);
         // Z: the Intelligence suprême and the Pods supérieurs are where its spare energy goes (Z.doc).
-        if (m === 'supreme') return have === 0 && minute > 6;
+        if (Z_FROM.has(m)) return have === 0 && minute > Z_FROM.get(m)! && !(this.easy && Z_STUDY.includes(m));
         if (m === 'podsup') return minute > 8 && have < 3;
         // Humans: one Caserne volante late, the Grand Conseil and the Grande Alchimisterie (its Cuves) mid-game.
         // Humains: one Caserne volante, early with two Casernes for its rush (flyBarracks), else late.
@@ -1945,7 +1987,8 @@ export class AI {
     // No base: what is left goes to the headquarters to raise again.
     if (!this.settled(ctx.home)) return;
     // Z: socles resting at home evolve into their next tier once it is researched (Z.doc), when affordable.
-    for (const u of army) {
+    // The Barge too (kept out of the army), empty at home.
+    for (const u of [...army, ...mine.filter((b) => b.type === 'barge' && !this.drops.has(b.id) && w.load(b) === 0)]) {
       const next = w.nextTier(u);
       if (!next || u.evolving || this.wave.has(u.id) || (u.order && u.order.kind !== 'move') || w.level(this.player, `r${u.type}`) <= u.tier) continue;
       if (ctx.minerals - ctx.keep < next.cost.minerals || ctx.energy - unitReserve < next.cost.energy) continue;
