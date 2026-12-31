@@ -274,6 +274,8 @@ export function parseReplay(text: string): Replay | string {
 //     de vacarme); two of different kinds each bite.
 // 71: Adrien's mail of 30/12 (« XCRAFT MaJ Z »). The numbers: the Drones, the Pods, the Intelligence suprême, the socles
 //     and their evolutions, the researches, the weapons' surcharges, the Arc électrique at 19, the Canon X-04 at 9 of range.
+//     The tree: the Nid, the Grande Tanière, the Grand Nid, the Centre A+, the Centre K evolved from the Centre O, the Pod
+//     supérieur with a Centre T.
 export const REPLAY_RULES = 71;
 const ROCKS_SINCE = 59;
 const PARAPETS_SINCE = 60;

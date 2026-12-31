@@ -64,14 +64,14 @@ describe('équilibreur 23-24/11, Z', () => {
     expect((DEFS.rlaserlourd as UnitDef).requires).toEqual({ supreme: 1 });
   });
 
-  it('a Pod supérieur stands for a Pod in the tree; the Pod supérieur research is named as a research', () => {
+  it('a Pod supérieur stands for a Pod in the tree; it waits for a Centre T (Adrien 30/12)', () => {
     const w = createMatch(['z', 'humains']);
     for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'pod') w.remove(e);
     expect(w.lacks(0, 'armement')).toBe('Requiert : Pod');
     const ps = w.spawn('podsup', 0, 20 * FP, 20 * FP);
     ps.buildLeft = 0;
     expect(w.lacks(0, 'armement')).toBe('');
-    expect(w.lacks(0, 'podsup')).toBe('Requiert : recherche Pod supérieur');
+    expect(w.lacks(0, 'podsup')).toBe('Requiert : Centre T');
   });
 
   it('off its creep a Z building still extracts', () => {

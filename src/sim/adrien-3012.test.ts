@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, DEFS, type UnitDef, type UpgradeDef, WEAPONS, weaponAt } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, FACTIONS, type UnitDef, type UpgradeDef, WEAPONS, weaponAt } from '../data';
+import { FP, ticks } from './fixed';
+import { createMatch } from './setup';
 
 const price = (t: string) => {
   const d = DEFS[t] as UpgradeDef;
@@ -65,5 +67,84 @@ describe("Adrien's mail of 30/12: the names", () => {
     const passives = (DEFS.zespion as UnitDef).passives!;
     expect(passives.map((p) => ABILITIES[p].name)).toEqual(['Détecteur']);
     expect(ABILITIES[passives[0]].effect).toContain(`${BALANCE.units.zespion.detector} cases`);
+  });
+});
+
+describe("Adrien's mail of 30/12: the tree", () => {
+  const def = (t: string) => DEFS[t] as BuildingDef;
+  const shape = (t: string) => [def(t).cost.minerals, def(t).cost.energy, def(t).buildTime, def(t).hp, def(t).armor, def(t).requires];
+  const game = () => {
+    const w = createMatch(['z', 'humains']);
+    w.players[0].minerals = w.players[0].energy = 99999;
+    w.spawn('podsup', 0, 40 * FP, 60 * FP);
+    return w;
+  };
+  /** Orders it and lets it end. */
+  const make = (w: ReturnType<typeof game>, id: number, type: string) => {
+    w.step([{ player: 0, kind: 'train', ids: [id], type }]);
+    const queued = w.entities.get(id)!.queue.includes(type);
+    for (let i = 0; i < ticks(def(type).buildTime) + 2; i++) w.step([]);
+    return queued;
+  };
+
+  it('the Nid, the evolutions, their prices, hit points and requirements', () => {
+    expect(shape('nid')).toEqual([300, 200, 70, 2800, 3, { centresocles: 1, supreme: 1 }]);
+    expect(shape('grandetaniere')).toEqual([500, 300, 70, def('centresocles').hp + 250, def('centresocles').armor, { supreme: 1 }]);
+    expect(shape('grandnid')).toEqual([300, 400, 70, 3050, 3, { supreme: 1 }]);
+    expect(shape('armementplus')).toEqual([600, 200, 70, def('armement').hp, def('armement').armor, { supreme: 1 }]);
+    expect(shape('centrek')).toEqual([400, 500, 95, def('optimisation').hp + 500, def('optimisation').armor + 1, undefined]);
+    expect(def('podsup').requires).toEqual({ centrerecherche: 1 });
+    expect([def('centresocles').morphs, def('nid').morphs, def('armement').morphs, def('optimisation').morphs]).toEqual([['grandetaniere'], ['grandnid'], ['armementplus'], ['centrek']]);
+    expect(FACTIONS.z.buildable).toContain('nid');
+    for (const t of ['grandetaniere', 'grandnid', 'armementplus', 'centrek']) {
+      expect(def(t).morphOnly).toBe(true);
+      expect(FACTIONS.z.buildable).not.toContain(t);
+    }
+  });
+
+  it('what each researches', () => {
+    expect(def('centresocles').researches).toEqual(['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2']);
+    expect(def('grandetaniere').researches).toEqual([...def('centresocles').researches!, 'rhexapode3', 'roctopode', 'roctopode2']);
+    expect(def('nid').researches).toEqual(['rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'rbarge']);
+    expect(def('grandnid').researches).toEqual([...def('nid').researches!, 'rbarge2', 'rmastodonte', 'rmastodonte2']);
+    expect(def('armement').researches).toEqual(['laser', 'lanceflammes', 'lanceroquettes', 'rdechiqueteur', 'rreparateur', 'rjetsonique', 'raccumulateur']);
+    expect(def('armementplus').researches).toEqual([...def('armement').researches!, 'rlaserlourd', 'rarc', 'rcanonx04']);
+    expect([def('roctopode').requires, def('rmastodonte').requires]).toEqual([{ supreme: 1 }, { supreme: 1 }]);
+    expect(def('centrerecherche').researches).not.toContain('podsuperieur');
+  });
+
+  it('a Tanière grows in place after the Intelligence suprême, researches the Octopode, and still counts as a Tanière', () => {
+    const w = game();
+    const t = w.spawn('centresocles', 0, 36 * FP, 60 * FP);
+    expect(make(w, t.id, 'grandetaniere')).toBe(false);
+    w.spawn('supreme', 0, 60 * FP, 60 * FP);
+    expect(w.researchable(0, 'roctopode')).toBe(true);
+    w.step([{ player: 0, kind: 'train', ids: [t.id], type: 'roctopode' }]);
+    expect(t.queue).toEqual([]);
+    expect(make(w, t.id, 'grandetaniere')).toBe(true);
+    expect([t.type, t.hp, t.maxHp]).toEqual(['grandetaniere', 3250, 3250]);
+    expect(w.lacks(0, 'nid')).toBe('');
+    w.step([{ player: 0, kind: 'train', ids: [t.id], type: 'roctopode' }]);
+    expect(t.queue).toEqual(['roctopode']);
+  });
+
+  it('a Centre O becomes the only Centre K, with its kits, and still counts as a Centre O', () => {
+    const w = game();
+    w.spawn('supreme', 0, 60 * FP, 60 * FP);
+    const [o, other] = [w.spawn('optimisation', 0, 36 * FP, 60 * FP), w.spawn('optimisation', 0, 44 * FP, 60 * FP)];
+    expect(make(w, o.id, 'centrek')).toBe(true);
+    expect([o.type, o.maxHp]).toEqual(['centrek', 3000]);
+    expect(make(w, other.id, 'centrek')).toBe(false);
+    expect(w.builtCounts(0).get('optimisation')).toBe(2);
+    expect(def('centrek').abilities).toEqual(['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte']);
+  });
+
+  it('a Pod grows with a Centre T, no research', () => {
+    const w = game();
+    const pod = w.spawn('pod', 0, 36 * FP, 60 * FP);
+    expect(w.lacks(0, 'podsup')).toBe('Requiert : Centre T');
+    w.spawn('centrerecherche', 0, 44 * FP, 60 * FP);
+    expect(make(w, pod.id, 'podsup')).toBe(true);
+    expect(pod.type).toBe('podsup');
   });
 });

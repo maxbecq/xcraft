@@ -25,7 +25,8 @@ describe('build tree from data.ts', () => {
     expect(sup).toMatchObject({ kind: 'morph', from: 'intelligence', depth: 2 });
     expect(sup.needs).toEqual(expect.arrayContaining(['intelligence', 'centresocles', 'armement', 'centrerecherche']));
     expect(node('z', 'optimisation').needs).toEqual(['supreme']);
-    expect(node('z', 'centrek').depth).toBe(4);
+    // Adrien 30/12: the Nid after the Tanière and the Intelligence suprême; the Centre K evolved, out of the build list.
+    expect(node('z', 'nid').needs).toEqual(['centresocles', 'supreme']);
   });
 
   it('Humains: the Grand Conseil evolved from the Conseil; the Tour needs a Forge or an Alchimisterie', () => {

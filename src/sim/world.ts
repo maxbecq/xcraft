@@ -1341,8 +1341,9 @@ export class World {
     for (const e of this.entities.values()) {
       if (e.owner !== player || e.buildLeft > 0) continue;
       // A Humains building turned into another (Grande Alchimisterie, Caserne volante, Grand Conseil) still counts as
-      // what it was: « requiert Alchimisterie » stays met once it has grown (the balancer's tree, 2026-11-22).
-      for (let t: string | undefined = e.type; t; t = (DEFS[t] as BuildingDef).faction === 'humains' || t === 'podsup' || t === 'orbemob' ? MORPHED_FROM[t] : undefined) n.set(t, (n.get(t) ?? 0) + 1);
+      // what it was: « requiert Alchimisterie » stays met once it has grown (the balancer's tree, 2026-11-22). The Z's
+      // too (Pod supérieur, Grande Tanière, Centre K: Adrien 30/12), but the Intelligence suprême.
+      for (let t: string | undefined = e.type; t; t = (DEFS[t] as BuildingDef).faction === 'humains' || ((DEFS[t] as BuildingDef).faction === 'z' && t !== 'supreme') || t === 'orbemob' ? MORPHED_FROM[t] : undefined) n.set(t, (n.get(t) ?? 0) + 1);
     }
     return n;
   }

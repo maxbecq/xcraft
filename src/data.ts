@@ -21,6 +21,11 @@ const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsoni
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
 
+/** What the Tanière, the Nid and the Centre A research, and with more, what each grows into (Adrien 30/12). */
+const TANIERE = ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2'];
+const NID = ['rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'rbarge'];
+const CENTRE_A = ['laser', 'lanceflammes', 'lanceroquettes', 'rdechiqueteur', 'rreparateur', 'rjetsonique', 'raccumulateur'];
+
 /** The target classes: light and armoured biological (I, IL), mechanical, massive mechanical, structure (no heroic one
  * since the équilibreur's 01/12), and the gods' Divinité (D, Adrien 20/12; till each side's values come, worth what S is). */
 export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S', 'D'] as const;
@@ -990,39 +995,45 @@ const BASE: Record<string, object> = {
   supreme: { kind: 'building', name: 'Intelligence suprême', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphOnly: true, requires: { armement: 1, centrerecherche: 1, centresocles: 1 }, faction: 'z', hotkey: 'S' },
   // Équilibreur 05/12: a Pod goes only on the creep.
   pod: { kind: 'building', name: 'Pod', size: 2, absorbs: true, needsPower: true, addons: ['plateforme', 'tourelle'], morphs: ['podsup'], faction: 'z', hotkey: 'P' },
-  podsup: { kind: 'building', name: 'Pod supérieur', size: 2, absorbs: true, addons: ['plateforme', 'tourelle'], morphOnly: true, requires: { podsuperieur: 1 }, faction: 'z', hotkey: 'U' },
+  // Adrien 30/12: with a Centre T, its research gone.
+  podsup: { kind: 'building', name: 'Pod supérieur', size: 2, absorbs: true, addons: ['plateforme', 'tourelle'], morphOnly: true, requires: { centrerecherche: 1 }, faction: 'z', hotkey: 'U' },
   // Z.doc: « arme adaptable », like the Tourelle: a weapon bought for it, at level 2 (the Tourelle's machine gun free).
   assimilateur: { kind: 'building', name: 'Assimilateur', size: 3, absorbs: true, needsPower: true, weapons: TOWER_WEAPONS, faction: 'z', hotkey: 'A' },
   plateforme: { kind: 'building', name: 'Plate-forme', size: 3, absorbs: true, addon: true, trains: ['dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'octopode', 'mastodonte', 'barge'], faction: 'z', hotkey: 'F' },
   tourelle: { kind: 'building', name: 'Tourelle', size: 2, absorbs: true, addon: true, weapons: TURRET_WEAPONS, faction: 'z', hotkey: 'T' },
   centresocles: {
-    kind: 'building', name: 'Tanière', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'S',
-    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rhexapode3', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
+    kind: 'building', name: 'Tanière', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, morphs: ['grandetaniere'], faction: 'z', hotkey: 'S',
+    researches: TANIERE, // PROVISIONAL (question to Adrien): the Quadripode's third level here, not at the Grande Tanière
   },
+  grandetaniere: { kind: 'building', name: 'Grande Tanière', size: 3, absorbs: true, morphOnly: true, needsPower: true, requires: { supreme: 1 }, researches: [...TANIERE, 'rhexapode3', 'roctopode', 'roctopode2'], faction: 'z', hotkey: 'G' },
+  nid: { kind: 'building', name: 'Nid', size: 3, absorbs: true, needsPower: true, requires: { centresocles: 1, supreme: 1 }, morphs: ['grandnid'], researches: NID, faction: 'z', hotkey: 'N' },
+  grandnid: { kind: 'building', name: 'Grand Nid', size: 3, absorbs: true, morphOnly: true, needsPower: true, requires: { supreme: 1 }, researches: [...NID, 'rbarge2', 'rmastodonte', 'rmastodonte2'], faction: 'z', hotkey: 'G' },
   armement: {
-    kind: 'building', name: 'Centre A', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'R',
-    researches: ['laser', 'lanceflammes', 'lanceroquettes', 'rdechiqueteur', 'rjetsonique', 'rlaserlourd', 'rarc', 'rreparateur', 'raccumulateur', 'rcanonx04'],
+    kind: 'building', name: 'Centre A', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, morphs: ['armementplus'], researches: CENTRE_A, faction: 'z', hotkey: 'R',
   },
+  // PROVISIONAL (question to Adrien): no more hit points than the Centre A, his mail gives none.
+  armementplus: { kind: 'building', name: 'Centre A+', size: 3, absorbs: true, morphOnly: true, needsPower: true, requires: { supreme: 1 }, researches: [...CENTRE_A, 'rlaserlourd', 'rarc', 'rcanonx04'], faction: 'z', hotkey: 'U' },
   centrerecherche: {
     kind: 'building', name: 'Centre T', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'podsuperieur', 'invistemp', 'megaespion'],
+    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: 'Centre O', size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 },
+  optimisation: { kind: 'building', name: 'Centre O', size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, morphs: ['centrek'],
     // Adrien 20/12: the Optimisation perfectionnée a research again, its passive gone; the Déploiement rapide from the
     // Centre de recherche.
     researches: ['optimisationp', 'deploiement'], faction: 'z', hotkey: 'O',
   },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
+  // Adrien 30/12: the Centre O evolved. PROVISIONAL (questions to Adrien): no other way to it; its 95 s kept.
   centrek: {
-    kind: 'building', name: 'Centre K', size: 3, absorbs: true, unique: true, needsPower: true, requires: { optimisation: 1 }, faction: 'z', hotkey: 'K',
+    kind: 'building', name: 'Centre K', size: 3, absorbs: true, morphOnly: true, unique: true, needsPower: true, faction: 'z', hotkey: 'K',
     abilities: ['kitdetection', 'kitinvisibilite', 'kitreparateur', 'kitpatte'],
   },
   rquadripode: research('Socle du Quadripode', 'Q', 'Débloque le socle Quadripode.', undefined, 'z'),
   rhexapode: research("Socle de l'Hexapode", 'H', 'Débloque le socle Hexapode.', { centrerecherche: 1 }, 'z'),
   rcoleoptere: research('Socle du Coléoptère', 'L', 'Débloque le socle Coléoptère.', { supreme: 1 }, 'z'),
-  roctopode: research("Socle de l'Octopode", 'O', 'Débloque le socle Octopode.', { supreme: 1, optimisation: 1 }, 'z'),
+  roctopode: research("Socle de l'Octopode", 'O', 'Débloque le socle Octopode.', { supreme: 1 }, 'z'),
   roctopode2: tier('roctopode', 'Octopode', 2, 'O'),
-  rmastodonte: research('Socle du Mastodonte', 'M', 'Débloque le socle Mastodonte.', { supreme: 1, optimisation: 1 }, 'z'),
+  rmastodonte: research('Socle du Mastodonte', 'M', 'Débloque le socle Mastodonte.', { supreme: 1 }, 'z'),
   rmastodonte2: tier('rmastodonte', 'Mastodonte', 2, 'M'),
   rbarge: research('Socle de la Barge', 'B', 'Débloque la Barge, socle volant de transport.', { supreme: 1 }, 'z'),
   rbarge2: tier('rbarge', 'Barge', 2, 'B'),
@@ -1045,7 +1056,8 @@ const BASE: Record<string, object> = {
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
   // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.
   megaespion: research('Mega Espion', 'M', "L'Espion gagne 60 PV, 1 de vision, de la vitesse et l'Impulsion magnétique (immobilise les unités d'une petite zone 5 s).", undefined, 'z'),
-  podsuperieur: research('Pod supérieur', 'U', 'Les Pods peuvent évoluer en Pods supérieurs.', undefined, 'z'),
+  // No longer offered (Adrien 30/12): kept for the maps that forbid it.
+  podsuperieur: research('Pod supérieur', 'U', 'Sans effet.', undefined, 'z'),
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
   lanceflammes: research('Lance-flammes', 'F', 'Jet de flammes pour les socles, choisi à leur construction : brûle les ennemis au sol sur sa ligne et dans une zone autour de sa cible, plus large à chaque niveau de socle.', undefined, 'z'),
   rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
@@ -1380,7 +1392,8 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', conseilitinerant: 'grandconseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
+// PROVISIONAL (30/12): the Nid, the Grande Tanière, the Grand Nid and the Centre A+ wait for their own models and icons.
+export const LOOKS: Record<string, string> = { nid: 'centresocles', grandetaniere: 'centresocles', grandnid: 'centresocles', armementplus: 'armement', elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', conseilitinerant: 'grandconseil', grandealchimisterie: 'alchimisterie', hautsfourneaux: 'metallurgie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
 /** Types with a model of their own but no icon yet: the icon of the type they looked like before (the Transporteur, point 412; the Porte temporelle, point 415). */
 export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', portetemporelle: 'emetteur', balisecreep: 'vacarme' };
 /** Size of those stand-in models against the original's. */
@@ -1469,8 +1482,8 @@ export const FACTIONS: Record<Faction, FactionDef> = {
   z: {
     name: 'Z', worker: 'drone', hq: 'intelligence', supply: 'pod', barracks: 'plateforme', extractor: 'assimilateur',
     forge: 'centrerecherche', defense: 'tourelle',
-    buildable: ['intelligence', 'pod', 'assimilateur', 'centresocles', 'armement', 'centrerecherche', 'optimisation', 'centrek'],
-    advanced: ['centresocles', 'armement', 'centrerecherche', 'optimisation', 'centrek'],
+    buildable: ['intelligence', 'pod', 'assimilateur', 'centresocles', 'armement', 'centrerecherche', 'nid', 'optimisation'],
+    advanced: ['centresocles', 'armement', 'centrerecherche', 'nid', 'optimisation'],
     army: Object.entries(BALANCE.ai.army.z),
   },
   dieux: {

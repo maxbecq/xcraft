@@ -48,17 +48,13 @@ describe('queues', () => {
     expect(conseil.trainLeft).toBeGreaterThan(ticks((DEFS.serf as UnitDef).buildTime) / 2);
   });
 
-  it('two drones ordered at once raise only one Centre K', () => {
+  it('two Centres O evolved at once make only one Centre K', () => {
     const w = createMatch(['z', 'humains']);
     const p = w.players[0]; p.minerals = 99999; p.energy = 99999;
-    w.spawn('optimisation', 0, 60 * FP, 60 * FP);
-    w.spawn('podsup', 0, 28 * FP, 28 * FP); // a creep under both sites (équilibreur 22/11)
-    const [d1, d2] = of(w, 0, 'drone');
-    w.step([
-      { player: 0, kind: 'build', ids: [d1.id], type: 'centrek', tx: 24, ty: 30 },
-      { player: 0, kind: 'build', ids: [d2.id], type: 'centrek', tx: 30, ty: 24 },
-    ]);
-    run(w, 20);
+    w.spawn('podsup', 0, 28 * FP, 28 * FP); // a creep under both (équilibreur 22/11)
+    const both = [w.spawn('optimisation', 0, 24 * FP, 30 * FP), w.spawn('optimisation', 0, 30 * FP, 24 * FP)];
+    w.step(both.map((b) => ({ player: 0, kind: 'train' as const, ids: [b.id], type: 'centrek' })));
+    run(w, 100);
     expect(of(w, 0, 'centrek').length).toBe(1);
   });
 

@@ -21,6 +21,7 @@ import { BOARD, layBoard, type Track } from './pcb';
 export const FOOT: Record<string, [west: number, east: number, north: number, south: number, cut: number]> = {
   pod: [-0.86, 0.86, -0.86, 0.86, 0.5],
   centresocles: [-1.47, 1.47, -1.47, 1.47, 0.3],
+  nid: [-1.47, 1.47, -1.47, 1.47, 0.3], grandetaniere: [-1.47, 1.47, -1.47, 1.47, 0.3], grandnid: [-1.47, 1.47, -1.47, 1.47, 0.3], // the Tanière's model for now
   intelligence: [-2, 2, -2.2, 2.2, 1.1],
   supreme: [-2, 2, -2.07, 2.04, 0.8],
   podsup: [-0.92, 1.04, -0.92, 0.92, 0.43],
@@ -28,6 +29,7 @@ export const FOOT: Record<string, [west: number, east: number, north: number, so
   plateforme: [-1.25, 1.25, -1.42, 1.62, 0.1],
   tourelle: [-0.51, 0.51, -0.51, 0.51, 0.27],
   armement: [-1.46, 1.46, -1.14, 1.15, 0.06],
+  armementplus: [-1.46, 1.46, -1.14, 1.15, 0.06], // the Centre A's model for now
   centrerecherche: [-1.37, 1.37, -1.37, 1.51, 0.74],
   centrek: [-1.57, 1.57, -1.57, 1.64, 0.12],
   optimisation: [-1.35, 1.35, -1.22, 1.22, 0.68],
