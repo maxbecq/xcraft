@@ -754,7 +754,7 @@ function teamBanner(m: MeshStandardMaterial, deep = true): void {
   };
 }
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
-const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux', 'tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie', 'conseil'];
+const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie', 'hautsfourneaux', 'tour', 'fortin', 'creaturium', 'alchimisterie', 'grandealchimisterie', 'conseil', 'grandconseil'];
 /** The Tour's top platform, in its file: what is wholly above it is its cannon and vat (sources-3d tour-sans-canon.py). */
 const TOUR_TOP = 3.09;
 /** The triangles of `root` wholly above `y` (in its own frame) as meshes of their own named `name`, on the same vertices. */
