@@ -258,6 +258,26 @@ describe('Adrien 30/12, his answers Q140 to Q149', () => {
     expect(foe.hp).toBeLessThan(9000);
   });
 
+  it('the Réservoir stays where it is while its Acide goes on: it goes after no foe in sight and answers no blow; free again once it ends (Q156)', () => {
+    const w = field();
+    w.players[0].upgrades.acide = 1;
+    const b = Object.assign(w.spawn('trone', 1, 60 * FP, 60 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+    const c = Object.assign(w.spawn('cuve', 0, 57 * FP, 62 * FP), { mana: 75 * FP, hp: 90000, maxHp: 90000 });
+    // In its sight, out of its reach; and one that shoots at it.
+    const far = Object.assign(w.spawn('nain', 1, 48 * FP, 62 * FP), { hp: 90000, maxHp: 90000, frozen: ticks(60), held: ticks(60) });
+    const archer = Object.assign(w.spawn('discobole', 1, 57 * FP, 67 * FP), { hp: 90000, maxHp: 90000 });
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'acidedissolvant', x: b.x, y: b.y }]);
+    const [x, y] = [c.x, c.y];
+    while (c.acid) {
+      expect([c.order, c.x, c.y]).toEqual([null, x, y]);
+      w.step([]);
+    }
+    expect(c.hp).toBeLessThan(90000);
+    expect([far.hp, archer.hp]).toEqual([90000, 90000]);
+    run(w, 1);
+    expect(c.order).toMatchObject({ kind: 'attack', auto: true });
+  });
+
   it('the Conseil Itinérant shoots what is right below it, and as it flies on under a move order (Q147)', () => {
     const w = field();
     w.spawn('grandealchimisterie', 0, 20 * FP, 20 * FP);

@@ -795,6 +795,9 @@ export function formation(this: World, units: Entity[], to?: [number, number], c
 export function setOrder(this: World, e: Entity, order: Order | null): void {
   if (order && this.inert(e)) return;
   if (order && STILL.has(order.kind) && this.busy(e)) return;
+  // A Réservoir stays where it is while its Acide goes on: no fight picked up nor blow answered on its own (Adrien 31/12,
+  // Q156: « Il ne peut pas attaquer ET utiliser sa compétence en même temps »). The player's order ends the acid, as below.
+  if (e.acid && order?.kind === 'attack' && order.auto) return;
   // Its number for good, kept as it waits in the list, turns round (a patrol) or moves up (unqueue names it).
   if (order && order.oid === undefined) order.oid = ++e.orderSeq;
   const c = this.commanding;

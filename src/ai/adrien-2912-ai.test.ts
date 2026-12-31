@@ -104,6 +104,28 @@ describe('the Humains’ AI, Adrien 29/12', () => {
     expect(ai.think().filter((c) => c.kind === 'ability' && c.name === 'acidedissolvant')).toHaveLength(0);
   });
 
+  it('the Réservoir in a wave whose Acide goes on is left to it: no order that would end it (Adrien 31/12, Q156)', () => {
+    const { w, home } = game(8, 0, 0);
+    const s = side(home, w);
+    const ai = new AI(w, 0);
+    w.players[0].upgrades.acide = 1;
+    const [x, y] = [home.x + 40 * s * FP, home.y];
+    const cuve = Object.assign(w.spawn('cuve', 0, x, y), { mana: 200 * FP });
+    const trone = Object.assign(w.spawn('trone', 1, x + 4 * s * FP, y - 6 * FP), { hp: 90000, maxHp: 90000, shield: 0, maxShield: 0 });
+    Object.assign(w.spawn('nain', 1, x + 8 * s * FP, y), { frozen: ticks(900), held: ticks(900) });
+    // Its escort, strong enough that the wave does not fall back.
+    const escort = [-3, -1, 1, 3].map((dy) => Object.assign(w.spawn('legionnaire', 0, x + 3 * s * FP, y + dy * FP), { hp: 900, maxHp: 900, held: ticks(900) }));
+    for (const u of [cuve, ...escort]) (ai as unknown as { wave: Set<number> }).wave.add(u.id);
+    w.step([{ player: 0, kind: 'ability', ids: [cuve.id], name: 'acidedissolvant', x: trone.x, y: trone.y }]);
+    cuve.abilityCd = ticks(60); // its other spells at rest
+    for (let t = 0; t < ticks(5); t++) {
+      const cmds = ai.think();
+      expect(cmds.filter((c) => c.ids.includes(cuve.id))).toEqual([]);
+      w.step(cmds);
+    }
+    expect([cuve.acid, trone.hp]).toEqual([trone.id, 90000 - 3 * 150]);
+  });
+
   it('the Conseil Itinérant: late, from a Grand Conseil away from home, with two of them and a Conseil’s price to spare; never the easy AI', () => {
     const asked = (minute: number, minerals: number, level?: 'easy', far = true) => {
       const { w, home } = game(minute, minerals);

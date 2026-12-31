@@ -2225,7 +2225,7 @@ export class AI {
       this.strikeAt = at.id;
     }
     // On their way (an attack-move there) or fighting on it: left to it.
-    const idle = strikers.filter((u) => !(u.order?.kind === 'attack' || (u.order?.kind === 'attackMove' && dist(u.order.x, u.order.y, at!.x, at!.y) <= 4 * FP)));
+    const idle = strikers.filter((u) => !u.acid && !(u.order?.kind === 'attack' || (u.order?.kind === 'attackMove' && dist(u.order.x, u.order.y, at!.x, at!.y) <= 4 * FP)));
     if (idle.length) ctx.out.push({ player: this.player, kind: 'attack', ids: idle.map((u) => u.id), x: at.x, y: at.y });
   }
 
@@ -2633,6 +2633,8 @@ export class AI {
           if (!w.fightsWith(u) && !w.healRate(u)) return false;
           if (airRaid && !(w.fightsWith(u) && reaches(w.fightsWith(u)!, true))) return false;
           const o = u.order;
+          // Nor a Réservoir whose Acide goes on by the raid: an order would end it, and it takes none of its own (Q156).
+          if (!o && u.acid && near(u)) return false;
           if (!o || o.kind === 'move') return true;
           if (o.kind !== 'attack' && o.kind !== 'attackMove') return false;
           // Already heading there, or fighting there: leave it be (a new order would reset its fight).
@@ -2764,9 +2766,9 @@ export class AI {
       if (n > most) [post, most] = [f, n];
     }
     const need = Math.min(ESCORTS, Math.ceil(fields.length / 4));
-    const free = army.filter((u) => !!w.fightsWith(u) && !this.wave.has(u.id) && !this.guards.has(u.id) && u.order?.kind !== 'attack').sort((a, b) => dist(a.x, a.y, post.x, post.y) - dist(b.x, b.y, post.x, post.y) || a.id - b.id);
+    const free = army.filter((u) => !!w.fightsWith(u) && !this.wave.has(u.id) && !this.guards.has(u.id) && !u.acid && u.order?.kind !== 'attack').sort((a, b) => dist(a.x, a.y, post.x, post.y) - dist(b.x, b.y, post.x, post.y) || a.id - b.id);
     for (const u of free.slice(0, Math.max(0, need - this.guards.size))) this.guards.add(u.id);
-    const go = [...this.guards].map((id) => w.entities.get(id)!).filter((u) => dist(u.x, u.y, post.x, post.y) > 4 * FP && u.order?.kind !== 'attack' && !(u.order?.kind === 'attackMove' && (!!u.order.target || dist(u.order.x, u.order.y, post.x, post.y) < 3 * FP)));
+    const go = [...this.guards].map((id) => w.entities.get(id)!).filter((u) => dist(u.x, u.y, post.x, post.y) > 4 * FP && !u.acid && u.order?.kind !== 'attack' && !(u.order?.kind === 'attackMove' && (!!u.order.target || dist(u.order.x, u.order.y, post.x, post.y) < 3 * FP)));
     if (go.length) ctx.out.push({ player: this.player, kind: 'attack', ids: go.map((u) => u.id), x: post.x, y: post.y });
   }
 
@@ -3266,7 +3268,8 @@ export class AI {
     }
     // Also those still walking to an old target's spot, which may never be reached (below a cliff): the target moved on.
     const stale = (u: Entity) => !!goal && u.order?.kind === 'attackMove' && !u.order.target && dist(u.order.x, u.order.y, goal.x, goal.y) > 10 * FP;
-    const waiting = waveUnits.filter((u) => !kiters.has(u.id) && !strays.has(u.id) && !!w.fightsWith(u) && (!u.order || u.order.kind === 'move' || stale(u)));
+    // Not a Réservoir whose Acide goes on: it stands without an order meanwhile (Adrien 31/12, Q156), and one would end it.
+    const waiting = waveUnits.filter((u) => !u.acid && !kiters.has(u.id) && !strays.has(u.id) && !!w.fightsWith(u) && (!u.order || u.order.kind === 'move' || stale(u)));
     if (goal && target && waiting.length) ctx.out.push({ player: this.player, kind: 'attack', ids: waiting.map((u) => u.id), x: goal.x, y: goal.y });
     // Unarmed members (the Z Espion, socles with the Réparateur or the Accumulateur) are left home by an attack order
     // (the simulation gives it to armed units only): they follow the armed front, its Balise and kits with it.
@@ -4180,7 +4183,7 @@ export class AI {
   }
 
   private lastStand(mine: Entity[]): Command[] {
-    const army = mine.filter((e) => e.def.kind === 'unit' && !e.order);
+    const army = mine.filter((e) => e.def.kind === 'unit' && !e.order && !e.acid);
     // A Conseil Itinérant keeps its side in the game as a building does (Adrien 30/12, Q149).
     const target = [...this.world.entities.values()].find((e) => this.world.hostile(e.owner, this.player) && (e.def.kind === 'building' || e.type === 'conseilitinerant') && e.type !== 'balisecreep');
     if (!army.length || !target) return [];
