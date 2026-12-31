@@ -1423,7 +1423,7 @@ const FOLDS = new Set(['quadripode', 'hexapode', 'octopode']);
 /** The Z buildings that evolve through the Z egg (zmorph.ts), and into what. */
 const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup', nid: 'grandnid', centresocles: 'grandetaniere', armement: 'armementplus', optimisation: 'centrek' };
 /** Their egg widened and heightened past its fit (zmorph.ts grow), so it holds both buildings, corners and tops: a round egg on a square foot. */
-const ZEGG_GROW: Record<string, [number, number]> = { podsup: [1.3, 1.25], grandnid: [0.85, 1.1], grandetaniere: [1.35, 1.5], armementplus: [1.38, 1.13], centrek: [1.37, 1.2] };
+const ZEGG_GROW: Record<string, [number, number]> = { podsup: [1.3, 1.25], grandnid: [0.85, 1.1], grandetaniere: [1.42, 1.55], armementplus: [1.38, 1.13], centrek: [1.37, 1.2] };
 /** The share of the Intelligence's debris its plates throw up, by the building's size in tiles. */
 const ZEGG_DEBRIS: Record<number, number> = { 2: 0.35, 3: 0.65, 4: 1 };
 
