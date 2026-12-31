@@ -1208,7 +1208,8 @@ export function separate(this: World): void {
 // A god paused (by an order, or waiting for room in the supply) is not summoning: it is pushed as any unit.
 // Nor is a Sphinx in stone, by anyone (Adrien 25/12: « Il ne doit plus du tout bouger »).
 // Nor is a Z socle evolving, even by its own side (Adrien 30/12); a Jeune Drake in its cocoon still is, as before.
-const fixedInPlace = (e: Entity) => (e.evolving > 0 && !!(e.def as UnitDef).tiers) || e.burrowed || e.rooted > 0 || e.statue > 0 || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
+const evolves = (e: Entity) => e.evolving > 0 && !!(e.def as UnitDef).tiers;
+const fixedInPlace = (e: Entity) => evolves(e) || e.burrowed || e.rooted > 0 || e.statue > 0 || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
 /** A god, or a building uprooted to walk (the Orbe plasma, the Yggdrasill): never pushed back by a foe (équilibreur 13/12, point 355). */
 const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');
 
@@ -1293,9 +1294,9 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   const [ax, ay] = fb ? this.roundBody(a, b, -dx, -dy, d, pa) : [0, 0];
   const [bx, by] = fa ? this.roundBody(b, a, dx, dy, d, pb) : [0, 0];
   const [ax0, ay0, bx0, by0] = [a.x, a.y, b.x, b.y];
-  // (a rooted Baliste not even kept off a cliff's foot by the shove: it moves not at all till it may)
-  if (!a.rooted) this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay, fb);
-  if (!b.rooted) this.shove(b, a, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d), bx, by, fa);
+  // (a rooted Baliste, a socle evolving, not even kept off a cliff's foot by the shove: they move not at all till they may)
+  if (!a.rooted && !evolves(a)) this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay, fb);
+  if (!b.rooted && !evolves(b)) this.shove(b, a, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d), bx, by, fa);
   if (fb && walks(a)) note(pressed, a, b);
   if (fa && walks(b)) note(pressed, b, a);
   // (not a unit before a god walking on: he presses it aside as before)
