@@ -1506,9 +1506,10 @@ export class AI {
     return minute > Z_FROM.get(type)! && !(this.easy && Z_STUDY.includes(type)) && !(this.homeThreat && type !== 'supreme');
   }
 
-  /** The army aimed at has this unit, or will once it can be trained. */
+  /** The army aimed at has this unit, or will once it can be trained; never one the map forbids, itself or its research. */
   private aims(type: string): boolean {
-    return this.armyList.some(([t]) => t === type) || type in (this.strategy.later ?? {});
+    const forbid = this.world.players[this.player].forbid;
+    return !forbid?.includes(type) && !forbid?.includes(`r${type}`) && (this.armyList.some(([t]) => t === type) || type in (this.strategy.later ?? {}));
   }
 
   /** Wanted buildings: add-ons on their hosts, the rest by a builder, while the bank allows. */

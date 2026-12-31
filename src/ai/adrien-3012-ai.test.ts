@@ -218,4 +218,12 @@ describe('the Z’s AI, Adrien 30/12', () => {
     expect(then).toHaveLength(1);
     expect(trains(then, 'armementplus')).toHaveLength(0);
   });
+
+  it('a socle the map forbids, or its research, is not aimed at: nothing is kept for its buildings', () => {
+    for (const forbid of [[], ['octopode'], ['roctopode']]) {
+      const { w, ai } = game(9, ['supreme', 'centresocles', 'armement', 'centrerecherche']);
+      w.players[0].forbid = forbid;
+      expect((ai as unknown as { aims: (t: string) => boolean }).aims('octopode'), forbid.join()).toBe(!forbid.length);
+    }
+  });
 });
