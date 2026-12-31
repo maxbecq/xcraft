@@ -53,6 +53,8 @@ export interface Biome {
   sky: { color: number; ground: number; intensity: number };
   background: number;
   exposure: number;
+  /** How deep the ground's fine relief is drawn (its usual depth unless given). */
+  relief?: number;
   /** Neutral tone mapping in place of the filmic one: hues and whites kept as drawn (the pool rooms, to match an
    * illustration whose whites the filmic curve flattened to grey). */
   neutral?: boolean;
@@ -99,6 +101,8 @@ export interface Biome {
     minimap?: Color;
     glow?: Color;
     glossy?: boolean;
+    /** How white the drifts of snow on an icy floor (1.6 unless given). */
+    drifts?: number;
     lava?: boolean;
     water?: boolean;
     /**

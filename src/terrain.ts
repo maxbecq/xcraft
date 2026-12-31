@@ -793,7 +793,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
             ? // Lava: glowing, under drifting plates of dark crust.
               B.chasm.floor.clone().lerp(new Color(0xffc040), Math.max(0, 0.5 - n)).lerp(new Color(0x1a0804), Math.min(1, Math.max(0, noise(x + cx, y + cy, 3, 67) - 0.45) * 3))
             : B.chasm.glossy
-            ? B.chasm.floor.clone().lerp(new Color(0xf4f8fc), Math.max(0, noise(x + cx, y + cy, 7, 67) - 0.45) * 1.6).multiplyScalar(0.8 + n * 0.35)
+            ? B.chasm.floor.clone().lerp(new Color(0xf4f8fc), Math.max(0, noise(x + cx, y + cy, 7, 67) - 0.45) * (B.chasm.drifts ?? 1.6)).multiplyScalar(0.8 + n * 0.35)
             : B.chasm.floor.clone().multiplyScalar(0.6 + n * 0.8);
           return [new Vector3(x + cx, floorY + (B.chasm.glossy ? 0 : (n - 0.5) * 0.5), y + cy), c];
         });
@@ -1028,7 +1028,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   yield;
   const [gMap, gNormal, rMap, rNormal, cracks] = terrainPictures();
   yield;
-  const groundMat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
+  const groundMat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1, 1).multiplyScalar(B.relief ?? (B.ground ? 1.5 : 0.8)), roughness: 0.95 });
   if (B.veins) {
     // Strange worlds: light glows up through the cracks.
     groundMat.emissiveMap = cracks;
@@ -3339,7 +3339,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     }
   }
   // The ground's own look (see buildTerrain), or the edge would show as a change of grain.
-  const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
+  const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1, 1).multiplyScalar(B.relief ?? (B.ground ? 1.5 : 0.8)), roughness: 0.95 });
   untile(mat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), false, undefined, map);
   if (B.ground === 'etrange') strangeGround(mat, map);
   if (B.mixed) mixedGround(mat, map);
