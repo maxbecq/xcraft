@@ -42,8 +42,12 @@ describe('the trial\'s camps (render/da.ts)', () => {
   });
 
   it('draws its own four planets, any other as it is, and none without the key', async () => {
-    const { BIOMES } = await import('./biome');
-    const drawn = async (on: boolean) => { const { daBiome } = await load(on); return Object.keys(BIOMES).filter((id) => daBiome(BIOMES[id]) !== BIOMES[id]); };
+    const drawn = async (on: boolean) => {
+      const { daBiome } = await load(on);
+      await import('../terrain'); // (first: biome.ts and terrain.ts import each other)
+      const { BIOMES } = await import('./biome');
+      return Object.keys(BIOMES).filter((id) => daBiome(BIOMES[id]) !== BIOMES[id]);
+    };
     expect((await drawn(true)).sort()).toEqual(['desert', 'glace', 'sanctuaire', 'volcan']);
     expect(await drawn(false)).toEqual([]);
   });
