@@ -29,8 +29,8 @@ function cart(): Group {
   return model;
 }
 
-/** Fires at `deg` to its side, 6 tiles off: the bore's angle to the jet's start (degrees), its mount's turn, the jet's wait (s). */
-function shoot(deg: number): { off: number; yaw: number; wait: number } {
+/** Fires at `deg` to its side, `far` tiles off: the bore's angle to the jet's start (degrees), its mount's turn, the jet's wait (s). */
+function shoot(deg: number, far = 6): { off: number; yaw: number; wait: number } {
   const ctx = new Proxy({}, { get: (o: Record<string, unknown>, k: string) => (o[k] ??= () => ctx) });
   vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => ctx }) });
   vi.spyOn(performance, 'now').mockReturnValue(1000);
@@ -38,7 +38,7 @@ function shoot(deg: number): { off: number; yaw: number; wait: number } {
   FACE_TO.clear();
   const units = new EntityRenderer(new Scene(), map) as unknown as { views: Map<number, unknown>; aimShots(w: World): void; muzzle(id: number, second: boolean, to: Vector3): Vector3; boreOf(id: number): { mouth: Vector3; axis: Vector3 } };
   units.views.set(7, { type: 'cuve', model });
-  const a = (deg * Math.PI) / 180, to = new Vector3(12 + Math.sin(a) * 6, 0.5, 12 + Math.cos(a) * 6);
+  const a = (deg * Math.PI) / 180, to = new Vector3(12 + Math.sin(a) * far, 0.5, 12 + Math.cos(a) * far);
   units.aimShots({ tick: 1, entities: new Map(), shots: [{ x1: 12 * FP, y1: 12 * FP, x2: to.x * FP, y2: to.z * FP, kind: 'ranged', id: 7, to: 8 }] } as unknown as World);
   const wait = (FACE_TO.get(7)?.fires ?? 1) - 1;
   const mouth = units.muzzle(7, false, to);
@@ -78,4 +78,8 @@ it('its cannon holds still while its jet leaves, then comes back onto a foe that
   expect(Math.max(...at.map((y, i) => Math.abs(y - (at[i - 1] ?? start))))).toBeLessThan(2.5);
   expect(at[47] - start).toBeGreaterThan(15);
   expect(at[59]).toBeCloseTo(at[47], 1);
+});
+
+it('it bears on a foe right against it too', () => {
+  for (const far of [1.2, 1.35, 1.5, 2]) for (const deg of [-50, -20, 0, 40, 60]) expect(shoot(deg, far).off, `${far} tiles, ${deg}`).toBeLessThan(1);
 });

@@ -1257,6 +1257,16 @@ export const boreStance = (heading: number, to: number): number => {
   const d = wrapped(to - heading);
   return Math.abs(d) <= BORE_ARC ? heading : to - Math.sign(d) * BORE_ARC;
 };
+/** The step to take from `at`, `miss` short of the mark, by what the last step changed: all of `miss` at first, less if that overshoots. */
+const secant = () => {
+  let last: [number, number] | undefined;
+  let share = 1;
+  return (at: number, miss: number): number => {
+    if (last && Math.abs(last[1] - miss) > 1e-6 && at !== last[0]) share = MathUtils.clamp((at - last[0]) / (last[1] - miss), 0.1, 1);
+    last = [at, miss];
+    return miss * share;
+  };
+};
 const [BORE_A, BORE_B, BORE_M, BORE_W] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 const [BORE_Q, BORE_P] = [new Quaternion(), new Quaternion()];
 /** The launcher in its own frame (sources-3d/humains-phalange-0304/armement/arme.py): the fist's middle on each grip and the way up it, its butt. */
@@ -7275,15 +7285,20 @@ export class EntityRenderer {
   private boreTo(bore: Object3D, b: Bore, way_: BoreWay): { up: number; yaw: number; off: number } {
     let { up, yaw } = b;
     let off = 0;
-    for (let i = 0; i < 6; i++) {
+    // Close to its foe the mouth moves more than the way to it turns: each round goes only as far as the last one showed it
+    // should, else the rounds swing wider and wider (755: 26 degrees off a foe 1.2 tiles away).
+    const [rise, turn] = [secant(), secant()];
+    for (let i = 0; i < 8; i++) {
       this.tipBore(bore, b, up, yaw);
       const way = way_(BORE_M.set(0, BORE_MOUTH, 0).applyMatrix4(bore.matrixWorld), BORE_W);
       if (!way) break;
       const at = BORE_A.setFromMatrixColumn(bore.matrixWorld, 1).normalize();
-      up += Math.asin(way.y) - Math.asin(at.y);
-      const want = yaw + wrapped(Math.atan2(way.x, way.z) - Math.atan2(at.x, at.z));
+      const miss = wrapped(Math.atan2(way.x, way.z) - Math.atan2(at.x, at.z));
+      const want = yaw + turn(yaw, miss);
+      const past = yaw + miss;
+      up += rise(up, Math.asin(way.y) - Math.asin(at.y));
       yaw = MathUtils.clamp(want, -BORE_ARC, BORE_ARC);
-      off = want - yaw;
+      off = want === yaw ? 0 : past - yaw;
     }
     this.tipBore(bore, b, up, yaw);
     return { up, yaw, off };
