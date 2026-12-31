@@ -2451,7 +2451,7 @@ export class Effects {
 
   /**
    * The Humans' lasting spells, each drawn its own way on the unit or the ground while it lasts (chosen by the user,
-   * 2026-11-23): Peau de roc's stone scales, Régénérant's green veins, Gaz euphorisants' pink bubbles, Camouflage's haze,
+   * 2026-11-23): Peau de roc's stone scales, Régénérant's green veins, Gaz euphorisants' violet puffs, Camouflage's haze,
    * poison drops, Napalm's flames on a held machine, a mine's blink and trigger circle, the Réservoir's fuse sparks,
    * Explosif toxique's fog, Observation céleste's column of light, a Cadavre réanimé's flies. The Stimulant keeps its
    * badge. Call every frame; render only.
@@ -2517,10 +2517,10 @@ export class Effects {
           this.streaks.spawn(INFUSION, a.p, b.p, 0, 0.55, 0, 0.16, Math.sin(Math.PI * b.h) * fade);
         }
       }
-      // Gaz euphorisants: pink bubbles rising off its head.
+      // Gaz euphorisants: violet puffs rising off its head, as the cloud.
       if (e.pace > 0 && e.paceMove > 100 && chance(7)) {
         // (puffs of the gas itself, not lights: the user's rule of 06/12)
-        this.spawn(this.tex.smoke, 0xf09ad0, foot.clone().add(rnd(r * 0.6)).setY(foot.y + tall), new Vector3((Math.random() - 0.5) * 0.4, 0.7, 0), 1.2, 0.14, 0.34, 0.75, 0, false);
+        this.spawn(this.tex.smoke, 0xac94ff, foot.clone().add(rnd(r * 0.6)).setY(foot.y + tall), new Vector3((Math.random() - 0.5) * 0.4, 0.7, 0), 1.2, 0.14, 0.34, 0.75, 0, false);
       }
       // (The Belluaire's Camouflage: no haze round its legs any more, the user 07/12; a white ghost, render/views.ts.)
       // Poison (Lames empoisonnées): green drops falling off it.
