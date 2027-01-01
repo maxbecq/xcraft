@@ -37,6 +37,7 @@ import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch, sandboxSides } from './sim/setup';
 import { PerfHud } from './perf';
 import { compileScene, SPELLS, LateWarm } from './render/prewarm';
+import { warmInMenu } from './render/menuwarm';
 import { FirstDraw } from './render/firstdraw';
 import { siteFiles } from './render/site-states';
 import { setFxLite } from './render/unitfx';
@@ -1052,6 +1053,14 @@ ready.then(() => {
   bar(BAR.models);
   rec.loaded('models');
 });
+/** On trial (backlog 764): from the menu, the programs of a match of the last camps and map picked (render/menuwarm.ts). */
+function prepareMatch(): Promise<void> {
+  const late = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: 0, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: true, pictures: false }, [], []);
+  const types = factions.flatMap((f, i) => (factions.indexOf(f) === i ? Object.keys(DEFS).filter((t) => !['upgrade', 'resource'].includes(DEFS[t].kind) && (DEFS[t] as { faction?: string }).faction === f).map((t): [string, number] => [t, i]) : []));
+  const state = { done: 0, of: types.length };
+  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { renderer, menu: state });
+  return warmInMenu(late, renderer.getContext() as WebGL2RenderingContext, types, new Set([...world.entities.values()].map((e) => e.type)), (t) => loadModels([...withWeapons([t]), ...(LOOKS[t] ? [LOOKS[t]] : []), ...siteFiles(t)]), (n) => (state.done = n));
+}
 if (!ATTRACT) {
   // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
   // only our own side's and the neutral ones (below): the page's memory is short there (a long game loaded again by
@@ -1159,7 +1168,8 @@ if (!ATTRACT) {
     void showVideo().then(() => menuFonts).then(() => {
       loading?.classList.add('done');
       setTimeout(() => loading?.remove(), 500);
-    });
+      return TOUCH ? undefined : prepareMatch();
+    }).catch(() => {}); // the match readies its own
   } else ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange });
   const friend = readRoom(params.get('ami') ?? '');
