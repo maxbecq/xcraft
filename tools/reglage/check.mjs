@@ -183,7 +183,7 @@ function expected(t, game) {
       ...(tables.RING_OFFSET[t] ? { x: tables.RING_OFFSET[t][0], z: tables.RING_OFFSET[t][1] } : !d.moduleOf && !tables.RING_AHEAD[t] ? { x: 0, z: 0 } : {}),
       ...(!d.flies && !d.flying && !d.air ? { lift: tables.RING_LIFT[t] ?? (unit ? 0.12 : 0.3) } : {}),
     },
-    vie: unit ? (small[t] ? { w: Math.max(26 / PPT, small[t][1]) } : {}) : { w: Math.max(30, 0.7 * Math.SQRT2 * d.size * PPT) / PPT },
+    barres: unit ? (small[t] ? { w: Math.max(26 / PPT, small[t][1]) } : {}) : { w: Math.max(30, 0.7 * Math.SQRT2 * d.size * PPT) / PPT },
   };
   const out = [];
   for (const [id, v] of Object.entries(facts)) for (const [k, n] of Object.entries(v)) if (!(Math.abs(game[id][k] - n) <= 0.002)) out.push(`${id}.${k} page ${game[id][k]} code ${n}`);

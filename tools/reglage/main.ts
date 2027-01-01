@@ -10,7 +10,7 @@ import { PITCH, screenToGround, YAW } from '../../src/camera';
 import { type BuildingDef, DEFS, type UnitDef, leavesTile } from '../../src/data';
 import { store } from './store';
 import {
-  auto, BARS, type Edits, type Export, fieldsOf, FORMAT, FRAME, gameValues, isBar, LAYERS, newFields, type LayerId, parse, rounded, RULES, same, tidy, type Values,
+  around, auto, barRects, BARS, type Edits, type Export, fieldsOf, FORMAT, FRAME, gameValues, gather, LAYERS, newFields, type LayerId, parse, rounded, RULES, same, tidy, type Values,
 } from './model';
 
 const $ = <T extends HTMLElement>(q: string): T => document.querySelector<T>(q)!;
@@ -31,6 +31,8 @@ let edits: Edits = {};
 const known: Record<string, Partial<Record<LayerId, Values>>> = {};
 /** The fields of those models that ask for new data in the game. */
 const novel: Record<string, Partial<Record<LayerId, string[]>>> = {};
+/** What the block of bars could not keep of settings made bar by bar, by model: said in the panel. */
+const brought: Record<string, string[]> = {};
 let hostShown = true;
 let chosen: LayerId = 'clic';
 /** The layer was picked on this very model: only then does a pull on its wide zone move it, else the view moves. */
@@ -47,6 +49,7 @@ let done: Step[] = [];
 let undone: Step[] = [];
 const copy = <T,>(v: T): T => structuredClone(v);
 const now = (id: LayerId): Values => edits[type]?.[id] ?? (id === 'clic' && clicks && m!.click.shape === 'boite' ? rounded({ x: clicks.click.x, y: clicks.click.y, w: clicks.click.w, h: clicks.click.h }) : game[id]!);
+const bars = () => barRects(now('barres'), m!);
 const boxed = () => m!.click.shape !== 'modele' || !!now('clic').boite;
 /** Works the click zone out again when a piece or the cut has changed. */
 function reclicked(): void {
@@ -77,15 +80,6 @@ function remember(before: Edits[string]): void {
   done.push({ type, before, after });
   undone = [];
   settled();
-}
-/** Moving the life bar moves the others, as the game hangs them under and over it. */
-function withBars(id: LayerId, to: Values, from: Values = now(id)): Partial<Record<LayerId, Values>> {
-  const out: Partial<Record<LayerId, Values>> = { [id]: to };
-  if (id === 'vie') for (const b of BARS) if (b !== 'vie' && game[b]) {
-    const v = now(b);
-    out[b] = { ...v, x: v.x + to.x - from.x, y: v.y + to.y - from.y, w: v.w + to.w - from.w };
-  }
-  return out;
 }
 /** A change is over: saved, the ring drawn by the game, the panels up to date. */
 function settled(t = type): void {
@@ -213,17 +207,20 @@ function paint(): void {
     const v = now('cercle');
     line(circle(v.x, v.z, v.r, v.lift), colour('cercle'), chosen === 'cercle' ? 2 : 1, undefined, [5, 5]);
   }
-  for (const b of BARS) if (shown(b)) {
-    const v = now(b);
+  if (shown('barres')) {
+    const all = bars();
     const [ox, oy] = onScreen(0, 0);
     const k = scale() / PPT;
-    g.save();
-    g.translate(ox, oy);
-    g.scale(k, k);
-    g.translate(-REF.w / 2, -REF.h / 2);
-    playBar(g, m!.bars[b]!, v as unknown as { x: number; y: number; w: number; h: number });
-    g.restore();
-    if (b === chosen) line(corners({ ...v, w: v.w + 8 / scale(), h: v.h + 8 / scale() }), colour(b), 1.5);
+    for (const b of BARS) if (all[b]) {
+      g.save();
+      g.translate(ox, oy);
+      g.scale(k, k);
+      g.translate(-REF.w / 2, -REF.h / 2);
+      playBar(g, m!.bars[b]!, all[b]!);
+      g.restore();
+    }
+    const box = around(Object.values(all));
+    if (chosen === 'barres') line(corners({ ...box, w: box.w + 8 / scale(), h: box.h + 8 / scale() }), colour('barres'), 1.5);
   }
   for (const [x, y] of handles().map((h) => h.at)) {
     g.beginPath();
@@ -283,6 +280,16 @@ function handles(): Grip[] {
     });
     return [side(1, 1), side(1, 0), side(0, 1)];
   }
+  if (id === 'barres') {
+    const { y } = around(Object.values(bars()));
+    return [-1, 1].map((a) => ({
+      at: onScreen(v.x + (a * v.w) / 2, y),
+      to: (f, dx) => {
+        const w = Math.max(0.1, f.w + a * dx);
+        return { ...f, w, x: f.x + (a * (w - f.w)) / 2 };
+      },
+    }));
+  }
   const pull = (a: number, b: number): Grip => ({
     at: onScreen(v.x + (a * v.w) / 2, v.y + (b * v.h) / 2),
     // the opposite side stays where it is
@@ -292,7 +299,6 @@ function handles(): Grip[] {
       return { ...f, w, h, x: f.x + (a * (w - f.w)) / 2, y: f.y + (b * (h - f.h)) / 2 };
     },
   });
-  if (isBar(id)) return [pull(-1, 0), pull(1, 0)];
   if (m.click.shape === 'pieds') return [{ at: onScreen(v.x + v.w / 2, v.y), to: (f, dx) => ({ ...f, w: f.w + 2 * dx }) }];
   return [[-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]].map(([a, b]) => pull(a, b));
 }
@@ -306,17 +312,20 @@ function under(x: number, y: number): LayerId | null {
   const hit = (id: LayerId): boolean => {
     if (!shown(id)) return false;
     const v = now(id);
-    if (isBar(id)) return inside(corners({ ...v, w: v.w + 16 / scale(), h: v.h + 12 / scale() }), x, y);
+    if (id === 'barres') {
+      const box = around(Object.values(bars()));
+      return inside(corners({ ...box, w: box.w + 16 / scale(), h: box.h + 12 / scale() }), x, y);
+    }
     if (id === 'cercle') return inside(circle(v.x, v.z, v.r + 8 / scale(), v.lift), x, y) && !inside(circle(v.x, v.z, Math.max(0, v.r - 8 / scale()), v.lift), x, y);
     if (id === 'emprise') return 'radius' in v ? inside(circle(0, 0, v.radius), x, y) : inside([[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => ground(corner(v)[0] + a * v.size, corner(v)[1] + b * v.depth)), x, y);
     if (id !== 'clic') return false;
     return inside(m!.click.shape === 'pieds' ? oval(v) : corners(v), x, y);
   };
-  return [...(isBar(chosen) ? [chosen] : []), ...BARS, 'cercle' as const, chosen, 'clic' as const, 'emprise' as const].find(hit) ?? null;
+  return ['barres' as const, 'cercle' as const, chosen, 'clic' as const, 'emprise' as const].find(hit) ?? null;
 }
 
 // ---- pointer ----
-type Drag = { x: number; y: number; before: Edits[string]; from: Values; grip: Grip | null; id: LayerId; base: Partial<Record<LayerId, Values>> };
+type Drag = { x: number; y: number; before: Edits[string]; from: Values; grip: Grip | null; id: LayerId };
 let drag: Drag | null = null;
 let pulled = false;
 /** The layer a click picks when it lets go without having pulled. */
@@ -339,8 +348,8 @@ layers.addEventListener('pointerdown', (e) => {
   }
   const [x, y] = [e.clientX, e.clientY];
   const reach = e.pointerType === 'mouse' ? 12 : 24;
-  // the middle of a bar moves it, however short it is on the screen
-  const middle = isBar(chosen) && Math.abs(x - onScreen(now(chosen).x, 0)[0]) < (now(chosen).w * scale()) / 4;
+  // the middle of the bars moves them, however short they are on the screen
+  const middle = chosen === 'barres' && shown(chosen) && Math.abs(x - onScreen(now(chosen).x, 0)[0]) < (now(chosen).w * scale()) / 4;
   const grip = (middle ? [] : handles()).map((h) => ({ h, d: Math.hypot(h.at[0] - x, h.at[1] - y) })).filter((o) => o.d < reach).sort((a, b) => a.d - b.d)[0]?.h ?? null;
   const id = grip ? chosen : e.button === 0 ? under(x, y) : null;
   if (id && !orbit) {
@@ -350,7 +359,7 @@ layers.addEventListener('pointerdown', (e) => {
     const ready = grip || (armed && chosen === id) || thin;
     if (!ready) (cam = { x, y, px: pan.x, py: pan.y, yaw: 0, pitch: 0 }), (tapped = id);
     else choose(id), (armed = true);
-    if (ready) drag = { x, y, before: copy(edits[type] ?? {}), from: now(id), grip, id, base: copy(Object.fromEntries(BARS.filter((b) => game[b]).map((b) => [b, now(b)]))) };
+    if (ready) drag = { x, y, before: copy(edits[type] ?? {}), from: now(id), grip, id };
     redraw();
   } else cam = { x, y, px: pan.x, py: pan.y, yaw: orbit?.yaw ?? 0, pitch: orbit?.pitch ?? 0 };
 });
@@ -367,10 +376,7 @@ layers.addEventListener('pointermove', (e) => {
     if (!pulled && Math.hypot(dx, dy) * scale() < 3) return;
     pulled = true;
     const to = tidy(drag.id, drag.grip ? drag.grip.to(drag.from, dx, dy) : shift(drag.id, drag.from, dx, dy), m);
-    // from where the pull began each time, the other bars too
-    const all: Partial<Record<LayerId, Values>> = { [drag.id]: to };
-    if (drag.id === 'vie') for (const [b, v] of Object.entries(drag.base) as [LayerId, Values][]) if (b !== 'vie') all[b] = { ...v, x: v.x + to.x - drag.from.x, y: v.y + to.y - drag.from.y, w: v.w + to.w - drag.from.w };
-    apply(all, false);
+    apply({ [drag.id]: to }, false);
     numbers();
     redraw();
   } else if (cam) {
@@ -445,10 +451,11 @@ addEventListener('keydown', (e) => {
     if (tiles) to = { ...v, size: v.size + dx, depth: v.depth + dy };
     else if ('radius' in v) to = { ...v, radius: v.radius + (dx + dy) * k };
     else if ('r' in v) to = { ...v, r: v.r + (dx + dy) * k };
+    else if (chosen === 'barres') to = { ...v, w: v.w + dx * k };
     else to = m.click.shape === 'pieds' && chosen === 'clic' ? { ...v, w: v.w + (dx + dy) * k } : { ...v, w: v.w + dx * k, h: v.h + dy * k };
   } else if (tiles) to = { ...v, x: v.x + dx, y: v.y - dy };
   else to = shift(chosen, v, dx * k, dy * k);
-  apply(withBars(chosen, tidy(chosen, to, m), v), false);
+  apply({ [chosen]: to }, false);
   numbers();
   redraw();
 });
@@ -473,9 +480,9 @@ const SOURCES: Record<string, (t: string) => string> = {
   pieces: () => "Dans le modèle, userData.noPick : le clic traverse la pièce. Passez sur un nom pour voir la pièce. Les noms sont ceux du fichier 3D ; les parties fondues ensemble ne se séparent pas.",
   unite: () => "src/data.ts, champ radius : la place que l'unité prend parmi les autres.",
   cercle: () => 'src/render/units.ts : RING_RADIUS, sinon ringRadius ; RING_OFFSET ; RING_LIFT, ou AIR_RING_RISE en vol.',
-  barre: () => "src/render/overlay.ts, draw : calculée depuis le sommet du modèle, la taille au sol ou le rayon. L'écart au jeu serait une donnée nouvelle.",
+  barres: () => "Un seul bloc : elles se déplacent et s'élargissent ensemble, Haut est celui de la barre de vie. L'écart s'ajoute à celui du jeu, entre une barre et sa voisine. Dans le jeu (src/render/overlay.ts, draw), elles sont calculées depuis le sommet du modèle, la taille au sol ou le rayon ; un réglage serait une donnée nouvelle.",
 };
-const sourceOf = (id: LayerId): string => SOURCES[id === 'clic' ? m!.click.shape : id === 'emprise' ? ('radius' in m!.foot ? 'unite' : 'batiment') : isBar(id) ? 'barre' : id](type);
+const sourceOf = (id: LayerId): string => SOURCES[id === 'clic' ? m!.click.shape : id === 'emprise' ? ('radius' in m!.foot ? 'unite' : 'batiment') : id](type);
 const fr = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
 
 function choose(id: LayerId): void {
@@ -520,22 +527,23 @@ function panel(): void {
       el.querySelector('.source')!.textContent = sourceOf(l.id);
       el.querySelector('.champs')!.append(...fieldsOf(l.id, m!).map((f) => {
         const lab = document.createElement('label');
-        lab.innerHTML = `<span>${f.label}${fresh.includes(f.key) ? ' <b class="neuf">nouveau</b>' : ''}</span><input type="number" id="champ-${f.key}" step="${f.step}"${f.min === undefined ? '' : ` min="${f.min}"`}><small>jeu : ${fr(game[l.id]![f.key])}</small>`;
+        lab.innerHTML = `<span>${f.label}${fresh.includes(f.key) ? ' <b class="neuf">nouveau</b>' : ''}</span><input type="number" id="champ-${f.key}" step="${f.step}"${f.min === undefined ? '' : ` min="${f.min}"`}${f.max === undefined ? '' : ` max="${f.max}"`}><small>jeu : ${fr(game[l.id]![f.key])}</small>`;
         const i = lab.querySelector('input')!;
         i.value = String(now(l.id)[f.key]);
         i.onchange = () => {
           const n = i.valueAsNumber;
-          if (Number.isFinite(n)) apply(withBars(l.id, tidy(l.id, { ...now(l.id), [f.key]: n }, m!)));
+          if (Number.isFinite(n)) apply({ [l.id]: { ...now(l.id), [f.key]: n } });
           numbers();
         };
         return lab;
       }));
     }
     const autoButton = el.querySelector<HTMLElement>('[data-a=auto]');
-    if (autoButton) autoButton.onclick = () => apply(l.id === 'vie' ? Object.fromEntries(BARS.filter((b) => game[b]).map((b) => [b, auto(b, m!)])) : { [l.id]: auto(l.id, m!) });
-    el.querySelector<HTMLElement>('[data-a=jeu]')!.onclick = () => apply(l.id === 'vie' ? Object.fromEntries(BARS.filter((b) => game[b]).map((b) => [b, game[b]!])) : { [l.id]: game[l.id]! });
+    if (autoButton) autoButton.onclick = () => apply({ [l.id]: auto(l.id, m!) });
+    el.querySelector<HTMLElement>('[data-a=jeu]')!.onclick = () => apply({ [l.id]: game[l.id]! });
     return el;
   }));
+  if (brought[type]) box.prepend(Object.assign(document.createElement('p'), { className: 'note', id: 'reunies', textContent: `Ces barres avaient été réglées une par une ; elles forment maintenant un seul bloc${brought[type].length ? ` (${brought[type].join(' ; ')})` : ''}.` }));
   if (m!.host) {
     const lab = Object.assign(document.createElement('label'), { className: 'porteur' });
     const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: hostShown, id: 'voir-porteur' });
@@ -587,7 +595,7 @@ function frameUp(): void {
   // the model, its ring, its click zone and its bars hold in what the panels leave free
   const { r, lift, x, z } = now('cercle');
   const ring = { x: (x - z) * Math.SQRT1_2, y: lift * Math.cos(PITCH) - (x + z) * Math.SQRT1_2 * Math.sin(PITCH), w: 2.4 * r, h: 2.4 * r * Math.sin(PITCH) };
-  const all = [m!.drawn.box, clicks.pick.box, ...(m!.host && hostShown ? [m!.host.box] : []), ring, now('clic'), ...BARS.filter((b) => game[b]).map(now), floor()].filter((b) => b.w);
+  const all = [m!.drawn.box, clicks.pick.box, ...(m!.host && hostShown ? [m!.host.box] : []), ring, now('clic'), ...Object.values(bars()), floor()].filter((b) => b.w);
   const [x0, x1] = [Math.min(...all.map((b) => b.x - b.w / 2)), Math.max(...all.map((b) => b.x + b.w / 2))];
   const [y0, y1] = [Math.min(...all.map((b) => b.y - b.h / 2)), Math.max(...all.map((b) => b.y + b.h / 2))];
   rig.viewHeight = Math.min(40, Math.max(((y1 - y0) * innerHeight) / (free.h * 0.88), ((x1 - x0) * innerHeight) / (free.w * 0.88)));
@@ -697,6 +705,19 @@ $('#avant').onclick = () => go(-1);
 $('#apres').onclick = () => go(1);
 
 // ---- a model shown ----
+/** The settings kept for the model shown, brought to what this page and this version of the game have. */
+function adopt(t: string): void {
+  if (BARS.some((b) => edits[t]?.[b])) {
+    const { layers, notes } = gather(edits[t], m!);
+    edits[t] = layers;
+    brought[t] = notes;
+  }
+  // Settings of another version of the model or the game: only what this one has, the rest as the game's.
+  for (const [id, v] of Object.entries(edits[t] ?? {}) as [LayerId, Values][]) if (game[id]) edits[t]![id] = tidy(id, Object.fromEntries(Object.entries(game[id]!).map(([k, n]) => [k, v[k] ?? n])), m!);
+  // A setting the game has caught up with is one no more.
+  for (const [id, v] of Object.entries(edits[t] ?? {}) as [LayerId, Values][]) if (!game[id] || same(v, game[id]!)) delete edits[t]![id];
+  if (edits[t] && !Object.keys(edits[t]).length) delete edits[t];
+}
 let asking = '';
 /** How long the last change of model took, from the click to its picture (ms). */
 let took = 0;
@@ -730,11 +751,7 @@ async function show(t: string): Promise<void> {
   const mine = m;
   novel[t] = Object.fromEntries((Object.keys(game) as LayerId[]).map((id) => [id, newFields(id, mine)]));
   if (!game[chosen]) chosen = 'clic';
-  // Settings of another version of the model or the game: only what this one has, the rest as the game's.
-  for (const [id, v] of Object.entries(edits[t] ?? {}) as [LayerId, Values][]) if (game[id]) edits[t]![id] = tidy(id, Object.fromEntries(Object.entries(game[id]!).map(([k, n]) => [k, v[k] ?? n])), m);
-  // A setting the game has caught up with is one no more.
-  for (const [id, v] of Object.entries(edits[t] ?? {}) as [LayerId, Values][]) if (!game[id] || same(v, game[id]!)) delete edits[t]![id];
-  if (edits[t] && !Object.keys(edits[t]).length) delete edits[t];
+  adopt(t);
   clicksFor = '';
   reclicked();
   if (edits[t]?.cercle) setRing(m, edits[t].cercle as unknown as Measures['ring']);
@@ -767,7 +784,7 @@ function exported(): Export {
     for (const [id, v] of Object.entries(e) as [LayerId, Values][]) reglages[id] = { ...(t === type ? { jeu: game[id] } : known[t]?.[id] ? { jeu: known[t]![id] } : {}), regle: v, ...(id === 'emprise' ? { aSoumettreAAdrien: true as const } : {}), ...(novel[t]?.[id]?.some((k) => !same({ k: v[k] ?? 0 }, { k: known[t]?.[id]?.[k] ?? 0 })) ? { donneeNouvelle: true as const } : {}) };
     modeles[t] = { nom: nameOf(t), camp: campOf(t), reglages };
   }
-  return { format: FORMAT, version: 1, jeu: { version: __VERSION__, commit: __COMMIT__ }, repere: FRAME, modeles };
+  return { format: FORMAT, version: 2, jeu: { version: __VERSION__, commit: __COMMIT__ }, repere: FRAME, modeles };
 }
 const dialog = $<HTMLDialogElement>('#fichier');
 function open(title: string, note: string, text: string, buttons: [string, () => void][]): void {
@@ -789,7 +806,7 @@ function open(title: string, note: string, text: string, buttons: [string, () =>
 const say = (s: string) => (dialog.querySelector('.erreur')!.textContent = s);
 /** The game's values of the models set in an earlier visit and not seen in this one, for the file. */
 async function readGame(): Promise<void> {
-  const missing = Object.keys(edits).filter((t) => !known[t]);
+  const missing = Object.keys(edits).filter((t) => !known[t] || BARS.some((b) => edits[t][b]));
   if (!missing.length) return;
   const back = type;
   for (const t of missing) await show(t);
@@ -807,6 +824,7 @@ $('#exporter').onclick = async () => {
 /** Settings read from a file take the place of the same models' own. */
 function take(text: string): void {
   const got = parse(text, (t) => TYPES.includes(t));
+  const split = Object.keys(got.edits).filter((t) => BARS.some((b) => got.edits[t][b])).length;
   for (const [t, e] of Object.entries(got.edits)) {
     edits[t] = e;
     store.save(t, e);
@@ -816,7 +834,7 @@ function take(text: string): void {
   void show(type);
   list();
   if (!Object.keys(got.edits).length && !got.dropped.length) say('Cet export ne contient aucun réglage.');
-  else if (got.dropped.length) say(`Inconnus ou incomplets, laissés de côté : ${got.dropped.join(', ')}`);
+  else if (got.dropped.length || split) say([got.dropped.length ? `Inconnus ou incomplets, laissés de côté : ${got.dropped.join(', ')}.` : '', split ? `Barres réglées une par une dans ${split} modèle${split > 1 ? 's' : ''} : réunies en un seul bloc, le détail est dit à l'ouverture du modèle.` : ''].join(' ').trim());
   else dialog.close();
 }
 $('#importer').onclick = () => {
@@ -844,6 +862,7 @@ void store.open({
     if (Object.keys(e).length) edits[t] = e;
     else delete edits[t];
     if (t === type && m && !drag) {
+      adopt(t);
       reclicked();
       setRing(m, (edits[t]?.cercle as unknown as Measures['ring']) ?? null);
       panel();
@@ -855,4 +874,4 @@ void store.open({
 }).then((view) => show(view && TYPES.includes(view) ? view : START.type));
 
 // For the checks (tools/reglage/check.mjs): the page's own state, nothing of the game.
-Object.assign(window, { reglage: { onScreen, grips: () => handles().map((h) => h.at), TYPES, show, units, world, pickedAt, get took() { return took; }, get m() { return m; }, get game() { return game; }, get edits() { return edits; }, exported, readGame, take, get clicks() { return clicks; }, choose: (id: LayerId) => ((armed = true), choose(id), redraw()), apply, auto: (id: LayerId) => auto(id, m!), rounded } });
+Object.assign(window, { reglage: { onScreen, grips: () => handles().map((h) => h.at), TYPES, show, units, world, pickedAt, get took() { return took; }, get m() { return m; }, get game() { return game; }, get edits() { return edits; }, exported, readGame, take, get clicks() { return clicks; }, choose: (id: LayerId) => ((armed = true), choose(id), redraw()), apply, auto: (id: LayerId) => auto(id, m!), rounded, get bars() { return bars(); } } });
