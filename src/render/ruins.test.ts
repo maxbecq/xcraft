@@ -4,7 +4,7 @@ import { borderSide, SANCTUARY_PIECES } from '../borderpieces';
 import { type BorderPiece, LEVEL_HEIGHT } from '../map';
 import { setBiome, terrainSteps, withBorder } from '../terrain';
 import { buildMap, MAPS } from '../maps';
-import { scattered } from '../editor/border';
+import { hidden, ruins, scattered } from '../editor/border';
 import { fromGameFile, gameText, type MapFile2, toGameFile } from '../editor/format2';
 import { checkMap } from '../mapcheck';
 import { BIOMES, Batch } from './biome';
@@ -38,17 +38,26 @@ function built(decor?: BorderPiece[]): { x: number; z: number; tris: number; tre
   return out;
 }
 /** A piece laid in place by itself (not a root nor a cut patch, whose points are the map's own). */
-const composed = (b: { x: number; z: number }) => [0, 2].includes(borderSide(b.x, b.z, 96)) && (b.x !== -16 || b.z !== -16);
+const north = (b: { x: number; z: number }) => borderSide(b.x, b.z, 96) === 0 && (b.x !== -16 || b.z !== -16);
 
-it('a border\'s listed pieces stand where the file says; the sides without any stay as they were, and the composed one is no heavier', () => {
+it('a border\'s listed pieces stand where the file says; they are no heavier than what was sown, and hide none of the playable ground', () => {
   const list = MAPS.sanctuaire.border!.decor!;
   const [old, now] = [built(), built(list)];
-  expect(now.filter((b) => !composed(b)).map((b) => b.of)).toEqual(old.filter((b) => !composed(b)).map((b) => b.of));
-  const weight = (l: typeof old) => l.filter(composed).reduce((t, b) => t + b.tris, 0);
+  const weight = (l: typeof old) => l.reduce((t, b) => t + b.tris, 0);
   expect(weight(now)).toBeLessThanOrEqual(weight(old));
   // (the pyramid is a model, loaded apart)
   const missing = list.filter(([type, x, z]) => type !== 'san_pyramide' && !now.some((b) => Math.hypot(b.x - x, b.z - z) < 1 && (b.tree || !/arbre|bosquet/.test(type))));
   expect(missing).toEqual([]);
+  const map = buildMap(MAPS.sanctuaire, 2, 'sanctuaire');
+  const drawn = ruins(map);
+  // (half a tile at most, as for what is sown)
+  expect(list.filter(([, x, y], i) => hidden(map, x, y, drawn.rise(i)) > 0.5)).toEqual([]);
+}, 30_000);
+
+it('a side without any listed piece is sown as it was, block for block', () => {
+  const [old, now] = [built(), built(MAPS.sanctuaire.border!.decor!.filter(([, x, y]) => borderSide(x, y, 96) === 0))];
+  const rest = (l: typeof old) => l.filter((b) => !north(b)).map((b) => b.of);
+  expect(rest(now)).toEqual(rest(old));
 }, 30_000);
 
 it('every piece of the sanctuary\'s catalogue is built', () => {
