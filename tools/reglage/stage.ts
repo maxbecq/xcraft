@@ -252,18 +252,6 @@ export const picker = Object.assign(Object.create(Input.prototype), {
   hooks: { camera: () => ref.camera, terrain: ground, roots: () => units.roots, shift: (id: number) => units.shift(id) },
   viewRect: () => ({ left: 0, top: 0, width: REF.w, height: REF.h }),
   sees: () => true,
-  // The walking Branche's bones are bare matrices (render/bakedbones.ts), on which the game's own eachPart throws in
-  // 0.9.309: measured here by its box at rest, as that function's comment means to. To take out once the game does.
-  eachPart(root: Object3D, ...on: unknown[]) {
-    const baked: Object3D[] = [];
-    root.traverse((o) => o.userData.baked && baked.push(o));
-    for (const o of baked) Object.assign(o, { isSkinnedMesh: false });
-    try {
-      (Input.prototype as unknown as { eachPart(...a: unknown[]): void }).eachPart.call(this, root, ...on);
-    } finally {
-      for (const o of baked) Object.assign(o, { isSkinnedMesh: true });
-    }
-  },
   ndc: (x: number, y: number) => new Vector2((x / REF.w) * 2 - 1, 1 - (y / REF.h) * 2),
 }) as {
   measureRect(root: Object3D): { x0: number; y0: number; x1: number; y1: number } | null;
