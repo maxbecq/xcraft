@@ -1,5 +1,5 @@
 """The Conseil des Échevins's building site, one state cut out of the finished one (its .glb unpacked by fini.mjs, its picture), bare
-walls: its walls and its corner turrets half up, its windows still blind, the timber of its nave. Its scaffolding and its engine are apart (conseil_echafaudage.py).
+walls: its walls half up, its gallery's columns without their arches, its windows still blind, the timber of its nave. Its scaffolding and its engine are apart (conseil_echafaudage.py).
 
   blender -b --factory-startup -P tools/blender/humains/conseil_chantier.py -- 1 <out> [samples] <conseil.glb> <conseil.png>
 """
@@ -15,27 +15,41 @@ _, out, samples, glb, png = sys.argv[sys.argv.index('--') + 1:]
 full = from_glb(glb, png)
 solid = tree(full)
 b = Site(70)
-R, N = 1.66, 8
-ring, stretch = b.square(-R, R, -R, R, N)
-# right (from the back), front (from the right), left (from the front), back (from the left)
-H = [1.16, 1.16, 1.02, 0.90, 0.78, 0.78, 0.92, 0.92, 0.92, 0.92, 0.78, 0.78, 0.78, 0.78, 0.96, 0.96, 0.96, 0.96, 1.08, 1.08, 1.16, 1.16, 1.16, 1.16, 1.16, 1.16, 1.24, 1.24, 1.24, 1.24, 1.16, 1.16]
+F = 2.02  # half its width; its gallery runs along the right, its porch across the front right corner
+OUT = [(1.36, -F), (1.36, 1.14), (0.86, 1.64), (0.86, F), (-F, F), (-F, -F)]  # its walls, from the right one's back round by the front
+LOW = [1.16, 1.10, 1.02, 0.94, 0.86, 0.96, 1.04, 1.04, 1.04, 0.84, 0.78, 0.78, 0.90, 0.90, 0.98, 0.98, 1.06, 1.10, 1.16, 1.16, 1.24, 1.24, 1.30, 1.30, 1.24, 1.24, 1.20, 1.20]
+COLUMN = 0.64  # the gallery's columns, no arch on them yet
+edges, H = [], []
+for (x, z), (u, v) in zip(OUT, OUT[1:] + OUT[:1]):
+    m = max(1, round(np.hypot(u - x, v - z) / 0.5))
+    edges += [(V(x + (u - x) * i / m, 0, z + (v - z) * i / m), V(x + (u - x) * (i + 1) / m, 0, z + (v - z) * (i + 1) / m)) for i in range(m)]
+H = [LOW[min(i * len(LOW) // len(edges), len(LOW) - 1)] for i in range(len(edges))]
+ring = lambda y: [p + V(0, y, 0) for p, _ in edges]
+
+
+def stretch(c):
+    """The stretch of wall nearest to a place."""
+    at = V(c[0], 0, c[2])
+    return int(np.argmin([np.linalg.norm(at - p - (q - p) * np.clip((at - p) @ (q - p) / ((q - p) @ (q - p)), 0, 1)) for p, q in edges]))
 
 
 def height(lo, hi, c, mat):
-    if max(abs(c[0]), abs(c[2])) < 1.45:
-        return None
+    if c[0] > 1.5 and c[2] < 0.80:
+        return COLUMN
     return H[stretch(c)]
 
 
-quench(full, True)
 P = np.array(full.verts)
-flag = lambda p: any(abs(abs(p[:, i]).mean() - at) < 0.008 and np.ptp(p[:, i]) < 0.004 and 1.43 < abs(p[:, 2 - i]).min() < 1.77 for i, at in ((0, 1.83), (2, 1.80), (2, 1.83))) and p[:, 1].min() > 0.64
-full.faces = [f for f in full.faces if not flag(P[f[0]])]  # its banners
+steps = [f for f in full.faces if P[f[0]][:, 1].max() < 0.35 and P[f[0]][:, [0, 2]].sum(1).min() > 2.4]
+quench(full, True)
+full.faces = [f for f in full.faces if f not in steps] + steps  # its steps are no floor to drop
 b.take(full, height)
 b.inside(ring, H, 0.10, 0.16, ground='dalle')
-b.backing(ring, H, 0.06, (11, 12))
-b.crown(solid, ring, H, 0.5)
-b.course(ring, H, 0.16, chance=0.4, most=1.34, tall=(0.075, 0.11))
+b.backing(ring, H, 0.06, [i for i, (p, q) in enumerate(edges) if p[0] > 0.8 and p[2] > 1.1 and q[2] > p[2] and q[0] < p[0]])  # but for its door
+b.crown(solid, ring, H, 0.3)
+b.course(ring, H, 0.16, chance=0.4, most=1.36, tall=(0.075, 0.11))
+for z in (0.72, 0.0, -0.74, -1.12, -1.88):  # the columns' tops
+    b.quad([V(1.92 + 0.10 * np.cos(t), COLUMN, z + 0.10 * np.sin(t)) for t in np.arange(8) * np.pi / 4], (0, 1, 0), 'pierre')
 # the nave's timber: posts round it, their plates, the floor under its glass dome to come
 E, TOP = 1.05, 1.62
 for x in (-E, 0.0, E):
@@ -56,16 +70,14 @@ for i in range(4):
     b.beam((0.30 + 0.14 * i, TOP + 0.182, -0.95 + 0.06 * (i % 2)), (0.30 + 0.14 * i, TOP + 0.182, 0.35 + 0.18 * (i % 3)), 0.125, 0.024)
 b.stones(0.55, 0.55, 0.10, 5, 0.17)
 b.unseen()
-# the team's colour: its corner turrets' panels, the band where its line of energy will run
+# the team's colour: the bands where its tube will run, along its front and up its gallery's corner
 def team(x, y, z, n):
-    far, near = np.maximum(np.abs(x), np.abs(z)), np.minimum(np.abs(x), np.abs(z))
-    door = (z > 1.4) & (np.abs(x) < 0.46)
-    return (far > R - 0.05) & (np.abs(n[:, 1]) < 0.6) & ~door & ((y > 0.55) & (near > 1.42) | (y > 0.35) & (y < 0.46))
+    return (np.abs(n[:, 1]) < 0.6) & ((z > F - 0.03) & (x < 0.9) & (y > 0.19) & (y < 0.30) | (x > 1.78) & (z < 0.9) & (y > 0.30) & (y < 0.42))
 
 
 def tone(P, N, mat):  # its floor and its inner faces alone, nearer the finished one's shade
-    k = np.isin(mat, ('pierre', 'dalle')) & (np.maximum(np.abs(P[:, 0]), np.abs(P[:, 2])) < R - 0.05)
-    cool = np.where(np.isin(mat, ('pierre', 'dalle'))[:, None], np.array([0.93, 0.96, 1.01]), 1.0)  # its new stone as grey as the finished one's
+    k = np.isin(mat, ('pierre', 'dalle')) & (np.maximum(np.maximum(P[:, 0] + 0.66, np.abs(P[:, 2])), -P[:, 0]) < F - 0.05)
+    cool = np.where(np.isin(mat, ('pierre', 'dalle'))[:, None], np.array([1.05, 1.0, 0.97]), 1.0)  # its new stone as warm as the finished one's
     return cool * np.where(k[:, None], 0.80, 1.0)
 
 
