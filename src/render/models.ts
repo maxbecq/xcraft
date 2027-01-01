@@ -12,7 +12,7 @@ import {
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, Plane, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, SrcAlphaFactor, SrcColorFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
-import { GLTFLoader } from './gltf';
+import { capped, GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -2436,7 +2436,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         eggShape = flat.applyMatrix4(o.matrixWorld);
         eggMap = (o.material as MeshStandardMaterial).map ?? undefined;
       });
-      const [map, normalMap] = await Promise.all(['', '-n'].map((s) => new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/z-oeuf${s}.webp`)));
+      const [map, normalMap] = await Promise.all(['', '-n'].map((s) => new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/z-oeuf${s}.webp`).then(capped)));
       map.colorSpace = SRGBColorSpace;
       map.anisotropy = normalMap.anisotropy = 4;
       eggPaint = { map, normalMap };

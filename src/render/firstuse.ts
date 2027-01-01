@@ -25,6 +25,28 @@ export function useOnce(p: Program): void {
   p.getAttributes();
 }
 
+/**
+ * A program's two sources let go once it is linked: three deletes them but leaves them fastened to the program, so the
+ * browser kept their text and its own compiled copy for as long as the program lives, which is the whole match
+ * (post.ts keepPrograms): 950 programs, 50 to 60 MB on a phone with four camps (backlog 646). three deletes them at the
+ * program's first use, its errors read by then.
+ */
+export function freeSources(gl: WebGLRenderingContext | WebGL2RenderingContext): void {
+  const owner = new WeakMap<WebGLShader, WebGLProgram>();
+  const attach = gl.attachShader.bind(gl);
+  const free = gl.deleteShader.bind(gl);
+  gl.attachShader = (program, shader) => void (owner.set(shader, program), attach(program, shader));
+  gl.deleteShader = (shader) => {
+    const program = shader && owner.get(shader);
+    if (program) {
+      owner.delete(shader);
+      gl.shaderSource(shader, ''); // three still holds the shader itself
+      gl.detachShader(program, shader);
+    }
+    free(shader);
+  };
+}
+
 /** Runs `steps` one after the other, the page let breathe (a task of its own) every SLICE_MS: the loading bar is drawn
  * meanwhile. `done(i)` after each break; stops when `stop` says so. */
 export async function sliced<T>(items: Iterable<T>, step: (x: T) => void, stop?: () => boolean, done?: (i: number) => void): Promise<void> {

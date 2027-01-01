@@ -30,6 +30,7 @@ import { dropModels, loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
+import { freeSources } from './render/firstuse';
 import { setSmallTexture } from './render/gltf';
 import { keepDa } from './da';
 import { type BuildingDef, DEFS, depthOf, type Faction, FACTIONS, LOOKS } from './data';
@@ -101,6 +102,7 @@ import { offerHd } from './game/hdoffer';
 let saved = false;
 
 const renderer = new WebGLRenderer({ antialias: true });
+freeSources(renderer.getContext());
 keepPicks(renderer);
 const perf = new PerfHud(renderer);
 renderer.localClippingEnabled = true; // Z buildings are fabricated layer by layer (render/units.ts)

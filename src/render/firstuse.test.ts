@@ -26,3 +26,17 @@ it('a warm-up without pictures draws with one-pixel stand-ins alike in all a pro
   expect(shared.map).toBe(map);
   vi.unstubAllGlobals();
 });
+
+it("a program's two sources are emptied and unfastened as three deletes them, before the delete", async () => {
+  const { freeSources } = await import('./firstuse');
+  const said: string[] = [];
+  const say = (what: string) => (...a: unknown[]) => void said.push([what, ...a].join(' '));
+  const gl = { attachShader: say('attach'), detachShader: say('detach'), shaderSource: say('source'), deleteShader: say('delete') } as unknown as WebGL2RenderingContext;
+  freeSources(gl);
+  const [program, shader, alone] = ['p', 's', 'a'].map((n) => ({ toString: () => n })) as [WebGLProgram, WebGLShader, WebGLShader];
+  gl.attachShader(program, shader);
+  gl.deleteShader(shader);
+  gl.deleteShader(alone); // one that did not compile, never attached
+  gl.deleteShader(null);
+  expect(said).toEqual(['attach p s', 'source s ', 'detach p s', 'delete s', 'delete a', 'delete ']);
+});

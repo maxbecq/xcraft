@@ -6,8 +6,10 @@ export const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(nav
 /*
  * When Chromium's graphics process crashes, canvases (and the ImageBitmaps made from them) come back empty for good:
  * black ground, black models on a phone (points 586 and 438). A texture drawn once on a canvas keeps its picture
- * compressed (PNG, a few per cent of its pixels) and gets it back only after a lost context. Nothing on WebKit: no such
- * report there, and an iPhone has no memory to spare.
+ * compressed (PNG, a few per cent of its pixels) and gets it back only after a lost context. On WebKit no such report,
+ * and an iPhone has no memory to spare: a canvas's pixels stay there on the graphics side, beside the texture's own, for
+ * as long as it is held (backlog 646: 27 MB with four camps). The texture is given the same picture as an image, whose
+ * decoded pixels may be dropped and decoded again after a lost context (gltf.ts asImage), and lets its canvas go.
  */
 const pictures = new Map<Texture, Blob>();
 /** What a canvas waits for before it is read: reading it holds the page for all the graphics chip has under way, up to
@@ -30,10 +32,11 @@ async function decoded(blob: Blob): Promise<HTMLImageElement> {
 /** Keeps the picture now on `t`'s canvas: once when it is made, again if the canvas is drawn anew. */
 export function keep(t: Texture): void {
   const c = t.image as HTMLCanvasElement | undefined;
-  if (!c?.toBlob || WEBKIT) return;
+  if (!c?.toBlob) return;
   // After the caller's own turn: what it still draws on the canvas is in.
   void reading.turn().then(() => c.toBlob((blob) => {
     if (!blob || t.image !== c) return; // given another picture meanwhile
+    if (WEBKIT) return void decoded(blob).then((im) => void (t.image === c && (t.image = im)), () => {}); // (not sent again: the same pixels)
     if (!pictures.has(t)) t.addEventListener('dispose', () => pictures.delete(t));
     pictures.set(t, blob);
   }, 'image/png'));

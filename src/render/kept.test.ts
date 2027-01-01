@@ -28,3 +28,20 @@ test('no other texture of the renderer stays on a canvas', () => {
     .flatMap(([f, text]) => (text.match(/new CanvasTexture\(/g) ?? []).map(() => f));
   expect(left.sort()).toEqual(['./zfx.ts']);
 });
+
+// A canvas keeps its pixels on the graphics side for as long as it is held (backlog 646).
+test('on WebKit a kept texture lets its canvas go for an image, not sent again', async () => {
+  class Img { src = ''; decode = () => Promise.resolve(); }
+  vi.stubGlobal('Image', Img);
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1' });
+  vi.resetModules();
+  const { KeptTexture: Kept } = await import('./kept');
+  const c = { toBlob: (done: (b: Blob) => void) => done(new Blob()) } as unknown as HTMLCanvasElement;
+  const t = new Kept(c);
+  const copy = t.clone();
+  const v = t.version;
+  await new Promise((r) => setTimeout(r));
+  expect(t.image).toBeInstanceOf(Img);
+  expect(copy.image).toBe(t.image);
+  expect(t.version).toBe(v);
+});
