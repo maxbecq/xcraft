@@ -186,7 +186,8 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
       // The movement is the system's, acceleration included (unadjustedMovement is not asked for): one to one with
       // the system cursor, times the speed setting, with no acceleration of our own on top. A lone spike (Chrome sends
       // some) is cut down to the moves around it.
-      const g = scale.value * speed() * despike(Math.hypot(dx, dy) * scale.value, recent);
+      const unit = FIREFOX && /Mac/.test(UA) ? macFirefoxUnit(window.devicePixelRatio, window.screen.height) : scale.value;
+      const g = unit * speed() * despike(Math.hypot(dx, dy) * unit, recent);
       x = Math.min(window.innerWidth - 1, Math.max(0, x + dx * g));
       y = Math.min(window.innerHeight - 1, Math.max(0, y + dy * g));
       // The cursor moves at once; what lies under it (a hit test, the page's hover, its cursor style: work that can
@@ -231,6 +232,16 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
       ask();
     },
   };
+}
+
+/**
+ * CSS pixels per unit of a locked movement in Firefox on a Mac: it passes on the system's own points there, whatever the
+ * page's zoom, but CSS pixels while unlocked (its nsCocoaWindow.mm and MouseEvent::GetMovementPoint), so MoveScale
+ * learns nothing of it. Its devicePixelRatio is the zoom times the screen's density, which no page can read.
+ * shortcut: the density is told by the screen's own rows (1600 and up: Retina), wrong on a 1× screen that tall; until Firefox gives the zoom.
+ */
+export function macFirefoxUnit(dpr: number, cssRows: number): number {
+  return (cssRows * dpr >= 1590 ? 2 : 1) / dpr;
 }
 
 /**

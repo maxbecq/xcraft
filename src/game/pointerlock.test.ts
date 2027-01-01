@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { despike, holdPointer, MoveScale } from './pointerlock';
+import { despike, holdPointer, macFirefoxUnit, MoveScale } from './pointerlock';
 
 describe('held cursor', () => {
   it('learns how movement counts compare with the system cursor', () => {
@@ -10,6 +10,12 @@ describe('held cursor', () => {
     s.add(500, 1); // a jump, ignored
     s.add(10, 0); // no movement given, ignored
     expect(s.value).toBeCloseTo(0.5, 5);
+  });
+
+  it('a locked point of Firefox on a Mac is so many CSS pixels at each zoom, on a Retina screen and a plain one', () => {
+    // [device rows, density, zoom, devicePixelRatio as Firefox 162 gives it]
+    for (const [rows, density, zoom, dpr] of [[1964, 2, 1, 2], [1964, 2, 1.5, 3], [1964, 2, 0.67, 4 / 3], [1964, 2, 0.5, 1], [1080, 1, 1, 1], [1440, 1, 2, 2], [1440, 1, 0.67, 2 / 3]])
+      expect(macFirefoxUnit(dpr, Math.round(rows / dpr)) * zoom, `${density}x at ${zoom}`).toBeCloseTo(1, 1);
   });
 
   it('keeps steady moves whole and cuts a lone spike down', () => {
