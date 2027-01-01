@@ -256,7 +256,7 @@ if GAME:
     def paint_mat(name):
         m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear()
         i, e, o = t.nodes.new('ShaderNodeTexImage'), t.nodes.new('ShaderNodeEmission'), t.nodes.new('ShaderNodeOutputMaterial')
-        i.image = out; t.links.new(i.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], o.inputs[0]); return m
+        i.image = out; i.extension = 'EXTEND'; t.links.new(i.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], o.inputs[0]); return m
     total = 0
     for name, group in (('pierre', [o for o in square + fallen if not o.name.startswith('terre')]), ('terre', [o for o in fallen if o.name.startswith('terre')])):
         bm = bmesh.new()

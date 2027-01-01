@@ -11,8 +11,8 @@ const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync
 /** Each ruin's reach from its middle (tiles: west, east, north, south) and its height, as sanctuary.ts may count on. */
 const REACH: Record<Ruin, [number, number, number, number, number]> = {
   basilique: [2.9, 2.9, 3.4, 3.6, 3],
-  racines: [4.9, 6.1, 3.7, 4.7, 5.6],
-  porte: [3.1, 4.5, 4, 4.5, 4.7],
+  racines: [4.6, 5.8, 3.4, 4.1, 4.5],
+  porte: [3.1, 4.5, 3.2, 4.2, 4.5],
 };
 
 describe("the Sanctuaire's ruins (690)", () => {
@@ -25,6 +25,9 @@ describe("the Sanctuaire's ruins (690)", () => {
     const box = [0, 0, 0, 0, 0];
     for (const node of root.listNodes()) for (const p of node.getMesh()?.listPrimitives() ?? []) {
       triangles += p.getIndices()!.getCount() / 3;
+      // past its paint the earth must be clamped: repeated, it shows the other side's grass in the middle of the paving
+      const uv = p.getAttribute('TEXCOORD_0')!, [lo, hi] = [uv.getMinNormalized([0, 0]), uv.getMaxNormalized([0, 0])];
+      if (Math.min(...lo) < 0 || Math.max(...hi) > 1) expect(p.getMaterial()!.getBaseColorTextureInfo()!.getWrapS()).toBe(33071);
       if (p.getMaterial()!.getName() !== 'pierre') continue;
       const at = p.getAttribute('POSITION')!, m = node.getWorldMatrix();
       for (let i = 0; i < at.getCount(); i++) {
