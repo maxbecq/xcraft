@@ -148,6 +148,13 @@ export function sync(ms: number): void {
   if (subject) timed(ms, () => units.sync(world, 1, ringShown ? new Set([subject!.id]) : new Set(), 0, all, all));
 }
 
+/** The model in its place: a flyer up at its cruising height too, where it rises part of the way a frame. */
+function settle(): void {
+  sync(1500);
+  sync(1500);
+  if (soars(subject!)) for (let i = 0; i < 16; i++) sync(100);
+}
+
 // ---- models, loaded once each ----
 const loading = new Map<string, Promise<void>>();
 const filesOf = (type: string): string[] => {
@@ -228,8 +235,7 @@ export function put(type: string): void {
   if (first) (e.queue = [first]), (e.trainLeft = 0);
   subject = e;
   at.set(e.x / FP, heightAt(map, e.x / FP, e.y / FP), e.y / FP);
-  sync(1500);
-  sync(1500);
+  settle();
   // Jörmungand comes up out of the ground first
   if (type === 'jormungandr') for (let i = 0; i < 60; i++) sync(100);
 }
@@ -567,8 +573,7 @@ export function setRing(r: Measures['ring'] | null): void {
   if (r) ADJUSTED[type] = { cercle: r };
   else delete ADJUSTED[type];
   units.reset();
-  sync(1500);
-  sync(1500);
+  settle();
 }
 /** What the game makes of the model shown with settings applied, measured as without any, and whether it picks it at some spots (check.mjs). */
 export function tried(set: Adjusted, spots: [number, number][]): Measures & { picks: boolean[] } {

@@ -108,7 +108,9 @@ try {
       const off = [];
       for (const k of ['x', 'z', 'r', 'lift']) if (Math.abs(got.ring[k] - ring[k]) > 0.001) off.push(`cercle.${k} ${got.ring[k]} au lieu de ${ring[k]}`);
       for (const [id, w] of Object.entries(reglage.bars)) for (const k of ['x', 'y', 'w', 'h']) if (!(Math.abs(got.bars[id]?.rect[k] - w[k]) < 0.002)) off.push(`${id}.${k} ${got.bars[id]?.rect[k]} au lieu de ${w[k]}`);
-      if (got.picks.join() !== 'true,true,true,true,false,false,false,false') off.push(`clic ${got.picks}`);
+      // out of the zone, only what the ray meets by itself (Thor's hammer)
+      const apart = reglage.tried({ clic: { ...c, x: -12, w: 0.5, h: 0.5 } }, spots.slice(4)).picks;
+      if (got.picks.join() !== [true, true, true, true, ...apart].join() || apart.filter(Boolean).length > 1) off.push(`clic ${got.picks} / ${apart}`);
       // pieces: the game with them set against the page's own preview of it
       let pieces = '';
       if (!unit && m.parts.length > 1) {
