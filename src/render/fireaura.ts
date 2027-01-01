@@ -62,10 +62,24 @@ export class FireAuras {
     const name = tint ? `fx-flammes-${tint}.webp` : 'fx-flammes.jpg';
     let t = this.sheets.get(name);
     if (!t) {
-      this.sheets.set(name, (t = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`)));
+      this.sheets.set(name, (t = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`, tint ? undefined : (map) => this.send(map))));
       t.colorSpace = SRGBColorSpace; // at once: a flame lit before it has loaded copies it
     }
     return t;
+  }
+
+  /** The orange flames sent to the graphics chip as soon as they are loaded, and kept there: each tongue draws a clone, and
+   * with the last one gone they were sent again, 10 ms, at the next fire (730). A sprite that shows nothing, drawn once. */
+  private send(map: Texture): void {
+    const s = new Sprite(new SpriteMaterial({ map, opacity: 0, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
+    s.frustumCulled = false;
+    s.userData.noPick = true;
+    s.onAfterRender = (renderer) => {
+      if (!(renderer.properties.get(map) as { __webglTexture?: unknown }).__webglTexture) return; // not sent by that draw
+      s.removeFromParent();
+      s.material.dispose();
+    };
+    this.fx.add(s);
   }
 
   /**
@@ -97,8 +111,10 @@ export class FireAuras {
       const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ map: this.discs.get(kind), blending, depthWrite: false, transparent: true, toneMapped: false }));
       disc.renderOrder = 2;
       this.ground.add(disc);
+      const { source } = sheet, { version } = source;
       const tongues = TONGUES.slice(0, density < 1 ? 1 : TONGUES.length).map(() => {
         const map = sheet.clone();
+        source.version = version; // a clone marks the picture they share as changed: each tongue sent it again, 10 ms (730)
         map.repeat.set(1 / SHEET, 1 / SHEET);
         // No depth test, as the particles: the effects' layer has no depth of the world's to test against.
         const s = new Sprite(new SpriteMaterial({ map, blending, depthWrite: false, depthTest: hidden, transparent: true, toneMapped: false }));
