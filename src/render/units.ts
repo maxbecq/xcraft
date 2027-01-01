@@ -161,7 +161,7 @@ const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, dro
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 2.5, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
+export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 2.95, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 2.5, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
 /** A ring off its building's centre: the modules' platforms, set in towards their building (portail_hex.py, hex.py, psycho_hex.py). */
 export const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
 
@@ -1509,6 +1509,8 @@ export function drift(v: View, w: number, dt: number, most = DRIFT_MAX, zeta = 1
   v.model.position.z = oz;
 }
 
+/** Where the bar of a building under a tall spire stands, in tiles: over its roofs, as the Conseil's, not two tiles over its dome in the void (763). */
+const ROOF_TOP: Record<string, number | undefined> = { grandconseil: 4.5, conseilitinerant: 4.5 };
 const PART = new Box3();
 /** Vertices read at most per part for a model's precise top (solidBounds). */
 const PRECISE_VERTS = 600;
@@ -1532,6 +1534,7 @@ function wreckCorner(v: View, e: Entity) {
     box.setFromCenterAndSize(c, s.set(s.x * round, s.y, s.z * round));
   }
   const ground = v.root.position.y;
+  if (ROOF_TOP[v.type]) box.max.y = ground + ROOF_TOP[v.type]!; // its fires on its roofs, not as high as its spire
   const h = Math.max(0.4, box.max.y - ground);
   // which corner breaks, and how: fixed per building
   const rnd = (i: number) => ((Math.sin(e.id * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1;
@@ -2425,6 +2428,7 @@ export class EntityRenderer {
       return bounds.isEmpty() ? undefined : bounds.max.y;
     }
     if (v.zshell) return v.root.position.y + v.zshell.shell.top;
+    if (ROOF_TOP[v.type]) return v.root.position.y + ROOF_TOP[v.type]!;
     let h = v.model.userData.top as number | undefined;
     // A unit's pose changes (a god materialising, rising from the ground, was caught at four times its height and its
     // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
@@ -4980,10 +4984,14 @@ export class EntityRenderer {
       return c;
     };
     const cx0 = (box.min.x + box.max.x) / 2, cz0 = (box.min.z + box.max.z) / 2;
-    const footAt = ground + h * 0.12;
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
     const faction = (DEFS[v.type] as { faction?: string }).faction;
     const tune = RUIN_TUNE[v.type] ?? {};
+    // a tall tower at its corner, broken apart from the body, whose own height (`roof`) the bands are cut by
+    const beside = tune.beside;
+    const inTower = (x: number, z: number) => !!beside && Math.max(Math.abs(x - v.root.position.x - beside.x), Math.abs(z - v.root.position.z - beside.z)) < beside.half;
+    const roof = beside ? beside.roof : h;
+    const footAt = ground + roof * 0.12;
     const own: Mesh[] = [];
     v.model.updateMatrixWorld(true);
     // the Pod's docking arm and ports hang on its root, not its model: broken with it
@@ -5008,7 +5016,10 @@ export class EntityRenderer {
       for (const m of own) {
         const pos = m.geometry.getAttribute('position');
         const step = Math.max(1, Math.floor(pos.count / 3000));
-        for (let i = 0; i < pos.count; i += step) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+        for (let i = 0; i < pos.count; i += step) {
+          const p = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (!inTower(p.x, p.z)) pts.push(p);
+        }
         yield;
       }
       // highest first, each with the bounds of all those down to it: the points above a height are a run from the
@@ -5021,7 +5032,7 @@ export class EntityRenderer {
         X0[i] = Math.min(i ? X0[i - 1] : Infinity, p.x), X1[i] = Math.max(i ? X1[i - 1] : -Infinity, p.x);
         Z0[i] = Math.min(i ? Z0[i - 1] : Infinity, p.z), Z1[i] = Math.max(i ? Z1[i - 1] : -Infinity, p.z);
       }
-      for (let y = footAt + h * 0.1; y < ground + h * 0.9 && topAt === Infinity; y += h * 0.04) {
+      for (let y = footAt + roof * 0.1; y < ground + roof * 0.9 && topAt === Infinity; y += roof * 0.04) {
         let lo = 0, hi = n; // how many are above y
         while (lo < hi) {
           const m = (lo + hi) >> 1;
@@ -5057,7 +5068,7 @@ export class EntityRenderer {
     // a tower, taller than wide (not an Isdaris one, broken its own way, nor one of those already settled), never split
     // along its height either (the user 18/12: « une tour ne se divise jamais verticalement »): cut once across about
     // its middle, its top tipping over whole and smashed on the ground, its foot coming down where it stands
-    const tower = (h > wide * 1.3 || !!tune.tree) && !scaffolded && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
+    const tower = (h > wide * 1.3 || !!tune.tree) && !beside && !scaffolded && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
     if (tower) split(footAt, top, 1, 6, FELL);
     else if (tune.slump) {
       split(footAt, ground + h * 0.3, 1, 10, BODY);
@@ -5068,7 +5079,8 @@ export class EntityRenderer {
       split(ground + h * 0.78, top, 1, 8, LINTEL);
     } else if (faction === 'humains' && narrow) {
       split(footAt, topAt, tune.spray ? 3 : 2, tune.spray ? 10 : 6, BODY);
-      split(topAt, top, 1, 1, DOME);
+      split(topAt, beside ? Infinity : top, 1, 1, DOME);
+      if (beside) split(top, top, 1, 2, FELL); // its tower's two halves, taken by their place (cellOf)
     } else if (faction === 'isdaris' && (narrow || tune.narrow)) {
       // its socle broken up with the blast into rubble of its own size, no footing left (the user 18/12: « faire
       // exploser également le socle », « les gravats être à l'échelle du socle »); over it, its towers, never split along
@@ -5109,6 +5121,7 @@ export class EntityRenderer {
     const cutY = scaffolded ? bands[(bands.length >> 1) - 1].to : bands.some((B) => B.role === FELL) ? breakAt : Infinity;
     const cellOf = (x: number, y: number, z: number) => {
       if (y < kept) return 0;
+      if (bands[bands.length - 1].role === FELL && inTower(x, z)) return first[bands.length - 1] + (y < breakAt ? 0 : 1);
       const b = bands.findIndex((B) => y < B.to);
       if (bands[b].role === FELL) {
         if (tower) return first[b] + (y < breakAt ? 0 : 1);
@@ -5218,9 +5231,9 @@ export class EntityRenderer {
       // the dome comes down on the side seen from the game's camera, never hidden behind the building
       // the great obelisk falls across the camera's view, to be seen leaning over in profile, never coming end on at it
       if (role === DOME) out.set(Math.sin(CAMERA_YAW), 0, Math.cos(CAMERA_YAW)).applyAxisAngle(UP, (Math.random() - 0.5) * 2);
-      if (middle) out.set(Math.sin(CAMERA_YAW), 0, Math.cos(CAMERA_YAW)).applyAxisAngle(UP, (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + (Math.random() - 0.5) * 0.5);
+      if (middle && !beside) out.set(Math.sin(CAMERA_YAW), 0, Math.cos(CAMERA_YAW)).applyAxisAngle(UP, (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + (Math.random() - 0.5) * 0.5);
       // the small ones at the corners outwards, each turned aside its own way, never two the same
-      else if (role === FELL && !foot) out.applyAxisAngle(UP, aside[c - fb - 2] + (Math.random() - 0.5) * 0.2);
+      else if (role === FELL && !foot && !middle) out.applyAxisAngle(UP, aside[c - fb - 2] + (Math.random() - 0.5) * 0.2);
       out.normalize();
       // it comes down lying as low as it can: of a few tilts outwards, round its side, the one that leaves it least high (a
       // spire's section on its side, a flat slab nearly flat, a column lying down); never stood on its edge (the user
@@ -9874,15 +9887,17 @@ const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
  * Then after the user's notes of 20/12:
  * - fling: small bits thrown far all round in the blast, lying where they land (« il manque des projections loin comme
  *   sur SC2, de petits bouts, pour donner l'effet feu d'artifice »).
+ * - beside: a tall tower at its corner (its middle from the building's, half its width, the height of the roofs without it), broken in two
+ *   about its middle, its top falling outwards, apart from the body and the dome (the Grand Conseil, 763).
  * - basalt: its heap is of broken basalt columns, no beams, and burns as its own fire does (the Artefacterie, 539).
  * And for a badly damaged one (wreckStart):
  * - round: how much of its box's width its body fills at mid-height; its broken corner taken there, or a round
  *   building's fire burned in the air beside it (the Artefacterie's rock on its wide ring, 539).
  */
-const RUIN_TUNE: Record<string, { basalt?: true; round?: number; spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
+const RUIN_TUNE: Record<string, { basalt?: true; round?: number; spray?: true; dome?: true; beside?: { x: number; z: number; half: number; roof: number }; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
   artefacterie: { round: 0.6, basalt: true, fine: true },
   tour: { debris: true, still: true },
-  grandconseil: { spray: true, dome: true },
+  grandconseil: { spray: true, dome: true, still: true, beside: { x: -1.47, z: 1.47, half: 0.7, roof: 4.45 } },
   caserne: { spray: true },
   casernevolante: { spray: true },
   fortin: { inPlace: true },

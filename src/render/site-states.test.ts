@@ -375,20 +375,20 @@ it("a type's site pictures are let go once none has stood for a while, never the
   expect(new Set(freed)).toEqual(new Set(siteFiles('caserne')));
 });
 
-it("the Conseil's evolution has the great dome's gold ribs, without its glass, at the Conseil's own size; the Silo's has its open tower over the Grenier's ridge", () => {
+it("the Conseil's evolution has the great dome's gold ribs, without its glass, and the tower's foot, at the Conseil's own size; the Silo's has its open tower over the Grenier's ridge", () => {
   const names = gltf('grandconseil').nodes.map((n: { name: string }) => n.name).filter((n: string) => OWN_PARTS.grandconseil.test(n));
-  expect(names.sort()).toEqual(['dorure', 'fx_nervures']);
+  expect(names.sort()).toEqual(['nervures', 'tour_bas']);
   const part = (name: string) => Object.assign(new Mesh(new BoxGeometry(), new MeshStandardMaterial()), { name });
   const { b, r, draw } = site('conseil', true);
   Object.assign(b, { buildLeft: 0 });
   for (let i = 0; i < 80; i++) draw(1);
   templates.set('conseil', new Group().add(part('conseil')));
   templates.set(scaffoldModel('grandconseil'), scaffolding());
-  templates.set('grandconseil', new Group().add(...['base', 'dorure', 'fx_nervures', 'fx_verre'].map(part)));
+  templates.set('grandconseil', new Group().add(...['base', 'nervures', 'tour_bas', 'tour_haut'].map(part)));
   b.queue = ['grandconseil'];
   b.trainLeft = 2;
   const { parts } = draw(1).v!.morph!;
-  expect(parts!.children.map((o) => o.name)).toEqual(['dorure', 'fx_nervures']);
+  expect(parts!.children.map((o) => o.name)).toEqual(['nervures', 'tour_bas']);
   expect(parts!.scale.x).toBe(1);
   expect(r.views.get(b.id)!.morph!.parts!.visible).toBe(true);
   expect(COMING.get(r.views.get(b.id)!.model)?.getObjectByName('base')).toBeDefined(); // its programs asked for ahead

@@ -2,7 +2,7 @@ import { Box3, Plane, Raycaster, Vector2, Vector3, type Bone, type Camera, type 
 import { type GameMap, airLift, heightAt, LEVEL_HEIGHT, MAX_LEVEL } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
-import { type BuildingDef, depthOf, leavesTile, RESERVE_CLICK, type UnitDef } from '../data';
+import { type BuildingDef, depthOf, GRAND_CONSEIL_CLICK, leavesTile, RESERVE_CLICK, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
@@ -1009,6 +1009,7 @@ export class Input {
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
       if (e.type === 'reservepsy' && hit.point.y - o.position.y > RESERVE_CLICK) continue; // its vat: see-through for clicks (692)
+      if (e.type === 'grandconseil' && hit.point.y - o.position.y > GRAND_CONSEIL_CLICK) continue; // its spire, as well (763)
       const proxy = !!hit.object.userData.proxy;
       const figure = hit.object.userData.figure as Object3D[] | undefined;
       hits.push({

@@ -683,6 +683,8 @@ export const halfOf = (d: { size: number; depth?: number }): number => (d.size +
  * by the vat standing over it (« réduire la zone cliquable au socle »); its base's top is at 0.64, its vat starts there.
  */
 export const RESERVE_CLICK = 0.65;
+/** How high (tiles) the Grand Conseil takes clicks: its belfry's top and spire, over that, are see-through for them (763: a click on the ground behind them). */
+export const GRAND_CONSEIL_CLICK = 5.2;
 /** How far it is drawn along x and y, in tiles, down the screen (« décaler le graphique vers le bas pour mieux le
  * centrer sur l'emprise réelle »): its slab ran from 1.46 up to 1.00 down. */
 export const RESERVE_SHIFT = 0.15;
@@ -1411,7 +1413,7 @@ export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', po
 // belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
 export const LOOK_SCALE: Record<string, number> = {
   // drawn by its might, 1.77 high, under the Allosaure's 1.99 (the user, 06/12)
-  ankylosaure: 1.08, creaturium: 1.3, grandconseil: 1.1, furieux: 1.2,
+  ankylosaure: 1.08, creaturium: 1.3, furieux: 1.2,
   // the three middle Dieux troops in the order of their might, under the gods, over the base units (the user, 06/12):
   // drawn 2.7, 2.3 and 1.85 high; their sim radius cut with them (Titan 0.9 to 0.83, Immortel 0.8 to 0.64), the Minotaure's
   // to 0.45 only, as the Belluaire of its height (0.35 would have been under a Nain's); its sole size (0.85 of 01/12 never applied)

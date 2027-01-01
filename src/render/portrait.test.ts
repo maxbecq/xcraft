@@ -14,7 +14,7 @@ it("turns the graphics chip's pixels the right way up, their colours as before t
 it('the Conseil Itinérant is pictured with its flying part, the Grand Conseil without (746)', () => {
   const added = Object.assign(new Group(), { name: 'itinerant', visible: false });
   templates.set('grandconseil', new Group().add(added));
-  const shown = (type: string) => preview(type, 0).object.getObjectByName('itinerant')!.visible;
-  expect([shown('conseilitinerant'), shown('grandconseil')]).toEqual([true, false]);
+  const shown = (type: string) => preview(type, 0).object.getObjectByName('itinerant')?.visible;
+  expect([shown('conseilitinerant'), shown('grandconseil')]).toEqual([true, undefined]);
   templates.delete('grandconseil');
 });
