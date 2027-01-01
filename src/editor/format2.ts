@@ -3,7 +3,7 @@ import { readTriggers, type Triggers } from '../sim/triggers';
 import { BORDER_PIECES, DOODADS, readPieces } from '../borderpieces';
 import { type Border, borderOf, type Dir, type GameMap, RAMP_LENGTH, STEP, STONE_KINDS, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
 import { CORNERS, type MapFile, type Shape, type StoneSpot, buildMap, hqSlot, mirrored, placeOf, turnsOf } from '../maps';
-import { checkTerrain, parseMap as parseMapText, PLANETS } from '../mapcheck';
+import { checkTerrain, MAP_MAX_CHARS, parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
  * Map file format 2: a tile grid, made for the editor (the game's format 3, src/maps.ts, is made to be written by hand).
@@ -308,7 +308,8 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     // What the editor wrote and the game took: its counts (when not all its symmetry allows), its triggers.
     ...(def.players.join() !== gameCounts({ symmetry, players: seats }).join() ? { counts: [...def.players] } : {}),
     ...(def.triggers ? { triggers: structuredClone(def.triggers) } : {}),
-    ...(map.border ? { border: structuredClone(map.border) } : {}), // (bare on another planet than the map's own)
+    // (bare on another planet than the map's own; without a list, what the editor starts from: border.ts `scattered`)
+    ...(map.border ? { border: structuredClone(def.border!.decor ? map.border : { ...map.border, decor: undefined }) } : {}),
   };
   // Those of the parts opened, laid out on the map's own planet only (maps.ts buildMap).
   const four = def.symmetry === 'auto' && turns.length > 2;
@@ -681,7 +682,9 @@ const PIECES_HERE = '<pieces>';
 export function gameText(map: MapFile): string {
   // The border's scenery on one line: a number a line, its hundreds of pieces would take the file past the game's bound.
   const pieces = map.border?.decor;
-  const text = JSON.stringify(map, (_, v) => (pieces && v === pieces ? PIECES_HERE : v), 1).replace(JSON.stringify(PIECES_HERE), () => JSON.stringify(pieces));
+  const write = (indent: number) => JSON.stringify(map, (_, v) => (pieces && v === pieces ? PIECES_HERE : v), indent).replace(JSON.stringify(PIECES_HERE), () => JSON.stringify(pieces));
+  const open = write(1);
+  const text = open.length > MAP_MAX_CHARS ? write(0) : open; // (the largest maps: without indentation)
   const checked = parseMapText(text);
   if (typeof checked === 'string') throw new Error(checked);
   return text;

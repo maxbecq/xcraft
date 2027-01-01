@@ -18,12 +18,11 @@ vi.mock('./canvas', () => {
 vi.mock('./textures', async (real) => ({ ...(await real<object>()), picture: () => new Texture() }));
 vi.mock('./gltf', () => ({ GLTFLoader: class { setMeshoptDecoder() { return this; } loadAsync() { return new Promise(() => {}); } } }));
 
-/** What the sanctuary's border is built of, `decor` listed in its file: each block's place in the map's own tiles. */
-function built(decor?: BorderPiece[]): { x: number; z: number; tris: number; tree: boolean; of: string }[] {
-  const def = structuredClone(MAPS.sanctuaire);
-  if (decor) def.border!.decor = decor;
-  else delete def.border!.decor;
-  const map = buildMap(def, 2, 'sanctuaire');
+const SANCTUARIES = ['sanctuaire', 'sanctuaire-grand', 'sanctuaire-six'];
+/** What a sanctuary's border is built of, `decor` listed in its file (none: what the editor starts it from): each block's place in the map's own tiles. */
+function built(decor?: BorderPiece[], id = 'sanctuaire'): { x: number; z: number; tris: number; tree: boolean; of: string }[] {
+  const map = buildMap(MAPS[id], 2, 'sanctuaire');
+  map.border = { ...map.border!, decor };
   setBiome(BIOMES.sanctuaire);
   terrainSteps(map).next(); // its first step only: the map whose rims are drawn
   const out: ReturnType<typeof built> = [];
@@ -37,27 +36,30 @@ function built(decor?: BorderPiece[]): { x: number; z: number; tris: number; tre
   into.mockRestore();
   return out;
 }
-/** A piece laid in place by itself (not a root nor a cut patch, whose points are the map's own). */
-const north = (b: { x: number; z: number }) => borderSide(b.x, b.z, 96) === 0 && (b.x !== -16 || b.z !== -16);
 
-it('a border\'s listed pieces stand where the file says; they are no heavier than what was sown, and hide none of the playable ground', () => {
-  const list = MAPS.sanctuaire.border!.decor!;
-  const [old, now] = [built(), built(list)];
+it.each(SANCTUARIES)('%s: its border\'s listed pieces stand where the file says; they are no heavier than what was sown, and hide none of the playable ground', (id) => {
+  const list = MAPS[id].border!.decor!;
+  const [old, now] = [built(undefined, id), built(list, id)];
   const weight = (l: typeof old) => l.reduce((t, b) => t + b.tris, 0);
   expect(weight(now)).toBeLessThanOrEqual(weight(old));
   // (the pyramid is a model, loaded apart)
   const missing = list.filter(([type, x, z]) => type !== 'san_pyramide' && !now.some((b) => Math.hypot(b.x - x, b.z - z) < 1 && (b.tree || !/arbre|bosquet/.test(type))));
   expect(missing).toEqual([]);
-  const map = buildMap(MAPS.sanctuaire, 2, 'sanctuaire');
+  const map = buildMap(MAPS[id], 2, 'sanctuaire');
   const drawn = ruins(map);
   // (half a tile at most, as for what is sown)
   expect(list.filter(([, x, y], i) => hidden(map, x, y, drawn.rise(i)) > 0.5)).toEqual([]);
 }, 30_000);
 
-it('a side without any listed piece is sown as it was, block for block', () => {
-  const [old, now] = [built(), built(MAPS.sanctuaire.border!.decor!.filter(([, x, y]) => borderSide(x, y, 96) === 0))];
-  const rest = (l: typeof old) => l.filter((b) => !north(b)).map((b) => b.of);
-  expect(rest(now)).toEqual(rest(old));
+it('the game sows nothing on a border: no piece on a side without any listed, a bare border without a list', () => {
+  const ground = built([]); // what follows the ground: grass, roots
+  expect(ground.length).toBeLessThan(built().length / 2);
+  const one = built([['san_bloc', 50, -7, 0, 1]]).map((b) => b.of);
+  const bare = new Set(ground.map((b) => b.of));
+  expect(one.filter((of) => !bare.has(of)).length).toBe(1);
+  const def = structuredClone(MAPS.sanctuaire);
+  delete def.border!.decor;
+  expect(buildMap(def, 2, 'sanctuaire').border!.decor).toEqual([]);
 }, 30_000);
 
 it('every piece of the sanctuary\'s catalogue is built', () => {

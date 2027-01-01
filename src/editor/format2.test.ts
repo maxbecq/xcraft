@@ -591,7 +591,10 @@ describe('le texte exporté pour le jeu', () => {
     const poly = MAPS.asteroides.terrain.find((t) => t.shape === 'polygon' && !('arch' in t && t.arch))!;
     while (JSON.stringify({ ...big, terrain: [...big.terrain, poly] }).length <= MAP_MAX_CHARS - 2000) big.terrain.push(poly);
     expect(typeof parseMapText(JSON.stringify(big))).toBe('object'); // compact, it passes
-    expect(() => gameText(big)).toThrow(); // as saved, it would not
+    expect(JSON.stringify(big, null, 1).length).toBeGreaterThan(MAP_MAX_CHARS); // indented, it would not: saved compact
+    expect(typeof parseMapText(gameText(big))).toBe('object');
+    for (let n = 0; n < 40; n++) big.terrain.push(poly);
+    expect(() => gameText(big)).toThrow('trop gros');
     const text = gameText(MAPS['le-col-remastered']);
     expect(typeof parseMapText(text)).toBe('object');
   });

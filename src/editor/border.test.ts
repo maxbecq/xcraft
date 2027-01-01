@@ -7,7 +7,7 @@ import { checkMap, MAP_MAX_CHARS } from '../mapcheck';
 import { buildMap, type MapFile, MAPS } from '../maps';
 import { BIOMES } from '../render/biome';
 import { borderScenery } from '../render/decor';
-import { hidden, nearestPiece, scattered, turnPiece } from './border';
+import { hidden, nearestPiece, scattered, turnPiece, withPieces } from './border';
 import { fromGameFile, gameText, type MapFile2, parseMap, toGameFile, toGameMap } from './format2';
 
 /** The game's own maps whose border's scenery the editor edits. */
@@ -16,13 +16,15 @@ const bare = (d: MapFile): MapFile => ({ ...d, border: { width: d.border!.width,
 const open = (d: MapFile) => parseMap(JSON.parse(JSON.stringify(fromGameFile(d)))) as MapFile2;
 
 describe('éditeur : le décor de la bordure', () => {
-  it.each(maps.map((d) => d.id))('%s : ce que le jeu y sème, rouvert, exporté, importé : la même liste, dans la taille permise', (id) => {
+  it.each(maps.map((d) => d.id))('%s : ce que l\'éditeur y sème, rouvert, exporté, importé : la même liste, dans la taille permise', (id) => {
     const def = bare(MAPS[id]);
     const f = open(def);
     const list = scattered(f);
     setBiome(BIOMES[def.biome]);
-    const game = borderScenery(buildMap(def, 2, def.biome), BIOMES[def.biome]).pieces().filter(([t]) => BORDER_PIECES[def.biome].includes(t));
-    expect(list).toEqual(game); // the editor's view is the game's
+    const map = buildMap(def, 2, def.biome);
+    const game = borderScenery({ ...map, border: def.border }, BIOMES[def.biome]).pieces().filter(([t]) => BORDER_PIECES[def.biome].includes(t));
+    expect(list).toEqual(game); // on the game's own ground
+    expect(toGameFile(withPieces(f)).map.border!.decor).toEqual(list); // (an export lists it: the game sows nothing)
     f.border!.decor = structuredClone(list);
     const again = parseMap(JSON.parse(JSON.stringify(f)));
     expect(again.border!.decor).toEqual(list);
@@ -33,8 +35,8 @@ describe('éditeur : le décor de la bordure', () => {
     expect(open(back as MapFile).border!.decor).toEqual(list);
   });
 
-  it('les ruines posées du Sanctuaire : enregistrées, rouvertes, exportées, importées, la même liste', () => {
-    const def = MAPS.sanctuaire;
+  it.each(['sanctuaire', 'sanctuaire-grand', 'sanctuaire-six'])('%s, ses ruines posées : enregistrées, rouvertes, exportées, importées, la même liste', (id) => {
+    const def = MAPS[id];
     const list = def.border!.decor!;
     expect(list.length).toBeGreaterThan(20);
     const again = parseMap(JSON.parse(JSON.stringify(open(def))));

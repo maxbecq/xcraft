@@ -28,6 +28,9 @@ export function scattered(f: MapFile2): BorderPiece[] {
   return kept.pieces;
 }
 
+/** `f` as it goes to the game, which scatters nothing: its border's list written out when it has none yet. */
+export const withPieces = (f: MapFile2): MapFile2 => (f.border && !f.border.decor && BORDER_PIECES[f.biome]?.length ? { ...f, border: { ...f.border, decor: scattered(f) } } : f);
+
 /** Pieces made to be seen from the fixed camera, with the turn they stand at: palms, fern trees and pitcher plants face it, the bare trees spread across it. */
 export const facing = (type: string): number | undefined => (/^(crystal_palm|fern_tree)|_urne|^san_(pyramide|temple|palais|nef|porte|ronde|bassin|arbre|bosquet)/.test(type) ? 0 : /_arbre/.test(type) ? Math.PI / 4 : undefined);
 

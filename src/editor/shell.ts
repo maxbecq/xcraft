@@ -13,6 +13,7 @@ import { encodeSeats, type Seat } from '../game/seats';
 import { addMap, isImported, MAX_IMPORTED } from '../maps';
 import { unplayable, unplayableAt } from '../mapplay';
 import { fromGameFile, gameText, MAX_PLAYERS, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
+import { withPieces } from './border';
 import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from './state';
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
 import { dialog, keysHelp, mapProperties, playability, teamsWindow, techTree } from './windows';
@@ -73,7 +74,7 @@ function saveAs(): void {
 /** The game file (format 3, its picture drawn) the game imports, checked as the game will check it; null (and why) if it would be refused. */
 function gameFile(): { def: ReturnType<typeof toGameFile>['map']; text: string; notes: string[] } | null {
   try {
-    const { map: bare, notes } = toGameFile(ed.f);
+    const { map: bare, notes } = toGameFile(withPieces(ed.f));
     const map = { ...bare, thumb: drawMapThumb(bare) };
     // The text the game will read (its size bound included), read as the game reads it: the one saved too.
     return { def: map, text: gameText(map), notes };

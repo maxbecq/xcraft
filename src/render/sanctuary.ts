@@ -11,7 +11,6 @@ import { sanctuaryPatches, sceneryFog } from './scenery-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { borderSide } from '../borderpieces';
 import { PITCH, YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
@@ -77,10 +76,7 @@ export class Sanctuary {
     };
     let rand = rng(2468);
     /** A border's pieces as its file lists them (map.ts Border `decor`). */
-    const listed = (band && fogOf.border?.decor) || [];
-    const side = (x: number, z: number) => borderSide(x - band, z - band, W - 2 * band);
-    /** The border's sides that hold listed pieces: nothing is sown there. */
-    const composed = new Set(listed.map(([, x, z]) => side(x + band, z + band)));
+    const listed = (band && fogOf.border?.decor) || undefined;
     /** While pieces are sown by the draw; the water, banks, roots and grass follow the ground and are no pieces. */
     let sowing = false;
     /** While a building is sown: what stands on it is its own. */
@@ -91,7 +87,7 @@ export class Sanctuary {
     };
     /** The listed piece being built: its middle and its turn. */
     let posing: { x: number; z: number; yaw: number } | null = null;
-    /** What was sown on a composed side, its draws made all the same: the other sides stay as they are. */
+    /** What a border with a list would have been sown with, its draws made all the same: its grass and roots stay as they are. */
     const dropped = new Set<unknown>();
     /** Runs `build` on a draw of its own, seeded by the place: what is listed there leaves all the rest as it is. */
     const apart = (x: number, z: number, build: () => void) => {
@@ -114,7 +110,7 @@ export class Sanctuary {
     let left = false;
     const kept = (batch: Batch) => ({
       add: (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => {
-        if (left || (sowing && composed.has(side(x, z)))) return;
+        if (left || (sowing && listed)) return;
         if (!posing) return batch.add(geo, mat, x, y, z, ry, rx, rz);
         geo.computeBoundingBox();
         const i = this.rises.length - 1;
@@ -481,10 +477,10 @@ export class Sanctuary {
     const porticos = this.sown.filter(([type]) => type === 'san_portique');
     this.sown.splice(0, this.sown.length, ...this.sown.filter(([type, x, z]) => type !== 'san_pilier' || !porticos.some(([, a, c]) => Math.abs(Math.hypot(a - x, c - z) - 1.5) < 0.4)));
 
-    // --- a border's listed pieces, in the place of what was sown on their side
-    if (listed.length) {
-      for (const made of [tanks, rounds, pyramids]) for (const one of made) if (composed.has(side(one[0], made === tanks ? one[1] : one[made === rounds ? 1 : 2]))) dropped.add(one);
-      fires.splice(0, fires.length, ...fires.filter(([x, z]) => !composed.has(side(x, z))));
+    // --- a border's listed pieces, in the place of what is sown
+    if (listed) {
+      for (const made of [tanks, rounds, pyramids]) for (const one of made) dropped.add(one);
+      fires.splice(0, fires.length);
       houses.splice(0, houses.length);
       const sown = new Set<unknown>([...tanks, ...rounds]);
       sowing = false;
@@ -1709,7 +1705,7 @@ export class Sanctuary {
           one.position.set(x - ((box.min.x + box.max.x) / 2) * s, y - box.min.y * s - 0.05, z - ((box.min.z + box.max.z) / 2) * s);
           one.userData.noPick = true;
           this.root.add(one);
-          const i = listed.findIndex(([type, a, c]) => type === 'san_pyramide' && a + band === x && c + band === z);
+          const i = (listed ?? []).findIndex(([type, a, c]) => type === 'san_pyramide' && a + band === x && c + band === z);
           if (i >= 0) this.rises[i] = size.y * s;
         }
       }).catch(() => {}); // no model, no pyramid: the rest of the scenery stands

@@ -15,8 +15,9 @@ const names = (file: string): string[] => {
   const json = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + new DataView(b.buffer, b.byteOffset).getUint32(12, true))));
   return json.scenes[0].nodes.map((i: number) => json.nodes[i].name);
 };
-/** The maps whose border's scenery is theirs to list (not the sanctuaries: render/sanctuary.ts builds theirs). */
-const listed = Object.values(MAPS).filter((d) => d.border && d.biome !== 'sanctuaire');
+/** The maps with a border, and those whose scenery render/decor.ts draws (the sanctuaries': render/sanctuary.ts). */
+const bordered = Object.values(MAPS).filter((d) => d.border);
+const listed = bordered.filter((d) => d.biome !== 'sanctuaire');
 const placed = (d: object) => (d as { placed: { type: string; tx: number; ty: number; matrix: { elements: number[] } }[] }).placed;
 
 describe('the scenery of a map\'s border', () => {
@@ -32,13 +33,13 @@ describe('the scenery of a map\'s border', () => {
     }
   });
 
-  it.each(listed.map((d) => d.id))('%s: scattered by the game, then listed: the same pieces in the same places and order', (id) => {
-    const def = structuredClone(MAPS[id]);
-    delete def.border!.decor;
+  it.each(listed.map((d) => d.id))('%s: scattered as the editor starts it, then listed: the same pieces in the same places and order', (id) => {
+    const def = MAPS[id];
     const b = BIOMES[def.biome];
     setBiome(b);
     const seen = (t: string) => !leftOut(t, { skip: b.decorSkip ?? [], greyStones: !!b.greyStones, city: false });
     const map = buildMap(def, 2, def.biome);
+    map.border = { ...map.border!, decor: undefined };
     const old = borderScenery(map, b);
     const list = old.pieces().filter(([t]) => BORDER_PIECES[def.biome].includes(t));
     expect(list.length).toBeGreaterThan(100);
@@ -51,7 +52,7 @@ describe('the scenery of a map\'s border', () => {
   });
 
   it('every map with a border lists its scenery, each piece on the border and one its planet draws (tools/maps/bordures.mjs)', () => {
-    for (const d of listed) {
+    for (const d of bordered) {
       expect(d.border!.decor?.length, d.id).toBeGreaterThan(0);
       expect(checkMap(d), d.id).toMatchObject({ border: { decor: d.border!.decor } });
     }
@@ -64,6 +65,8 @@ describe('the scenery of a map\'s border', () => {
     expect(placed(borderScenery(buildMap(def, 2, def.biome), BIOMES[def.biome])).map((p) => [p.type, p.tx, p.ty])).toEqual([['gres_tas', 13, 21]]);
     expect(placed(borderScenery(buildMap(def, 2, def.biome), BIOMES[def.biome], []))).toEqual([]);
     expect(buildMap(def, 2, 'lune').border!.decor).toEqual([]);
+    delete def.border!.decor;
+    expect(buildMap(def, 2, def.biome).border!.decor).toEqual([]);
   });
 
   it('a wrong list is refused at the import, saying why', () => {
