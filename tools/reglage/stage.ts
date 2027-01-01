@@ -29,8 +29,8 @@ import { type Entity, soars, World } from '../../src/sim/world';
 for (const t of Object.keys(ADJUSTED)) delete ADJUSTED[t];
 
 /** The screen every measure is taken on, whatever this page's own size: the game's usual zoom (17 tiles high) on a 1080p
- * screen. The game keeps some sizes in pixels (a small unit's bar, the margin of its click zone): they are worth that there. */
-export const REF = { w: 1920, h: 1080, view: 17 };
+ * screen, half as tall again: the bars of a tall flyer (the Béhémoth) stand over nine tiles up. The game keeps some sizes in pixels (a small unit's bar, the margin of its click zone): they are worth that there. */
+export const REF = { w: 1920, h: 1080 * 1.5, view: 17 * 1.5 };
 /** Pixels a tile spans across that screen. */
 export const PPT = REF.h / REF.view;
 

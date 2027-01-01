@@ -40,6 +40,7 @@ try {
   const types = await p.evaluate(() => reglage.TYPES);
   const times = [];
   const rows = {};
+  const bare = [];
   for (const t of types) {
     on = t;
     const r = await p.evaluate(async (t) => {
@@ -49,6 +50,7 @@ try {
     }, t);
     if (JSON.stringify(r.game).includes('null')) fail(t, 'valeur absente', JSON.stringify(r.game));
     if (!r.box.w) fail(t, 'modèle vide');
+    if (!r.game.barres) bare.push(t);
     if (Math.abs(r.pick.x) + r.pick.w / 2 > 8.9 || r.pick.y + r.pick.h / 2 > 13.9 || r.pick.y - r.pick.h / 2 < -3.9) fail(t, 'modèle hors du masque', JSON.stringify(r.pick));
     times.push([r.took, t]);
     rows[t] = r;
@@ -58,6 +60,7 @@ try {
     }
   }
   on = 'mesures';
+  console.log('Sans barre :', bare.join(', ') || 'aucun');
   times.sort((a, b) => b[0] - a[0]);
   console.log(`${types.length} modèles ouverts. Changement de modèle : médiane ${times[times.length >> 1][0].toFixed(0)} ms, le plus long ${times.slice(0, 4).map(([n, t]) => `${n.toFixed(0)} ms (${t})`).join(', ')}`);
   if (times[0][0] >= 1000) fail('un changement de modèle dépasse 1 s');
@@ -90,7 +93,7 @@ try {
     await p.evaluate(() => reglage.apply(reglage.game));
   }
   // Settings put into the game as appliquer.mjs does: the game then draws and picks exactly what was set.
-  for (const t of ['reservepsy', 'trone', 'obelisque', 'modporte', 'caserne', 'supreme', 'druide', 'creature', 'chimere', 'legionnaire', 'drakegeant', 'thor', 'gaia']) {
+  for (const t of ['reservepsy', 'trone', 'obelisque', 'modporte', 'caserne', 'supreme', 'druide', 'creature', 'chimere', 'behemoth', 'legionnaire', 'drakegeant', 'thor', 'gaia']) {
     on = `${t} réglé`;
     const r = await p.evaluate(async (t) => {
       await reglage.show(t);
@@ -106,7 +109,8 @@ try {
       const spots = [[a - e, 0], [-a + e, 0], [0, b - e], [0, -b + e], [a + e, 0], [-a - e, 0], [0, b + e], [0, -b - e]].map(([x, y]) => [c.x + x, c.y + y]);
       const got = reglage.tried({ cercle, barres, clic: c }, spots);
       const off = [];
-      for (const k of ['x', 'z', 'r', 'lift']) if (Math.abs(got.ring[k] - ring[k]) > 0.001) off.push(`cercle.${k} ${got.ring[k]} au lieu de ${ring[k]}`);
+      // (a flyer sways 0.07 up and down)
+      for (const k of ['x', 'z', 'r', 'lift']) if (Math.abs(got.ring[k] - ring[k]) > (k === 'lift' && m.air ? 0.08 : 0.001)) off.push(`cercle.${k} ${got.ring[k]} au lieu de ${ring[k]}`);
       for (const [id, w] of Object.entries(reglage.bars)) for (const k of ['x', 'y', 'w', 'h']) if (!(Math.abs(got.bars[id]?.rect[k] - w[k]) < 0.002)) off.push(`${id}.${k} ${got.bars[id]?.rect[k]} au lieu de ${w[k]}`);
       // out of the zone, only what the ray meets by itself (Thor's hammer)
       const apart = reglage.tried({ clic: { ...c, x: -12, w: 0.5, h: 0.5 } }, spots.slice(4)).picks;
