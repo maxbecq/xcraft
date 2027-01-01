@@ -229,6 +229,8 @@ export class Sanctuary {
     const later: (() => void)[] = [];
     /** The pyramids to place once their model is loaded: centre x, ground height, centre z, half its footprint. */
     const pyramids: [number, number, number, number][] = [];
+    /** Those at the scale of the game's men, two tiers high (the user, 01/01). */
+    const low = new Set<unknown>();
     /** Round basins' water: centre, height, radius. */
     const rounds: [number, number, number, number][] = [];
     const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
@@ -332,6 +334,10 @@ export class Sanctuary {
     };
     const PIECES: Record<string, (x: number, z: number, s: number) => void> = {
       san_pyramide: (x, z, s) => pyramid(x, z, 4 * s, fires),
+      san_pyramide_basse: (x, z, s) => {
+        pyramid(x, z, 4 * s, fires);
+        low.add(pyramids[pyramids.length - 1]);
+      },
       san_basilique: model('basilique'),
       san_temple_racines: model('racines'),
       san_temple_porte: model('porte'),
@@ -1699,25 +1705,31 @@ export class Sanctuary {
 
     if (models.length) void placeRuins(this.root, models, fog, fogOf);
     if (pyramids.length) {
-      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-pyramide.glb`).then((gltf) => {
-        const model = gltf.scene;
-        const box = new Box3().setFromObject(model);
-        const size = box.getSize(new Vector3());
-        model.traverse((o) => {
-          if (!(o instanceof Mesh)) return;
-          Object.assign(o, { castShadow: true, receiveShadow: true });
-          o.userData.noPick = true;
-          veiled(o.material as Material);
-        });
-        for (const [x, y, z, r] of pyramids.filter((one) => !dropped.has(one))) {
-          const s = Math.min((r * 2 * 0.95) / Math.max(size.x, size.z), (CEILING + 0.05 - y) / size.y);
-          const one = model.clone();
-          one.scale.setScalar(s);
-          one.position.set(x - ((box.min.x + box.max.x) / 2) * s, y - box.min.y * s - 0.05, z - ((box.min.z + box.max.z) / 2) * s);
-          one.userData.noPick = true;
-          this.root.add(one);
-          const i = (listed ?? []).findIndex(([type, a, c]) => type === 'san_pyramide' && a + band === x && c + band === z);
-          if (i >= 0) this.rises[i] = size.y * s;
+      const load = (name: string) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((g) => g.scene);
+      void Promise.all([load('sanctuaire-pyramide'), low.size ? load('sanctuaire-pyramide-basse') : null]).then(([great, small]) => {
+        let paint: Material | undefined; // (the small one's too: its file is its shape alone)
+        for (const model of [great, small]) {
+          if (!model) continue;
+          const box = new Box3().setFromObject(model);
+          const size = box.getSize(new Vector3());
+          model.traverse((o) => {
+            if (!(o instanceof Mesh)) return;
+            Object.assign(o, { castShadow: true, receiveShadow: true });
+            o.userData.noPick = true;
+            o.material = paint ??= o.material as Material;
+            veiled(paint);
+          });
+          for (const made of pyramids.filter((one) => !dropped.has(one) && low.has(one) === (model === small))) {
+            const [x, y, z, r] = made;
+            const s = Math.min((r * 2 * 0.95) / Math.max(size.x, size.z), (CEILING + 0.05 - y) / size.y);
+            const one = model.clone();
+            one.scale.setScalar(s);
+            one.position.set(x - ((box.min.x + box.max.x) / 2) * s, y - box.min.y * s - 0.05, z - ((box.min.z + box.max.z) / 2) * s);
+            one.userData.noPick = true;
+            this.root.add(one);
+            const i = (listed ?? []).findIndex(([type, a, c]) => type.startsWith('san_pyramide') && a + band === x && c + band === z);
+            if (i >= 0) this.rises[i] = size.y * s;
+          }
         }
       }).catch(() => {}); // no model, no pyramid: the rest of the scenery stands
     }
