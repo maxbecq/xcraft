@@ -49,7 +49,8 @@ let done: Step[] = [];
 let undone: Step[] = [];
 const copy = <T,>(v: T): T => structuredClone(v);
 const now = (id: LayerId): Values => edits[type]?.[id] ?? (id === 'clic' && clicks && m!.click.shape === 'boite' ? rounded({ x: clicks.click.x, y: clicks.click.y, w: clicks.click.w, h: clicks.click.h }) : game[id]!);
-const bars = () => barRects(now('barres'), m!);
+/** None on what has no life (a unit that only passes). */
+const bars = () => (game.barres ? barRects(now('barres'), m!) : {});
 const boxed = () => m!.click.shape !== 'modele' || !!now('clic').boite;
 /** Works the click zone out again when a piece or the cut has changed. */
 function reclicked(): void {
