@@ -24,7 +24,7 @@ export interface Adjusted {
   /** The life bar's middle, every bar's width; the rest in pixels, added between a bar and its neighbour. */
   barres?: { x: number; y: number; w: number; bouclier?: number; energie?: number; materialisation?: number; production?: number };
 }
-export const ADJUSTED: Record<string, Adjusted> = structuredClone(kept);
+export const ADJUSTED: Record<string, Adjusted> = JSON.parse(JSON.stringify(kept)); // no structuredClone: an iPhone before iOS 15.4 has none, and the game would not start
 
 /** The pixels a tile spans at the usual zoom on a 1080p screen, where the settings are made. */
 export const TILE_PX = 1080 / 17;
