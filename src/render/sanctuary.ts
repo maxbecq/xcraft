@@ -36,6 +36,20 @@ const CEILING = 7.7;
 /** How far behind it, along each of the map's axes, a piece a unit tall hides the ground from the camera. */
 const HIDDEN = Math.cos(YAW) / Math.tan(PITCH);
 
+/** A canal's width, its banks included (tiles). */
+const CANAL = 1.15;
+
+/**
+ * Falls and raised basins the user had taken off a map (01/01), by the tile the draw sets them on: no pieces of the map's file.
+ * shortcut: by the map's id, so a copy made in the editor has them back; a field of the file if more maps want it.
+ */
+const WITHOUT: Record<string, { falls: [number, number][]; basins: [number, number][] }> = {
+  'sanctuaire-six': {
+    falls: [[8, 154], [10, 153], [33, 157], [73, 157], [75, 156], [92, 155], [93, 155], [95, 155]],
+    basins: [[19, 151], [12, 147], [5, 142]],
+  },
+};
+
 export class Sanctuary {
   readonly root = new Object3D();
   readonly sceneryVision: (vision: Uint8Array) => Uint8Array;
@@ -103,6 +117,8 @@ export class Sanctuary {
     const level = (x: number, y: number) => tileAt(map, x, y)?.level ?? -1;
     const ramp = (x: number, y: number) => tileAt(map, x, y)?.ramp ?? null;
     const h = (x: number, z: number) => heightAt(map, x, z);
+    /** What the user had taken off this map (01/01), of what the draw sets on it. */
+    const without = band ? undefined : WITHOUT[map.id ?? ''];
 
     // Off the ways: no body walks there (gateways.ts). Pieces stand on the rims as drawn, not on the tiles' square edges.
     const walked = band ? borderWays(map, band) : walkedTiles(map);
@@ -229,8 +245,15 @@ export class Sanctuary {
     const later: (() => void)[] = [];
     /** The pyramids to place once their model is loaded: centre x, ground height, centre z, half its footprint. */
     const pyramids: [number, number, number, number][] = [];
-    /** Those at the scale of the game's men, two tiers high (the user, 01/01). */
+    /** Those at the scale of the game's men (the user, 01/01). */
     const low = new Set<unknown>();
+    /** Canals' water: centre, length, turn. */
+    const canals: [number, number, number, number][] = [];
+    /** Their two ends each: where, and along which way the rim they open runs (0: west to east). */
+    const mouths = (listed ?? []).filter(([type]) => type === 'san_canal').flatMap(([, x, z, yaw, s]) => [-1.5, 1.5].map((t) => ({
+      at: [x + band + Math.sin(yaw) * t * s, z + band + Math.cos(yaw) * t * s],
+      way: Math.abs(Math.cos(yaw)) > 0.7 ? 0 : 1,
+    })));
     /** Round basins' water: centre, height, radius. */
     const rounds: [number, number, number, number][] = [];
     const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
@@ -347,6 +370,12 @@ export class Sanctuary {
       san_porte: (x, z, s) => gate(x, z, 3.5 * s, fires),
       san_ronde: (x, z, s) => rounded(x, z, 4 * s, fires),
       san_bassin: (x, z, s) => tank(x, z, 5 * s, 4 * s),
+      // a canal between two basins, running north and south: as long as from one's rim to the other's, its water theirs
+      san_canal: (x, z, s) => {
+        const long = 3 * s;
+        canals.push([x, z, long, posing?.yaw ?? 0]);
+        for (const side of [-1, 1]) b.add(bigBlocks(0.32, 0.42, long - 0.32), stones[1], x + (side * (CANAL - 0.32)) / 2, h(x, z) + 0.21, z);
+      },
       san_portique: (x, z, s) => {
         for (const t of [-1.5, 1.5]) pillar(x + t * s, z, h(x, z), 2.3 * s, true);
         b.add(bigBlocks(3.5 * s, 0.34, 0.62), stones[1], x, h(x, z) + 2.3 * s + 0.62, z);
@@ -783,17 +812,20 @@ export class Sanctuary {
     function tank(px: number, pz: number, wide: number, deep: number): void {
       clear.push([px - wide / 2, pz - deep / 2, px + wide / 2, pz + deep / 2]);
       const pads = Math.round(wide * deep * 0.5);
+      const before = left;
+      left ||= !!without?.basins.some(([x, z]) => x === Math.floor(px) && z === Math.floor(pz));
       // whole on the ground, its corner posts too: a smaller one where the rim is drawn round
       for (let k = 1; k > 0.35; k -= 0.05) {
         const [w, d] = [wide * k, deep * k];
         const at = footing.near(px, pz, 0.6, (x, z, y) => footing.holds(x, z, w / 2 + 0.24, y, d / 2 + 0.24));
         if (!at) continue;
-        tanks.push([...at, w, d, pads]);
+        tanks.push([...at, left ? 0 : w, d, pads]);
         note('san_bassin', ...at, Math.sqrt((w * d) / 20));
-        return trough(...at, w, d);
+        trough(...at, w, d);
+        left = before;
+        return;
       }
       tanks.push([px, pz, 0, 0, pads]);
-      const before = left;
       left = true;
       trough(px, pz, wide, deep);
       left = before;
@@ -801,7 +833,19 @@ export class Sanctuary {
     function trough(x: number, z: number, w: number, d: number): void {
       houses.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
       const y = h(x, z);
-      for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(bigBlocks(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
+      for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) {
+        const stone = stones[Math.floor(rand() * 3)];
+        // open where a canal comes in
+        const way = ww > dd ? 0 : 1;
+        const mid = [x + ox, z + oz];
+        const gate = posing && mouths.find((m) => m.way === way && Math.abs(m.at[1 - way] - mid[1 - way]) < 0.6 && Math.abs(m.at[way] - mid[way]) < Math.max(ww, dd) / 2 - 0.9);
+        if (!gate) b.add(bigBlocks(ww, 0.42, dd), stone, mid[0], y + 0.21, mid[1]);
+        else for (const side of [-1, 1]) {
+          const [from, to] = [gate.at[way] + side * (CANAL / 2 - 0.16), mid[way] + (side * Math.max(ww, dd)) / 2];
+          const [long, c] = [Math.abs(to - from), (from + to) / 2];
+          b.add(way ? bigBlocks(ww, 0.42, long) : bigBlocks(long, 0.42, dd), stone, way ? mid[0] : c, y + 0.21, way ? c : mid[1]);
+        }
+      }
       for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(bigBlocks(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
       if (posing) return; // (a listed basin is that alone)
       if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
@@ -1104,6 +1148,8 @@ export class Sanctuary {
       posed.has(one) ? apart(x, z, float) : float();
       left = false;
     }
+    // (up to the two basins' own, level with it)
+    for (const [x, z, long, yaw] of canals) water.add(worldUv(new PlaneGeometry(CANAL - 0.3, long + 0.3), CANAL - 0.3, long + 0.3, x - CANAL / 2 - band, z - long / 2 - band), smallWater, x, h(x, z) + 0.3, z, yaw, -Math.PI / 2);
 
     const waterGroup = water.into(new Group());
     this.root.add(waterGroup);
@@ -1563,6 +1609,8 @@ export class Sanctuary {
     const drops = alive(new MeshBasicMaterial({ color: DA ? 0x4cb48c : 0xc8e4df, transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime, 'drop');
     /** The gaps falls pour through: their land tile and way (x, y, ex, ey), kept out of the parapets. */
     const spouts = new Set<string>();
+    /** Those without their fall any more: a parapet whole, no draw made for it. */
+    const walled = new Set<string>();
     for (let ty = 1; ty < H - 1; ty++) {
       for (let tx = 1; tx < W - 1; tx++) {
         // Its wall: this tile high ground, the chasm south or east of it (facing the camera).
@@ -1570,6 +1618,11 @@ export class Sanctuary {
         for (const [ex, ey] of [[1, 0], [0, 1]]) {
           // mostly from the high walls, where the fall is long enough to read
           if (!chasm(tx + ex, ty + ey) || fallRand() > (level(tx, ty) >= 2 ? 0.14 : 0.03)) continue;
+          if (without?.falls.some(([x, y]) => x === tx && y === ty)) {
+            for (let k = 0; k < 16; k++) dropRand(), dropRand(), rand(); // (the others' drops stay where they are)
+            walled.add(`${tx},${ty},${ex},${ey}`);
+            continue;
+          }
           spouts.add(`${tx},${ty},${ex},${ey}`);
           const lip = level(tx, ty) * LEVEL_HEIGHT + 0.1; // on the coping, in its gap
           const len = lip - waterY;
@@ -1636,11 +1689,12 @@ export class Sanctuary {
             }
             if (spouts.has(`${tx},${ty},${ex},${ey}`) || ramp(tx, ty)) continue;
             // the parapet on the coping's outer half: whole, broken low, or gone (a block of it in the water)
-            const r = wallRand();
+            const shut = walled.has(`${tx},${ty},${ex},${ey}`);
+            const r = shut ? 0 : wallRand();
             const [px, pz] = [cx + ex * 0.1, cz + ey * 0.1];
             if (r < 0.62) {
               banks.add(bigBlocks(span - 0.04, 0.34, 0.2), stones[(tx * 3 + ty) % 3], px, top + 0.29, pz, ry);
-              if (wallRand() < 0.3) banks.add(bigBlocks(0.34, 0.1, 0.3), darkStone, px, top + 0.51, pz, ry); // a capping stone left
+              if (!shut && wallRand() < 0.3) banks.add(bigBlocks(0.34, 0.1, 0.3), darkStone, px, top + 0.51, pz, ry); // a capping stone left
             } else if (r < 0.85) {
               const keep = 0.35 + wallRand() * 0.3;
               const side = wallRand() < 0.5 ? -1 : 1;

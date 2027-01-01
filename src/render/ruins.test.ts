@@ -80,3 +80,39 @@ it('the editor starts the sanctuary\'s border from what the game sows there, as 
   const again = built(list);
   expect(list.filter(([type, x, z]) => type !== 'san_pyramide' && !again.some((b) => Math.hypot(b.x - x, b.z - z) < 1.6))).toEqual([]);
 }, 60_000);
+
+it('sanctuaire-six: the falls and basins the user had taken off are those the draw sets there, and nothing else moves', () => {
+  setBiome(BIOMES.sanctuaire);
+  const drawn = (id: string) => {
+    const map = { ...buildMap(MAPS['sanctuaire-six'], 6, 'sanctuaire'), id };
+    terrainSteps(map).next();
+    const out: string[] = [];
+    let [falls, posts] = [0, 0];
+    const add = vi.spyOn(Batch.prototype, 'add').mockImplementation((g: BufferGeometry, _m: Material, x: number, y: number, z: number, ...turn) => {
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      if (g.type === 'CircleGeometry' && Math.abs(max.x - 0.7) < 1e-6) falls++;
+      if (Math.abs(max.y - min.y - 0.7) < 1e-6 && Math.abs(max.x - min.x - 0.48) < 1e-6 && Math.abs(max.z - min.z - 0.48) < 1e-6) posts++;
+      out.push([g.type, g.getAttribute('position').count, x, y, z, ...turn].join());
+    });
+    const into = vi.spyOn(Batch.prototype, 'into').mockImplementation((g) => g);
+    new Sanctuary(map, new DataTexture(new Uint8Array(4), 1, 1), -BIOMES.sanctuaire.chasm.depth * LEVEL_HEIGHT);
+    add.mockRestore();
+    into.mockRestore();
+    return { out, falls, posts };
+  };
+  const [all, now] = [drawn('copie'), drawn('sanctuaire-six')];
+  expect([all.falls - now.falls, all.posts - now.posts]).toEqual([8, 12]);
+  const before = new Set(all.out);
+  // new: the parapets closed where those falls poured
+  expect(now.out.filter((b) => !before.has(b)).length).toBe(8);
+}, 30_000);
+
+it('a canal opens the rims of the two basins it joins, and no other', () => {
+  const basins: BorderPiece[] = [['san_bassin', -7.5, 11.5, 0, 1], ['san_bassin', -7.5, 18.5, 0, 1]];
+  const canal: BorderPiece = ['san_canal', -7.5, 15, 0, 1];
+  const count = (l: BorderPiece[]) => built(l, 'sanctuaire-grand').length;
+  // two banks, one sheet of water, a rim in two at each end
+  expect(count([...basins, canal]) - count(basins)).toBe(5);
+  expect(count([['san_bassin', 20, -8, 0, 1], canal]) - count([['san_bassin', 20, -8, 0, 1]])).toBe(3);
+}, 30_000);
