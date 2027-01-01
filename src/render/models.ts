@@ -152,8 +152,18 @@ function teamCloth(map: Texture, team: number): MeshStandardMaterial {
   return set[team] ?? set[0];
 }
 
-/** The Conseil's flag (`team_drapeau`): plain matt cloth in the player's colour, nothing laid over it to pale it. */
-const teamFlag = TEAM_COLORS.map((c) => mat(c, { roughness: 1, vertexColors: true, side: DoubleSide, emissive: new Color(c).multiplyScalar(0.12) }));
+/** The Conseil's flag (`team_drapeau`): plain matt cloth, lit from within as the tube under it is (fluidtube.ts), folds and all, so both
+ * show one colour. */
+const teamFlag = TEAM_COLORS.map((c) => {
+  const m = mat(c, { roughness: 1, vertexColors: true, side: DoubleSide, emissive: new Color(c).multiplyScalar(0.12), emissiveIntensity: 9 });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance *= vColor.rgb;
+      diffuseColor.rgb *= 0.8;`);
+  };
+  m.customProgramCacheKey = () => 'team-flag';
+  return m;
+});
 cloths.push(teamFlag);
 
 const tagMaterials = new Map<Texture, MeshStandardMaterial>();

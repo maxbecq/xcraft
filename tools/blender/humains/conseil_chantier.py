@@ -34,6 +34,8 @@ def stretch(c):
 
 
 def height(lo, hi, c, mat):
+    if 1.30 < c[0] < 1.40 and c[2] < 0.84:
+        return None  # its gallery's dark back: a wall of stone there, as long as it stands open
     if c[0] > 1.5 and c[2] < 0.80:
         return COLUMN
     return H[stretch(c)]
