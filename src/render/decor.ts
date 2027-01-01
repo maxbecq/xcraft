@@ -326,7 +326,7 @@ export function leftOut(type: string, { skip, greyStones, city }: { skip: string
 
 /** The scenery of `map`'s border on planet `b`: as the map lists it (map.ts Border `decor`), else scattered by the map's own rules: no entity stands there, nothing to keep clear. */
 export function borderScenery(map: GameMap, b: Biome, listed = map.border!.decor): Decor {
-  return new Decor(withBorder(map), { entities: new Map() } as unknown as World, b.decorTint, !!b.greyStones, undefined, false, b.decorSkip, b.decorAdd, map.border!.width, listed);
+  return new Decor(withBorder(map), { entities: new Map() } as unknown as World, b.decorTint, !!b.greyStones, undefined, false, b.decorSkip, b.decorAdd, map.border!.width, b.sanctuary && listed ? [] : listed); // (the sanctuary's pieces: render/sanctuary.ts)
 }
 
 export class Decor {

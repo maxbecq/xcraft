@@ -11,7 +11,7 @@ import { hidden, nearestPiece, scattered, turnPiece } from './border';
 import { fromGameFile, gameText, type MapFile2, parseMap, toGameFile, toGameMap } from './format2';
 
 /** The game's own maps whose border's scenery the editor edits. */
-const maps = Object.values(MAPS).filter((d) => d.border && BORDER_PIECES[d.biome]?.length);
+const maps = Object.values(MAPS).filter((d) => d.border && BORDER_PIECES[d.biome]?.length && d.biome !== 'sanctuaire');
 const bare = (d: MapFile): MapFile => ({ ...d, border: { width: d.border!.width, tiles: d.border!.tiles } });
 const open = (d: MapFile) => parseMap(JSON.parse(JSON.stringify(fromGameFile(d)))) as MapFile2;
 
@@ -30,6 +30,16 @@ describe('éditeur : le décor de la bordure', () => {
     expect(text.length).toBeLessThan(MAP_MAX_CHARS);
     const back = checkMap(JSON.parse(text));
     expect(back).toMatchObject({ border: { decor: list } });
+    expect(open(back as MapFile).border!.decor).toEqual(list);
+  });
+
+  it('les ruines posées du Sanctuaire : enregistrées, rouvertes, exportées, importées, la même liste', () => {
+    const def = MAPS.sanctuaire;
+    const list = def.border!.decor!;
+    expect(list.length).toBeGreaterThan(20);
+    const again = parseMap(JSON.parse(JSON.stringify(open(def))));
+    expect(again.border!.decor).toEqual(list);
+    const back = checkMap(JSON.parse(gameText({ ...toGameFile(again).map, thumb: def.thumb })));
     expect(open(back as MapFile).border!.decor).toEqual(list);
   });
 

@@ -12,7 +12,7 @@ import { type MapFile2, toGameMap } from './format2';
 let kept: { key: string; pieces: BorderPiece[] } | undefined;
 /** What the game's own rules scatter on the border of `f`, whatever it lists: a border's start, to be edited. */
 export function scattered(f: MapFile2): BorderPiece[] {
-  if (!f.border || !BORDER_PIECES[f.biome]?.length) return [];
+  if (!f.border || !BORDER_PIECES[f.biome]?.length || BIOMES[f.biome].sanctuary) return []; // (the sanctuary's: render/sanctuary.ts sows blocks, not pieces)
   const key = JSON.stringify([f.biome, f.symmetry, f.id, f.tiles, f.ramps, f.bases, f.players.map((p) => p.start), f.border.tiles]);
   if (kept?.key !== key) {
     const b = BIOMES[f.biome];
@@ -25,7 +25,7 @@ export function scattered(f: MapFile2): BorderPiece[] {
 }
 
 /** Pieces made to be seen from the fixed camera, with the turn they stand at: palms, fern trees and pitcher plants face it, the bare trees spread across it. */
-export const facing = (type: string): number | undefined => (/^(crystal_palm|fern_tree)|_urne/.test(type) ? 0 : /_arbre/.test(type) ? Math.PI / 4 : undefined);
+export const facing = (type: string): number | undefined => (/^(crystal_palm|fern_tree)|_urne|^san_(pyramide|temple|palais|nef|porte|ronde|bassin|arbre|bosquet)/.test(type) ? 0 : /_arbre/.test(type) ? Math.PI / 4 : undefined);
 
 /** A piece's copy `q` quarter turns round the middle of a map `size` wide (map.ts rotateTile, for a point). */
 export function turnPiece([type, x, y, yaw, s]: BorderPiece, size: number, q: number): BorderPiece {

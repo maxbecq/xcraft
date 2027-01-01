@@ -23,6 +23,7 @@ describe('the scenery of a map\'s border', () => {
   it('every piece a planet offers is drawn there, from a model it loads', () => {
     for (const [id, pieces] of Object.entries(BORDER_PIECES)) {
       const b = BIOMES[id];
+      if (b.sanctuary) continue; // built, not loaded: ruins.test.ts
       const files = ['doodads', `rochers-${b.decorAdd?.rocks ?? 'paroi'}`, 'cheminees-gres', 'plantes-etrange', ...(b.decorAdd?.flora ? [`vegetation-${b.decorAdd.flora}`] : []), ...(b.decorAdd?.flora === 'volcan' ? ['arbres-volcan'] : [])];
       const known = new Set([...files.flatMap(names), 'planter', 'planterlong', 'glowtree', ...[0, 1, 2].flatMap((k) => [`crystal_palm${k}`, `fern_tree${k}`])]);
       expect(pieces.filter((t) => !known.has(t)), id).toEqual([]);

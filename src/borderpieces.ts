@@ -13,7 +13,10 @@ const ANGULAR = ['gres_groupe', 'gres_tas', 'gres_bloc', 'gres_pointes', 'gres_r
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 const PALMS = ['crystal_palm0', 'crystal_palm1', 'crystal_palm2', 'fern_tree0', 'fern_tree1', 'fern_tree2'];
 
-/** None on the planets with a border of their own making (the sanctuary's ruins, the night city's painting) or with none. */
+/** The sanctuary's own, built by render/sanctuary.ts. */
+export const SANCTUARY_PIECES = ['san_pyramide', 'san_temple', 'san_palais', 'san_nef', 'san_porte', 'san_ronde', 'san_ruine', 'san_bassin', 'san_portique', 'san_pilier', 'san_pilier_brise', 'san_pilier_tombe', 'san_statue', 'san_brasero', 'san_bosquet', 'san_arbre0', 'san_arbre1', 'san_arbre2', 'san_fougere', 'san_rocher', 'san_bloc'];
+
+/** None on the planets with a border of their own making (the night city's painting) or with none. */
 export const BORDER_PIECES: Record<string, string[]> = {
   desert: ['des_epineux', 'des_herbe', 'des_agave', ...PALMS, ...ANGULAR, ...CHIMNEYS, ...DOODADS],
   lune: [...ANGULAR, ...CHIMNEYS, ...ROUND],
@@ -21,6 +24,7 @@ export const BORDER_PIECES: Record<string, string[]> = {
   glace: [...ANGULAR, ...CHIMNEYS, ...ROUND],
   volcan: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2', 'vol_lames', 'vol_cloques', 'gres_debris', ...ANGULAR, ...CHIMNEYS, ...ROUND],
   violet: ['glowtree', 'planter', 'planterlong', 'vio_urne', 'vio_urnette', ...ANGULAR, ...CHIMNEYS, ...ROUND],
+  sanctuaire: SANCTUARY_PIECES,
   ville: DOODADS,
 };
 /** Pieces a border may hold at most (the game's own hold 145 to 1 000). */
@@ -31,6 +35,9 @@ export const PIECE_SIZE = [0.2, 4] as const;
 /** Whether (x, y), in the map's own tiles, is on the border of a map `size` wide. */
 export const onBorder = (x: number, y: number, size: number): boolean =>
   x >= -BORDER_WIDTH && y >= -BORDER_WIDTH && x < size + BORDER_WIDTH && y < size + BORDER_WIDTH && (x < 0 || y < 0 || x >= size || y >= size);
+
+/** The border's side (x, y) is on, a map `size` wide: 0 north (its corners with it), 1 south, 2 west, 3 east. */
+export const borderSide = (x: number, y: number, size: number): number => (y < 0 ? 0 : y >= size ? 1 : x < 0 ? 2 : x >= size ? 3 : -1);
 
 /**
  * A border's scenery, checked (a file read in): a copy, or why it is refused, in French. `biome`: the pieces must be that

@@ -1,5 +1,5 @@
 import {
-  Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial,
+  Box3, BoxGeometry, type BufferGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
@@ -11,6 +11,7 @@ import { sanctuaryPatches, sceneryFog } from './scenery-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { borderSide } from '../borderpieces';
 import { PITCH, YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
@@ -67,9 +68,29 @@ export class Sanctuary {
     const hides = (x: number, z: number, tall: number) => {
       const s = Math.max(x - W + band, z - H + band, 0);
       const [px, pz] = [x - s - 0.01, z - s - 0.01];
-      return band > 0 && s >= 0 && px >= band && pz >= band && px < W - band && pz < H - band && (tall + h(x, z) - h(px, pz)) * HIDDEN > s;
+      return band > 0 && !posing && s >= 0 && px >= band && pz >= band && px < W - band && pz < H - band && (tall + h(x, z) - h(px, pz)) * HIDDEN > s;
     };
-    const rand = rng(2468);
+    let rand = rng(2468);
+    /** A border's pieces as its file lists them (map.ts Border `decor`). */
+    const listed = (band && fogOf.border?.decor) || [];
+    const side = (x: number, z: number) => borderSide(x - band, z - band, W - 2 * band);
+    /** The border's sides that hold listed pieces: nothing is sown there. */
+    const composed = new Set(listed.map(([, x, z]) => side(x + band, z + band)));
+    /** While pieces are sown by the draw; the water, banks, roots and grass follow the ground and are no pieces. */
+    let sowing = false;
+    /** The listed piece being built: its middle and its turn. */
+    let posing: { x: number; z: number; yaw: number } | null = null;
+    /** What was sown on a composed side, its draws made all the same: the other sides stay as they are. */
+    const dropped = new Set<unknown>();
+    /** Runs `build` on a draw of its own, seeded by the place: what is listed there leaves all the rest as it is. */
+    const apart = (x: number, z: number, build: () => void) => {
+      const before = [rand, lifeRand];
+      rand = lifeRand = rng(Math.abs(Math.round((x - band) * 73) * 7919 + Math.round((z - band) * 73) * 104729) + 1);
+      build();
+      [rand, lifeRand] = before;
+    };
+    /** The listed pieces' basins, filled apart. */
+    const posed = new Set<unknown>();
     const chasm = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.chasm?.[y * W + x];
     const level = (x: number, y: number) => tileAt(map, x, y)?.level ?? -1;
     const ramp = (x: number, y: number) => tileAt(map, x, y)?.ramp ?? null;
@@ -81,7 +102,12 @@ export class Sanctuary {
     /** A piece with nowhere to stand is not built, its draws made all the same: the scenery after it stays where it is. */
     let left = false;
     const kept = (batch: Batch) => ({
-      add: (...piece: Parameters<Batch['add']>) => void (left || batch.add(...piece)),
+      add: (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => {
+        if (left || (sowing && composed.has(side(x, z)))) return;
+        if (!posing) return batch.add(geo, mat, x, y, z, ry, rx, rz);
+        const [dx, dz, c, s] = [x - posing.x, z - posing.z, Math.cos(posing.yaw), Math.sin(posing.yaw)];
+        batch.add(geo, mat, posing.x + dx * c + dz * s, y, posing.z - dx * s + dz * c, ry + posing.yaw, rx, rz);
+      },
       into: (group: Group) => batch.into(group),
     });
     /** Builds a piece `r` tiles either side of its middle where the ground carries it, the nearest to (x, z). */
@@ -118,7 +144,7 @@ export class Sanctuary {
     const pad = alive(new MeshStandardMaterial({ color: 0x739e5e, map: padTexture(), roughness: 0.6 }), this.lifeTime, 'pad');
     const lotus = alive(new MeshStandardMaterial({ color: 0xf4d6e0, emissive: 0x3c1c28, roughness: 0.6, side: DoubleSide }), this.lifeTime, 'pad');
     const heart = alive(new MeshBasicMaterial({ color: 0xf2d46a }), this.lifeTime, 'pad');
-    const lifeRand = rng(97531); // the flowers' own draw: the rest of the scenery does not move
+    let lifeRand = rng(97531); // the flowers' own draw: the rest of the scenery does not move
     /** A lily pad afloat at (x, y, z) turned by yaw, now and then in flower. */
     const lily = (r: number, x: number, y: number, z: number, yaw: number) => {
       b.add(ofLife(new CircleGeometry(r, 12, 0.4, Math.PI * 2 - 0.4), x, y, z), pad, x, y, z, yaw, -Math.PI / 2);
@@ -185,6 +211,7 @@ export class Sanctuary {
     const houses: [number, number, number, number][] = [];
     /** Raised basins to fill once the water's material is made: centre, width (0: not built), depth, lily pads. */
     const tanks: [number, number, number, number, number][] = [];
+    sowing = true;
     let raised = 0;
     let big = band ? W >> 4 : 0; // (a border begins its turn elsewhere, by the map's size: no two maps' corners alike)
     /** Work for the buildings that needs the scatter's trees and rocks, done once those are made. */
@@ -272,6 +299,53 @@ export class Sanctuary {
         b.add(g, treeCards[kind], at[0], h(...at), at[1], YAW, -0.3);
         return;
       }
+    };
+    /** The pieces a border's file may list (borderpieces.ts), each built at (x, z) at its size. Their fronts look south, the trees at the camera. */
+    const PIECES: Record<string, (x: number, z: number, s: number) => void> = {
+      san_pyramide: (x, z, s) => pyramid(x, z, 4 * s, fires),
+      san_temple: (x, z, s) => temple(x, z, 3.6 * s, fires),
+      san_palais: (x, z, s) => palace(x, z, 4 * s, fires),
+      san_nef: (x, z, s) => nave(x, z, 4.3 * s),
+      san_porte: (x, z, s) => gate(x, z, 3.5 * s, fires),
+      san_ronde: (x, z, s) => rounded(x, z, 4 * s, fires),
+      san_bassin: (x, z, s) => tank(x, z, 5 * s, 4 * s),
+      san_portique: (x, z, s) => {
+        for (const t of [-1.5, 1.5]) pillar(x + t * s, z, h(x, z), 2.3 * s, true);
+        b.add(bigBlocks(3.5 * s, 0.34, 0.62), stones[1], x, h(x, z) + 2.3 * s + 0.62, z);
+        b.add(bigBlocks(2.4 * s, 0.16, 0.5), darkStone, x, h(x, z) + 2.3 * s + 0.87, z);
+      },
+      san_pilier: (x, z, s) => pillar(x, z, h(x, z), 2.3 * s, true, Math.floor(rand() * 3)),
+      san_pilier_brise: (x, z, s) => pillar(x, z, h(x, z), 2 * s, false, Math.floor(rand() * 3), 1),
+      san_pilier_tombe: (x, z, s) => pillar(x, z, h(x, z), 1.8 * s, false, Math.floor(rand() * 3), 3),
+      san_statue: (x, z, s) => statue(x, z, s),
+      san_brasero: (x, z) => fires.push([x, z]),
+      san_arbre0: (x, z, s) => oldTree(x, z, s, 0),
+      san_arbre1: (x, z, s) => oldTree(x, z, s, 1),
+      san_arbre2: (x, z, s) => oldTree(x, z, s, 2),
+      san_fougere: (x, z, s) => bush(x, z, 0.35 * s),
+      san_rocher: (x, z, s) => boulder(x, z, 0.45 * s),
+      san_bloc: (x, z, s) => stand(x, z, 0.4 * s, (x, z) => b.add(bigBlocks(0.9 * s, 0.5 * s, 0.55 * s), stones[Math.floor(rand() * 3)], x, h(x, z) + 0.2 * s, z, 0, 0.12, 0.08)),
+      // a grove: an old tree, ferns and a stone or two at its foot
+      san_bosquet: (x, z, s) => {
+        oldTree(x, z, s);
+        for (let k = 0; k < 7; k++) {
+          const [a, d] = [k * 0.9 + rand() * 0.6, (1.1 + rand() * 1.3) * s];
+          (k % 3 ? bush : boulder)(x + Math.cos(a) * d, z + Math.sin(a) * d, (0.25 + rand() * 0.18) * s);
+        }
+      },
+      // a ruined hall: its back and one side standing in steps, a doorway's posts at the front, its stones on its floor
+      san_ruine: (x, z, s) => {
+        const y = h(x, z);
+        b.add(bigBlocks(4.4 * s, 0.14, 3.6 * s), darkStone, x, y + 0.07, z);
+        const course = (w: number, tall: number, d: number, i: number, j: number) => b.add(bigBlocks(w * s, tall * s, d * s), stones[Math.floor(rand() * 3)], x + i * s, y + 0.14 + (tall * s) / 2, z + j * s);
+        [1.9, 2.3, 1.5, 0.8].forEach((tall, k) => course(1, tall + rand() * 0.25, 0.4, -1.5 + k, -1.5));
+        [1.6, 0.9, 0.4].forEach((tall, k) => course(0.4, tall + rand() * 0.25, 0.95, -1.9, -0.8 + k));
+        for (const i of [-0.55, 0.55]) course(0.36, i < 0 ? 1.9 : 1.2, 0.36, i, 1.5);
+        course(1, 0.5, 0.4, 1.5, 1.5);
+        for (let k = 0; k < 4; k++) b.add(bigBlocks(0.5 * s, 0.3 * s, 0.34 * s), stones[k % 3], x + (rand() * 2.6 - 0.9) * s, y + 0.14 + 0.13 * s, z + (rand() * 2 - 1) * s, rand() * 6, 0.2, 0.15);
+        bush(x + 2.5 * s, z - 0.9 * s, 0.32 * s);
+        bush(x - 2.5 * s, z + 1.2 * s, 0.28 * s);
+      },
     };
     const shrub = new MeshStandardMaterial({ color: 0x33492e, roughness: 1, flatShading: true });
     // A fern clump: three crossed cards of fronds, a dark tuft at their foot.
@@ -376,6 +450,22 @@ export class Sanctuary {
     }
     into = b;
 
+    // --- a border's listed pieces, in the place of what was sown on their side
+    if (listed.length) {
+      for (const made of [tanks, rounds, pyramids]) for (const one of made) if (composed.has(side(one[0], made === tanks ? one[1] : one[made === rounds ? 1 : 2]))) dropped.add(one);
+      fires.splice(0, fires.length, ...fires.filter(([x, z]) => !composed.has(side(x, z))));
+      houses.splice(0, houses.length);
+      const sown = new Set<unknown>([...tanks, ...rounds]);
+      sowing = false;
+      for (const [type, x, z, yaw, size] of listed) {
+        posing = { x: x + band, z: z + band, yaw };
+        apart(posing.x, posing.z, () => PIECES[type]?.(x + band, z + band, size));
+      }
+      posing = null;
+      for (const one of [...tanks, ...rounds]) if (!sown.has(one)) posed.add(one);
+      sowing = true;
+    }
+
     // --- along the ways: at every wall's foot (where no body walks: map.ts CLIFF_FOOT), stones, bushes and ferns; at the
     // map's edges trees and boulders; none near a base's headquarters
     for (let y = 0; y < H; y++) {
@@ -398,6 +488,8 @@ export class Sanctuary {
         }
       }
     }
+
+    sowing = false;
 
     // --- the ground by height over the paving: bare up top, moss and rubble on the shelves, earth and mud below, grass
     // by the water; the paving left bare round the bases
@@ -666,6 +758,7 @@ export class Sanctuary {
       const y = h(x, z);
       for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(bigBlocks(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
       for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(bigBlocks(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
+      if (posing) return; // (a listed basin is that alone)
       if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
       else if (!left) fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
     }
@@ -942,20 +1035,28 @@ export class Sanctuary {
       }
     }
     // --- the raised basins' water and lily pads
-    for (const [x, z, y, r] of rounds) {
-      water.add(worldUv(new CircleGeometry(r, 28), 2 * r, 2 * r, x - r - band, z - r - band), smallWater, x, y, z, 0, -Math.PI / 2);
-      for (let n = 0; n < Math.round(r * r); n++) {
-        const [a, d] = [rand() * 6.28, rand() * (r - 0.4)];
-        lily(0.12 + rand() * 0.16, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28);
-      }
+    for (const one of rounds) {
+      const [x, z, y, r] = one;
+      left = dropped.has(one);
+      if (!left) water.add(worldUv(new CircleGeometry(r, 28), 2 * r, 2 * r, x - r - band, z - r - band), smallWater, x, y, z, 0, -Math.PI / 2);
+      const pads = () => {
+        for (let n = 0; n < Math.round(r * r); n++) {
+          const [a, d] = [rand() * 6.28, rand() * (r - 0.4)];
+          lily(0.12 + rand() * 0.16, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28);
+        }
+      };
+      posed.has(one) ? apart(x, z, pads) : pads();
     }
-    for (const [x, z, w, d, pads] of tanks) {
+    left = false;
+    for (const one of tanks) {
+      const [x, z, w, d, pads] = one;
       const y = h(x, z);
-      left = !w;
-      if (w) water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2 - band, z - d / 2 - band), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
-      for (let n = 0; n < pads; n++) {
-        lily(0.12 + rand() * 0.16, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28);
-      }
+      left = !w || dropped.has(one);
+      if (!left) water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2 - band, z - d / 2 - band), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
+      const float = () => {
+        for (let n = 0; n < pads; n++) lily(0.12 + rand() * 0.16, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28);
+      };
+      posed.has(one) ? apart(x, z, float) : float();
       left = false;
     }
 
@@ -1055,6 +1156,7 @@ export class Sanctuary {
       }
     }
 
+    sowing = true;
     // --- broken columns and fallen blocks on the walls nobody walks (narrow level-2 ridges), columns at basins' corners
     const ridge = (x: number, y: number) => {
       if (level(x, y) !== 2 || ramp(x, y)) return false;
@@ -1095,6 +1197,8 @@ export class Sanctuary {
       const s = 0.25 + rand() * 0.3;
       stand(x, z, s * 0.8, (x, z) => b.add(bigBlocks(s * 1.6, s, s), stones[Math.floor(rand() * 3)], x, h(x, z) + s * 0.4, z, rand() * 6.28, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3));
     }
+
+    sowing = false;
 
     // --- the shrine in the middle: a stepped base, four pillars, a broken lintel, an altar
     const [mx, mz] = centre;
@@ -1565,7 +1669,7 @@ export class Sanctuary {
           o.userData.noPick = true;
           fogMaterial(o.material as Material, fog, fogOf);
         });
-        for (const [x, y, z, r] of pyramids) {
+        for (const [x, y, z, r] of pyramids.filter((one) => !dropped.has(one))) {
           const s = Math.min((r * 2 * 0.95) / Math.max(size.x, size.z), (CEILING + 0.05 - y) / size.y);
           const one = model.clone();
           one.scale.setScalar(s);
