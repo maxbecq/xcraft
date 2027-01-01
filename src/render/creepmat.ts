@@ -173,7 +173,7 @@ export function paintMat(size: number): DataTexture {
     });
   diodes(board).forEach((p, i) => {
     const whose = 6 + 4 * ((i * 7) % 26);
-    wrapped([p], 1, () => (dot(g, p, 0.72, '#000'), dot(g, p, 0.52, red(255)), dot(a, p, 0.75, `rgb(0,0,${whose})`), dot(a, p, 0.56, `rgb(0,170,${whose})`), dot(a, p, 0.34, `rgb(0,255,${whose})`)));
+    wrapped([p], 1, () => (dot(g, p, 0.72, '#000'), dot(g, p, 0.58, red(255)), dot(a, p, 0.75, `rgb(0,0,${whose})`), dot(a, p, 0.62, `rgb(0,170,${whose})`), dot(a, p, 0.44, `rgb(0,255,${whose})`)));
   });
   for (const { lines, charge } of ribbons)
     lines.forEach((l, j) => {
@@ -181,7 +181,7 @@ export function paintMat(size: number): DataTexture {
       wrapped(l, 2, () => {
         stroke(g, l, CLOSE * 0.68, red(120));
         stroke(g, l, CLOSE * 0.46, red(255));
-        along(l, CLOSE, 1, (s) => ((s * k * 120) / APART) % 240, Math.round(140 + 110 * ((charge + j * 0.37) % 1)));
+        along(l, CLOSE, 0.5, (s) => ((s * k * 120) / APART) % 240, Math.round(140 + 110 * ((charge + j * 0.37) % 1)));
       });
     });
   const [top, far] = [g.getImageData(0, 0, size, size).data, a.getImageData(0, 0, size, size).data];
@@ -398,16 +398,16 @@ ${sh.fragmentShader
       float neon = 1.5 / sqrt(lum);
       float whose = floor(rib.b * 63.75);
       float run = fract(rib.a * 2.125 - time * 0.38 + whose * 0.377);
-      float pulse = smoothstep(0.62, 0.98, run) * (1.0 - smoothstep(0.985, 1.0, run)) * step(0.5, fract(whose * 0.618)) * artery;
+      float pulse = smoothstep(0.62, 0.95, run) * (1.0 - smoothstep(0.95, 1.0, run)) * step(0.5, fract(whose * 0.618)) * artery;
       float charged = 1.0 - smoothstep(0.35, 0.9, vDist / 11.0);
       vec3 current = artery * mix(tint * neon, vec3(1.0), 0.28 * pulse * pulse * pulse) * pulse * pulse * (0.45 + 0.45 * charged);
       ${creepFx.lively ? `float creeping = fract(rib.a * 0.708 - time * 0.09 + whose * 0.377);
-      float glide = smoothstep(0.80, 0.985, creeping) * (1.0 - smoothstep(0.988, 1.0, creeping));
-      current += (1.0 - artery) * (1.0 - bare) * tint * neon * glide * glide * 0.30;
+      float glide = smoothstep(0.80, 0.975, creeping) * (1.0 - smoothstep(0.975, 1.0, creeping));
+      current += (1.0 - artery) * (1.0 - bare) * tint * neon * glide * glide * 0.42;
       // Diodes: each its own colour, pace and time; lit a moment, out the most of it.
       float own = fract(whose * 0.618);
       float beat = smoothstep(0.35, 0.95, sin(time * (0.9 + 1.3 * own) + whose * 2.4)) * (0.8 + 0.2 * sin(time * 9.0 + whose));
-      totalEmissiveRadiance += (diode * (0.02 + 2.8 * beat) + bare * (1.0 - diode) * step(0.5, whose) * 0.45 * beat) * flatTop * solid * (own < 0.62 ? vec3(1.0, 0.42, 0.06) : vec3(0.22, 0.95, 0.20));` : ''}
+      totalEmissiveRadiance += (diode * (0.02 + 3.8 * beat) + bare * (1.0 - diode) * step(0.5, whose) * 0.45 * beat) * flatTop * solid * (own < 0.72 ? vec3(1.0, 0.42, 0.06) : vec3(0.38, 0.95, 0.06));` : ''}
       totalEmissiveRadiance += track * flatTop * solid * bright * (tint * neon * mix(0.029, 0.055, artery) * (1.0 - bare) + current * mix(0.35, 1.0, smoothstep(0.6, 0.95, rib.r)));`,
     )}`;
 }
