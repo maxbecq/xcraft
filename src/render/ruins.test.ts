@@ -87,11 +87,12 @@ it('sanctuaire-six: the falls and basins the user had taken off are those the dr
     const map = { ...buildMap(MAPS['sanctuaire-six'], 6, 'sanctuaire'), id };
     terrainSteps(map).next();
     const out: string[] = [];
-    let [falls, posts] = [0, 0];
+    const falls: [number, number, number][] = [];
+    let posts = 0;
     const add = vi.spyOn(Batch.prototype, 'add').mockImplementation((g: BufferGeometry, _m: Material, x: number, y: number, z: number, ...turn) => {
       g.computeBoundingBox();
       const { min, max } = g.boundingBox!;
-      if (g.type === 'CircleGeometry' && Math.abs(max.x - 0.7) < 1e-6) falls++;
+      if (g.type === 'CircleGeometry' && g.getAttribute('position').count === 26) falls.push([x, z, max.x]);
       if (Math.abs(max.y - min.y - 0.7) < 1e-6 && Math.abs(max.x - min.x - 0.48) < 1e-6 && Math.abs(max.z - min.z - 0.48) < 1e-6) posts++;
       out.push([g.type, g.getAttribute('position').count, x, y, z, ...turn].join());
     });
@@ -102,10 +103,17 @@ it('sanctuaire-six: the falls and basins the user had taken off are those the dr
     return { out, falls, posts };
   };
   const [all, now] = [drawn('copie'), drawn('sanctuaire-six')];
-  expect([all.falls - now.falls, all.posts - now.posts]).toEqual([8, 12]);
+  expect([all.falls.length - now.falls.length, all.posts - now.posts]).toEqual([8, 12]);
   const before = new Set(all.out);
   // new: the parapets closed where those falls poured
   expect(now.out.filter((b) => !before.has(b)).length).toBe(8);
+  // the falls of several widths, never that of the nearest one (their churn goes by it)
+  const sizes = now.falls.map((f) => f[2]);
+  expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(1.9);
+  for (const f of now.falls) {
+    const next = now.falls.filter((o) => o !== f).sort((a, c) => Math.hypot(a[0] - f[0], a[1] - f[1]) - Math.hypot(c[0] - f[0], c[1] - f[1]))[0];
+    expect(next[2]).not.toBeCloseTo(f[2], 3);
+  }
 }, 30_000);
 
 it('a canal opens the rims of the two basins it joins, and no other', () => {

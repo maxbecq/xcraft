@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { type BorderPiece, type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
 import { fogMaterial, withBorder } from '../terrain';
-import { Footing, rootSpots, TREE_ASPECT } from './footing';
+import { Footing, rootSpots, TREE_ASPECT, treeFoot } from './footing';
 import { gate as seenThrough } from './xray';
 import { gatewaysOf, walkedTiles } from '../gateways';
 import { sanctuaryPatches, sceneryFog } from './scenery-fog';
@@ -327,6 +327,8 @@ export class Sanctuary {
     });
     // Few and apart (the user, 2026-12-06: too many trunks): a scattered tree only where no other stands within 6 tiles.
     const planted: [number, number][] = [];
+    /** Those that stand, to be rooted where there is grass: x, z, which, turned over, how tall. */
+    const trees: [number, number, number, number, number][] = [];
     const room = (x: number, z: number) => !planted.some(([a, c]) => Math.hypot(a - x, c - z) < 6);
     const oldTree = (x: number, z: number, s: number, kind = Math.floor(rand() * 3)) => {
       if (hides(x, z, 4.6 * s) || (band && outBy(x, z) > 11)) return; // (nor where the night takes it: black against the lit ground behind)
@@ -345,6 +347,7 @@ export class Sanctuary {
         if (flip < 0) g.scale(-1, 1, 1);
         note(`san_arbre${kind}`, ...at, s * k);
         b.add(g, treeCards[kind], at[0], h(...at), at[1], YAW, -0.3);
+        if (!left && !(sowing && listed)) trees.push([...at, kind, flip, hgt]);
         return;
       }
     };
@@ -568,6 +571,7 @@ export class Sanctuary {
     // by the water; the paving left bare round the bases
     const zone = (hex: number, kind: number) => new MeshStandardMaterial({ map: zoneTexture(kind), color: hex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 - kind });
     const grass = zone(0x46603a, 1);
+    const lawns: [number, number, number][] = [];
     const near = (x: number, y: number, r: number, f: (x: number, y: number) => boolean) => {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (f(x + dx, y + dy)) return true;
       return false;
@@ -590,6 +594,7 @@ export class Sanctuary {
         if (!mat) continue;
         const s = (walked[y * W + x] ? 2.6 : 4.5) + rand() * 1.6;
         lay(mat, s, x + 1, y + 1, h(x + 1, y + 1) + 0.012, rand() * 6.28);
+        lawns.push([x + 1, y + 1, s]);
       }
     }
 
@@ -1611,6 +1616,8 @@ export class Sanctuary {
     const spouts = new Set<string>();
     /** Those without their fall any more: a parapet whole, no draw made for it. */
     const walled = new Set<string>();
+    /** Every gap drawn: tile and way, and the fall's half width at the lip. */
+    const gaps: [number, number, number, number, number][] = [];
     for (let ty = 1; ty < H - 1; ty++) {
       for (let tx = 1; tx < W - 1; tx++) {
         // Its wall: this tile high ground, the chasm south or east of it (facing the camera).
@@ -1618,41 +1625,57 @@ export class Sanctuary {
         for (const [ex, ey] of [[1, 0], [0, 1]]) {
           // mostly from the high walls, where the fall is long enough to read
           if (!chasm(tx + ex, ty + ey) || fallRand() > (level(tx, ty) >= 2 ? 0.14 : 0.03)) continue;
-          if (without?.falls.some(([x, y]) => x === tx && y === ty)) {
-            for (let k = 0; k < 16; k++) dropRand(), dropRand(), rand(); // (the others' drops stay where they are)
-            walled.add(`${tx},${ty},${ex},${ey}`);
-            continue;
-          }
-          spouts.add(`${tx},${ty},${ex},${ey}`);
-          const lip = level(tx, ty) * LEVEL_HEIGHT + 0.1; // on the coping, in its gap
-          const len = lip - waterY;
-          const [ox, oz] = [ex ? tx + 1.2 : tx + 0.5, ey ? ty + 1.2 : ty + 0.5]; // the coping's outer edge, the gap's middle
-          const reach = 0.25 + 0.1 * len;
-          const sheet = new PlaneGeometry(1, 1, 6, 16);
-          const pos = sheet.getAttribute('position');
-          for (let i = 0; i < pos.count; i++) {
-            const u = pos.getX(i) * 2;
-            const t = 0.5 - pos.getY(i); // 0 at the lip
-            const outward = reach * Math.sqrt(t) + 0.05 * (1 - u * u) * t + (t < 0.04 ? -0.15 * (1 - t / 0.04) : 0);
-            const across = u * 0.34 * (1 + 0.35 * t);
-            pos.setXYZ(i, ox + ex * outward + ey * across, lip - len * t, oz + ey * outward + ex * across);
-          }
-          sheet.computeVertexNormals();
-          falls.add(ofLife(sheet, ox, lip, oz), this.water, 0, 0, 0);
-          // the water running over the coping to the lip
-          const run = new PlaneGeometry(0.66, 0.36).rotateX(-Math.PI / 2).rotateY(ex ? Math.PI / 2 : 0);
-          falls.add(ofLife(run, ox, lip, oz), this.water, ox - ex * 0.18, lip + 0.005, oz - ey * 0.18);
-          const [fx, fz] = [ox + ex * (reach + 0.05), oz + ey * (reach + 0.05)];
-          falls.add(ofLife(new CircleGeometry(0.7, 24), fx, waterY, fz), churn, fx, waterY + 0.03, fz, 0, -Math.PI / 2);
-          for (let n = 0; n < 2; n++) {
-            falls.add(ofLife(new RingGeometry(0.3, 0.42, 28), fx, waterY + 0.04, fz, n * 0.5), rings, fx, waterY + 0.04 + n * 0.005, fz, 0, -Math.PI / 2);
-          }
-          // the main draw as the spray's puffs took it, so the scenery after them does not move
-          for (let k = 0; k < 16; k++) {
-            const [dx, dz] = [fx + (dropRand() - 0.5) * 0.5, fz + (dropRand() - 0.5) * 0.5];
-            falls.add(ofLife(new PlaneGeometry(0.032, 0.05), dx, waterY + 0.05, dz, rand()), drops, dx, waterY + 0.05, dz, YAW);
-          }
+          gaps.push([tx, ty, ex, ey, 0.34]);
         }
+      }
+    }
+    const gone = (tx: number, ty: number) => !!without?.falls.some(([x, y]) => x === tx && y === ty);
+    // Sanctuaire six's are not of one width (the user, 01/01: « varier leur largeur également »): from a thread to a sheet,
+    // each the least like its neighbours', the nearest counting most; gone over again, as the later ones change the first
+    if (map.id === 'sanctuaire-six') {
+      const pouring = gaps.filter(([x, y]) => !gone(x, y));
+      for (let pass = 0; pass < 4; pass++) {
+        for (const f of pouring) {
+          const alike = (w: number) => pouring.reduce((t, o) => t + (o === f ? 0 : Math.min(w / o[4], o[4] / w) ** 2 / (Math.hypot(o[0] + o[2] / 2 - f[0] - f[2] / 2, o[1] + o[3] / 2 - f[1] - f[3] / 2) ** 2)), 0);
+          f[4] = [0.5, 0.12, 0.34, 0.2].sort((a, c) => alike(a) - alike(c))[0];
+        }
+      }
+    }
+    for (const [tx, ty, ex, ey, half] of gaps) {
+      if (gone(tx, ty)) {
+        for (let k = 0; k < 16; k++) dropRand(), dropRand(), rand(); // (the others' drops stay where they are)
+        walled.add(`${tx},${ty},${ex},${ey}`);
+        continue;
+      }
+      spouts.add(`${tx},${ty},${ex},${ey}`);
+      const lip = level(tx, ty) * LEVEL_HEIGHT + 0.1; // on the coping, in its gap
+      const len = lip - waterY;
+      const [ox, oz] = [ex ? tx + 1.2 : tx + 0.5, ey ? ty + 1.2 : ty + 0.5]; // the coping's outer edge, the gap's middle
+      const reach = 0.25 + 0.1 * len;
+      const stir = 0.4 + 0.6 * half / 0.34; // its churn and rings by its width
+      const sheet = new PlaneGeometry(1, 1, 6, 16);
+      const pos = sheet.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getX(i) * 2;
+        const t = 0.5 - pos.getY(i); // 0 at the lip
+        const outward = reach * Math.sqrt(t) + 0.05 * (1 - u * u) * t + (t < 0.04 ? -0.15 * (1 - t / 0.04) : 0);
+        const across = u * half * (1 + 0.35 * t);
+        pos.setXYZ(i, ox + ex * outward + ey * across, lip - len * t, oz + ey * outward + ex * across);
+      }
+      sheet.computeVertexNormals();
+      falls.add(ofLife(sheet, ox, lip, oz), this.water, 0, 0, 0);
+      // the water running over the coping to the lip
+      const run = new PlaneGeometry(0.66 * half / 0.34, 0.36).rotateX(-Math.PI / 2).rotateY(ex ? Math.PI / 2 : 0);
+      falls.add(ofLife(run, ox, lip, oz), this.water, ox - ex * 0.18, lip + 0.005, oz - ey * 0.18);
+      const [fx, fz] = [ox + ex * (reach + 0.05), oz + ey * (reach + 0.05)];
+      falls.add(ofLife(new CircleGeometry(0.7 * stir, 24), fx, waterY, fz), churn, fx, waterY + 0.03, fz, 0, -Math.PI / 2);
+      for (let n = 0; n < 2; n++) {
+        falls.add(ofLife(new RingGeometry(0.3 * stir, 0.42 * stir, 28), fx, waterY + 0.04, fz, n * 0.5), rings, fx, waterY + 0.04 + n * 0.005, fz, 0, -Math.PI / 2);
+      }
+      // the main draw as the spray's puffs took it, so the scenery after them does not move
+      for (let k = 0; k < 16; k++) {
+        const [dx, dz] = [fx + (dropRand() - 0.5) * 0.5, fz + (dropRand() - 0.5) * 0.5];
+        falls.add(ofLife(new PlaneGeometry(0.032, 0.05), dx, waterY + 0.05, dz, rand()), drops, dx, waterY + 0.05, dz, YAW);
       }
     }
     this.root.add(falls.into(new Group()));
@@ -1753,8 +1776,23 @@ export class Sanctuary {
       veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.07, 11);
     }
 
+    // The trees in the grass rooted in it (the user, 01/01: « ça fait collé »): earth over their roots' ends, tufts, a soft
+    // shadow under the stump; one draw for all of them, the farthest first.
+    const rooted = trees.filter(([x, z]) => lawns.some(([a, c, s]) => Math.hypot(a - x, c - z) < s * 0.3)).sort((a, c) => a[0] + a[1] - c[0] - c[1]);
+    if (rooted.length) {
+      const feet = new Batch();
+      const earth = new MeshStandardMaterial({ map: picture('sanctuaire-pieds', true, 1, 'webp'), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
+      for (const [x, z, kind, flip, tall] of rooted) feet.add(treeFoot(kind, flip, tall), earth, x, h(x, z), z);
+      const made = feet.into(new Group());
+      for (const o of made.children) Object.assign(o, { receiveShadow: true, renderOrder: 1 });
+      this.root.add(made);
+    }
+
     this.root.traverse((o) => {
-      if (o instanceof Mesh) veiled(o.material as Material);
+      if (!(o instanceof Mesh)) return;
+      veiled(o.material as Material);
+      // the ambient occlusion drew the trees' cards as dark squares on the ground round their roots
+      if (treeCards.includes(o.material as MeshStandardMaterial)) o.userData.noAo = true;
     });
 
     if (models.length) void placeRuins(this.root, models, fog, fogOf);

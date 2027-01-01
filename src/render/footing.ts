@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { PITCH, YAW } from '../camera';
 import { type GameMap, heightAt, tileAt } from '../map';
 import { drawnTriangles } from '../terrain';
@@ -20,6 +20,40 @@ export function rootSpots(kind: number, flip: number, tall: number): [number, nu
     const [u, back] = [across * flip * tall * TREE_ASPECT[kind], (up - 0.12 / 4.6) * tall * TREE_BACK];
     return [u * Math.cos(YAW) - back * Math.sin(YAW), -u * Math.sin(YAW) - back * Math.cos(YAW)];
   });
+}
+
+/** What public/textures/sanctuaire-pieds.webp covers of a tree's picture (tools/fx/pieds_arbres.py): across, from its middle, and up, in parts of its width and height. */
+const FOOT = { across: 0.65, low: -0.12, high: 0.45 };
+/**
+ * A tree's foot in the grass, for the tree of rootSpots() standing at (0, 0) on flat ground: the earth and the shadow under its
+ * roots, laid on the ground, then the earth and the tufts over them, just before it. Both are its picture's own frame moved
+ * along the camera's view, which shows them where they were painted; lit as the ground is.
+ */
+export function treeFoot(kind: number, flip: number, tall: number): BufferGeometry {
+  const [pos, uv, index]: number[][] = [[], [], []];
+  const sight = [Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH)];
+  const lift = 0.02 * tall;
+  // where the upper one, just before the picture, meets the ground: from there down it lies on it, so what stands before the tree hides it
+  const bend = ((0.04 - lift * sight[1]) / Math.cos(LEAN) / tall + 0.12 / 4.6 - FOOT.low) / (FOOT.high - FOOT.low);
+  for (const over of [0, 1]) {
+    const from = pos.length / 3;
+    const rows = over ? [0, bend, 1] : [0, 1];
+    for (const v of rows) for (const u of [0, 1]) {
+      const across = (2 * u - 1) * FOOT.across * tall * TREE_ASPECT[kind];
+      const up = (FOOT.low + v * (FOOT.high - FOOT.low) - 0.12 / 4.6) * tall;
+      const p = [across * Math.cos(YAW) - up * Math.sin(LEAN) * Math.sin(YAW), up * Math.cos(LEAN), -across * Math.sin(YAW) - up * Math.sin(LEAN) * Math.cos(YAW)];
+      const on = over ? Math.max(lift, (0.04 - p[1]) / sight[1]) : (0.02 - p[1]) / sight[1];
+      pos.push(...p.map((c, i) => c + sight[i] * on));
+      uv.push((kind + (flip < 0 ? 1 - u : u)) / 3, (over + v) / 2);
+    }
+    for (let k = 0; k < rows.length - 1; k++) index.push(...[0, 1, 2, 2, 1, 3].map((i) => i + from + 2 * k));
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
 }
 
 /** How far under a piece's foot the drawn ground may lie and still carry it: a worn lip and the paving's bumps. */
