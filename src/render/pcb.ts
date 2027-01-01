@@ -15,7 +15,7 @@ import { KeptTexture } from './kept';
 /** The board's side, in track pitches; it wraps. */
 export const BOARD = 96;
 
-type P = [number, number];
+export type P = [number, number];
 export interface Track { pts: P[]; w: number; glow: number; vias: [boolean, boolean] }
 export interface Part { x: number; y: number; along: boolean; kind: 'resistor' | 'capacitor' }
 export interface Board { tracks: Track[]; parts: Part[]; holes: P[]; stitches: P[] }
@@ -36,7 +36,7 @@ export function chamfer(pts: P[], c: number): P[] {
 }
 
 /** The same route shifted sideways by `o`, mitred at each corner, so parallel tracks keep their pitch. */
-function offset(pts: P[], o: number): P[] {
+export function offset(pts: P[], o: number): P[] {
   const nrm = (a: P, b: P): P => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];

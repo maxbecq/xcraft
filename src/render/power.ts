@@ -9,6 +9,7 @@ import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { anchorCreep, FILM, readStands } from './creepanchor';
 import { creep as creepNow, creepRim } from './creepzones';
+import { CREEP_MAT, matPatch, matSheet, matTextures } from './creepmat';
 import { paintBoard } from './pcb';
 import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -181,7 +182,7 @@ export function creepOnView(b: Entity, visible: (tx: number, ty: number) => bool
 }
 
 /** The creep's material, before its shader patch. */
-const creepLook = () => Object.assign(new MeshLambertMaterial({ map: pcbTextures().board, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide }), DA ? { defines: { DA_CREEP: '' } } : {}); // (told by render/da.ts)
+const creepLook = () => Object.assign(new MeshLambertMaterial({ map: CREEP_MAT ? null : pcbTextures().board, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide }), DA ? { defines: { DA_CREEP: '' } } : {}); // (told by render/da.ts)
 
 /** Tiles covered by one repeat of the circuit texture. */
 const PCB_TILE = 12;
@@ -308,11 +309,17 @@ export class PowerNet {
         )}`;
       anchorCreep(sh);
     };
+    const matted = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
+      sh.uniforms.tint = { value: tint };
+      sh.uniforms.time = this.creepTime;
+      matPatch(sh, matTextures(SMALL ? 1024 : 2048, tileNoise));
+      anchorCreep(sh);
+    };
     this.creepMaterials = TEAM_COLORS.map(creepLook);
     this.creepFoes = TEAM_COLORS.map(creepLook);
     // One program for all the seats: only the tint differs.
     tints.forEach((tint, i) => {
-      for (const m of [this.creepMaterials[i], this.creepFoes[i]]) m.onBeforeCompile = creepPatch(tint);
+      for (const m of [this.creepMaterials[i], this.creepFoes[i]]) m.onBeforeCompile = (CREEP_MAT ? matted : creepPatch)(tint);
       this.creepMaterials[i].customProgramCacheKey = () => 'creep';
       this.foePatch(this.creepFoes[i], 'creep');
     });
@@ -496,7 +503,18 @@ export class PowerNet {
       return g;
     };
     this.shape = shape;
+    if (CREEP_MAT)
+      for (const owner of new Set([...nodes, ...hidden].filter(creep).map((e) => e.owner))) {
+        if (!this.creepMaterials.length) this.readyCreep();
+        const zones = [...nodes, ...hidden].filter((e) => e.owner === owner).map((e) => ({ owner, x: e.x / FP, z: e.y / FP, r: (e.def as BuildingDef).power! }));
+        const sheet = new Mesh(shape(`mat${owner}:${zones.map((q) => `${q.x},${q.z},${q.r}`).join(';')}`, () => matSheet(this.map, zones)), (this.foe(owner) ? this.creepFoes : this.creepMaterials)[owner]);
+        sheet.userData.kept = true;
+        sheet.renderOrder = 1;
+        sheet.receiveShadow = true;
+        this.root.add(sheet);
+      }
     for (const e of [...nodes, ...hidden]) {
+      if (CREEP_MAT && creep(e)) continue;
       const r = (e.def as BuildingDef).power!;
       // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
       const segments = Math.ceil(r * 4);
