@@ -10,7 +10,7 @@ Références, par ordre de priorité :
 
 1. la notice 1.2-1 (`Old_Project/notice 1.2-1 - RÉFÉRENCE.doc`, 2009) ;
 2. le mod StarCraft 2, XC Mod 1.53, dont les données extraites sont dans `Old_Project/Version mod starcraft2/Adrien Data/` ; les fiches de l'équilibreur de 2010 (`Humains.doc`, `Isdaris.doc`, `Z.doc`) ;
-3. `docs/camp-dieux.md`, `docs/fiche-z-2010-et-donnees-2008.md`, `docs/fiches-2010-comparaison.md`, `BALANCE.md`. Pour les Dieux, `XC.doc` (2008) donne quelques chiffres.
+3. `docs/camp-dieux.md`, `fiche-z-2010-et-donnees-2008.md` (hors dépôt), `fiches-2010-comparaison.md` (hors dépôt), `BALANCE.md`. Pour les Dieux, `XC.doc` (2008) donne quelques chiffres.
 
 Chaque élément reçoit un statut : **implémenté et fonctionnel**, **partiel**, **manquant** ou **implémenté autrement**. L'accessibilité a été vérifiée en lisant les chemins de code (données, règles de la simulation, interface, IA), pas en jouant. Les numéros de ligne renvoient à la version auditée.
 
@@ -35,7 +35,7 @@ Sources comparées, par ordre de priorité :
 - **Notice** 2009 (`notice.txt`, l. 30-140 pour les Humains, l. 617 pour les forces et faiblesses ; l'arbre technologique des l. 700-760 n'a pas survécu à la conversion : seuls les titres restent).
 - **Mod** XC Mod 1.53 (`UnitData.xml`, `AbilData.xml`, `EffectData.xml`, `BehaviorData.xml`, `GameStrings.txt`).
 - **Fiche** 2010 (`fiche-Humains.txt`).
-- Docs du dépôt (`docs/fiches-2010-comparaison.md`, `BALANCE.md`).
+- Docs du dépôt (`fiches-2010-comparaison.md` (hors dépôt), `BALANCE.md`).
 
 Conventions :
 - « Notice l. N » renvoie à `notice.txt`.
@@ -269,7 +269,7 @@ Non vérifié : aucun test lancé ; l'accessibilité vient de la lecture du code
 
 ## Isdaris
 
-Audit en lecture seule, worktree `friendly-agnesi-a574dc` (version 0.9.66). Sources : notice 2009 (`notice.txt`, lignes 170-309 pour le camp, 638-646 pour les points forts et faibles), fiche de 2010 (`fiche-Isdaris.txt`), mod SC2 XC 1.53 (`AbilData.xml`, `BehaviorData.xml`, `UnitData.xml`, `EffectData.xml`, `GameStrings.txt`), `docs/fiches-2010-comparaison.md` et `BALANCE.md`. Les lignes 750-780 de la notice (arbres technologiques) sont vides dans la conversion : ce sont des images.
+Audit en lecture seule, worktree `friendly-agnesi-a574dc` (version 0.9.66). Sources : notice 2009 (`notice.txt`, lignes 170-309 pour le camp, 638-646 pour les points forts et faibles), fiche de 2010 (`fiche-Isdaris.txt`), mod SC2 XC 1.53 (`AbilData.xml`, `BehaviorData.xml`, `UnitData.xml`, `EffectData.xml`, `GameStrings.txt`), `fiches-2010-comparaison.md` (hors dépôt) et `BALANCE.md`. Les lignes 750-780 de la notice (arbres technologiques) sont vides dans la conversion : ce sont des images.
 
 Pour savoir si un élément est accessible, on a suivi les chemins du code.
 - Le HUD est générique (`src/game/hud-card.ts`). Il affiche un bouton par capacité d'unité (l. 119-127), par capacité de bâtiment (l. 203-208), par transformation (`morphs`, l. 227) et par recherche (`researches`, l. 240).

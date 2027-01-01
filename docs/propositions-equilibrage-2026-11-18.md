@@ -17,7 +17,7 @@ Les Humains et les Isdaris reprennent maintenant les chiffres du mod SC2 dans sa
 | Druide | 150 énergie, logistique 2 | 225 énergie, logistique 1 |
 | Cadavre réanimé | 100 PV, 10 dégâts | 140 PV, 24 dégâts / 2,2 s |
 
-Autres reprises du mod, plus petites : temps de formation (Soigneur, Phalangiste, Discobole, Espion, Voyageur), portées de vue et 1 point d'armure en moins pour le Légionnaire et l'Archer. Liste complète dans `BALANCE.md`. Les fiches de 2010 que vous avez renvoyées concordent presque partout avec le mod (comparaison détaillée : `docs/fiches-2010-comparaison.md`).
+Autres reprises du mod, plus petites : temps de formation (Soigneur, Phalangiste, Discobole, Espion, Voyageur), portées de vue et 1 point d'armure en moins pour le Légionnaire et l'Archer. Liste complète dans `BALANCE.md`. Les fiches de 2010 que vous avez renvoyées concordent presque partout avec le mod (comparaison détaillée : `fiches-2010-comparaison.md` (hors dépôt)).
 
 Les bonus selon la cible du mod (léger, blindé, massif, biologique) n'existent pas dans le jeu. Les dégâts retenus sont ceux contre l'infanterie, et seul un bonus ou malus contre les machines et les bâtiments est gardé.
 
@@ -94,7 +94,7 @@ Méthode : variantes codées dans une copie jetable du jeu, sur le commit c5ade6
 
 ### La règle de 2008 : niveaux de dieu, mesurée
 
-Le document de conception de 2008 (`docs/fiche-z-2010-et-donnees-2008.md`, section 3) donne une autre réponse : les dieux montent de niveau, et « les temps de construction de base des unités et bâtiments sont divisés par le niveau actuel de la divinité les créant ». Rien n'est dans le jeu ; essai dans une copie jetable, sur le commit 993b4dd, qui a déjà les nouvelles stats Z.
+Le document de conception de 2008 (`fiche-z-2010-et-donnees-2008.md` (hors dépôt), section 3) donne une autre réponse : les dieux montent de niveau, et « les temps de construction de base des unités et bâtiments sont divisés par le niveau actuel de la divinité les créant ». Rien n'est dans le jeu ; essai dans une copie jetable, sur le commit 993b4dd, qui a déjà les nouvelles stats Z.
 
 Ce qui a été codé :
 - Thor, Seth et Apollon montent au niveau 2 puis 3. Chaque niveau se paie au dieu lui-même : environ 60 % puis 75 % de son prix, en 40 puis 50 s. Thor : 240 puis 300 minerais.
