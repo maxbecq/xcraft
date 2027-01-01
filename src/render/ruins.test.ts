@@ -26,7 +26,7 @@ function built(decor?: BorderPiece[]): { x: number; z: number; tris: number; tre
   const out: ReturnType<typeof built> = [];
   const add = vi.spyOn(Batch.prototype, 'add').mockImplementation((g: BufferGeometry, m: Material, x: number, y: number, z: number, ...turn) => {
     const n = g.getAttribute('position').count;
-    out.push({ x: x - 16, z: z - 16, tris: (g.index?.count ?? n) / 3, tree: m.alphaTest === 0.5 && n === 4, of: [g.type, n, x, y, z, ...turn].join() });
+    out.push({ x: x - 16, z: z - 16, tris: (g.index?.count ?? n) / 3, tree: m.alphaTest === 0.5 && n === 4 && Math.max(...g.getAttribute('position').array.filter((_, i) => i % 3 === 1)) > 1.5, of: [g.type, n, x, y, z, ...turn].join() });
   });
   const into = vi.spyOn(Batch.prototype, 'into').mockImplementation((g) => g);
   new Sanctuary(withBorder(map), new DataTexture(new Uint8Array(4), 1, 1), -BIOMES.sanctuaire.chasm.depth * LEVEL_HEIGHT, 16, map);

@@ -2,7 +2,7 @@ import {
   Box3, BoxGeometry, type BufferGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
-import { type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
+import { type BorderPiece, type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
 import { fogMaterial, withBorder } from '../terrain';
 import { Footing, rootSpots, TREE_ASPECT } from './footing';
 import { gate as seenThrough } from './xray';
@@ -41,6 +41,8 @@ export class Sanctuary {
   readonly sceneryVision: (vision: Uint8Array) => Uint8Array;
   /** Where its braziers burn: x, height, z (render/da.ts DaGlow lights the stone round them). */
   readonly fires: [number, number, number][] = [];
+  /** What was sown on a border, as its file would list it: the editor's start (editor/border.ts). */
+  readonly sown: BorderPiece[] = [];
   private readonly flames: MeshBasicMaterial;
   private readonly pools: MeshBasicMaterial;
   private readonly mists: CanvasTexture[] = [];
@@ -78,6 +80,12 @@ export class Sanctuary {
     const composed = new Set(listed.map(([, x, z]) => side(x + band, z + band)));
     /** While pieces are sown by the draw; the water, banks, roots and grass follow the ground and are no pieces. */
     let sowing = false;
+    /** While a building is sown: what stands on it is its own. */
+    let housed = false;
+    const note = (type: string, x: number, z: number, size: number, yaw = 0) => {
+      const cut = (v: number) => Math.round(v * 100) / 100;
+      if (band && sowing && !housed && !left) this.sown.push([type, cut(x - band), cut(z - band), cut(yaw), cut(size)]);
+    };
     /** The listed piece being built: its middle and its turn. */
     let posing: { x: number; z: number; yaw: number } | null = null;
     /** What was sown on a composed side, its draws made all the same: the other sides stay as they are. */
@@ -222,6 +230,11 @@ export class Sanctuary {
     const rounds: [number, number, number, number][] = [];
     const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
     const isle = (inside: Set<number>) => inside.has(Math.floor(H / 2) * W + Math.floor(W / 2)) && level(Math.floor(W / 2), Math.floor(H / 2)) === 2;
+    /** The buildings in their turn: each one's piece (borderpieces.ts), and its `r` at size 1. */
+    const HOUSES: [string, (x: number, z: number, r: number, fires: [number, number, number?][]) => void, number][] = [
+      ['san_pyramide', pyramid, 4], ['san_nef', nave, 4.3], ['san_temple', temple, 3.6], ['san_pyramide', pyramid, 4],
+      ['san_palais', palace, 4], ['san_porte', gate, 3.5], ['san_ronde', rounded, 4], ['san_palais', palace, 4],
+    ];
     for (const tiles of patches) {
       // its heart: the tile deepest inside, peeled ring by ring from the rim
       const inside = new Set(tiles.map(([x, y]) => y * W + x));
@@ -253,8 +266,14 @@ export class Sanctuary {
       const turn = band ? raised++ % 3 : 0;
       const grove = () => { wild[wild.length - 1].keep = 0; };
       const pool = () => tank(cx, cz, 2 * far - 2.4, 2 * far - 2.8);
-      if (far >= 3 && hides(cx, cz, CEILING - h(cx, cz))) roomy ? rounded(cx, cz, r, fires) : turn ? grove() : pool();
-      else if (roomy) [pyramid, nave, temple, pyramid, palace, gate, rounded, palace][big++ % 8](cx, cz, r, fires);
+      const house = ([type, build, unit]: (typeof HOUSES)[number]) => {
+        note(type, cx, cz, r / unit);
+        housed = true;
+        build(cx, cz, r, fires);
+        housed = false;
+      };
+      if (far >= 3 && hides(cx, cz, CEILING - h(cx, cz))) roomy ? house(HOUSES[6]) : turn ? grove() : pool();
+      else if (roomy) house(HOUSES[big++ % 8]);
       else if (turn) turn === 1 ? grove() : far >= 3 && statue(cx, cz, 1);
       else if (far >= 3 && (band || raised++ % 2)) pool();
       else if (far >= 3) {
@@ -268,7 +287,7 @@ export class Sanctuary {
     const boulder = (x: number, z: number, s: number) => {
       const geo = new DodecahedronGeometry(s, 0);
       geo.scale(1, 0.55 + rand() * 0.4, 0.8 + rand() * 0.4);
-      stand(x, z, s * 0.8, (x, z) => b.add(geo, rockMat, x, h(x, z) + s * 0.25, z, rand() * 6, rand() * 0.5, rand() * 0.5));
+      stand(x, z, s * 0.8, (x, z) => (note('san_rocher', x, z, s / 0.45), b.add(geo, rockMat, x, h(x, z) + s * 0.25, z, rand() * 6, rand() * 0.5, rand() * 0.5)));
     };
     /**
      * An old gnarled tree, as painted (public/textures/sanctuaire-arbre-N.png, cut from a Codex picture): an upright card
@@ -296,6 +315,7 @@ export class Sanctuary {
         if (!at) continue;
         const g = new PlaneGeometry(hgt * TREE_ASPECT[kind], hgt).translate(0, hgt / 2 - 0.12 * s * k, 0);
         if (flip < 0) g.scale(-1, 1, 1);
+        note(`san_arbre${kind}`, ...at, s * k);
         b.add(g, treeCards[kind], at[0], h(...at), at[1], YAW, -0.3);
         return;
       }
@@ -351,6 +371,7 @@ export class Sanctuary {
     // A fern clump: three crossed cards of fronds, a dark tuft at their foot.
     const fern = new MeshStandardMaterial({ map: fernTexture(), color: 0x7a9c62, alphaTest: 0.5, side: DoubleSide, roughness: 1 });
     const bush = (px: number, pz: number, s: number) => stand(px, pz, s * 0.45, (x, z) => {
+      note('san_fougere', x, z, s / 0.35);
       const y = h(x, z);
       const a0 = rand() * 3;
       for (let k = 0; k < 3; k++) b.add(new PlaneGeometry(s * 3.2, s * 1.9).translate(0, s * 0.85, 0), fern, x, y, z, a0 + (k * Math.PI) / 3, (rand() - 0.5) * 0.25);
@@ -417,7 +438,7 @@ export class Sanctuary {
           const [px, pz] = [x + 0.5 + dx * 0.22 + Math.abs(dy) * slip, y + 0.5 + dy * 0.22 + Math.abs(dx) * slip];
           const foot = h(px, pz);
           // a brazier between two pillars now and then, warm over the cold way, at no regular step
-          if ((hv >> 4) % 9 === 0 && rimOf(x + Math.abs(dy) * 2, y + Math.abs(dx) * 2, dx, dy)) fires.push([px + Math.abs(dy) * 1.5 + dx * 0.05, pz + Math.abs(dx) * 1.5 + dy * 0.05, h(px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5)]);
+          if ((hv >> 4) % 9 === 0 && rimOf(x + Math.abs(dy) * 2, y + Math.abs(dx) * 2, dx, dy)) note('san_brasero', px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5, 1), fires.push([px + Math.abs(dy) * 1.5 + dx * 0.05, pz + Math.abs(dx) * 1.5 + dy * 0.05, h(px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5)]);
           if (hv % 10 === 2) {
             statue(px, pz, 0.55 + rand() * 0.2);
             continue;
@@ -442,6 +463,7 @@ export class Sanctuary {
             }
             const [mx, mz] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
             const skew = dy ? -Math.atan2(to[1] - from[1], to[0] - from[0]) : Math.atan2(to[0] - from[0], to[1] - from[1]);
+            note('san_portique', mx, mz, 1, skew + (dx ? Math.PI / 2 : 0));
             hiding.add(bigBlocks(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz, skew);
             hiding.add(bigBlocks(dy ? 2.4 : 0.5, 0.16, dx ? 2.4 : 0.5), darkStone, mx, foot + 2.3 + 0.87, mz, skew);
           }
@@ -449,6 +471,9 @@ export class Sanctuary {
       }
     }
     into = b;
+    // (a portico's two pillars are its own)
+    const porticos = this.sown.filter(([type]) => type === 'san_portique');
+    this.sown.splice(0, this.sown.length, ...this.sown.filter(([type, x, z]) => type !== 'san_pilier' || !porticos.some(([, a, c]) => Math.abs(Math.hypot(a - x, c - z) - 1.5) < 0.4)));
 
     // --- a border's listed pieces, in the place of what was sown on their side
     if (listed.length) {
@@ -577,7 +602,7 @@ export class Sanctuary {
       if (hides(px, pz, tall + 1)) return;
       // (one on a building's top stands there: its terrace carries it)
       if (y > h(px, pz) + 0.1) standing(px, pz, y, tall, kind, state, fall);
-      else stand(px, pz, 0.33, (x, z) => standing(x, z, h(x, z), tall, kind, state, fall));
+      else stand(px, pz, 0.33, (x, z) => (note(['san_pilier', 'san_pilier_brise', 'san_bloc', 'san_pilier_tombe'][state], x, z, state === 2 ? 1 : tall / [2.3, 2, 1, 1.8][state]), standing(x, z, h(x, z), tall, kind, state, fall)));
     }
     /** Where a piece fallen (ox, oz) from its foot lies, turned round it to the first side the ground carries; null: none. */
     function beside(x: number, z: number, ox: number, oz: number, r: number, turns = [0, 180, 90, 270, 45, 315, 135, 225]): [number, number] | null {
@@ -745,6 +770,7 @@ export class Sanctuary {
         const at = footing.near(px, pz, 0.6, (x, z, y) => footing.holds(x, z, w / 2 + 0.24, y, d / 2 + 0.24));
         if (!at) continue;
         tanks.push([...at, w, d, pads]);
+        note('san_bassin', ...at, Math.sqrt((w * d) / 20));
         return trough(...at, w, d);
       }
       tanks.push([px, pz, 0, 0, pads]);
@@ -760,7 +786,7 @@ export class Sanctuary {
       for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(bigBlocks(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
       if (posing) return; // (a listed basin is that alone)
       if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
-      else if (!left) fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
+      else if (!left) note('san_brasero', x + w / 2 + 0.7, z + d / 2 + 0.7, 1), fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
     }
 
     /** A round basin: a dais in rings stepping up, black water in its bowl, standing stones round it, a stair at the front. */
@@ -889,7 +915,7 @@ export class Sanctuary {
 
     /** A guardian statue, robed, a staff in hand; now and then headless, its head at its feet. */
     function statue(px: number, pz: number, s: number): void {
-      stand(px, pz, s * 0.5, (x, z) => guardian(x, z, s));
+      stand(px, pz, s * 0.5, (x, z) => (note('san_statue', x, z, s), guardian(x, z, s)));
     }
     function guardian(x: number, z: number, s: number): void {
       const y = h(x, z);
