@@ -152,19 +152,24 @@ function teamCloth(map: Texture, team: number): MeshStandardMaterial {
   return set[team] ?? set[0];
 }
 
-/** The Conseil's flag (`team_drapeau`): plain matt cloth, lit from within as the tube under it is (fluidtube.ts), folds and all, so both
- * show one colour. */
-const teamFlag = TEAM_COLORS.map((c) => {
+/** The Conseil's two pennants (`team_fanion`): plain matt cloth, lit from within as the tube under them is (fluidtube.ts), folds and all, so
+ * both show one colour. Their brass edge is told by its vertex colour (no blue); their lower end sways, away from the wall only. */
+const teamPennant = TEAM_COLORS.map((c) => {
   const m = mat(c, { roughness: 1, vertexColors: true, side: DoubleSide, emissive: new Color(c).multiplyScalar(0.12), emissiveIntensity: 9 });
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance *= vColor.rgb;
-      diffuseColor.rgb *= 0.8;`);
+    shader.uniforms.veinTime = veinTime;
+    shader.vertexShader = `uniform float veinTime;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed += normal * uv.y * 0.022 * (1.0 + sin(veinTime * 1.7 - uv.y * 2.6 + uv.x * 5.0 + modelMatrix[3].x)) / length(modelMatrix[0].xyz);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', `float brass = smoothstep(0.1, 0.3, vColor.g - vColor.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb * 0.8, vec3(0.70, 0.36, 0.07), brass) * vColor.g;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.35, 0.18, 0.035), brass) * vColor.g;`);
   };
-  m.customProgramCacheKey = () => 'team-flag';
+  m.customProgramCacheKey = () => 'team-pennant';
   return m;
 });
-cloths.push(teamFlag);
+cloths.push(teamPennant);
 
 const tagMaterials = new Map<Texture, MeshStandardMaterial>();
 /** Graffiti on a wall: transparent, drawn just in front of it. */
@@ -931,7 +936,7 @@ float dlSweep(float a, float t) { return pow(0.5 + 0.5 * sin(a * 3.0 - t), 3.0);
  * glass dome (`glass`), all that is cyan within 1.27 tiles of its axis from 3.39 tiles up to 4.3 (`at` and `scale`: its
  * mesh's quantised units), moving (DOME_GLSL: the breath, a ring of light rising up it, three lobes turning round it); the
  * cyan lines, clocks and lights, steady; the windows, breathing and dimming now and then (life.ts). No team paint in the
- * picture: the player's colour is on the tube and the flag, parts of their own, and the dark slate must not be taken for it.
+ * picture: the player's colour is on the tube and the pennants, parts of their own, and the dark slate must not be taken for it.
  */
 function conseilLights(m: MeshStandardMaterial, at: Vector3, scale: number, glass: boolean): void {
   if (m.userData.dome) return; // the model's mesh comes in parts, each wearing the skin
@@ -959,7 +964,7 @@ function conseilLights(m: MeshStandardMaterial, at: Vector3, scale: number, glas
         lit *= mix(1.0, min(1.0, 1.0 / (0.6 + 1.2 * lit.r)), vTurned * (1.0 - max(max(glass, line), max(window, slate)))); // the Conseil Itinérant turned: what was painted for the shade comes in the sun, and glared
         diffuseColor.rgb = lit * (1.0 - max(max(glass, line), max(window, slate))); // no livelier colours: painted to be shown as is
         totalEmissiveRadiance += lit * (glass * domeMotion + line + slate + window * life.a * (0.94 + 0.06 * sin(veinTime * (0.4 + 0.3 * vSeed) + vSeed * 6.28)));`)
-      .replace('rimColor * rim', 'rimColor * rim * (1.0 - slate)') // (weathering.ts rimLight)
+      .replace('rimColor * rim', 'rimColor * rim * (1.0 - max(slate, line))') // (weathering.ts rimLight)
       // No sheen: its light is painted, and a reflection laid over the dark slate browned it.
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.specularColor = vec3(0.0);
@@ -3763,7 +3768,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     if (name === 'team' || name === 'moissonneur_bleu') o.material = o.geometry.getAttribute('color') ? ((noRim(type) ? teamPaintedBare : teamPainted)[ti] ?? team) : team;
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
-    if (name === 'team_drapeau') o.material = teamFlag[ti] ?? team;
+    if (name === 'team_fanion') o.material = teamPennant[ti] ?? team;
     if (name === 'team_glow' && teamGlow[ti]) {
       o.material = teamGlow[ti];
       veins.push([o, veinHalo[ti]]);
