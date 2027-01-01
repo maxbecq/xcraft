@@ -3,6 +3,8 @@ import { type LateWarm, SPELLS } from './prewarm';
 
 /** The preparation waits until the player has left the menu alone this long (ms). */
 export const QUIET_MS = 1000;
+/** Past this many programs held it stops for good, a match's two camps done twice over: each holds memory until the page is left (1.9 GB in all there, the match itself 4.5). */
+export const MAX_PROGRAMS = 1400;
 const ACTS = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const;
 
 /** What the menu's choices change in a match's programs: its camps, and whether its map has a fog (the Sanctuaire's alone). */
@@ -23,6 +25,8 @@ export interface MenuWarm {
   load: (type: string) => Promise<unknown>;
   /** A type made ready: what it held that only a match needs is let go. */
   drop: () => void;
+  /** How many programs are held. */
+  held: () => number;
 }
 
 /** A thing already made is not made again when the choice comes back to it. The spells are the camps' together. */
@@ -36,7 +40,7 @@ const keyOf = (c: Choice, item: Item) => `${item === SPELLS ? [...new Set(c.camp
  * last one (a click never waits for more than one), none while the player acts. Before each type the choice is asked
  * again: a new one turns the preparation round at once, what is made already kept. What is not reached is left to the match.
  */
-export async function warmInMenu(o: MenuWarm): Promise<never> {
+export async function warmInMenu(o: MenuWarm): Promise<void> {
   const { gl } = o;
   let acted = -Infinity;
   for (const k of ACTS) window.addEventListener(k, () => (acted = performance.now()), { capture: true, passive: true });
@@ -63,7 +67,7 @@ export async function warmInMenu(o: MenuWarm): Promise<never> {
     for (const c of o.plans()) for (const item of o.items(c)) if (!made.has(keyOf(c, item))) return [c, item];
     return null;
   };
-  for (;;) {
+  while (o.held() < MAX_PROGRAMS) {
     await calm();
     const todo = next();
     if (!todo) {

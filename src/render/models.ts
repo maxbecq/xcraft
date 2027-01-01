@@ -26,7 +26,7 @@ import { procRig, RIGS } from './godrig';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { BULKHEAD } from './zfold';
-import { cutSolid } from './zshell';
+import { cuttingSolid } from './zshell';
 import { SITE_OF } from './site-states';
 import type { World } from '../sim/world';
 
@@ -176,17 +176,24 @@ export const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the bu
 export const gridLine = mat(0x5ae0ff, { emissive: 0x0d3550, roughness: 0.4 }); // its glow halved (point 426, 21/12: less halo on the socles)
 /** Models built by tools/blender/models.py, by entity type. */
 export const templates = new Map<string, Group>();
-/** The models whose pictures closePictures has let go. */
-const closed = new Set<Group>();
-/** The title screen: the models' decoded pictures let go (4 MB each at 1024 a side), none is ever drawn there: the match, a page of its own, loads its models again. */
-export function closePictures(): void {
-  for (const g of templates.values()) {
-    if (closed.has(g)) continue;
-    closed.add(g);
+/**
+ * The title screen: every model loaded so far let go, pictures (4 MB each at 1024 a side), shapes and materials: three holds
+ * the shapes' bytes for as long as they are not disposed of. None is ever drawn there: the match, a page of its own,
+ * loads its models again.
+ */
+export function dropModels(): void {
+  for (const g of [...templates.values(), ...[...rigged.values()].map((r) => r.scene)]) {
     g.traverse((o) => {
-      if (o instanceof Mesh) for (const m of [o.material].flat()) for (const v of Object.values(m)) if ((v as Texture | null)?.isTexture && typeof ImageBitmap !== 'undefined' && (v as Texture).image instanceof ImageBitmap) ((v as Texture).image as ImageBitmap).close();
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      for (const m of [o.material].flat() as Material[]) {
+        for (const v of Object.values(m)) if ((v as Texture | null)?.isTexture && typeof ImageBitmap !== 'undefined' && (v as Texture).image instanceof ImageBitmap) ((v as Texture).image as ImageBitmap).close();
+        m.dispose();
+      }
     });
   }
+  templates.clear();
+  rigged.clear();
 }
 /**
  * Geometries and skeletons shared between views (the models' own, halo shells, mined-out geode slices): never
@@ -2382,8 +2389,8 @@ export let eggMap: Texture | undefined;
 /** A unit's egg in the Octopode's paints (540, the user 23/12: « Option C »): its colours and its relief. */
 export let eggPaint: { map: Texture; normalMap: Texture } | undefined;
 
-/** `onProgress`: as each type's model arrives, how many are in, of how many, and which that one is. */
-export async function loadModels(types: string[], onProgress?: (done: number, total: number, type: string) => void): Promise<void> {
+/** `onProgress`: as each type's model arrives, how many are in, of how many, and which that one is. `breathe`: waited between the parts of a long work, so that none holds a frame (the menu). */
+export async function loadModels(types: string[], onProgress?: (done: number, total: number, type: string) => void, breathe?: () => Promise<unknown>): Promise<void> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // Meshy models are meshopt-compressed
   let done = 0;
   const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
@@ -2433,7 +2440,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       const hatch = await new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/z-cloison.webp`);
       hatch.colorSpace = SRGBColorSpace;
       Object.assign(BULKHEAD, { map: hatch, needsUpdate: true }).color.set(0.5, 0.46, 0.41);
-      cutSolid();
+      for (const _ of cuttingSolid()) await breathe?.();
     } catch {
       // the egg drawn as plates of its own (zshell.ts)
     }

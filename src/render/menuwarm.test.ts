@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { type Choice, QUIET_MS, warmInMenu } from './menuwarm';
+import { type Choice, MAX_PROGRAMS, QUIET_MS, warmInMenu } from './menuwarm';
 import { SPELLS } from './prewarm';
 
 let frames: (() => void)[] = [];
@@ -24,7 +24,7 @@ async function run(n: number): Promise<void> {
   }
 }
 /** A LateWarm whose every type takes three steps, a graphics chip done at once unless `held`, a camp of three types. */
-function set(plans: Choice[], fails = '') {
+function set(plans: Choice[], fails = '', held = 0) {
   const seen: string[] = [];
   const chip = { held: false };
   let left = 0;
@@ -42,6 +42,7 @@ function set(plans: Choice[], fails = '') {
       if (t === fails) throw new Error('404');
     },
     drop,
+    held: () => held + seen.length,
   });
   return { seen, chip, late, loaded, drop };
 }
@@ -100,4 +101,10 @@ test('a model that fails to load holds nothing up', async () => {
   const { seen } = set([{ camps: ['z'], haze: false }], 'z1');
   await run(40);
   expect(seen).toContain('z2');
+});
+
+test('it stops for good once it holds as many programs as it may', async () => {
+  const { seen } = set([{ camps: ['z', 'dieux'], haze: false }], '', MAX_PROGRAMS - 2);
+  await run(200);
+  expect(seen).toEqual(['z1', 'z2']);
 });

@@ -26,7 +26,7 @@ import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
 import { EntityRenderer, rubbleSamples, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
-import { closePictures, loadModels, MINERAL_VARIANTS } from './render/models';
+import { dropModels, loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
@@ -1055,7 +1055,7 @@ ready.then(() => {
 });
 /** On trial (backlog 764): from the menu, the programs of the match picked there, then of the last camps played (render/menuwarm.ts). */
 let picked: Choice | null = null;
-function prepareMatch(): Promise<never> {
+function prepareMatch(): Promise<void> {
   const last = factions.filter((f, i) => factions.indexOf(f) === i);
   const haze = new Fog(SANCTUARY_HAZE, 90, 150);
   let late: [string, LateWarm] | null = null; // one at a time: each holds a world
@@ -1082,8 +1082,9 @@ function prepareMatch(): Promise<never> {
       }
       return late[1];
     },
-    load: (t) => (state.made.push(t), loadModels([...withWeapons([t]), ...(LOOKS[t] ? [LOOKS[t]] : []), ...siteFiles(t)])),
-    drop: closePictures,
+    load: (t) => (state.made.push(t), loadModels([...withWeapons([t]), ...(LOOKS[t] ? [LOOKS[t]] : []), ...siteFiles(t)], undefined, () => new Promise((r) => requestAnimationFrame(r)))),
+    drop: dropModels,
+    held: () => renderer.info.programs?.length ?? 0,
   });
 }
 if (!ATTRACT) {

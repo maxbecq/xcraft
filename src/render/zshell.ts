@@ -153,8 +153,14 @@ export function solidPlate(whole: BufferGeometry, i: number, upper: boolean, ban
 }
 /** Cut once, as the egg loads (models.ts): a fifth of a second. */
 export function cutSolid(): typeof solidPlates {
+  for (const _ of cuttingSolid());
+  return solidPlates;
+}
+/** The same a plate at a time, for the menu (models.ts `breathe`). */
+export function* cuttingSolid(): Generator<void> {
   const cut = solidPlates ? undefined : cutMeshy();
-  if (!cut) return solidPlates;
+  if (!cut) return;
+  yield;
   const flat = cut.geo.flat();
   const whole = new BufferGeometry();
   for (const name of Object.keys(flat[0].attributes)) {
@@ -163,19 +169,27 @@ export function cutSolid(): typeof solidPlates {
     all.reduce((n, a) => (out.set(a, n), n + a.length), 0);
     whole.setAttribute(name, new BufferAttribute(out, flat[0].attributes[name].itemSize));
   }
-  const each = <T,>(f: (upper: boolean, i: number) => T) => [false, true].map((upper) => Array.from({ length: PLATES }, (_, i) => f(upper, i)));
-  const plates = each((upper, i) => solidPlate(whole, i, upper));
+  function* each<T>(f: (upper: boolean, i: number) => T): Generator<void, T[][]> {
+    const all: T[][] = [[], []];
+    for (const upper of [false, true])
+      for (let i = 0; i < PLATES; i++) {
+        all[upper ? 1 : 0].push(f(upper, i));
+        yield;
+      }
+    return all;
+  }
+  const plates = yield* each((upper, i) => solidPlate(whole, i, upper));
   // the outside alone of a plate, the first half of it, to cut again
   const outside = ({ geo }: Solid) => {
     const g = new BufferGeometry();
     for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, new BufferAttribute((a.array as Float32Array).slice(0, a.array.length / 2), a.itemSize));
     return g;
   };
-  return (solidPlates = {
+  solidPlates = {
     whole: plates,
-    bands: each((upper, i) => Array.from({ length: BANDS }, (_, b) => solidPlate(outside(plates[upper ? 1 : 0][i]), i, upper, b))),
+    bands: yield* each((upper, i) => Array.from({ length: BANDS }, (_, b) => solidPlate(outside(plates[upper ? 1 : 0][i]), i, upper, b))),
     rim: cut.rim,
-  });
+  };
 }
 
 /** The unit's own steel, in its player's colour. */
