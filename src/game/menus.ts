@@ -484,7 +484,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
   };
   let drawnMaps = '';
   const refresh = () => {
-    tell(setup.camps.map(asPick), setup.map);
+    tell(setup.camps.map(asPick), localId(setup.map));
     const invite = $('.lobby-invite');
     if (invite) invite.hidden = here;
     $('.lobby-status')!.textContent = status;

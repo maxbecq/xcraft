@@ -33,7 +33,7 @@ export interface MenuWarm {
 const keyOf = (c: Choice, item: Item) => `${item === SPELLS ? [...new Set(c.camps)].sort().join('+') : item[0]}${c.haze ? '~' : ''}`;
 
 /**
- * On trial (backlog 764): the match's programs made while the player is in the menu, so that the browser and the
+ * Backlog 764: the match's programs made while the player is in the menu, so that the browser and the
  * graphics driver hold them already when the match, a page of its own, asks for them again. Made in play only, as
  * LateWarm does, the first game after an update stood still 12 s in all over its first 80 (haute, MacBook).
  * One type at a time: its models loaded, then a step of LateWarm a frame, each once the graphics chip has done with the
