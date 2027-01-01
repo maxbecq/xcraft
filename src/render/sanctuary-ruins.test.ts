@@ -2,7 +2,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { describe, expect, it } from 'vitest';
-import { RUINS, type Ruin } from './sanctuary-ruins';
+import { RUIN_TALL, RUINS, type Ruin } from './sanctuary-ruins';
 
 // Node's file system, reached at run time (the project carries no Node types).
 const fs = 'node:fs';
@@ -34,6 +34,7 @@ describe("the Sanctuaire's ruins (690)", () => {
       }
     }
     expect(triangles).toBeLessThan(2200);
+    expect(box[4]).toBeCloseTo(RUIN_TALL[kind], 1);
     box.forEach((v, k) => expect(v).toBeLessThanOrEqual(REACH[kind][k]));
   });
 });

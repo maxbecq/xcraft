@@ -18,6 +18,8 @@ vi.mock('./canvas', () => {
 vi.mock('./textures', async (real) => ({ ...(await real<object>()), picture: () => new Texture() }));
 vi.mock('./gltf', () => ({ GLTFLoader: class { setMeshoptDecoder() { return this; } loadAsync() { return new Promise(() => {}); } } }));
 
+/** Pieces that are models, loaded apart. */
+const MODELS = /^san_(pyramide|basilique|temple_)/;
 const SANCTUARIES = ['sanctuaire', 'sanctuaire-grand', 'sanctuaire-six'];
 /** What a sanctuary's border is built of, `decor` listed in its file (none: what the editor starts it from): each block's place in the map's own tiles. */
 function built(decor?: BorderPiece[], id = 'sanctuaire'): { x: number; z: number; tris: number; tree: boolean; of: string }[] {
@@ -42,8 +44,8 @@ it.each(SANCTUARIES)('%s: its border\'s listed pieces stand where the file says;
   const [old, now] = [built(undefined, id), built(list, id)];
   const weight = (l: typeof old) => l.reduce((t, b) => t + b.tris, 0);
   expect(weight(now)).toBeLessThanOrEqual(weight(old));
-  // (the pyramid is a model, loaded apart)
-  const missing = list.filter(([type, x, z]) => type !== 'san_pyramide' && !now.some((b) => Math.hypot(b.x - x, b.z - z) < 1 && (b.tree || !/arbre|bosquet/.test(type))));
+  // (the models are loaded apart)
+  const missing = list.filter(([type, x, z]) => !MODELS.test(type) && !now.some((b) => Math.hypot(b.x - x, b.z - z) < 1 && (b.tree || !/arbre|bosquet/.test(type))));
   expect(missing).toEqual([]);
   const map = buildMap(MAPS[id], 2, 'sanctuaire');
   const drawn = ruins(map);
@@ -64,7 +66,7 @@ it('the game sows nothing on a border: no piece on a side without any listed, a 
 
 it('every piece of the sanctuary\'s catalogue is built', () => {
   const bare = built([['san_bloc', 50, -7, 0, 1]]).length;
-  for (const type of SANCTUARY_PIECES) expect(built([['san_bloc', 50, -7, 0, 1], [type, 4, -6, 0, 1]]).length, type).toBeGreaterThan(bare);
+  for (const type of SANCTUARY_PIECES) if (!/_basilique|_temple_/.test(type)) expect(built([['san_bloc', 50, -7, 0, 1], [type, 4, -6, 0, 1]]).length, type).toBeGreaterThan(bare);
 }, 60_000);
 
 it('the editor starts the sanctuary\'s border from what the game sows there, as pieces a file takes', () => {

@@ -15,9 +15,11 @@ export const RUINS = {
   porte: 'sanctuaire-temple-porte',
 } as const;
 export type Ruin = keyof typeof RUINS;
+/** How tall each stands, in tiles. */
+export const RUIN_TALL: Record<Ruin, number> = { basilique: 2.95, racines: 5.55, porte: 4.6 };
 
-/** Stands the ruins of `list` ([which, x, ground, z, size]) under `root` once their files are in; a missing one is left out. */
-export function placeRuins(root: Object3D, list: [Ruin, number, number, number, number][], fog: DataTexture, map: GameMap): Promise<void[]> {
+/** Stands the ruins of `list` ([which, x, ground, z, size]) under `root` once their files are in (no `fog`: all in sight); a missing one is left out. */
+export function placeRuins(root: Object3D, list: [Ruin, number, number, number, number][], fog: DataTexture | null, map: GameMap): Promise<void[]> {
   const loaded = new Map<Ruin, Promise<Group>>(); // (kept for this map alone: its fog is in their materials)
   return Promise.all(list.map(async ([kind, x, y, z, size]) => {
     let file = loaded.get(kind);
@@ -30,7 +32,7 @@ export function placeRuins(root: Object3D, list: [Ruin, number, number, number, 
       if (!(o instanceof Mesh)) return;
       const mat = o.material as MeshBasicMaterial;
       if (mat.transparent) o.renderOrder = 1; // the earth it brings, over the sanctuary's own moss and leaves
-      fogMaterial(mat, fog, map);
+      if (fog) fogMaterial(mat, fog, map);
     });
     one.scale.setScalar(size);
     one.position.set(x, y, z);

@@ -10,6 +10,7 @@ import { gatewaysOf, walkedTiles } from '../gateways';
 import { sanctuaryPatches, sceneryFog } from './scenery-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
+import { placeRuins, type Ruin, RUIN_TALL } from './sanctuary-ruins';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PITCH, YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
@@ -323,8 +324,17 @@ export class Sanctuary {
       }
     };
     /** The pieces a border's file may list (borderpieces.ts), each built at (x, z) at its size. Their fronts look south, the trees at the camera. */
+    /** The ruins that are models (sanctuary-ruins.ts), loaded apart. */
+    const models: Parameters<typeof placeRuins>[1] = [];
+    const model = (kind: Ruin) => (x: number, z: number, s: number) => {
+      models.push([kind, x, h(x, z), z, s]);
+      this.rises[this.rises.length - 1] = RUIN_TALL[kind] * s;
+    };
     const PIECES: Record<string, (x: number, z: number, s: number) => void> = {
       san_pyramide: (x, z, s) => pyramid(x, z, 4 * s, fires),
+      san_basilique: model('basilique'),
+      san_temple_racines: model('racines'),
+      san_temple_porte: model('porte'),
       san_temple: (x, z, s) => temple(x, z, 3.6 * s, fires),
       san_palais: (x, z, s) => palace(x, z, 4 * s, fires),
       san_nef: (x, z, s) => nave(x, z, 4.3 * s),
@@ -1687,6 +1697,7 @@ export class Sanctuary {
       if (o instanceof Mesh) veiled(o.material as Material);
     });
 
+    if (models.length) void placeRuins(this.root, models, fog, fogOf);
     if (pyramids.length) {
       new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-pyramide.glb`).then((gltf) => {
         const model = gltf.scene;
