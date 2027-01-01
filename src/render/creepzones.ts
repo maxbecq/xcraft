@@ -29,10 +29,10 @@ export function creepFlat(map: GameMap, px: number, pz: number): number {
 /** The creep drawn now, told by power.ts to what is plugged into it (zfoot.ts). */
 export const creep: { zones: Zone[]; version: number } = { zones: [], version: 0 };
 
-/** How brightly the creep's tracks show at a point, 0 to 1 (its shader frays the rim between .36 and .64). */
+/** How brightly the creep's tracks show at a point, 0 to 1 (its board is cut where the rim is at .75, or less along a ribbon: creepmat.ts). */
 export function creepLight(map: GameMap, zones: Zone[], px: number, pz: number): number {
   let rim = 0;
   for (const q of zones) if (Math.hypot(px - q.x, pz - q.z) < q.r * 1.12) rim = Math.max(rim, creepRim(map, q, px, pz));
-  const k = Math.min(1, Math.max(0, (rim - 0.36) / 0.28));
+  const k = Math.min(1, Math.max(0, (rim - 0.7) / 0.1));
   return k * k * (3 - 2 * k);
 }

@@ -1,19 +1,13 @@
-import { CanvasTexture, RepeatWrapping } from 'three';
-import { canvas2d } from './canvas';
-import { KeptTexture } from './kept';
-
 /**
- * The Z creep's printed circuit board (the user 23/12, on the coloured creep: « peux tu améliorer le réalisme des circuits
- * électroniques et les rendre plus nets? »): buses of parallel tracks turning together at 45°, out of rows of drilled pads,
- * ending on drilled vias; resistors and capacitors on their solder pads, a copper pour under the varnish with its clearance
- * round every track. No chip: too human (Adrien 26/12, « Enlever les puces informatiques du creep »; the user 27/12).
- *
- * One opaque texture, three values: red what it takes of the light, green the light it gives, blue what it is (0 the thin
- * film the ground shows through, a half solid in its owner's colour, 1 solid and grey). Read by power.ts.
+ * The layout of the Z creep's printed circuit board (the user 23/12, on the coloured creep: « peux tu améliorer le réalisme
+ * des circuits électroniques et les rendre plus nets? »): buses of parallel tracks turning together at 45°, out of rows of
+ * drilled pads, ending on drilled vias; resistors and capacitors on their solder pads. No chip: too human (Adrien 26/12,
+ * « Enlever les puces informatiques du creep »; the user 27/12). Painted by creepmat.ts.
  */
 
-/** The board's side, in track pitches; it wraps. */
-export const BOARD = 96;
+/** The pattern's side, in track pitches and in tiles; it wraps. */
+export const MAT = 128;
+export const MAT_TILES = 16;
 
 export type P = [number, number];
 export interface Track { pts: P[]; w: number; glow: number; vias: [boolean, boolean] }
@@ -52,9 +46,11 @@ export function offset(pts: P[], o: number): P[] {
 /** A wide ribbon already on the board: its middle, half its width. */
 export interface Artery { mid: P[]; half: number }
 
-/** Lays the board out, the same every time: nothing crosses nor touches what it is not joined to. `arteries`: laid
- * before it, small buses branching off them (creepmat.ts). */
-export function layBoard(seed = 23, side = BOARD, arteries: Artery[] = [], parts = 34): Board {
+/** Lays the board out round the `arteries`, small buses branching off them: the same every time, nothing crosses nor
+ * touches what it is not joined to. */
+export function layBoard(arteries: Artery[]): Board {
+  let seed = 23;
+  const side = MAT, parts = 14;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const C = 4, NC = side * C; // occupancy cells to a pitch; the board wraps
@@ -192,93 +188,4 @@ export function layBoard(seed = 23, side = BOARD, arteries: Artery[] = [], parts
     if (disc(...p, 0.9, false) && disc(...p, 0.9, true)) board.stitches.push(p);
   }
   return board;
-}
-
-/** Paints it, `size` pixels wide. */
-export function paintBoard(size: number): CanvasTexture {
-  const { tracks, parts, holes, stitches } = layBoard();
-  const [c, g] = canvas2d(size);
-  const u = size / BOARD;
-  g.lineJoin = 'round';
-  // what it takes of the light, what it gives, what it is (see above), each 0 to 1
-  const ink = (light: number, glow: number, body: number) => `rgb(${Math.round(light * 255)},${Math.round(glow * 255)},${Math.round(body * 255)})`;
-  const FILM = 0, TINTED = 0.5, GREY = 1;
-  g.fillStyle = ink(0.24, 0, FILM); // the pour, under the varnish
-  g.fillRect(0, 0, size, size);
-  /** Draws what lies within `r` of (x, y), on each side of the wrap it reaches. */
-  const wrapped = (x: number, y: number, r: number, draw: () => void) => {
-    for (let ox = Math.ceil((-r - x) / BOARD); x + ox * BOARD < BOARD + r; ox++)
-      for (let oy = Math.ceil((-r - y) / BOARD); y + oy * BOARD < BOARD + r; oy++) {
-        g.setTransform(u, 0, 0, u, ox * size, oy * size);
-        draw();
-      }
-  };
-  const dot = (x: number, y: number, r: number, style: string) => {
-    g.fillStyle = style;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  };
-  const rect = (x: number, y: number, w: number, h: number, style: string) => {
-    g.fillStyle = style;
-    g.fillRect(x, y, w, h);
-  };
-  const track = (t: Track, draw: (path: () => void) => void) => {
-    const xs = t.pts.map((p) => p[0]), ys = t.pts.map((p) => p[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    wrapped((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2 + 1, () =>
-      draw(() => {
-        g.beginPath();
-        t.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      }),
-    );
-  };
-  const ends = (t: Track) => [t.pts[0], t.pts[t.pts.length - 1]].filter((_, i) => t.vias[i]);
-  // The clearance cut in the pour round everything, first.
-  g.lineCap = 'round';
-  const gap = ink(0.03, 0, FILM);
-  for (const t of tracks)
-    track(t, (path) => {
-      path();
-      g.strokeStyle = gap;
-      g.lineWidth = t.w + 0.56;
-      g.stroke();
-      for (const [x, y] of ends(t)) dot(x, y, 0.72, gap);
-    });
-  // The tracks: copper under the varnish, lit along one edge, its light down the middle.
-  for (const t of tracks) {
-    const glow = 0.42 + 0.26 * t.glow;
-    track(t, (path) => {
-      path();
-      g.strokeStyle = ink(0.3, glow * 0.62, TINTED);
-      g.lineWidth = t.w;
-      g.stroke();
-      g.strokeStyle = ink(0.42, glow, TINTED);
-      g.lineWidth = t.w * 0.55;
-      g.stroke();
-    });
-  }
-  const via = (x: number, y: number, r: number, ring: string) => (dot(x, y, r, ring), dot(x, y, r * 0.45, ink(0.01, 0, GREY)));
-  for (const t of tracks) for (const [x, y] of ends(t)) wrapped(x, y, 1, () => via(x, y, 0.46, ink(0.5, 0.42 + 0.28 * t.glow, TINTED)));
-  for (const [x, y] of stitches) wrapped(x, y, 1, () => via(x, y, 0.3, ink(0.26, 0, TINTED)));
-  for (const [x, y] of holes) wrapped(x, y, 1, () => (dot(x, y, 0.7, gap), via(x, y, 0.56, ink(0.62, 0, GREY))));
-  g.lineCap = 'butt';
-  const silk = ink(0.5, 0, GREY), tin = ink(0.66, 0, GREY);
-  for (const p of parts)
-    wrapped(p.x, p.y, 3, () => {
-      g.translate(p.x, p.y);
-      if (!p.along) g.rotate(Math.PI / 2);
-      const [w, h] = HALF;
-      rect(-w - 0.2, -h - 0.2, 2 * w + 0.4, 2 * h + 0.4, gap);
-      rect(-w, -h, 0.75, 2 * h, tin);
-      rect(w - 0.75, -h, 0.75, 2 * h, tin);
-      rect(-w + 0.5, -h + 0.08, 2 * w - 1, 2 * h - 0.16, p.kind === 'resistor' ? ink(0.09, 0, GREY) : ink(0.4, 0, GREY));
-      rect(-w + 0.5, -h + 0.08, 2 * w - 1, 0.12, p.kind === 'resistor' ? ink(0.24, 0, GREY) : ink(0.55, 0, GREY));
-      if (p.kind === 'resistor') for (const x of [-0.42, -0.08, 0.26]) rect(x, -0.18, 0.16, 0.42, silk);
-    });
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  const t = new KeptTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
 }

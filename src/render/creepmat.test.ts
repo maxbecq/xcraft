@@ -2,10 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { heightAt } from '../map';
 import { buildMap, MAPS } from '../maps';
 import { FILM } from './creepanchor';
-import { CREEP_MAT, diodes, layMat, MAT, matSheet, matTextures } from './creepmat';
-import type { P } from './pcb';
-
-it('is off unless asked for', () => expect(CREEP_MAT).toBe(false));
+import { diodes, layMat, matSheet, matTextures } from './creepmat';
+import { MAT, type P } from './pcb';
 
 it('the arteries cover at most a quarter of it, the circuit the rest: no bare place as wide as a tile, nothing touching', () => {
   const { ribbons, board } = layMat();
@@ -83,7 +81,7 @@ it('leaves no small hole nor scrap between zones, and keeps the wells open', () 
     const map = buildMap(MAPS[id]), zones = l.map(([x, z, r]) => ({ owner: 0, x, z, r }));
     return { map, zones, raw: matSheet(map, zones) }; // before the textures: as it came
   });
-  const lay = matTextures(64, (n) => new Float32Array(n * n)).lay.image as unknown as { data: Uint8Array; width: number };
+  const lay = matTextures(64).lay.image as unknown as { data: Uint8Array; width: number };
   vi.unstubAllGlobals();
   type Sheet = ReturnType<typeof matSheet>;
   const small = (g: Sheet, raw: Sheet) => {

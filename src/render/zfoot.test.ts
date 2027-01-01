@@ -4,7 +4,7 @@ import { type BuildingDef, DEFS } from '../data';
 import { heightAt } from '../map';
 import { createMatch } from '../sim/setup';
 import { creep } from './creepzones';
-import { layBoard } from './pcb';
+import { layMat } from './creepmat';
 import { FOOT, inPlinth, outline, overHollow, plinthShape, plugs, ZFeet } from './zfoot';
 
 // no canvas here: the basalt is painted on nothing
@@ -27,7 +27,7 @@ it('takes a plinth down into the ground all round, its faces outward, its top ju
 });
 
 it("plugs in the board's own tracks, where they come in by the two sides the player sees", () => {
-  const { tracks } = layBoard(), shape = outline('centresocles');
+  const { tracks } = layMat().board, shape = outline('centresocles');
   let all = 0;
   for (const [x, z] of [[27.5, 29.5], [32, 25], [60.5, 11.5], [3.5, 80.5]]) {
     const found = plugs(shape, x, z, tracks);
@@ -54,7 +54,7 @@ it('gives a plinth over a hollow alone', () => {
 
 it("keeps a plinth with its building's view, its light out for a ghost, and takes it off with it", () => {
   let at: [number, number] | undefined;
-  for (let z = 4.5; z < map.height - 4 && !at; z += 3) for (let x = 4.5; x < map.width - 4 && !at; x += 3) if (overHollow(map, 'centresocles', x, z) && plugs(outline('centresocles'), x, z, layBoard().tracks).length) at = [x, z];
+  for (let z = 4.5; z < map.height - 4 && !at; z += 3) for (let x = 4.5; x < map.width - 4 && !at; x += 3) if (overHollow(map, 'centresocles', x, z) && plugs(outline('centresocles'), x, z, layMat().board.tracks).length) at = [x, z];
   const [x, z] = at!, scene = new Scene(), feet = new ZFeet(scene, map);
   const v: { root: { visible: boolean }; ghost?: unknown } = { root: { visible: true } };
   feet.stand(1, v, 'centresocles', 0, x, heightAt(map, x, z), z);

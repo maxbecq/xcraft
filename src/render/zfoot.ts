@@ -4,7 +4,8 @@ import { type GameMap, heightAt } from '../map';
 import { canvas2d } from './canvas';
 import { creep, creepLight, type Zone } from './creepzones';
 import { KeptTexture } from './kept';
-import { BOARD, layBoard, type Track } from './pcb';
+import { layMat } from './creepmat';
+import { MAT, MAT_TILES, type Track } from './pcb';
 
 /**
  * The foot of the Z buildings (backlog 643). The user, 27/12: « Tenter le soubassement générique Z. Socle couleur sombre
@@ -41,8 +42,8 @@ export const FOOT: Record<string, [west: number, east: number, north: number, so
 const LIP = 0.08, LEAN = 0.16;
 /** The hollow under a building's edge from which it gets a plinth, in tiles: on flat ground there is nothing to fill. */
 const HOLLOW = 0.1;
-/** How far apart the creep's tracks lie, in tiles (power.ts lays the board over 12 of them). */
-const PITCH = 12 / BOARD;
+/** How far apart the creep's tracks lie, in tiles. */
+const PITCH = MAT_TILES / MAT;
 /** How far out from the wall a track plugged in stays lit, though in the building's shadow. */
 const LIT = 1.1;
 
@@ -70,7 +71,7 @@ export function inPlinth(map: GameMap, type: string, x: number, z: number, px: n
  * out along the track, along with that way. Its sides turned to the player alone (south and east). */
 export function plugs(shape: P[], cx: number, cz: number, tracks: Track[]): { at: P; n: P; path: P[] }[] {
   const out: { at: P; n: P; path: P[] }[] = [];
-  const S = BOARD * PITCH, R = 4;
+  const S = MAT_TILES, R = 4;
   const sides = shape.map((a, i) => {
     const b = shape[(i + 1) % shape.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return { a, b, n: [(b[1] - a[1]) / l, -(b[0] - a[0]) / l] as P };
@@ -195,7 +196,6 @@ export function plinthShape(map: GameMap, type: string, x: number, y: number, z:
   return g;
 }
 
-let tracks: Track[] | undefined;
 const glows = new Map<number, MeshBasicMaterial>();
 /** The plugged tracks' light in a player's colour, as bright as the creep's own (power.ts: its neon). */
 function glowOf(owner: number): MeshBasicMaterial {
@@ -229,7 +229,7 @@ function plugMesh(map: GameMap, zones: Zone[], type: string, owner: number, x: n
   const up = new Vector3(0, 1, 0);
   // just over the creep's film (power.ts), or its own track would show beside
   const ground = (q: P) => new Vector3(x + q[0], heightAt(map, x + q[0], z + q[1]) + 0.082, z + q[1]);
-  for (const { at, n, path } of plugs(outline(type), x, z, (tracks ??= layBoard().tracks))) {
+  for (const { at, n, path } of plugs(outline(type), x, z, layMat().board.tracks)) {
     const edge = at[0] * n[0] + at[1] * n[1]; // how far its side is from the middle
     // where the track comes under the leaning side: the plinth's outline, seen from the middle, let out by as much
     const walk: P[] = [];
@@ -334,7 +334,7 @@ export class ZFeet {
 
 /** For the warm-up (render/prewarm.ts): the basalt painted, the board's tracks laid out and both programs compiled before the first plinth in play. */
 export function footSamples(): Mesh[] {
-  tracks ??= layBoard().tracks;
+  layMat();
   const plain = new BufferGeometry(), lit = new BufferGeometry();
   for (const g of [plain, lit]) g.setAttribute('position', new Float32BufferAttribute(9, 3));
   plain.setAttribute('normal', new Float32BufferAttribute(9, 3));

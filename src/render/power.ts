@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Box3, type Camera, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Box3, type Camera, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { onPalette, TEAM_COLORS } from '../access';
 import { DA } from '../da';
 import { type BuildingDef, halfOf } from '../data';
@@ -8,9 +8,8 @@ import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { anchorCreep, FILM, readStands } from './creepanchor';
-import { creep as creepNow, creepRim } from './creepzones';
-import { CREEP_MAT, matPatch, matSheet, matTextures } from './creepmat';
-import { paintBoard } from './pcb';
+import { creep as creepNow } from './creepzones';
+import { matPatch, matSheet, matTextures } from './creepmat';
 import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { inPlinth } from './zfoot';
@@ -107,62 +106,6 @@ function fieldMap(): CanvasTexture {
   return fieldTexture;
 }
 
-/** The creep's textures: its circuit board (pcb.ts), and noise. */
-let pcb: { board: CanvasTexture; noise: CanvasTexture } | null = null;
-
-/** Tileable value noise, `cells` lattice cells across, two octaves, in [0, 1]. */
-function tileNoise(size: number, cells: number, seed: number): Float32Array {
-  let k = seed;
-  const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
-  const out = new Float32Array(size * size);
-  for (const [n, amp] of [[cells, 0.65], [cells * 2, 0.35]] as const) {
-    const lat = Array.from({ length: n * n }, rnd);
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const fx = (x / size) * n;
-        const fy = (y / size) * n;
-        const x0 = Math.floor(fx);
-        const y0 = Math.floor(fy);
-        const tx = fx - x0;
-        const ty = fy - y0;
-        const sx = tx * tx * (3 - 2 * tx);
-        const sy = ty * ty * (3 - 2 * ty);
-        const v = (i: number, j: number) => lat[((j + n) % n) * n + ((i + n) % n)];
-        const top = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * sx;
-        const bot = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * sx;
-        out[y * size + x] += (top + (bot - top) * sy) * amp;
-      }
-  }
-  return out;
-}
-
-/**
- * Z creep: worn electronics grown into the ground, a thin dark film under its tracks, the ground showing through. Its tracks
- * run along the texture's two axes (the iso grid's diagonals on screen); along the screen's own horizontal and vertical they
- * would read as things standing up, so only short 45° corners do (pcb.ts).
- */
-function pcbTextures(): NonNullable<typeof pcb> {
-  if (pcb) return pcb;
-  // Noise for the frayed rim (red), grime and wear (green).
-  const N = 128;
-  const [nc, ng] = canvas2d(N);
-  const img = ng.createImageData(N, N);
-  const fray = tileNoise(N, 8, 5);
-  const grime = tileNoise(N, 4, 9);
-  for (let i = 0; i < N * N; i++) {
-    img.data[i * 4] = fray[i] * 255;
-    img.data[i * 4 + 1] = grime[i] * 255;
-    img.data[i * 4 + 3] = 255;
-  }
-  ng.putImageData(img, 0, 0);
-  const noise = new KeptTexture(nc);
-  noise.wrapS = noise.wrapT = RepeatWrapping;
-  noise.anisotropy = 4;
-  // 170 pixels a tile (85 on a phone or tablet): the screen shows 60 to 90 at the usual zoom, twice that at the nearest.
-  pcb = { board: paintBoard(SMALL ? 1024 : 2048), noise };
-  return pcb;
-}
-
 /**
  * What the drawn network is laid out from: the nodes, then the buildings fed by them, apart, each with its type. A Pod
  * spreads a small creep of its own: a node already, it became a Pod supérieur, wider, under the same id, and nothing was
@@ -181,11 +124,9 @@ export function creepOnView(b: Entity, visible: (tx: number, ty: number) => bool
   return false;
 }
 
-/** The creep's material, before its shader patch. */
-const creepLook = () => Object.assign(new MeshLambertMaterial({ map: CREEP_MAT ? null : pcbTextures().board, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide }), DA ? { defines: { DA_CREEP: '' } } : {}); // (told by render/da.ts)
-
-/** Tiles covered by one repeat of the circuit texture. */
-const PCB_TILE = 12;
+/** The creep's material, before its shader patch. It carries its pictures too, which its shader reads: the warm-up sends
+ * the ones it finds on a material, a slice at a time (render/firstuse.ts picturesOf). */
+const creepLook = () => Object.assign(new MeshLambertMaterial({ transparent: true, depthWrite: false, side: DoubleSide }), matTextures(SMALL ? 1024 : 2048), DA ? { defines: { DA_CREEP: '' } } : {}); // (told by render/da.ts)
 
 /**
  * Isdaris power network: the emission zone of each Obelisk and Emitter on the ground (where buildings
@@ -268,59 +209,19 @@ export class PowerNet {
 
   /** The creep's materials, by seat, and the enemy's. */
   private readyCreep(): void {
-    // Faint waves of current rolling out from each building over the traces (aDist: tiles from its centre).
     const tints = TEAM_COLORS.map((c) => new Color(c));
     onPalette(() => tints.forEach((t, i) => t.setHex(TEAM_COLORS[i])));
-    const creepPatch = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
+    const patch = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
       sh.uniforms.tint = { value: tint };
       sh.uniforms.time = this.creepTime;
-      sh.uniforms.noise = { value: pcbTextures().noise };
-      sh.vertexShader = `attribute float aDist;\nattribute float aRim;\nvarying float vDist;\nvarying float vRim;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDist = aDist;\nvRim = aRim;')}`;
-      sh.fragmentShader = `uniform vec3 tint;\nuniform float time;\nuniform sampler2D noise;\nvarying float vDist;\nvarying float vRim;\n${sh.fragmentShader
-        .replace(
-          '#include <map_fragment>',
-          `vec3 pcb = texture2D(map, vMapUv).rgb; // light taken, light given, what it is (pcb.ts)
-          // No part near the rim, only the tracks (what gives light): cut by the fray, a part was left a ragged black blot.
-          float part = smoothstep(0.0, 0.1, pcb.b) * (1.0 - smoothstep(0.15, 0.4, pcb.g / max(pcb.b, 0.01)));
-          float kept = 1.0 - part * (1.0 - smoothstep(0.8, 1.0, vRim));
-          float trace = min(1.0, pcb.b * 2.0) * kept;
-          float body = max(0.0, pcb.b * 2.0 - 1.0) * kept;
-          diffuseColor.rgb *= pow(mix(0.24, pcb.r, kept), 2.2) * mix(tint, vec3(1.0), max(0.06, body));
-          diffuseColor.a *= mix(0.55, 1.0, trace) + 0.12 * body; // the parts lie on it, solid
-          vec2 nz = vec2(texture2D(noise, vMapUv * 2.85).r, texture2D(noise, vMapUv * 0.825 + 0.37).g);
-          // The rim frays into the ground through noise instead of fading evenly.
-          float fray = smoothstep(nz.x - 0.14, nz.x + 0.14, vRim);
-          // Grime: the film thins and thickens in patches; the traces keep their ink.
-          diffuseColor.a *= fray * mix(mix(0.45, 1.15, nz.y), 1.0, trace);
-          diffuseColor.rgb *= mix(0.7, 1.0, nz.y);`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          // A dark colour (blue, red) driven harder than a light one, or it lost the neon the cyan had.
-          float neon = 2.2 / sqrt(dot(tint, vec3(0.2126, 0.7152, 0.0722)));
-          vec3 lit = mix(tint * neon, vec3(1.0), 0.02);
-          totalEmissiveRadiance *= pow(pcb.g, 2.2) * lit;
-          // Worn traces glow less; waves of current roll out from each building, sharp front outside.
-          totalEmissiveRadiance *= fray * mix(0.55, 1.0, smoothstep(0.3, 0.7, nz.y));
-          float w = fract(vDist / 6.0 - time * 0.2);
-          float band = smoothstep(0.75, 0.97, w) * (1.0 - smoothstep(0.97, 1.0, w));
-          totalEmissiveRadiance += lit * smoothstep(0.2, 0.5, pcb.g) * band * 0.3 * fray;`,
-        )}`;
-      anchorCreep(sh);
-    };
-    const textures = CREEP_MAT ? matTextures(SMALL ? 1024 : 2048, tileNoise) : null; // now, not at the compile: the first sheet is mended by them
-    const matted = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
-      sh.uniforms.tint = { value: tint };
-      sh.uniforms.time = this.creepTime;
-      matPatch(sh, textures!);
+      matPatch(sh, matTextures());
       anchorCreep(sh);
     };
     this.creepMaterials = TEAM_COLORS.map(creepLook);
     this.creepFoes = TEAM_COLORS.map(creepLook);
     // One program for all the seats: only the tint differs.
     tints.forEach((tint, i) => {
-      for (const m of [this.creepMaterials[i], this.creepFoes[i]]) m.onBeforeCompile = (CREEP_MAT ? matted : creepPatch)(tint);
+      for (const m of [this.creepMaterials[i], this.creepFoes[i]]) m.onBeforeCompile = patch(tint);
       this.creepMaterials[i].customProgramCacheKey = () => 'creep';
       this.foePatch(this.creepFoes[i], 'creep');
     });
@@ -504,66 +405,40 @@ export class PowerNet {
       return g;
     };
     this.shape = shape;
-    if (CREEP_MAT)
-      for (const owner of new Set([...nodes, ...hidden].filter(creep).map((e) => e.owner))) {
-        if (!this.creepMaterials.length) this.readyCreep();
-        const zones = [...nodes, ...hidden].filter((e) => e.owner === owner).map((e) => ({ owner, x: e.x / FP, z: e.y / FP, r: (e.def as BuildingDef).power! }));
-        const sheet = new Mesh(shape(`mat${owner}:${zones.map((q) => `${q.x},${q.z},${q.r}`).join(';')}`, () => matSheet(this.map, zones)), (this.foe(owner) ? this.creepFoes : this.creepMaterials)[owner]);
-        sheet.userData.kept = true;
-        sheet.renderOrder = 1;
-        sheet.receiveShadow = true;
-        this.root.add(sheet);
-      }
-    for (const e of [...nodes, ...hidden]) {
-      if (CREEP_MAT && creep(e)) continue;
-      const r = (e.def as BuildingDef).power!;
-      // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
-      const segments = Math.ceil(r * 4);
-      const geo = shape(`${e.id},${e.x},${e.y},${r}`, () => this.zone(e, r, segments, creep(e)));
-      if (creep(e) && !this.creepMaterials.length) this.readyCreep();
-      const [own, foes] = creep(e) ? [this.creepMaterials, this.creepFoes] : [this.fieldMaterials, this.fieldFoes];
-      const disc = new Mesh(geo, (this.foe(e.owner) ? foes : own)[e.owner]);
-      disc.userData.kept = true;
-      disc.renderOrder = 1;
-      disc.receiveShadow = creep(e); // lit and shaded like the ground it lies on
-      this.root.add(disc);
-    }
     creepNow.zones = [...nodes, ...hidden].filter(creep).map((e) => ({ owner: e.owner, x: e.x / FP, z: e.y / FP, r: (e.def as BuildingDef).power! }));
     creepNow.version++;
+    for (const owner of new Set(creepNow.zones.map((q) => q.owner))) {
+      if (!this.creepMaterials.length) this.readyCreep();
+      const zones = creepNow.zones.filter((q) => q.owner === owner);
+      const sheet = new Mesh(shape(`mat${owner}:${zones.map((q) => `${q.x},${q.z},${q.r}`).join(';')}`, () => matSheet(this.map, zones)), (this.foe(owner) ? this.creepFoes : this.creepMaterials)[owner]);
+      sheet.userData.kept = true;
+      sheet.renderOrder = 1;
+      sheet.receiveShadow = true; // lit and shaded like the ground it lies on
+      this.root.add(sheet);
+    }
+    for (const e of nodes) {
+      if (creep(e)) continue;
+      const r = (e.def as BuildingDef).power!;
+      // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
+      const disc = new Mesh(shape(`${e.id},${e.x},${e.y},${r}`, () => this.zone(e, r, Math.ceil(r * 4))), (this.foe(e.owner) ? this.fieldFoes : this.fieldMaterials)[e.owner]);
+      disc.userData.kept = true;
+      disc.renderOrder = 1;
+      this.root.add(disc);
+    }
     this.links(nodes, fed, creep);
     for (const g of kept.values()) g.dispose();
   }
 
   /** A zone's disc, draped over the ground. */
-  private zone(e: Entity, r: number, segments: number, isCreep: boolean): BufferGeometry {
-    {
-      const geo = new PlaneGeometry(r * 2, r * 2, segments, segments);
-      const pos = geo.getAttribute('position');
-      const cx = e.x / FP;
-      const cz = e.y / FP;
-      for (let i = 0; i < pos.count; i++) {
-        const x = cx + pos.getX(i);
-        const z = cz - pos.getY(i);
-        pos.setXYZ(i, x, heightAt(this.map, x, z) + FILM, z);
-      }
-      geo.computeBoundingSphere();
-      if (isCreep) {
-        // World-space UVs, so overlapping zones line up; the rim frays out unevenly into the ground.
-        const uv = geo.getAttribute('uv');
-        const rim = new Float32Array(pos.count);
-        const dist = new Float32Array(pos.count);
-        for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i);
-          const z = pos.getZ(i);
-          uv.setXY(i, x / PCB_TILE, -z / PCB_TILE);
-          rim[i] = creepRim(this.map, { owner: e.owner, x: cx, z: cz, r }, x, z);
-          dist[i] = Math.hypot(x - cx, z - cz);
-        }
-        geo.setAttribute('aRim', new BufferAttribute(rim, 1));
-        geo.setAttribute('aDist', new BufferAttribute(dist, 1));
-      }
-      return geo;
+  private zone(e: Entity, r: number, segments: number): BufferGeometry {
+    const geo = new PlaneGeometry(r * 2, r * 2, segments, segments);
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const x = e.x / FP + pos.getX(i), z = e.y / FP - pos.getY(i);
+      pos.setXYZ(i, x, heightAt(this.map, x, z) + FILM, z);
     }
+    geo.computeBoundingSphere();
+    return geo;
   }
 
   /** The wires and beams between the buildings. */

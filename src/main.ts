@@ -465,6 +465,7 @@ const minimap = new Minimap(map, rig, TOUCH ? 210 : (MINIMAP_PX[factions[PLAYER]
 const units = new EntityRenderer(scene, map);
 if (QUALITY_LEVEL === 'basse') units.holdLight = 0.07;
 if (QUALITY_LEVEL === 'basse') creepFx.lively = false;
+if (biome.id === 'bains') creepFx.veil = 0.15;
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as BuildingDef).size, depthOf(e.def as BuildingDef));
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
 const issue = (c: Command) => {

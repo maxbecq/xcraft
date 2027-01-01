@@ -4,29 +4,19 @@ import { type GameMap, heightAt } from '../map';
 import { canvas2d } from './canvas';
 import { FILM } from './creepanchor';
 import { creepFlat, creepReach, type Zone } from './creepzones';
-import { type Board, chamfer, layBoard, offset, type P } from './pcb';
+import { type Board, chamfer, layBoard, MAT, MAT_TILES, offset, type P } from './pcb';
 
 /**
- * On trial (backlog 762, the user 01/01: « du relief : après tout c'est un circuit imprimé posé sur le sol. y inclure des
- * bandes très rapprochées qui transportent de l'électricité »; « que cela suive la courbure du sol »): the Z creep as a
- * thick board lying on the ground, its cut edge and its shadow in sight, bending with the ground, sunk in it where it rises.
- * `localStorage['xcraft.essai.creep'] = '1'`, read once; without it nothing of this runs.
+ * The Z creep as a thick circuit board lying on the ground (backlog 762, the user 01/01: « du relief : après tout c'est un
+ * circuit imprimé posé sur le sol. y inclure des bandes très rapprochées qui transportent de l'électricité »; « que cela
+ * suive la courbure du sol »): its cut edge and its shadow in sight, bending with the ground, sunk in it where it rises.
  */
-export const CREEP_MAT: boolean = (() => {
-  try {
-    return localStorage.getItem('xcraft.essai.creep') === '1';
-  } catch {
-    return false; // no page (tests, workers)
-  }
-})();
 
-/** The pattern's side, in track pitches and in tiles; it wraps. */
-export const MAT = 128;
-const MAT_TILES = 16;
 /** The board's thickness, in tiles. */
 export const THICK = 0.09;
-/** False at the lowest level (main.ts), before the first image: no diodes, no current but the ribbons'. */
-export const creepFx = { lively: true };
+/** Set by main.ts before the first image. `lively`, false at the lowest level: no diodes, no current but the ribbons'.
+ * `veil`, its dust, through which the ground shows: thinner in the Thermes (the user 01/01, « B, plus sombre »). */
+export const creepFx = { lively: true, veil: 1 };
 /** Vertices to a tile, each way: every corner of the ground's own tiles is one of them. */
 const STEP = 2;
 
@@ -72,10 +62,12 @@ export function layRibbons(seed = 41): Ribbon[] {
   return ribbons;
 }
 
-/** The ribbons and the circuit between them: the one the creep has in the game (pcb.ts), no chip on it either. */
+let laid: { ribbons: Ribbon[]; board: Board } | null = null;
+/** The ribbons and the circuit between them, laid out once. */
 export function layMat(): { ribbons: Ribbon[]; board: Board } {
+  if (laid) return laid;
   const ribbons = layRibbons();
-  return { ribbons, board: layBoard(23, MAT, ribbons, 14) };
+  return (laid = { ribbons, board: layBoard(ribbons) });
 }
 
 const gap = (a: P, b: P): number => Math.hypot(...([0, 1] as const).map((i) => { const d = Math.abs(a[i] - b[i]) % MAT; return Math.min(d, MAT - d); }));
@@ -203,11 +195,37 @@ function repeated(px: Uint8Array, size: number, anisotropy: number): DataTexture
   return t;
 }
 
+/** Tileable value noise, `cells` lattice cells across, two octaves, in [0, 1]. */
+function tileNoise(size: number, cells: number, seed: number): Float32Array {
+  let k = seed;
+  const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
+  const out = new Float32Array(size * size);
+  for (const [n, amp] of [[cells, 0.65], [cells * 2, 0.35]] as const) {
+    const lat = Array.from({ length: n * n }, rnd);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * n;
+        const fy = (y / size) * n;
+        const x0 = Math.floor(fx);
+        const y0 = Math.floor(fy);
+        const tx = fx - x0;
+        const ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx);
+        const sy = ty * ty * (3 - 2 * ty);
+        const v = (i: number, j: number) => lat[((j + n) % n) * n + ((i + n) % n)];
+        const top = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * sx;
+        const bot = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * sx;
+        out[y * size + x] += (top + (bot - top) * sy) * amp;
+      }
+  }
+  return out;
+}
+
 /** What the board's outline follows, by place in the pattern: red how near a ribbon, in straight cuts and 45° corners; green its unevenness; blue the dust; alpha fine grain. */
-function layTexture(noise: (size: number, cells: number, seed: number) => Float32Array): DataTexture {
+function layTexture(): DataTexture {
   const N = 512, k = N / MAT;
   const d = new Float32Array(N * N).fill(1e3);
-  for (const { lines } of layRibbons())
+  for (const { lines } of layMat().ribbons)
     for (const l of lines)
       for (let i = 1; i < l.length; i++) {
         const [p, q] = [l[i - 1], l[i]], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * k);
@@ -233,7 +251,7 @@ function layTexture(noise: (size: number, cells: number, seed: number) => Float3
       return sum / 9;
     });
   }
-  const [fold, dust, grain] = [noise(N, 20, 3), noise(N, 10, 7), noise(N, 90, 11)];
+  const [fold, dust, grain] = [tileNoise(N, 20, 3), tileNoise(N, 10, 7), tileNoise(N, 90, 11)];
   const px = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) {
     px[i * 4] = 255 * near[i];
@@ -246,78 +264,114 @@ function layTexture(noise: (size: number, cells: number, seed: number) => Float3
 
 /** The outline is a threshold over ragged zones drawn out along the ribbons: it closes small holes and leaves small scraps.
  * A hole under 4 tiles is filled, a scrap under 1.5 dropped; never a well's opening nor the void.
- * A cliff's wall, where no board is drawn, parts what lies above from what lies below. */
-function mend(rim: number[], at: Map<number, number>, W: number, pos: number[], lie: number[]): void {
+ * A cliff's wall, where no board is drawn, parts what lies above from what lies below. `at`: each place's vertex, or -1;
+ * `keys`: each vertex's place. */
+function mend(rim: number[], at: Int32Array, keys: number[], W: number, pos: number[], lie: number[]): void {
   const lay = kept?.lay.image as { data: Uint8Array; width: number } | undefined;
   if (!lay) return;
-  const N = lay.width, seen = new Set<number>(), was = rim.slice(), scraps = new Set<number>();
+  const N = lay.width, was = rim.slice(), scraps = new Set<number>();
   const place = (v: number) => ((Math.floor((v / MAT_TILES) * N) % N) + N) % N;
-  const on = (n: number) => was[n] + (0.32 * lay.data[(place(pos[n * 3 + 2]) * N + place(pos[n * 3])) * 4]) / 255 > 0.75;
+  const on = keys.map((_, n) => was[n] + (0.32 * lay.data[(place(pos[n * 3 + 2]) * N + place(pos[n * 3])) * 4]) / 255 > 0.75);
   const wall = (n: number) => lie[n * 2] > 0.7; // (the shader's own limit)
-  for (const [key, n] of at) {
-    if (seen.has(key) || wall(n)) continue;
-    const full = on(n), cells = [n], todo = [key];
+  const seen = new Uint8Array(keys.length);
+  for (let n = 0; n < keys.length; n++) {
+    if (seen[n] || wall(n)) continue;
+    const cells = [n];
     let open = false; // it meets the sheet's edge, a wall, a well or the void
-    seen.add(key);
-    while (todo.length) {
-      const k = todo.pop()!;
-      if (was[at.get(k)!] === 0) open = true;
-      for (const q of [k + 1, k - 1, k + W, k - W]) {
-        const m = at.get(q);
-        if (m === undefined || wall(m)) open = true;
-        else if (!seen.has(q) && on(m) === full) seen.add(q), todo.push(q), cells.push(m);
+    seen[n] = 1;
+    for (const c of cells) {
+      if (was[c] === 0) open = true;
+      for (const o of [1, -1, W, -W]) {
+        const m = at[keys[c] + o] ?? -1;
+        if (m < 0 || wall(m)) open = true;
+        else if (!seen[m] && on[m] === on[n]) (seen[m] = 1), cells.push(m);
       }
     }
-    if (!full && !open && cells.length < 16) for (const c of cells) rim[c] = Math.max(rim[c], 0.85);
-    if (full && cells.length < 6) for (const c of cells) scraps.add(c);
+    if (!on[n] && !open && cells.length < 16) for (const c of cells) rim[c] = Math.max(rim[c], 0.85);
+    if (on[n] && cells.length < 6) for (const c of cells) scraps.add(c);
   }
   // with what surrounds them, or splinters stay between the vertices; but for what a kept piece leans on
-  const keys = [...at.keys()]; // a vertex's number is its rank in `at`
-  const round = (c: number) => [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].map((o) => at.get(keys[c] + o)).filter((m) => m !== undefined);
-  for (const c of scraps) for (const m of [c, ...round(c)]) if (scraps.has(m) || !round(m).some((o) => !scraps.has(o) && !wall(o) && on(o))) rim[m] = 0;
+  const round = (c: number) => [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].map((o) => at[keys[c] + o] ?? -1).filter((m) => m >= 0);
+  for (const c of scraps) for (const m of [c, ...round(c)]) if (scraps.has(m) || !round(m).some((o) => !scraps.has(o) && !wall(o) && on[o])) rim[m] = 0;
 }
+
+/**
+ * What a map's sheets are made from, kept from one to the next, as a building gained or lost lays its side's whole sheet
+ * again: by place, the ground (height, normal, how sunk, how bent; NaN, not looked at yet); by zone, its reach at each
+ * place of its square and a little east, west, south and north of it. Worked out anew each time, it held a frame 70 ms.
+ */
+interface Ground { at: Float32Array; reach: Map<string, Float32Array> }
+const grounds = new WeakMap<GameMap, Ground>();
+/** A zone's square, in vertices. */
+const square = (map: GameMap, { x, z, r }: Zone) => {
+  const R = r * 1.13;
+  return [Math.max(0, Math.floor((x - R) * STEP)), Math.min(map.width * STEP, Math.ceil((x + R) * STEP)), Math.max(0, Math.floor((z - R) * STEP)), Math.min(map.height * STEP, Math.ceil((z + R) * STEP))] as const;
+};
 
 /** One sheet for all of a side's zones, so none shows its edge over another: draped over the ground, each vertex at the ground's height there. */
 export function matSheet(map: GameMap, zones: Zone[]): BufferGeometry {
-  const at = new Map<number, number>(), W = (map.width + 2) * STEP;
-  const pos: number[] = [], nrm: number[] = [], rim: number[] = [], dist: number[] = [], lie: number[] = [], cut: number[] = [], index: number[] = [];
-  const wells = (map.fields ?? []).filter((f) => f[2] === 3);
-  const vertex = (i: number, j: number): number => {
-    const key = j * W + i;
-    let n = at.get(key);
-    if (n !== undefined) return n;
+  const W = (map.width + 2) * STEP, H = (map.height + 2) * STEP;
+  let ground = grounds.get(map);
+  if (!ground) grounds.set(map, (ground = { at: new Float32Array(W * H * 6).fill(NaN), reach: new Map() }));
+  const look = (i: number, j: number, k: number) => {
     const x = i / STEP, z = j / STEP, h = heightAt(map, x, z);
-    const near = zones.filter((q) => Math.hypot(x - q.x, z - q.z) < q.r * 1.13);
     const E = 0.5, [e, w, s, o] = [heightAt(map, x + E, z), heightAt(map, x - E, z), heightAt(map, x, z + E), heightAt(map, x, z - E)];
     let around = 0;
     for (let a = 0; a < 8; a++) around += heightAt(map, x + 1.3 * Math.cos((a * Math.PI) / 4), z + 1.3 * Math.sin((a * Math.PI) / 4)) / 8;
     const flat = creepFlat(map, x, z), l = Math.hypot(w - e, 2 * E, o - s);
-    at.set(key, (n = pos.length / 3));
-    pos.push(x, h + FILM, z);
-    nrm.push((w - e) / l, (2 * E) / l, (o - s) / l);
-    // open round a well: its glow lies on the ground, the board would hide it
-    const open = (px: number, pz: number) => Math.min(1, ...wells.map(([wx, wy]) => Math.max(0, Math.hypot(px - wx - 1.5, pz - wy - 1.5) - 0.75)));
-    const reach = (px: number, pz: number) => Math.max(0, ...near.map((q) => creepReach(map, q, px, pz))) * open(px, pz);
-    rim.push(reach(x, z));
-    cut.push((reach(x + 0.4, z) - reach(x - 0.4, z)) / 0.8, (reach(x, z + 0.4) - reach(x, z - 0.4)) / 0.8);
-    dist.push(Math.min(99, ...near.map((q) => Math.hypot(x - q.x, z - q.z))));
     // sunk where the ground rises: a swell's top, the way up to a cliff; creased where it bends
-    lie.push(1 - flat + 1.5 * Math.max(0, h - around - 0.06) * flat, Math.min(1, Math.abs(h - around) * 6));
-    return n;
+    ground.at.set([h, (w - e) / l, (2 * E) / l, (o - s) / l, 1 - flat + 1.5 * Math.max(0, h - around - 0.06) * flat, Math.min(1, Math.abs(h - around) * 6)], k * 6);
   };
-  const cells = new Set<number>();
+  const wells = (map.fields ?? []).filter((f) => f[2] === 3);
+  const reachOf = (q: Zone): Float32Array => {
+    const key = `${q.x},${q.z},${q.r}`;
+    let list = ground.reach.get(key);
+    if (list) return list;
+    // open round a well: its glow lies on the ground, the board would hide it
+    const open = (px: number, pz: number) => wells.reduce((m, [wx, wy]) => Math.min(m, Math.max(0, Math.hypot(px - wx - 1.5, pz - wy - 1.5) - 0.75)), 1);
+    const reach = (px: number, pz: number) => { const v = creepReach(map, q, px, pz); return v && v * open(px, pz); };
+    const [i0, i1, j0, j1] = square(map, q);
+    list = new Float32Array((i1 - i0 + 1) * (j1 - j0 + 1) * 5);
+    for (let j = j0, n = 0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++, n += 5) {
+        const x = i / STEP, z = j / STEP;
+        list.set([reach(x, z), reach(x + 0.4, z), reach(x - 0.4, z), reach(x, z + 0.4), reach(x, z - 0.4)], n);
+      }
+    ground.reach.set(key, list);
+    return list;
+  };
+  const at = new Int32Array(W * H).fill(-1), keys: number[] = [], dist: number[] = [], most: number[] = [];
   for (const q of zones) {
-    const r = q.r * 1.13;
-    for (let j = Math.max(0, Math.floor((q.z - r) * STEP)); j < Math.min(map.height * STEP, (q.z + r) * STEP); j++)
-      for (let i = Math.max(0, Math.floor((q.x - r) * STEP)); i < Math.min(map.width * STEP, (q.x + r) * STEP); i++) {
-        if (cells.has(j * W + i)) continue;
-        cells.add(j * W + i);
-        const [a, b, c, d] = [vertex(i, j), vertex(i + 1, j), vertex(i + 1, j + 1), vertex(i, j + 1)];
-        const high = [a, b, c, d].map((n) => pos[n * 3 + 1]);
-        if (rim[a] + rim[b] + rim[c] + rim[d] > 0 && Math.max(...high) - Math.min(...high) < 0.45) index.push(a, d, c, a, c, b);
+    const [i0, i1, j0, j1] = square(map, q), list = reachOf(q);
+    for (let j = j0, m = 0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++, m += 5) {
+        const k = j * W + i;
+        let n = at[k];
+        if (n < 0) (n = at[k] = keys.length), keys.push(k), dist.push(99), most.push(0, 0, 0, 0, 0);
+        const d = Math.hypot(i / STEP - q.x, j / STEP - q.z);
+        if (d >= q.r * 1.13) continue; // the square's corner
+        dist[n] = Math.min(dist[n], d);
+        for (let c = 0; c < 5; c++) if (list[m + c] > most[n * 5 + c]) most[n * 5 + c] = list[m + c];
       }
   }
-  mend(rim, at, W, pos, lie);
+  const pos: number[] = [], nrm: number[] = [], rim: number[] = [], lie: number[] = [], cut: number[] = [], index: number[] = [];
+  const g0 = ground.at;
+  keys.forEach((k, n) => {
+    const [i, j] = [k % W, Math.floor(k / W)], o = k * 6, m = n * 5;
+    if (Number.isNaN(g0[o])) look(i, j, k);
+    pos.push(i / STEP, g0[o] + FILM, j / STEP);
+    nrm.push(g0[o + 1], g0[o + 2], g0[o + 3]);
+    lie.push(g0[o + 4], g0[o + 5]);
+    rim.push(most[m]);
+    cut.push((most[m + 1] - most[m + 2]) / 0.8, (most[m + 3] - most[m + 4]) / 0.8);
+  });
+  keys.forEach((k, a) => {
+    const [b, c, d] = [at[k + 1], at[k + W + 1], at[k + W]];
+    if (b < 0 || c < 0 || d < 0 || rim[a] + rim[b] + rim[c] + rim[d] <= 0) return;
+    const [p, q, r, s] = [pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]];
+    if (Math.max(p, q, r, s) - Math.min(p, q, r, s) < 0.45) index.push(a, d, c, a, c, b);
+  });
+  mend(rim, at, keys, W, pos, lie);
   const g = new BufferGeometry();
   for (const [name, list, n] of [['position', pos, 3], ['normal', nrm, 3], ['aRim', rim, 1], ['aDist', dist, 1], ['aLie', lie, 2], ['aCut', cut, 2]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(list), n));
   g.setIndex(index);
@@ -326,7 +380,8 @@ export function matSheet(map: GameMap, zones: Zone[]): BufferGeometry {
 }
 
 let kept: { ribbons: DataTexture; lay: DataTexture } | null = null;
-export const matTextures = (size: number, noise: Parameters<typeof layTexture>[0]) => (kept ??= { ribbons: paintMat(size), lay: layTexture(noise) });
+/** Its two pictures, painted once, `size` pixels wide: before the first sheet, whose outline follows them (mend). */
+export const matTextures = (size = 2048) => (kept ??= { ribbons: paintMat(size), lay: layTexture() });
 
 /** How far along each of the ground's axes the view goes for a tile of height (it looks from +x +z). */
 const LEAN = Math.SQRT1_2 / Math.tan(PITCH);
@@ -399,7 +454,7 @@ ${sh.fragmentShader
       layers *= mix(0.35, 1.0, up);
       diffuseColor.rgb = mix(layers, face, flatTop);
       // Dust: thin all over, thicker by the cut and where the board goes under. The ground itself shows through.
-      float dusty = (0.10 + 0.55 * smoothstep(0.0, 0.30, l0.b + 0.16 * (grit - 0.5) + 0.25 * (l0.a - 0.5) - 0.72)) * (1.0 - 0.5 * track) + 0.5 * smoothstep(0.3, 0.8, grit) * (1.0 - smoothstep(0.0, 0.04, top));
+      float dusty = ${creepFx.veil.toFixed(2)} * (0.10 + 0.55 * smoothstep(0.0, 0.30, l0.b + 0.16 * (grit - 0.5) + 0.25 * (l0.a - 0.5) - 0.72)) * (1.0 - 0.5 * track) + 0.5 * smoothstep(0.3, 0.8, grit) * (1.0 - smoothstep(0.0, 0.04, top));
       diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(0.0, 0.022, top - lap)); // in the shade of the ground that laps over it
       float solid = board * (1.0 - min(0.9, dusty) * flatTop);
       // Its shadow on the ground, away from the sun, and the dark at its foot.
