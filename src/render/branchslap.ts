@@ -43,7 +43,13 @@ function bare(g: BufferGeometry): BufferGeometry {
   if (to) return to;
   const late = BAKED?.tard ?? [], pos = g.getAttribute('position'), index = g.index;
   if (!index || !late.length) return g;
-  const is = (i: number) => late.some((p) => Math.abs(p[0] - pos.getX(i)) + Math.abs(p[1] - pos.getY(i)) + Math.abs(p[2] - pos.getZ(i)) < 0.004);
+  // By slices of x, each in its neighbours' too: every point against every creeper's, the tree held its frame 90 ms (764).
+  const slice = (x: number) => Math.floor(x / 0.004), slices = new Map<number, typeof late>();
+  for (const p of late) for (const k of [-1, 0, 1]) slices.set(slice(p[0]) + k, [...(slices.get(slice(p[0]) + k) ?? []), p]);
+  const is = (i: number) => {
+    const x = pos.getX(i);
+    return !!slices.get(slice(x))?.some((p) => Math.abs(p[0] - x) + Math.abs(p[1] - pos.getY(i)) + Math.abs(p[2] - pos.getZ(i)) < 0.004);
+  };
   const out = Uint8Array.from({ length: pos.count }, (_, i) => +is(i));
   const kept: number[] = [];
   for (let i = 0; i < index.count; i += 3) {
