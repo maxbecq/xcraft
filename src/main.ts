@@ -7,6 +7,7 @@ import { Recorder } from './game/recap-data';
 import { CameraRig, isoOffset, MAX_VIEW, PITCH, TOUCH_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
 import { chunkStatic, pickCopy, still } from './render/chunks';
+import { creepFx } from './render/creepmat';
 import { breathe, inSlices } from './render/slices';
 import { stageAttract } from './game/attract';
 import { showVideo, VIDEO } from './game/backdrop';
@@ -463,6 +464,7 @@ const minimap = new Minimap(map, rig, TOUCH ? 210 : (MINIMAP_PX[factions[PLAYER]
 
 const units = new EntityRenderer(scene, map);
 if (QUALITY_LEVEL === 'basse') units.holdLight = 0.07;
+if (QUALITY_LEVEL === 'basse') creepFx.lively = false;
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as BuildingDef).size, depthOf(e.def as BuildingDef));
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
 const issue = (c: Command) => {

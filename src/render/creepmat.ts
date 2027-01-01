@@ -1,10 +1,9 @@
-import { BufferAttribute, BufferGeometry, type CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, type Material, RepeatWrapping, RGBAFormat } from 'three';
+import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, type Material, RepeatWrapping, RGBAFormat } from 'three';
 import { PITCH } from '../camera';
 import { type GameMap, heightAt } from '../map';
 import { canvas2d } from './canvas';
 import { FILM } from './creepanchor';
 import { creepFlat, creepReach, type Zone } from './creepzones';
-import { KeptTexture } from './kept';
 import { type Board, chamfer, layBoard, offset, type P } from './pcb';
 
 /**
@@ -25,7 +24,9 @@ export const CREEP_MAT: boolean = (() => {
 export const MAT = 128;
 const MAT_TILES = 16;
 /** The board's thickness, in tiles. */
-export const THICK = 0.19;
+export const THICK = 0.09;
+/** False at the lowest level (main.ts), before the first image: no diodes, no current but the ribbons'. */
+export const creepFx = { lively: true };
 /** Vertices to a tile, each way: every corner of the ground's own tiles is one of them. */
 const STEP = 2;
 
@@ -77,10 +78,29 @@ export function layMat(): { ribbons: Ribbon[]; board: Board } {
   return { ribbons, board: layBoard(23, MAT, ribbons, 14) };
 }
 
-/** Red what stands up (the pour a little, then the tracks), blue a ribbon's charge (0: the circuit); green how far along
- * its ribbon, or on the circuit how much of a thing is bare metal (half: a part's dark body). */
-export function paintMat(size: number): CanvasTexture {
-  const [c, g] = canvas2d(size), [, a] = canvas2d(size);
+const gap = (a: P, b: P): number => Math.hypot(...([0, 1] as const).map((i) => { const d = Math.abs(a[i] - b[i]) % MAT; return Math.min(d, MAT - d); }));
+
+/** The pads that carry a diode: here and there, one to three together (the user 01/01: « des petites diodes qui
+ * scintillent dessus par endroits »). */
+export function diodes(board: Board): P[] {
+  const pads = board.tracks.flatMap((t) => [t.pts[0], t.pts[t.pts.length - 1]].filter((_, i) => t.vias[i]));
+  const out: P[] = [], places: P[] = [];
+  for (let i = 0; i < pads.length && places.length < 14; i++) {
+    const p = pads[(i * 97) % pads.length];
+    if (places.some((q) => gap(p, q) < 22)) continue;
+    places.push(p);
+    out.push(p, ...pads.filter((q) => gap(p, q) > 1.8 && gap(p, q) < 5).slice(0, places.length % 3));
+  }
+  return out;
+}
+
+/** A ribbon's pulses follow one another this far apart (pitches). */
+const APART = 60;
+
+/** Red what stands up (the pour a little, then the tracks); green what is not a track: a part's dark body, bare metal, a
+ * diode; blue whose current it is, a ribbon's from a half up; alpha how far along its track. */
+export function paintMat(size: number): DataTexture {
+  const [, g] = canvas2d(size), [, a] = canvas2d(size);
   const u = size / MAT;
   const { ribbons, board } = layMat();
   /** On both, wherever it shows across the wrap. */
@@ -108,6 +128,17 @@ export function paintMat(size: number): CanvasTexture {
     t.arc(x, y, r, 0, 7);
     t.fill();
   };
+  /** How far along, wider than the track: its own edge never mixes with the bare board's 0. */
+  const along = (l: P[], w: number, step: number, far: (s: number) => number, whose: number) => {
+    let s = 0;
+    for (let i = 1; i < l.length; i++) {
+      const [p, q] = [l[i - 1], l[i]], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.ceil(len / step);
+      const at = (k: number): P => [p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n];
+      for (let k = 0; k < n; k++) stroke(a, [at(k), at(k + 1)], w, `rgb(${Math.round(far(s + (len * k) / n))},0,${whose})`);
+      s += len;
+    }
+  };
+  const long = (l: P[]) => l.reduce((n, p, i) => n + (i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
   const red = (v: number) => `rgb(${v},0,0)`, metal = (v: number) => `rgb(0,${v},0)`;
   g.fillStyle = red(30); // the pour
   a.fillStyle = '#000';
@@ -119,10 +150,14 @@ export function paintMat(size: number): CanvasTexture {
   for (const t of board.tracks) wrapped(t.pts, 2, () => (stroke(g, t.pts, t.w + 0.56, '#000'), ends(t).forEach((p) => dot(g, p, 0.72, '#000'))));
   for (const q of ribbons) wrapped(q.mid, 6, () => stroke(g, q.mid, q.half * 2 + 0.7, '#000'));
   for (const t of board.tracks) wrapped(t.pts, 2, () => (stroke(g, t.pts, t.w, red(120)), stroke(g, t.pts, t.w * 0.6, red(255))));
+  board.tracks.forEach((t, i) => {
+    const k = Math.min(4, 250 / long(t.pts)), whose = 6 + 4 * ((i * 11) % 26);
+    wrapped(t.pts, 2, () => (along(t.pts, t.w * 1.5, 0.5, (s) => s * k, whose), t.vias[0] && dot(a, t.pts[0], 0.5, `rgb(0,0,${whose})`), dot(a, t.pts[t.pts.length - 1], 0.5, `rgb(${Math.round(long(t.pts) * k)},0,${whose})`)));
+  });
   const via = (p: P, r: number, bare: number) => wrapped([p], 1, () => (dot(g, p, r, red(255)), bare && dot(a, p, r * 1.1, metal(bare)), dot(g, p, r * 0.42, '#000')));
   for (const t of board.tracks) for (const p of ends(t)) via(p, 0.46, 0);
   for (const p of board.stitches) via(p, 0.3, 0);
-  for (const p of board.holes) wrapped([p], 1, () => dot(g, p, 0.7, '#000')), via(p, 0.56, 255);
+  for (const p of board.holes) wrapped([p], 1, () => dot(g, p, 0.7, '#000')), via(p, 0.56, 170);
   for (const q of board.parts)
     wrapped([[q.x, q.y]], 3, () => {
       for (const t of [g, a]) {
@@ -130,33 +165,41 @@ export function paintMat(size: number): CanvasTexture {
         if (!q.along) t.rotate(Math.PI / 2);
         t.fillStyle = t === g ? '#000' : metal(0);
         t.fillRect(-1.55, -0.75, 3.1, 1.5);
-        t.fillStyle = t === g ? red(255) : metal(255);
+        t.fillStyle = t === g ? red(255) : metal(170);
         t.fillRect(-1.35, -0.55, 2.7, 1.1);
       }
-      a.fillStyle = metal(140);
+      a.fillStyle = metal(90);
       a.fillRect(-0.85, -0.5, 1.7, 1);
     });
+  diodes(board).forEach((p, i) => {
+    const whose = 6 + 4 * ((i * 7) % 26);
+    wrapped([p], 1, () => (dot(g, p, 0.72, '#000'), dot(g, p, 0.52, red(255)), dot(a, p, 0.75, `rgb(0,0,${whose})`), dot(a, p, 0.56, `rgb(0,170,${whose})`), dot(a, p, 0.34, `rgb(0,255,${whose})`)));
+  });
   for (const { lines, charge } of ribbons)
-    lines.forEach((l, j) =>
+    lines.forEach((l, j) => {
+      const k = (Math.round(long(l) / APART) * APART) / long(l); // whole pulses, so they pass where it meets itself
       wrapped(l, 2, () => {
         stroke(g, l, CLOSE * 0.68, red(120));
         stroke(g, l, CLOSE * 0.46, red(255));
-        // how far along, wider than the track: its own edge never mixes with the bare board's 0
-        let s = 0;
-        for (let i = 1; i < l.length; i++) {
-          const [p, q] = [l[i - 1], l[i]], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.ceil(len);
-          const at = (k: number): P => [p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n];
-          for (let k = 0; k < n; k++) stroke(a, [at(k), at(k + 1)], CLOSE, `rgb(0,${Math.round(s + (len * k) / n) % 240},${Math.round(90 + 150 * ((charge + j * 0.37) % 1))})`);
-          s += len;
-        }
-      }),
-    );
-  const [top, along] = [g.getImageData(0, 0, size, size), a.getImageData(0, 0, size, size)];
-  for (let i = 0; i < top.data.length; i += 4) (top.data[i + 1] = along.data[i + 1]), (top.data[i + 2] = along.data[i + 2]);
-  g.putImageData(top, 0, 0);
-  const t = new KeptTexture(c);
+        along(l, CLOSE, 1, (s) => ((s * k * 120) / APART) % 240, Math.round(140 + 110 * ((charge + j * 0.37) % 1)));
+      });
+    });
+  const [top, far] = [g.getImageData(0, 0, size, size).data, a.getImageData(0, 0, size, size).data];
+  const px = new Uint8Array(top.length); // not the canvas: its colours are lost where its alpha is 0
+  for (let i = 0; i < px.length; i += 4) (px[i] = top[i]), (px[i + 1] = far[i + 1]), (px[i + 2] = far[i + 2]), (px[i + 3] = far[i]);
+  return repeated(px, size, 4);
+}
+
+/** A pattern's texture from its bytes, the right way up as a canvas'. */
+function repeated(px: Uint8Array, size: number, anisotropy: number): DataTexture {
+  const t = new DataTexture(px, size, size, RGBAFormat);
   t.wrapS = t.wrapT = RepeatWrapping;
-  t.anisotropy = 4;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = anisotropy;
+  t.flipY = true;
+  t.needsUpdate = true;
   return t;
 }
 
@@ -198,14 +241,7 @@ function layTexture(noise: (size: number, cells: number, seed: number) => Float3
     px[i * 4 + 2] = 255 * dust[i];
     px[i * 4 + 3] = 255 * grain[i];
   }
-  const t = new DataTexture(px, N, N, RGBAFormat);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.magFilter = LinearFilter;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.flipY = true; // as the ribbons' canvas
-  t.needsUpdate = true;
-  return t;
+  return repeated(px, N, 1);
 }
 
 /** One sheet for all of a side's zones, so none shows its edge over another: draped over the ground, each vertex at the ground's height there. */
@@ -255,7 +291,7 @@ export function matSheet(map: GameMap, zones: Zone[]): BufferGeometry {
   return g;
 }
 
-let kept: { ribbons: CanvasTexture; lay: DataTexture } | null = null;
+let kept: { ribbons: DataTexture; lay: DataTexture } | null = null;
 export const matTextures = (size: number, noise: Parameters<typeof layTexture>[0]) => (kept ??= { ribbons: paintMat(size), lay: layTexture(noise) });
 
 /** How far along each of the ground's axes the view goes for a tile of height (it looks from +x +z). */
@@ -287,7 +323,7 @@ ${sh.fragmentShader
       '#include <map_fragment>',
       `vec2 flatAt = vAt.xz, dxAt = dFdx(matUv(flatAt)), dyAt = dFdy(matUv(flatAt));
       vec2 rise = -vUp.xz / vUp.y; // the ground's own slope
-      float lean = ${LEAN.toFixed(4)} / max(0.45, 1.0 - ${LEAN.toFixed(4)} * (rise.x + rise.y)); // over ground that climbs away the ray runs longer
+      float lean = ${LEAN.toFixed(4)} / max(0.7, 1.0 - ${LEAN.toFixed(4)} * (rise.x + rise.y)); // over ground that climbs away the ray runs longer
       vec2 foot = flatAt - ${FILM.toFixed(3)} * lean; // the ground the eye would see here
       vec4 l0 = texture2D(lay, matUv(foot));
       vec4 lx = texture2D(lay, matUv(foot + vec2(0.1, 0.0))), lz = texture2D(lay, matUv(foot + vec2(0.0, 0.1)));
@@ -298,10 +334,10 @@ ${sh.fragmentShader
       float inside = (vRim - dot(vCut, flatAt - foot) + 0.32 * l0.r - 0.75) / steep;
       vec2 into = gCut / steep;
       float bend = vLie.y;
-      float fold = 0.02 + 0.03 * bend; // stiff: it bends with the ground, it does not crease
+      float fold = 0.008 + 0.012 * bend; // stiff: it bends with the ground, it does not crease
       float sunk = max(0.0, vLie.x - 0.25) * 1.8 ;
-      float lap = (0.30 * (l0.g - 0.5) + 0.12 * (l0.a - 0.5) + 0.03 * (grit - 0.5)) * smoothstep(0.1, 0.4, vLie.x); // where it goes under, the ground laps over unevenly
-      float top = ${THICK.toFixed(3)} + fold * (l0.g - 0.5) - 0.38 * sunk;
+      float lap = (0.14 * (l0.g - 0.5) + 0.06 * (l0.a - 0.5) + 0.015 * (grit - 0.5)) * smoothstep(0.1, 0.4, vLie.x); // where it goes under, the ground laps over unevenly
+      float top = ${THICK.toFixed(3)} + fold * (l0.g - 0.5) - 0.18 * sunk;
       float across = (into.x + into.y) * lean;
       float onTop = inside + across * top;      // where the ray crosses the top's height
       float soft = fwidth(inside) + 0.004;
@@ -309,32 +345,33 @@ ${sh.fragmentShader
       // in front of the cut, the ray under the top's height meets it, 'up' of the way
       float up = clamp(-inside / (across * max(top, 0.001)), 0.0, 1.0);
       float cut = (1.0 - flatTop) * smoothstep(-soft, soft, inside) * step(0.001, top);
-      float board = smoothstep(-0.004, 0.004, top - lap + 0.01 * (grit - 0.5)) * max(flatTop, cut) * smoothstep(0.75, 0.6, vLie.x); // (never down a cliff's wall)
+      float board = smoothstep(-0.002, 0.002, top - lap + 0.005 * (grit - 0.5)) * max(flatTop, cut) * smoothstep(0.75, 0.6, vLie.x); // (never down a cliff's wall)
       vec2 on = foot + lean * max(top, 0.0);
-      vec3 rib = textureGrad(ribbons, matUv(on), dxAt, dyAt).rgb;
+      vec4 rib = textureGrad(ribbons, matUv(on), dxAt, dyAt);
       float rx = textureGrad(ribbons, matUv(on + vec2(0.018, 0.0)), dxAt, dyAt).r, rz = textureGrad(ribbons, matUv(on + vec2(0.0, 0.018)), dxAt, dyAt).r;
       float shaded = textureGrad(ribbons, matUv(on + SUN * 0.045), dxAt, dyAt).r;
       float track = smoothstep(0.25, 0.7, rib.r);
-      float artery = smoothstep(0.12, 0.3, rib.b);
-      float bare = smoothstep(0.35, 0.55, rib.g) * (1.0 - artery);
+      float artery = smoothstep(0.44, 0.52, rib.b);
+      float bare = smoothstep(0.2, 0.32, rib.g);
+      float diode = smoothstep(0.74, 0.90, rib.g);
       float wear = smoothstep(0.35, 0.75, l0.b * 0.5 + l0.a * 0.5);
       float lum = dot(tint, vec3(0.2126, 0.7152, 0.0722));
       vec3 deep = mix(vec3(0.026, 0.029, 0.034), tint * 0.045, 0.4);             // the varnish
-      vec3 enamel = mix(tint * mix(0.29, 0.40, artery) + 0.007, vec3(0.095, 0.085, 0.075), mix(0.35, 0.6, artery) * wear) * mix(0.95, 1.1, artery);
-      enamel = mix(enamel, mix(vec3(0.022), vec3(0.20, 0.18, 0.155), smoothstep(0.6, 0.95, rib.g)), bare); // solder, and a part's dark body
+      vec3 enamel = mix(tint * mix(0.24, 0.40, artery) + 0.007, vec3(0.095, 0.085, 0.075), mix(0.35, 0.6, artery) * wear) * mix(0.95, 1.1, artery);
+      enamel = mix(enamel, mix(vec3(0.022), vec3(0.20, 0.18, 0.155), smoothstep(0.40, 0.62, rib.g) * (1.0 - diode)), bare); // solder, and a part's dark body
       vec3 face = mix(deep * (0.7 + 0.5 * smoothstep(0.02, 0.10, rib.r)) * (0.62 + 0.45 * l0.a + 0.35 * grit) * (1.0 - 0.45 * shaded * (1.0 - track)), enamel, track);
       face = mix(face, vec3(0.21, 0.18, 0.15), 0.8 * (1.0 - smoothstep(0.02, 0.04, onTop)) * flatTop); // its rim, worn
       vec3 layers = mix(vec3(0.034, 0.032, 0.030), vec3(0.15, 0.075, 0.035), smoothstep(0.50, 0.56, up) * (1.0 - smoothstep(0.66, 0.72, up)));
       layers *= mix(0.35, 1.0, up);
       diffuseColor.rgb = mix(layers, face, flatTop);
       // Dust: thin all over, thicker by the cut and where the board goes under. The ground itself shows through.
-      float dusty = (0.10 + 0.55 * smoothstep(0.0, 0.30, l0.b + 0.16 * (grit - 0.5) + 0.25 * (l0.a - 0.5) - 0.72)) * (1.0 - 0.5 * track) + 0.5 * smoothstep(0.3, 0.8, grit) * (1.0 - smoothstep(0.0, 0.08, top));
-      diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(0.0, 0.045, top - lap)); // in the shade of the ground that laps over it
+      float dusty = (0.10 + 0.55 * smoothstep(0.0, 0.30, l0.b + 0.16 * (grit - 0.5) + 0.25 * (l0.a - 0.5) - 0.72)) * (1.0 - 0.5 * track) + 0.5 * smoothstep(0.3, 0.8, grit) * (1.0 - smoothstep(0.0, 0.04, top));
+      diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(0.0, 0.022, top - lap)); // in the shade of the ground that laps over it
       float solid = board * (1.0 - min(0.9, dusty) * flatTop);
       // Its shadow on the ground, away from the sun, and the dark at its foot.
       float fall = smoothstep(-0.02, 0.05, inside + dot(into, SUN) * max(top, 0.0) * 1.9) * 0.68;
       fall *= smoothstep(0.42, 0.25, -inside);
-      fall = max(fall, 0.72 * (1.0 - smoothstep(0.0, 0.13, -inside))) * smoothstep(0.02, 0.08, top) * smoothstep(0.8, 0.6, vLie.x);
+      fall = max(fall, 0.72 * (1.0 - smoothstep(0.0, 0.08, -inside))) * smoothstep(0.01, 0.04, top) * smoothstep(0.8, 0.6, vLie.x);
       float shade = fall * (1.0 - board);
       diffuseColor.rgb = mix(vec3(0.0), diffuseColor.rgb, solid / max(solid + shade * (1.0 - solid), 0.001));
       float bright = opacity; // (brighter while a building is placed: power.ts)
@@ -344,7 +381,7 @@ ${sh.fragmentShader
     .replace(
       '#include <normal_fragment_maps>',
       `// The ground's slope, a little unevenness, the tracks: what the light turns on.
-      vec2 tilt = rise * 2.2 + vec2(lx.g - l0.g, lz.g - l0.g) * (fold / 0.1) * 3.2;
+      vec2 tilt = rise * 2.2 + vec2(lx.g - l0.g, lz.g - l0.g) * (fold / 0.04) * 3.2;
       tilt += vec2(rx - rib.r, rz - rib.r) * 0.8 * flatTop;
       vec3 lit3 = normalize(vec3(-tilt.x, 1.0, -tilt.y));
       lit3 = normalize(mix(normalize(vec3(-into.x, 0.25, -into.y)), lit3, flatTop));
@@ -356,11 +393,21 @@ ${sh.fragmentShader
       float facing = -dot(tilt, SUN);
       diffuseColor.rgb *= mix(1.0, 1.0 - 0.45 * smoothstep(0.0, 0.5, -facing), flatTop);
       totalEmissiveRadiance = (0.030 + 0.07 * track) * smoothstep(0.05, 0.8, facing) * mix(vec3(0.75, 0.85, 1.0), tint, 0.35) * flatTop * solid;
-      // Current: short pulses running down the tracks of a ribbon, one after the other, in a few of them.
+      // Current: pulses running down the tracks, a bright head and a tail that dies away, each at its own time; quick in
+      // the ribbons, slow and faint in the circuit.
       float neon = 1.5 / sqrt(lum);
-      float run = fract(rib.g * 4.25 - time * 0.45 + floor(rib.b * 24.0) * 0.377);
-      float pulse = smoothstep(0.80, 0.97, run) * (1.0 - smoothstep(0.97, 1.0, run)) * step(0.72, fract(floor(rib.b * 24.0) * 0.618));
+      float whose = floor(rib.b * 63.75);
+      float run = fract(rib.a * 2.125 - time * 0.38 + whose * 0.377);
+      float pulse = smoothstep(0.62, 0.98, run) * (1.0 - smoothstep(0.985, 1.0, run)) * step(0.5, fract(whose * 0.618)) * artery;
       float charged = 1.0 - smoothstep(0.35, 0.9, vDist / 11.0);
-      totalEmissiveRadiance += track * flatTop * solid * bright * (tint * neon * mix(0.036, 0.055, artery) * (1.0 - bare) + artery * mix(tint * neon, vec3(1.0), 0.22 * pulse * pulse * pulse) * pulse * (0.35 + 0.45 * charged) * mix(0.35, 1.0, smoothstep(0.6, 0.95, rib.r)));`,
+      vec3 current = artery * mix(tint * neon, vec3(1.0), 0.28 * pulse * pulse * pulse) * pulse * pulse * (0.45 + 0.45 * charged);
+      ${creepFx.lively ? `float creeping = fract(rib.a * 0.708 - time * 0.09 + whose * 0.377);
+      float glide = smoothstep(0.80, 0.985, creeping) * (1.0 - smoothstep(0.988, 1.0, creeping));
+      current += (1.0 - artery) * (1.0 - bare) * tint * neon * glide * glide * 0.30;
+      // Diodes: each its own colour, pace and time; lit a moment, out the most of it.
+      float own = fract(whose * 0.618);
+      float beat = smoothstep(0.35, 0.95, sin(time * (0.9 + 1.3 * own) + whose * 2.4)) * (0.8 + 0.2 * sin(time * 9.0 + whose));
+      totalEmissiveRadiance += (diode * (0.02 + 2.8 * beat) + bare * (1.0 - diode) * step(0.5, whose) * 0.45 * beat) * flatTop * solid * (own < 0.62 ? vec3(1.0, 0.42, 0.06) : vec3(0.22, 0.95, 0.20));` : ''}
+      totalEmissiveRadiance += track * flatTop * solid * bright * (tint * neon * mix(0.029, 0.055, artery) * (1.0 - bare) + current * mix(0.35, 1.0, smoothstep(0.6, 0.95, rib.r)));`,
     )}`;
 }

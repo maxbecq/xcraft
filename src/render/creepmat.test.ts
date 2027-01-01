@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { heightAt } from '../map';
 import { buildMap, MAPS } from '../maps';
 import { FILM } from './creepanchor';
-import { CREEP_MAT, layMat, MAT, matSheet } from './creepmat';
+import { CREEP_MAT, diodes, layMat, MAT, matSheet } from './creepmat';
 import type { P } from './pcb';
 
 it('is off unless asked for', () => expect(CREEP_MAT).toBe(false));
@@ -65,4 +65,12 @@ it('opens round a well, whose glow lies on the ground', () => {
   const near = (a: number, b: number) => Array.from({ length: p.count }, (_, i) => i).filter((i) => { const d = Math.hypot(p.getX(i) - x - 1.5, p.getZ(i) - y - 1.5); return d >= a && d < b; }).map((i) => rim.getX(i));
   expect(Math.max(...near(0, 0.7))).toBe(0);
   expect(Math.max(...near(2, 3))).toBe(1);
+});
+
+it('few diodes, here and there, each on a pad of its own', () => {
+  const { board } = layMat(), lit = diodes(board), pads = new Set(board.tracks.flatMap((t) => [t.pts[0], t.pts[t.pts.length - 1]]));
+  expect(lit.length).toBeGreaterThan(14);
+  expect(lit.length).toBeLessThan(34); // 256 tiles of pattern
+  for (const p of lit) expect(pads.has(p)).toBe(true);
+  for (const p of lit) for (const q of lit) if (p !== q) expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeGreaterThan(1.3);
 });
