@@ -8,6 +8,7 @@ import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
 import { backTo } from './takeback';
+import { FIREFOX } from './pointerlock';
 import { css, palette, roleOf } from '../access';
 
 const DRAG_PX = 5;
@@ -311,6 +312,11 @@ export class Input {
       if (e.pointerType === 'touch') return this.touchMove(e);
       this.altHeld = e.altKey;
       this.hoverCursor(e.clientX, e.clientY);
+      // Firefox's own menu (Shift + right click) keeps the release to itself: no button down any more, nothing is dragged.
+      if (FIREFOX && !e.buttons) {
+        this.grab = this.dragStart = null;
+        this.box.hidden = true;
+      }
       if (this.grab) {
         this.hooks.pan(e.clientX - this.grab.x, e.clientY - this.grab.y);
         this.grab = { x: e.clientX, y: e.clientY };

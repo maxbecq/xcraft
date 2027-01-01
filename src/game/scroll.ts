@@ -2,6 +2,7 @@ import type { CameraRig } from '../camera';
 import { ATTRACT } from './config';
 import type { Hud } from './hud';
 import type { Input } from './input';
+import { FIREFOX } from './pointerlock';
 import { SCROLL } from './settings';
 
 /** Edge scrolling: how close to the screen's edge (at the bottom, to the top of the command console) the mouse must be. */
@@ -76,6 +77,11 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
       spaceDrag.x = e.clientX;
       spaceDrag.y = e.clientY;
     }
+  });
+  // Firefox opens its own menu over the game on Shift + right click: no move comes until it is closed, and a cursor last
+  // seen at an edge scrolled the map all that while.
+  window.addEventListener('pointerdown', (e) => {
+    if (FIREFOX && e.button === 2 && e.shiftKey && !document.pointerLockElement) mouse = null;
   });
   window.addEventListener('keyup', (e) => {
     if (e.code !== 'Space' || !spaceDrag) return;
