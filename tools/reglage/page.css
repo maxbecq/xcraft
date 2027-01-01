@@ -28,7 +28,7 @@ button.plein,button[aria-pressed=true]{background:var(--main);color:var(--on);bo
 #attente{position:fixed;top:88px;left:calc(264px + (100vw - 596px)/2);transform:translateX(-50%);margin:0;background:var(--bg);border-radius:8px;padding:7px 14px}#attente:empty{display:none}
 #outils{position:fixed;bottom:16px;left:calc(264px + (100vw - 596px)/2);transform:translateX(-50%);display:flex;gap:6px;background:var(--bg);border-radius:12px;padding:6px;white-space:nowrap}
 #mode{position:fixed;bottom:80px;left:calc(264px + (100vw - 596px)/2);transform:translateX(-50%);background:var(--bg);border-radius:8px;padding:6px 12px}
-.actions{display:grid;gap:8px}.actions.bas{margin-top:18px;grid-template-columns:1fr 1fr}.actions.bas p{grid-column:1/-1}
+.actions{display:grid;gap:8px}.actions.bas{margin-top:8px;grid-template-columns:1fr 1fr}.fin{margin-top:18px}#garde{margin:0;font-weight:600}
 #couches{margin:14px 0}
 .couche{border-top:1px solid var(--line)}.couche:last-child{border-bottom:1px solid var(--line)}
 .couche>div:first-child{display:flex;align-items:center;gap:4px}

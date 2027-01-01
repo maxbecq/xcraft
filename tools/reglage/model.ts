@@ -119,11 +119,7 @@ export function fieldsOf(id: LayerId, m: Measures): Field[] {
 
 /** The fields of a layer the game has no figure for yet: a setting there asks for new data in its code. */
 export function newFields(id: LayerId, m: Measures): string[] {
-  if (id === 'cercle') return [];
-  if (id === 'emprise') return 'radius' in m.foot ? [] : ['x', 'y'];
-  if (id === 'coupe') return m.cutInGame ? [] : ['haut'];
-  if (id === 'pieces') return m.parts.map((p) => p.key);
-  return m.click.shape === 'pieds' && id === 'clic' ? ['x', 'y'] : [...fieldsOf(id, m).map((f) => f.key), 'boite'];
+  return id === 'emprise' && !('radius' in m.foot) ? ['x', 'y'] : [];
 }
 
 /** Whether two settings of a layer are the same, to the thousandth (a piece not named is not ignored). */
@@ -186,14 +182,14 @@ export interface Export {
   modeles: Record<string, { nom: string; camp: string; reglages: Partial<Record<LayerId | BarId, { jeu?: Values; regle: Values; aSoumettreAAdrien?: true; donneeNouvelle?: true }>> }>;
 }
 export const FRAME =
-  "Cases. clic : milieu du rectangle, à droite et au-dessus du point au sol du modèle, dans le plan de l'écran du jeu (17 cases de haut sur 1080 pixels) ; boite 1 : ce rectangle remplace la forme du bâtiment. coupe : hauteur au-dessus du sol (cases) où le bâtiment cesse d'être cliquable. barres : x et y, milieu de la barre de vie, dans le même plan ; w, largeur commune à toutes les barres ; bouclier, energie, materialisation, production : pixels ajoutés à l'écart du jeu entre cette barre et sa voisine du côté de la vie. pieces : 1, pièce traversée par le clic. cercle : x vers l'est, z vers le sud, depuis le milieu du modèle. emprise : cases ou rayon. donneeNouvelle : le jeu n'a pas encore de chiffre pour ce réglage, il faut l'ajouter au code.";
+  "Cases. clic : milieu du rectangle, à droite et au-dessus du point au sol du modèle, dans le plan de l'écran du jeu (17 cases de haut sur 1080 pixels) ; boite 1 : ce rectangle remplace la forme du bâtiment. coupe : hauteur au-dessus du sol (cases) où le bâtiment cesse d'être cliquable. barres : x et y, milieu de la barre de vie, dans le même plan ; w, largeur commune à toutes les barres ; bouclier, energie, materialisation, production : pixels ajoutés à l'écart du jeu entre cette barre et sa voisine du côté de la vie. pieces : 1, pièce traversée par le clic. cercle : x vers l'est, z vers le sud, depuis le milieu du modèle. emprise : cases ou rayon. donneeNouvelle : le jeu ne sait pas lire ce réglage.";
 
 /** Whether a layer read from a file holds all its numbers, sizes above nothing. */
-function whole(id: LayerId | BarId, v: Values): boolean {
+export function whole(id: LayerId | BarId, v: Values): boolean {
   if (typeof v !== 'object' || !Object.values(v).every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
   if (id === 'pieces') return Object.values(v).every((n) => n === 0 || n === 1);
   const need = id === 'cercle' ? ['x', 'z', 'r', 'lift'] : id === 'coupe' ? ['haut'] : id === 'emprise' ? ('radius' in v ? ['radius'] : ['size', 'depth', 'x', 'y']) : id === 'barres' ? ['x', 'y', 'w'] : ['x', 'y', 'w', 'h'];
-  return need.every((k) => k in v) && ['w', 'h', 'r', 'radius', 'size', 'depth', 'haut'].every((k) => !(k in v) || v[k] > 0);
+  return need.every((k) => k in v) && Object.values(v).every((n) => Math.abs(n) <= 40) && BARS.every((b) => !(b in v) || (v[b] >= 0 && v[b] <= GAP_MAX)) && ['w', 'h', 'r', 'radius', 'size', 'depth', 'haut'].every((k) => !(k in v) || v[k] > 0);
 }
 
 /** Reads settings back from an export; throws a sentence for the reader when it is not one. */
@@ -220,4 +216,48 @@ export function parse(text: string, known: (type: string) => boolean): { edits: 
     }
   }
   return { edits, dropped };
+}
+
+// ---- into the game ----
+/**
+ * The settings of some models put into the game's own (src/adjusted.json): `docs`, each model and its layers, take the
+ * place of what the game had for it; `lines` says what is applied, what is not and why, what is withdrawn.
+ */
+export function applied<G extends Record<string, object>>(was: G, docs: [string, Edits[string]][], defs: Record<string, { name: string; kind: string } | undefined>): { game: Record<string, object>; lines: string[] } {
+  const game: Record<string, object> = { ...was };
+  const lines: string[] = [];
+  for (const [type, layers] of docs) {
+    const def = defs[type];
+    if (!def) {
+      lines.push(`REFUSÉ ${type} : le jeu n'a pas ce modèle.`);
+      continue;
+    }
+    const mine: Partial<Record<LayerId, Values>> = {};
+    for (const [id, v] of Object.entries(layers) as [LayerId | BarId, Values][]) {
+      const layer = LAYERS.find((l) => l.id === id);
+      const say = (s: string) => lines.push(`${s.startsWith('appliqué') ? '' : 'REFUSÉ '}${def.name} (${type}), ${layer?.name.toLowerCase() ?? id} : ${s}`);
+      const building = def.kind === 'building';
+      if (id === 'emprise') say(`${JSON.stringify(v)}, à soumettre à Adrien, elle touche aux règles.`);
+      else if ((BARS as string[]).includes(id)) say("réglée seule, avant que les barres forment un bloc. Ouvrez le modèle dans la page et modifiez son bloc.");
+      else if (!layer) say('calque inconnu.');
+      else if (!whole(id, v)) say(`valeurs incomplètes ou hors limites, ${JSON.stringify(v)}.`);
+      else if (id === 'coupe' && !building) say('seul un bâtiment a une coupe.');
+      else if (id === 'clic' && building !== !!v.boite) say(building ? 'un bâtiment se clique par sa forme, sauf boîte de remplacement.' : 'une boîte de remplacement est pour un bâtiment.');
+      else {
+        // in one order, whatever the file's: the same settings write the same file
+        const kept = rounded(Object.fromEntries(Object.entries(v).filter(([k, n]) => n || (id !== 'pieces' && !(BARS as string[]).includes(k) && k !== 'boite')).sort(([a], [b]) => (a < b ? -1 : 1))));
+        if (!Object.keys(kept).length) continue;
+        mine[layer.id] = kept;
+        say(`appliqué ${JSON.stringify(kept)}`);
+      }
+    }
+    const gone = LAYERS.filter((l) => l.id in (was[type] ?? {}) && !mine[l.id]);
+    if (gone.length) lines.push(`${def.name} (${type}) : retiré du jeu, ${gone.map((l) => l.name.toLowerCase()).join(', ')}.`);
+    if (Object.keys(mine).length) game[type] = Object.fromEntries(LAYERS.filter((l) => mine[l.id]).map((l) => [l.id, mine[l.id]!]));
+    else {
+      delete game[type];
+      if (!gone.length && !Object.keys(layers).length) lines.push(`${def.name} (${type}) : aucun réglage.`);
+    }
+  }
+  return { game: Object.fromEntries(Object.entries(game).sort(([a], [b]) => (a < b ? -1 : 1))), lines };
 }

@@ -2,7 +2,7 @@ import { Box3, Plane, Raycaster, Vector2, Vector3, type Bone, type Camera, type 
 import { type GameMap, airLift, heightAt, LEVEL_HEIGHT, MAX_LEVEL } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
-import { type BuildingDef, depthOf, GRAND_CONSEIL_CLICK, leavesTile, RESERVE_CLICK, type UnitDef } from '../data';
+import { type BuildingDef, depthOf, leavesTile, SEE_THROUGH, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
@@ -10,6 +10,7 @@ import { idleWorker } from './ergo';
 import { backTo } from './takeback';
 import { FIREFOX } from './pointerlock';
 import { css, palette, roleOf } from '../access';
+import { ADJUSTED, pieceOf, planeAt, TILE_PX } from '../adjusted';
 
 const DRAG_PX = 5;
 /** The lowest ground's level, that of a chasm's lips. */
@@ -991,6 +992,7 @@ export class Input {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
     const ray = this.raycaster.ray.clone();
     const hits: Hit[] = [];
+    const far: number[] = [];
     for (const hit of this.raycaster.intersectObjects(this.hooks.roots(), true)) {
       // Scaffolding, selection rings and light pools are see-through for clicks, and so is all within a group marked so
       // (a well's sparks, inside its effects group).
@@ -1008,15 +1010,31 @@ export class Input {
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
-      if (e.type === 'reservepsy' && hit.point.y - o.position.y > RESERVE_CLICK) continue; // its vat: see-through for clicks (692)
-      if (e.type === 'grandconseil' && hit.point.y - o.position.y > GRAND_CONSEIL_CLICK) continue; // its spire, as well (763)
+      const set = ADJUSTED[e.type];
+      if (set?.clic?.boite || set?.pieces?.[pieceOf(hit.object, o, e.type)]) continue;
+      // Above it, see-through for clicks: the Réserve psy's vat (692), the Grand Conseil's spire (763).
+      if (hit.point.y - o.position.y > (set?.coupe?.haut ?? SEE_THROUGH[e.type] ?? Infinity)) continue;
       const proxy = !!hit.object.userData.proxy;
       const figure = hit.object.userData.figure as Object3D[] | undefined;
+      far.push(hit.distance);
       hits.push({
         e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy, feet: !proxy || inEllipse(x, y, this.godZone(e)),
         // A god's box met: whether the ray meets its figure itself, asked only by an order (see pickFrom), on this very ray.
         figure: proxy && figure?.length ? once(() => new Raycaster(ray.origin, ray.direction).intersectObjects(figure.filter((o) => o.visible), false).length > 0) : undefined,
       });
+    }
+    // The buildings set to a box: met where they stand, in front of what is behind their middle.
+    if (Object.values(ADJUSTED).some((a) => a.clic?.boite)) for (const o of this.hooks.roots()) {
+      const e = this.world.entities.get(o.userData.id);
+      const set = ADJUSTED[e?.type ?? '']?.clic;
+      if (!e || !set?.boite || !o.visible || e.inside) continue;
+      const r = this.clickBox(e, set);
+      if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+      const d = o.position.clone().sub(ray.origin).dot(ray.direction);
+      const i = far.findIndex((f) => f > d);
+      const at = i < 0 ? hits.length : i;
+      far.splice(at, 0, d);
+      hits.splice(at, 0, { e, seen: true, xray: false, proxy: false, feet: true });
     }
     return hits;
   }
@@ -1134,6 +1152,11 @@ export class Input {
         if (inEllipse(x, y, r)) catches.push({ e, r, margin: 0, min: 0 });
         continue;
       }
+      const set = ADJUSTED[e.type]?.clic;
+      if (set) {
+        catches.push({ e, r: this.clickBox(e, set), margin: 0, min: Math.min(PICK_MIN_PX, set.w * TILE_PX, set.h * TILE_PX) });
+        continue;
+      }
       const drawn = root && this.modelRect(root);
       const r = drawn ?? { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       // A walking Branche, all crown and roots round a thin trunk: not by its box's empty corners.
@@ -1148,6 +1171,8 @@ export class Input {
    * of its body above (the user, 04/12: the Esprits in Gaïa's circle could not be clicked); see inEllipse.
    */
   private godZone(e: Entity): Catch['r'] {
+    const set = ADJUSTED[e.type]?.clic;
+    if (set) return atLeast(this.clickBox(e, set), Math.min(GOD_MIN_PX, set.w * TILE_PX));
     // Where its body is drawn (shift: Gaïa trailing it, Thor standing back to strike), as screenOf (QA 0.9.225, M1).
     const [ox, oz] = this.hooks.shift?.(e.id) ?? [0, 0];
     const x = e.x / FP + ox;
@@ -1163,14 +1188,25 @@ export class Input {
     return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
   }
 
+  /** The screen box of a click zone set on the model page, where the body is drawn (shift). */
+  private clickBox(e: Entity, set: { x: number; y: number; w: number; h: number }): Catch['r'] {
+    const [ox, oz] = this.hooks.shift?.(e.id) ?? [0, 0];
+    const { left, top, width, height } = this.viewRect();
+    const at = planeAt(this.hooks.camera(), this.map, e, e.x / FP + ox, e.y / FP + oz, width, height);
+    const [x, y] = [left + at.x + set.x * at.k, top + at.y - set.y * at.k];
+    return { x0: x - (set.w * at.k) / 2, y0: y - (set.h * at.k) / 2, x1: x + (set.w * at.k) / 2, y1: y + (set.h * at.k) / 2 };
+  }
+
   /**
    * The parts of an entity's drawn model (rings, halos and other see-through parts left out): each bone of a skinned
    * mesh (`bone`, a shared vector), the world box of each other mesh or a walking Branche's points (`solid`, a shared box).
    */
   private eachPart(root: Object3D, bone: (p: Vector3) => void, solid: (b: Box3) => void): void {
     const v = new Vector3();
+    const type = this.world?.entities?.get(root.userData.id)?.type ?? '';
+    const off = ADJUSTED[type]?.pieces;
     const walk = (o: Object3D): void => {
-      if (!o.visible || o.userData.noPick) return;
+      if (!o.visible || o.userData.noPick || (off && (o as Mesh).isMesh && off[pieceOf(o, root, type)])) return;
       const skin = o as SkinnedMesh;
       if (skin.isSkinnedMesh && skin.userData.baked) {
         // A walking Branche's bones are bare matrices, not places (bakedbones.ts), and its geometry's box, turned with

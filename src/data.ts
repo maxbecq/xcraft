@@ -685,6 +685,8 @@ export const halfOf = (d: { size: number; depth?: number }): number => (d.size +
 export const RESERVE_CLICK = 0.65;
 /** How high (tiles) the Grand Conseil takes clicks: its belfry's top and spire, over that, are see-through for them (763: a click on the ground behind them). */
 export const GRAND_CONSEIL_CLICK = 5.2;
+/** Those two by type: higher, a model is see-through for clicks. */
+export const SEE_THROUGH: Record<string, number> = { reservepsy: RESERVE_CLICK, grandconseil: GRAND_CONSEIL_CLICK };
 /** How far it is drawn along x and y, in tiles, down the screen (« décaler le graphique vers le bas pour mieux le
  * centrer sur l'emprise réelle »): its slab ran from 1.46 up to 1.00 down. */
 export const RESERVE_SHIFT = 0.15;

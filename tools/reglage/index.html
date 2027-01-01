@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Réglage des modèles</title>
-<meta name="claude:search" content="Atelier de réglage des modèles du jeu Xcraft : on choisit un bâtiment ou une unité des quatre camps, on voit son modèle 3D à l'angle du jeu avec sa zone cliquable, son emprise, son cercle de sélection et ses barres, et on les ajuste à la souris, au clavier ou automatiquement, puis on exporte les différences en JSON. Éditeur de hitbox, d'emprise et de barres de vie.">
+<meta name="claude:search" content="Atelier de réglage des modèles du jeu Xcraft : on choisit un bâtiment ou une unité des quatre camps, on voit son modèle 3D à l'angle du jeu avec sa zone cliquable, son emprise, son cercle de sélection et ses barres, et on les ajuste à la souris, au clavier ou automatiquement, les réglages s'enregistrent seuls et la vigie les applique au jeu. Éditeur de hitbox, d'emprise et de barres de vie.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./page.css">
@@ -41,19 +41,24 @@
 <aside id="reglages" class="panneau">
   <div class="actions">
     <button id="auto" class="plein">Ajustement automatique</button>
-    <button id="jeu">Revenir aux valeurs du jeu</button>
+    <button id="jeu">Revenir aux valeurs d'origine</button>
   </div>
   <div id="couches"></div>
-  <p class="note"><b class="neuf">nouveau</b> : le jeu n'a pas encore de chiffre pour ce réglage, il faudra l'ajouter au code. Sans cette marque, le réglage remplace un chiffre qui existe déjà.</p>
+  <p class="note"><b class="neuf">hors du jeu</b> : le jeu ne sait pas lire ce réglage. L'emprise au sol n'est jamais appliquée d'office : elle passe par Adrien.</p>
   <details id="regles"><summary>Les règles de l'ajustement automatique</summary><dl></dl></details>
   <details><summary>Clavier et souris</summary>
     <p>Flèches : déplacer le calque choisi. Maj + flèches : le redimensionner. Alt : pas fin. Les barres se déplacent et s'élargissent toutes ensemble ; l'écart de chacune se règle dans ses champs. Page haut et page bas : changer de modèle. Molette ou deux doigts : zoom. Glisser le fond : déplacer la vue. Un clic choisit une grande zone, le glisser suivant la déplace.</p>
   </details>
-  <div class="actions bas">
-    <button id="exporter" class="plein">Exporter</button>
-    <button id="importer">Importer</button>
-    <p id="garde" class="note"></p>
+  <div class="fin">
+    <p id="garde" role="status"></p>
+    <p id="suite" class="note" hidden>Rien à exporter : pour les avoir dans le jeu, dites à la vigie « applique les réglages ». Ils y seront à la prochaine mise en ligne.</p>
   </div>
+  <details><summary>Copie de secours</summary>
+    <div class="actions bas">
+      <button id="exporter">Exporter</button>
+      <button id="importer">Importer</button>
+    </div>
+  </details>
 </aside>
 
 <nav id="onglets"><button data-p="liste">Modèles</button><button data-p="reglages">Réglages</button></nav>

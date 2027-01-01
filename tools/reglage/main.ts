@@ -4,7 +4,7 @@
  * to the game: the page keeps the settings and exports what differs.
  */
 import {
-  at, draw, free, gameRing, load, type Measures, type Mask, measure, onLate, orbit, pan, pickedAt, pieceMask, playBar, PPT, put, reclick, REF, rig, setOrbit, setRing, showHost, showRing, subject, sync, toScreen, units, whole, world,
+  at, draw, free, load, type Measures, type Mask, measure, noRing, onLate, orbit, pan, pickedAt, pieceMask, playBar, PPT, put, reclick, REF, rig, setOrbit, setRing, showHost, showRing, subject, sync, toScreen, tried, units, whole, world,
 } from './stage';
 import { PITCH, screenToGround, YAW } from '../../src/camera';
 import { type BuildingDef, DEFS, type UnitDef, leavesTile } from '../../src/data';
@@ -49,7 +49,7 @@ let done: Step[] = [];
 let undone: Step[] = [];
 const copy = <T,>(v: T): T => structuredClone(v);
 const now = (id: LayerId): Values => edits[type]?.[id] ?? (id === 'clic' && clicks && m!.click.shape === 'boite' ? rounded({ x: clicks.click.x, y: clicks.click.y, w: clicks.click.w, h: clicks.click.h }) : game[id]!);
-/** None on what has no life (a unit that only passes). */
+/** None where the game draws none. */
 const bars = () => (game.barres ? barRects(now('barres'), m!) : {});
 const boxed = () => m!.click.shape !== 'modele' || !!now('clic').boite;
 /** Works the click zone out again when a piece or the cut has changed. */
@@ -85,7 +85,7 @@ function remember(before: Edits[string]): void {
 /** A change is over: saved, the ring drawn by the game, the panels up to date. */
 function settled(t = type): void {
   store.save(t, edits[t] ?? {});
-  if (t === type) reclicked(), setRing(m!, edits[type]?.cercle as Measures['ring'] | undefined ?? null);
+  if (t === type) reclicked(), setRing(edits[type]?.cercle as Measures['ring'] | undefined ?? null);
   panel();
   list();
   redraw();
@@ -473,15 +473,15 @@ function letGo(): void {
 
 // ---- the panel ----
 const SOURCES: Record<string, (t: string) => string> = {
-  modele: () => "Dans le jeu : la forme exacte du modèle, sans aucun chiffre (src/game/input.ts, rayHits). La coupe et les pièces ignorées, plus bas, la retaillent. Une boîte de remplacement serait une donnée nouvelle.",
-  boite: () => "Dans le jeu : la boîte du modèle dessiné, plus 10 pixels (src/game/input.ts, measureRect et PICK_MARGIN_PX). Le modèle lui-même se clique aussi là où il dépasse. Elle suit l'animation ; une boîte réglée ici serait une donnée nouvelle à créer.",
+  modele: () => "Dans le jeu : la forme exacte du modèle, sans aucun chiffre (src/game/input.ts, rayHits). La coupe et les pièces ignorées, plus bas, la retaillent.",
+  boite: () => "Dans le jeu : la boîte du modèle dessiné, plus 10 pixels (src/game/input.ts, measureRect et PICK_MARGIN_PX). Le modèle lui-même se clique aussi là où il dépasse. Elle suit l'animation ; une boîte réglée ici reste fixe.",
   pieds: (t) => `Dans le jeu : une ellipse aux pieds, ${(DEFS[t] as UnitDef).pickFeet ?? 0.6} fois le rayon du cercle (src/data.ts pickFeet, src/game/input.ts godZone). Un ordre prend tout le corps ; un objet à part (le marteau de Thor) se clique aussi.`,
-  batiment: (t) => `src/data.ts, champs size et depth. Ces cases bloquent le passage (src/sim/world.ts, block). Le décalage serait une donnée nouvelle.${(DEFS[t] as BuildingDef).moduleOf ? " Un module est dessiné rapproché de son bâtiment, son emprise et ses barres restent sur ses propres cases." : ''}`,
+  batiment: (t) => `src/data.ts, champs size et depth. Ces cases bloquent le passage (src/sim/world.ts, block). Le jeu ne sait pas lire le décalage.${(DEFS[t] as BuildingDef).moduleOf ? " Un module est dessiné rapproché de son bâtiment, son emprise et ses barres restent sur ses propres cases." : ''}`,
   coupe: (t) => t === 'reservepsy' ? "src/data.ts, RESERVE_CLICK : un clic qui rencontre d'abord le modèle plus haut que ce niveau le traverse (le socle seul se clique)." : "src/game/input.ts, PICK_TOP : un clic qui rencontre d'abord le modèle plus haut que ce niveau le traverse. Au sommet du modèle, tout est cliquable.",
   pieces: () => "Dans le modèle, userData.noPick : le clic traverse la pièce. Passez sur un nom pour voir la pièce. Les noms sont ceux du fichier 3D ; les parties fondues ensemble ne se séparent pas.",
   unite: () => "src/data.ts, champ radius : la place que l'unité prend parmi les autres.",
   cercle: () => 'src/render/units.ts : RING_RADIUS, sinon ringRadius ; RING_OFFSET ; RING_LIFT, ou AIR_RING_RISE en vol.',
-  barres: () => "Un seul bloc : elles se déplacent et s'élargissent ensemble, Haut est celui de la barre de vie. L'écart s'ajoute à celui du jeu, entre une barre et sa voisine. Dans le jeu (src/render/overlay.ts, draw), elles sont calculées depuis le sommet du modèle, la taille au sol ou le rayon ; un réglage serait une donnée nouvelle.",
+  barres: () => "Un seul bloc : elles se déplacent et s'élargissent ensemble, Haut est celui de la barre de vie. L'écart s'ajoute à celui du jeu, entre une barre et sa voisine. Dans le jeu (src/render/overlay.ts, draw), elles sont calculées depuis le sommet du modèle, la taille au sol ou le rayon.",
 };
 const sourceOf = (id: LayerId): string => SOURCES[id === 'clic' ? m!.click.shape : id === 'emprise' ? ('radius' in m!.foot ? 'unite' : 'batiment') : id](type);
 const fr = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
@@ -503,9 +503,9 @@ function panel(): void {
     el.className = `couche${l.id === chosen ? ' choisie' : ''}`;
     el.style.setProperty('--c', l.colour);
     el.innerHTML = `<div><label class="voir" title="Afficher ou masquer"><input type="checkbox" id="voir-${l.id}" aria-label="Afficher : ${l.name}"${hidden.has(l.id) ? '' : ' checked'}></label>
-      <button class="choix" id="choix-${l.id}" aria-expanded="${l.id === chosen}"><i></i>${l.name}${fresh.length ? `<small class="neuf">${fresh.length < fieldsOf(l.id, m!).length ? 'en partie nouveau' : 'nouveau'}</small>` : ''}${set ? '<em>réglé</em>' : ''}</button></div>
+      <button class="choix" id="choix-${l.id}" aria-expanded="${l.id === chosen}"><i></i>${l.name}${fresh.length ? `<small class="neuf">${fresh.length < fieldsOf(l.id, m!).length ? 'en partie hors du jeu' : 'hors du jeu'}</small>` : ''}${set ? '<em>réglé</em>' : ''}</button></div>
       <div class="detail"><div class="champs"></div>${l.id === 'emprise' && set ? '<p class="adrien">À soumettre à Adrien : l\'emprise touche aux règles.</p>' : ''}
-      <div class="deux"><button data-a="auto">Automatique</button><button data-a="jeu"${set ? '' : ' disabled'}>Valeur du jeu</button></div><p class="note source"></p></div>`;
+      <div class="deux"><button data-a="auto">Automatique</button><button data-a="jeu"${set ? '' : ' disabled'}>Valeur d'origine</button></div><p class="note source"></p></div>`;
     el.querySelector('input')!.onchange = (e) => {
       if ((e.target as HTMLInputElement).checked) hidden.delete(l.id);
       else hidden.add(l.id);
@@ -528,7 +528,7 @@ function panel(): void {
       el.querySelector('.source')!.textContent = sourceOf(l.id);
       el.querySelector('.champs')!.append(...fieldsOf(l.id, m!).map((f) => {
         const lab = document.createElement('label');
-        lab.innerHTML = `<span>${f.label}${fresh.includes(f.key) ? ' <b class="neuf">nouveau</b>' : ''}</span><input type="number" id="champ-${f.key}" step="${f.step}"${f.min === undefined ? '' : ` min="${f.min}"`}${f.max === undefined ? '' : ` max="${f.max}"`}><small>jeu : ${fr(game[l.id]![f.key])}</small>`;
+        lab.innerHTML = `<span>${f.label}${fresh.includes(f.key) ? ' <b class="neuf">hors du jeu</b>' : ''}</span><input type="number" id="champ-${f.key}" step="${f.step}"${f.min === undefined ? '' : ` min="${f.min}"`}${f.max === undefined ? '' : ` max="${f.max}"`}><small>origine : ${fr(game[l.id]![f.key])}</small>`;
         const i = lab.querySelector('input')!;
         i.value = String(now(l.id)[f.key]);
         i.onchange = () => {
@@ -743,7 +743,7 @@ async function show(t: string): Promise<void> {
   armed = false;
   lit = null;
   $('#attente').textContent = '';
-  gameRing();
+  noRing();
   showRing(true);
   type = t;
   put(t);
@@ -755,7 +755,7 @@ async function show(t: string): Promise<void> {
   adopt(t);
   clicksFor = '';
   reclicked();
-  if (edits[t]?.cercle) setRing(m, edits[t].cercle as unknown as Measures['ring']);
+  if (edits[t]?.cercle) setRing(edits[t].cercle as unknown as Measures['ring']);
   if (hidden.has('cercle')) showRing(false), sync(1500);
   layout();
   frameUp();
@@ -795,6 +795,7 @@ function open(title: string, note: string, text: string, buttons: [string, () =>
   const area = dialog.querySelector('textarea')!;
   area.value = text;
   area.readOnly = !!text;
+  area.hidden = !!text; // no code shown unless it has to be copied by hand
   dialog.querySelector('.actions')!.replaceChildren(...[...buttons, ['Fermer', () => dialog.close()] as [string, () => void]].map(([name, f], i) => {
     const b = document.createElement('button');
     b.textContent = name;
@@ -817,9 +818,9 @@ $('#exporter').onclick = async () => {
   await readGame();
   const text = JSON.stringify(exported(), null, 2);
   const n = Object.keys(edits).length;
-  open('Exporter les réglages', `${n} modèle${n > 1 ? 's' : ''} : seulement ce qui diffère du jeu ${__VERSION__}. Rien n'est écrit dans le jeu.`, text, [
-    ['Copier', () => navigator.clipboard.writeText(text).then(() => say('Copié.'), () => (dialog.querySelector('textarea')!.select(), say('Copie refusée par le navigateur : le texte est sélectionné, copiez-le.')))],
+  open('Exporter les réglages', `${n} modèle${n > 1 ? 's' : ''} : une copie de secours de ce qui diffère des valeurs d'origine (jeu ${__VERSION__}). Inutile pour que la vigie les applique.`, text, [
     ['Télécharger', () => void store.download('xcraft-reglages.json', text).then((ok) => say(ok ? 'Fichier proposé.' : 'Téléchargement indisponible ici : utilisez Copier.'))],
+    ['Copier', () => navigator.clipboard.writeText(text).then(() => say('Copié.'), () => ((dialog.querySelector('textarea')!.hidden = false), dialog.querySelector('textarea')!.select(), say('Copie refusée par le navigateur : le texte est sélectionné, copiez-le.')))],
   ]);
 };
 /** Settings read from a file take the place of the same models' own. */
@@ -865,14 +866,17 @@ void store.open({
     if (t === type && m && !drag) {
       adopt(t);
       reclicked();
-      setRing(m, (edits[t]?.cercle as unknown as Measures['ring']) ?? null);
+      setRing((edits[t]?.cercle as unknown as Measures['ring']) ?? null);
       panel();
       redraw();
     }
     list();
   },
-  state: (s) => ($('#garde').textContent = s),
+  state: (s, read) => {
+    $('#garde').textContent = s;
+    $('#suite').hidden = !read;
+  },
 }).then((view) => show(view && TYPES.includes(view) ? view : START.type));
 
 // For the checks (tools/reglage/check.mjs): the page's own state, nothing of the game.
-Object.assign(window, { reglage: { onScreen, grips: () => handles().map((h) => h.at), TYPES, show, units, world, pickedAt, get took() { return took; }, get m() { return m; }, get game() { return game; }, get edits() { return edits; }, exported, readGame, take, get clicks() { return clicks; }, choose: (id: LayerId) => ((armed = true), choose(id), redraw()), apply, auto: (id: LayerId) => auto(id, m!), rounded, get bars() { return bars(); } } });
+Object.assign(window, { reglage: { onScreen, grips: () => handles().map((h) => h.at), TYPES, show, units, world, pickedAt, get took() { return took; }, get m() { return m; }, get game() { return game; }, get edits() { return edits; }, exported, readGame, take, get clicks() { return clicks; }, choose: (id: LayerId) => ((armed = true), choose(id), redraw()), apply, auto: (id: LayerId) => auto(id, m!), rounded, get bars() { return bars(); }, tried } });

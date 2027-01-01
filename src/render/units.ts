@@ -31,11 +31,12 @@ import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './g
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
 import { layPool } from './deposits';
-import { airLift, type GameMap, flyAt, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
+import { airLift, FLY_HEIGHT, type GameMap, flyAt, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars, type Shot } from '../sim/world';
 import { onPalette, palette } from '../access';
+import { ADJUSTED } from '../adjusted';
 import { branchSlap, slapEnd, treeShot } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentSkins, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, holdShield, showResearched, turnBone, standsFor } from './models';
 import { type BakedBones, bakedOf } from './bakedbones';
@@ -6437,13 +6438,15 @@ export class EntityRenderer {
         const [ox, oz] = trail(v); // the ring is on the root, itself moved for one let out of a Barge (fromBeam)
         // A module drawn pulled in to its building: its ring goes with it (Adrien
         // 25/12: « les cercles de sélection des addons apparaissent décalés »).
-        const [kx, kz] = RING_OFFSET[e.type] ?? [0, 0];
         const ahead = RING_AHEAD[e.type] ?? 0;
+        const set = ADJUSTED[e.type]?.cercle;
+        // (set on a model facing south: what is ahead of it is in its z)
+        const [kx, kz] = set ? [set.x, set.z - ahead] : RING_OFFSET[e.type] ?? [0, 0];
         v.ring.position.x = ox + kx + Math.sin(v.heading) * ahead;
         v.ring.position.z = oz + kz + Math.cos(v.heading) * ahead;
         if (air) {
           // In flight: the ring rides just under the model, tied to the ground by a faint thread.
-          const h = Math.max(0.3, v.model.position.y - 0.1 + (AIR_RING_RISE[e.type] ?? 0));
+          const h = Math.max(0.3, v.model.position.y + (set ? set.lift - FLY_HEIGHT : (AIR_RING_RISE[e.type] ?? 0) - 0.1));
           v.ring.position.y = h;
           const thread = v.ring.userData.thread as Mesh;
           thread.scale.y = h;
@@ -8789,7 +8792,7 @@ export class EntityRenderer {
       });
     root.add(pivot);
     // Selection: a bright ring with a soft halo outside it.
-    const r = ringRadius(e);
+    const r = ADJUSTED[e.type]?.cercle?.r ?? ringRadius(e);
     if (e.type === 'moissonneur') reaperCrystal(pivot);
     if ((e.def as { worker?: boolean }).worker && !pivot.getObjectByName('cargo')) {
       const cargo = new Mesh(new SphereGeometry(0.11, 6, 4), ore);
@@ -8808,7 +8811,7 @@ export class EntityRenderer {
     const ring = new Group();
     ring.visible = false; // shown by sync, which starts its fade-in clock then (a view made while selected kept a NaN scale)
     // Floats a little above the ground, higher round buildings, so their plinths do not hide it.
-    const lift = RING_LIFT[e.type] ?? (e.def.kind === 'building' ? 0.3 : 0.12);
+    const lift = ADJUSTED[e.type]?.cercle?.lift ?? RING_LIFT[e.type] ?? (e.def.kind === 'building' ? 0.3 : 0.12);
     // Flat on the ground (rotation baked in), so its vertices can follow the terrain (see drape).
     // Own copies of the materials: the halo fades and the ring dims after selection (see sync).
     for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [...haloBand(r), halo, 'halo']] as const) {

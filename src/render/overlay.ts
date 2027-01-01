@@ -5,7 +5,8 @@ import { FP } from '../sim/fixed';
 import { type Entity, type Order, type World, soars } from '../sim/world';
 import { stoppedOffCreep } from '../sim/buildings';
 import { marksOf } from './marks';
-import { ringRadius } from './units';
+import { RING_OFFSET, ringRadius } from './units';
+import { ADJUSTED, planeAt, TILE_PX } from '../adjusted';
 import { GLYPHS, Z_GLYPHS } from '../game/glyphs';
 import { css, orderColor, palette } from '../access';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-camps';
@@ -144,6 +145,14 @@ export class Overlay {
     return (this.thick ? undefined : SMALL_BAR[e.type]?.[0]) ?? 1.05;
   }
 
+  /** Where the middle of a life bar set on the model page stands (its module's own seat is in the setting), and the pixels a tile spans. */
+  private barSpot(camera: Camera, e: Entity, x: number, z: number, w: number, h: number): { x: number; y: number; k: number } {
+    const [kx, kz] = RING_OFFSET[e.type] ?? [0, 0];
+    const { x: px, y: py, k } = planeAt(camera, this.map, e, x - kx, z - kz, w, h);
+    const set = ADJUSTED[e.type].barres!;
+    return { x: px + set.x * k, y: py - set.y * k, k };
+  }
+
   /** Style c: a row of round badges above each unit under a lasting effect, its pictogram on its colour. */
   private badges(world: World, camera: Camera, sees: (e: Entity) => boolean, alpha: number, w: number, h: number): void {
     const ctx = this.ctx;
@@ -232,7 +241,7 @@ export class Overlay {
       const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : this.unitBar(e)) + (soars(e) ? airLift(this.map, x, z) : 0);
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) continue;
-      const sx = ((this.v.x + 1) / 2) * w;
+      let sx = ((this.v.x + 1) / 2) * w;
       let sy = ((1 - this.v.y) / 2) * h;
       // A flying Isdaris (or large flyer) is wide and seen from above: its far rim shows higher on screen than its top's middle, and hid
       // the bar (the user, 19/12, point 383). The bar clears that rim, as far back as its selection ring.
@@ -261,6 +270,13 @@ export class Overlay {
       }
       const k = this.thick ? THICK : 1;
       const bh = Math.round(k * (size || tall || wide || small ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
+      // (a touch screen keeps its small bars)
+      const set = this.thick && !(size || tall || wide) ? undefined : ADJUSTED[e.type]?.barres;
+      if (set) {
+        const at = this.barSpot(camera, e, x, z, w, h);
+        bw = Math.max(Math.min(size ? 30 : 26, set.w * TILE_PX), set.w * at.k);
+        if (!e.buildLeft) (sx = at.x), (sy = at.y - bh / 2); // a site's rise with its walls
+      }
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.
@@ -289,6 +305,8 @@ export class Overlay {
       if (mana) {
         // A selected caster's own energy (fiches 2010): a violet bar under the hp bar, as in SC2.
         const mh = Math.max(2, bh - 1);
+        if (gold && set?.energie) ground(under, set.energie); // the frame holds them both
+        under += set?.energie ?? 0;
         ground(under, mh);
         ctx.fillStyle = '#b07cff';
         ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
@@ -314,6 +332,7 @@ export class Overlay {
         // filling in teal while it rests, full and bright once it may materialise again.
         const ph = Math.round(2 * k);
         detach();
+        under += set?.materialisation ?? 0;
         plate(under, ph);
         const f = this.rested(`${e.id}`, e.spellCd.materialisation ?? 0, world.tick);
         ctx.fillStyle = f >= 1 ? '#9ffff0' : '#2fb3a3';
@@ -327,6 +346,7 @@ export class Overlay {
         const ph = Math.round(2 * k);
         const done = Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, world.trainTime(e, e.queue[0]))));
         detach();
+        under += set?.production ?? 0;
         plate(under, ph);
         ctx.fillStyle = '#ffb43a';
         ctx.fillRect(sx - bw / 2, under, bw * done, ph);
@@ -353,6 +373,7 @@ export class Overlay {
       if (e.maxShield) {
         // Psychic shield: a blue bar above the hp bar.
         const sh = Math.max(2, bh - 1);
+        sy -= set?.bouclier ?? 0;
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
         ctx.fillRect(sx - bw / 2 - O, sy - sh - 3 * O, bw + 2 * O, sh + 2 * O);
         ctx.fillStyle = '#6ac8ff';
@@ -406,14 +427,18 @@ export class Overlay {
       const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + 1.2 + size * 0.45;
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) return;
-      const sx = ((this.v.x + 1) / 2) * w;
-      const sy = ((1 - this.v.y) / 2) * h;
+      let sx = ((this.v.x + 1) / 2) * w;
+      let sy = ((1 - this.v.y) / 2) * h;
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) return;
       // The bar's own height (as in draw): the count stands just under it, whatever the building's size.
       const p0 = this.a.set(x, 0, z).project(camera);
       const p1 = this.b.set(x, 0, z).add(this.right).project(camera);
       const bw = Math.max(30, 0.7 * Math.SQRT2 * size * Math.hypot(((p1.x - p0.x) / 2) * w, ((p1.y - p0.y) / 2) * h));
       const bh = Math.round((this.thick ? THICK : 1) * Math.max(3, Math.min(6, bw / 30)));
+      if (ADJUSTED[e.type]?.barres) {
+        const at = this.barSpot(camera, e, x, z, w, h);
+        [sx, sy] = [at.x, at.y - bh / 2];
+      }
       crewText(this.ctx, text, sx, sy + bh + 14, colour);
     };
     // A field belongs to the base nearest it, and counts within a worker's reach of 12 tiles.

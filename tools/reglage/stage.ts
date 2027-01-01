@@ -5,28 +5,28 @@
  */
 import {
   ACESFilmicToneMapping, Box3, Color, DefaultLoadingManager, DirectionalLight, Group, HemisphereLight, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, OrthographicCamera, type Sprite,
-  PCFShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  PCFShadowMap, PlaneGeometry, Raycaster, type RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 // terrain first: it and render/biome import each other (as in the game's main.ts)
 import { setBiome } from '../../src/terrain';
 import { CameraRig, isoOffset } from '../../src/camera';
 import { type BuildingDef, DEFS, depthOf, LOOKS, MODULES, RESERVE_CLICK, type UnitDef } from '../../src/data';
-import * as input from '../../src/game/input';
-import { heightAt } from '../../src/map';
+import { god, Input, PICK_MARGIN_PX, PICK_MIN_PX } from '../../src/game/input';
+import { FLY_HEIGHT, heightAt } from '../../src/map';
 import { buildMap, type MapFile } from '../../src/maps';
 import { palette, css } from '../../src/access';
+import { ADJUSTED, type Adjusted, pieceOf } from '../../src/adjusted';
 import { BIOMES } from '../../src/render/biome';
 import { loadModels } from '../../src/render/models';
 import { Overlay, SMALL_BAR } from '../../src/render/overlay';
 import { Post } from '../../src/render/post';
-import { AIR_RING_RISE, EntityRenderer, RING_AHEAD, RING_LIFT, RING_OFFSET, RING_RADIUS, ringRadius, WEAPON_MODELS } from '../../src/render/units';
+import { EntityRenderer, WEAPON_MODELS } from '../../src/render/units';
 import { FP, toFp } from '../../src/sim/fixed';
 import { type Entity, soars, World } from '../../src/sim/world';
 
-const { god, Input, PICK_MARGIN_PX, PICK_MIN_PX } = input;
-/** How high above the ground a building is clicked: the Réserve psy by its base only (input.ts rayHits), and PICK_TOP by
- * type, not in the game yet when this was written. */
-const PICK_TOP: Record<string, number> = { reservepsy: RESERVE_CLICK, ...(input as { PICK_TOP?: Record<string, number> }).PICK_TOP };
+// The settings the game already has are left out: the page shows what the game works out by itself, and the settings over
+// it from where they are kept, all of them (appliquer.mjs takes them as a whole).
+for (const t of Object.keys(ADJUSTED)) delete ADJUSTED[t];
 
 /** The screen every measure is taken on, whatever this page's own size: the game's usual zoom (17 tiles high) on a 1080p
  * screen. The game keeps some sizes in pixels (a small unit's bar, the margin of its click zone): they are worth that there. */
@@ -65,8 +65,6 @@ export interface Measures {
   ownBar: boolean;
   /** A module's own building, drawn faint beside it: its tiles (from the model's middle to its), its box in the picture. */
   host?: { type: string; x: number; z: number; size: number; depth: number; box: Rect };
-  /** Whether the game has a cut by type (input.ts PICK_TOP). */
-  cutInGame: boolean;
 }
 
 const BENCH = {
@@ -319,16 +317,10 @@ function sort(root: Object3D): { picked: Mesh[]; drawn: Mesh[] } {
 
 /** The model's pieces a click may ignore (userData.noPick), by the name they have in its file. */
 const pieces = new Map<string, Mesh[]>();
-const PLAIN = /^(Scene|Armature|Sketchfab_model|Object_\d+|a37a.*|grid_seat|RootNode)$/;
 function findPieces(root: Object3D, picked: Mesh[], drawn: Mesh[]): Measures['parts'] {
   pieces.clear();
   for (const o of picked) {
-    let name = '';
-    for (let q: Object3D | null = o; q && q !== root; q = q.parent) if (q.name && q.name !== subject!.type && !PLAIN.test(q.name) && !(q as { isBone?: boolean }).isBone) name = q.name;
-    // the box the game puts round a walker or a machine on wheels (units.ts PICK_PROXY)
-    if (([] as Material[]).concat(o.material).every((x) => !x.visible)) name = 'boîte invisible';
-    if ((o as unknown as Sprite).isSprite) name = 'halo lumineux';
-    name ||= 'corps';
+    const name = pieceOf(o, root, subject!.type);
     if (pieces.has(name)) pieces.get(name)!.push(o);
     else pieces.set(name, [o]);
   }
@@ -549,50 +541,44 @@ export function measure(): Measures {
   const box = new Box3();
   for (const o of picked) box.expandByObject(o, true);
   const top = Math.ceil((box.max.y - at.y) * 100) / 100;
-  const cut = Math.min(top, PICK_TOP[e.type] ?? Infinity);
+  const cut = Math.min(top, ADJUSTED[e.type]?.coupe?.haut ?? (e.type === 'reservepsy' ? RESERVE_CLICK : Infinity));
   const pick = mask(picked, PICKED, cut);
   const seen = mask(drawn, DRAWN);
-  const ring = (units as unknown as { views: Map<number, { ring: Object3D }> }).views.get(e.id)!.ring;
+  const { ring, model } = (units as unknown as { views: Map<number, { ring: Object3D; model: Object3D }> }).views.get(e.id)!;
   const air = soars(e);
-  const lift = air ? ring.position.y : ((ring.children.find((c) => c.userData.lift !== undefined)?.userData.lift as number) ?? 0) + ring.position.y;
+  // a flyer's at its cruising height, whatever its sway of the moment
+  const lift = air ? ring.position.y - model.position.y + FLY_HEIGHT : ((ring.children.find((c) => c.userData.lift !== undefined)?.userData.lift as number) ?? 0) + ring.position.y;
   return {
     click: clickZone(root, pick),
     foot: e.def.kind === 'building' ? { size: e.def.size, depth: depthOf(e.def), x: 0, y: 0 } : { radius: e.radius / FP },
-    ring: { x: ring.position.x, z: ring.position.z, r: ringRadius(e), lift },
+    ring: { x: ring.position.x, z: ring.position.z, r: ((ring.userData.coreMesh as Mesh).geometry as RingGeometry).parameters.innerRadius, lift },
     bars: drawBars(),
-    host: hostAt && { ...hostAt, box: mask(ghost.children as Mesh[], DRAWN).box }, cutInGame: 'PICK_TOP' in input,
+    host: hostAt && { ...hostAt, box: mask(ghost.children as Mesh[], DRAWN).box },
     pick, top, cut, parts, drawn: seen, base: baseOf(drawn, air), air, ownBar: e.type in SMALL_BAR,
   };
 }
 
-// ---- the ring as adjusted: drawn by the game from its own tables ----
-const TABLES = [RING_RADIUS, RING_OFFSET, RING_LIFT, AIR_RING_RISE] as Record<string, unknown>[];
-let changedRing: { type: string; kept: unknown[] } | null = null;
-/** The tables as the game has them again. */
-export function gameRing(): void {
-  if (!changedRing) return;
-  const { type, kept } = changedRing;
-  TABLES.forEach((t, i) => (kept[i] === undefined ? delete t[type] : (t[type] = kept[i])));
-  changedRing = null;
-}
-/** Draws the ring at `r` (null: as the game has it). */
-export function setRing(m: Measures, r: Measures['ring'] | null): void {
-  const e = subject!;
-  const had = !!changedRing;
-  gameRing();
-  if (r) {
-    changedRing = { type: e.type, kept: TABLES.map((t) => t[e.type]) };
-    const [ox, oz] = RING_OFFSET[e.type] ?? [0, 0];
-    const [ax, az] = RING_AHEAD[e.type] ? [m.ring.x - ox, m.ring.z - oz] : [0, 0]; // ahead along its heading: kept on top
-    const rise = (AIR_RING_RISE[e.type] ?? 0) + r.lift - m.ring.lift;
-    RING_RADIUS[e.type] = r.r;
-    RING_OFFSET[e.type] = [r.x - ax, r.z - az];
-    if (m.air) AIR_RING_RISE[e.type] = rise;
-    else RING_LIFT[e.type] = r.lift;
-  } else if (!had) return;
+// ---- the settings as the game reads them ----
+export const noRing = (): void => void (subject && delete ADJUSTED[subject.type]);
+/** The ring drawn by the game at `r` (null: as it has it). */
+export function setRing(r: Measures['ring'] | null): void {
+  const type = subject!.type;
+  if (!r && !ADJUSTED[type]) return;
+  if (r) ADJUSTED[type] = { cercle: r };
+  else delete ADJUSTED[type];
   units.reset();
   sync(1500);
   sync(1500);
+}
+/** What the game makes of the model shown with settings applied, measured as without any, and whether it picks it at some spots (check.mjs). */
+export function tried(set: Adjusted, spots: [number, number][]): Measures & { picks: boolean[] } {
+  const type = subject!.type;
+  ADJUSTED[type] = set;
+  put(type);
+  const got = { ...measure(), picks: spots.map(([x, y]) => pickedAt(x, y)) };
+  delete ADJUSTED[type];
+  put(type);
+  return got;
 }
 
 // ---- drawing ----

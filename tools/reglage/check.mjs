@@ -2,7 +2,7 @@
  * Checks the built page (node tools/reglage/check.mjs <folder> [--captures <folder>]): served as plain files, muted.
  * Every model opened in turn (no error in the console, how long it takes, nothing asked outside the folder); on ten
  * drawn at random the values shown against the game's own source read again here, and the click zone against what the
- * game picks; a setting exported, taken back, compared.
+ * game picks; settings put into the game and measured there; a setting exported, taken back, compared.
  */
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
@@ -88,6 +88,47 @@ try {
     console.log(on, r.wrong.length ? `${r.wrong.length} écarts ${JSON.stringify(r.wrong.slice(0, 5))}` : 'juste', `(${r.asked} points)`);
     if (!known || r.wrong.length > r.asked * 0.02) fail(on, known ? '' : 'pièce inconnue');
     await p.evaluate(() => reglage.apply(reglage.game));
+  }
+  // Settings put into the game as appliquer.mjs does: the game then draws and picks exactly what was set.
+  for (const t of ['reservepsy', 'trone', 'obelisque', 'modporte', 'caserne', 'supreme', 'druide', 'creature', 'chimere', 'legionnaire', 'drakegeant', 'thor', 'gaia']) {
+    on = `${t} réglé`;
+    const r = await p.evaluate(async (t) => {
+      await reglage.show(t);
+      const { game: g, m } = reglage;
+      const unit = m.click.shape !== 'modele';
+      const ring = t === 'reservepsy' ? { x: 0.062, z: 0.062, r: 1.45, lift: 0.3 } : { x: g.cercle.x + 0.1, z: g.cercle.z - 0.2, r: g.cercle.r + 0.15, lift: g.cercle.lift + 0.1 };
+      const gaps = Object.fromEntries(Object.keys(g.barres).filter((k) => k.length > 1).map((k, i) => [k, 3 + i]));
+      const box = { x: m.pick.box.x + 0.1, y: m.pick.box.y + 0.1, w: m.pick.box.w + 1.5, h: m.pick.box.h + 1.5 };
+      reglage.apply({ cercle: ring, barres: { ...gaps, x: 0.3, y: g.barres.y + 0.4, w: g.barres.w * 1.2 }, clic: unit ? box : { ...box, boite: 1 } });
+      const { clic: c, cercle, barres } = reglage.edits[t];
+      const e = 0.03;
+      const [a, b] = [c.w / 2, c.h / 2];
+      const spots = [[a - e, 0], [-a + e, 0], [0, b - e], [0, -b + e], [a + e, 0], [-a - e, 0], [0, b + e], [0, -b - e]].map(([x, y]) => [c.x + x, c.y + y]);
+      const got = reglage.tried({ cercle, barres, clic: c }, spots);
+      const off = [];
+      for (const k of ['x', 'z', 'r', 'lift']) if (Math.abs(got.ring[k] - ring[k]) > 0.001) off.push(`cercle.${k} ${got.ring[k]} au lieu de ${ring[k]}`);
+      for (const [id, w] of Object.entries(reglage.bars)) for (const k of ['x', 'y', 'w', 'h']) if (!(Math.abs(got.bars[id]?.rect[k] - w[k]) < 0.002)) off.push(`${id}.${k} ${got.bars[id]?.rect[k]} au lieu de ${w[k]}`);
+      if (got.picks.join() !== 'true,true,true,true,false,false,false,false') off.push(`clic ${got.picks}`);
+      // pieces: the game with them set against the page's own preview of it
+      let pieces = '';
+      if (!unit && m.parts.length > 1) {
+        reglage.apply(g);
+        const some = { [m.parts[0].key]: 1 };
+        reglage.apply({ pieces: some });
+        const at = Array.from({ length: 80 }, (_, i) => [m.pick.box.x + (((i * 0.618) % 1) - 0.5) * m.pick.box.w, m.pick.box.y + (i / 80 - 0.5) * m.pick.box.h]);
+        const page = at.map(([x, y]) => reglage.pickedAt(x, y));
+        const now = reglage.tried({ pieces: some }, at).picks;
+        const n = now.filter((v, i) => v !== page[i]).length;
+        pieces = `, sans ${m.parts[0].key} ${page.filter(Boolean).length} points sur 80, ${n} écart`;
+        if (n) off.push(`pièces ${n} écarts`);
+      }
+      reglage.apply(g);
+      await reglage.show(t);
+      if (JSON.stringify(reglage.game) !== JSON.stringify(g)) off.push('le modèle ne revient pas à ses valeurs');
+      return { off, ring: got.ring, pieces };
+    }, t);
+    console.log(on, r.off.length ? r.off.join(' ; ') : 'juste', JSON.stringify(r.ring), r.pieces);
+    if (r.off.length) fail(on);
   }
   // The same model shown five times measures the same.
   for (const t of ['trone', 'corbeau', 'behemoth', 'obelisque', 'drone', 'jormungandr', 'chimere', 'thor']) {

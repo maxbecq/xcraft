@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { auto, barRects, FORMAT, GAP_MAX, gameValues, gather, newFields, parse, same, tidy, type Values } from './model';
+import kept from '../../src/adjusted.json';
+import { DEFS } from '../../src/data';
+import { applied, auto, barRects, FORMAT, GAP_MAX, gameValues, gather, newFields, parse, same, tidy, type Values } from './model';
 import type { BarId, Measures, Rect } from './stage';
 
 const PPT = 1080 / 17;
@@ -30,12 +32,10 @@ it("keeps a unit's ring near the game's, whatever its feet say", () => {
   expect([0.1, 0.5, 3].map((x) => auto('cercle', unit(x)).r)).toEqual([0.45, 0.6, 0.9]);
 });
 
-it('tells what asks for new data from what the game has a figure for', () => {
+it('tells what the game does not read', () => {
   expect(newFields('cercle', building)).toEqual([]);
   expect(newFields('emprise', building)).toEqual(['x', 'y']);
-  expect(newFields('clic', god)).toEqual(['x', 'y']);
-  expect(newFields('coupe', building)).toEqual(['haut']);
-  expect(newFields('coupe', { ...building, cutInGame: true } as Measures)).toEqual([]);
+  for (const id of ['clic', 'coupe', 'pieces', 'barres'] as const) expect(newFields(id, building)).toEqual([]);
 });
 
 it('cuts no higher than the model, and leaves the pieces to the reader', () => {
@@ -109,4 +109,24 @@ it('brings bars set one by one back to the block, and says what it could not kee
   // a file from before the block is still read
   const file = JSON.stringify({ format: FORMAT, version: 1, modeles: { thor: { reglages: { energie: { regle: was('energie') } } } } });
   expect(parse(file, () => true).edits.thor.energie).toBeDefined();
+});
+
+it("puts the page's settings into the game's, the same the second time, the footprint never", () => {
+  const ring = { lift: 0.3, r: 1.45, x: 0.062, z: 0.062 };
+  const docs = (layers: object, type = 'reservepsy') => [[type, layers]] as Parameters<typeof applied>[1];
+  const one = applied({ thor: { cercle: ring } }, docs({ cercle: ring, emprise: { size: 2, depth: 2, x: 0, y: 0 }, pieces: { arche: 1, socle: 0 }, barres: { x: 0, y: 2, w: 1, bouclier: 3, production: 0 } }), DEFS);
+  expect(one.game).toEqual({ reservepsy: { pieces: { arche: 1 }, cercle: ring, barres: { x: 0, y: 2, w: 1, bouclier: 3 } }, thor: { cercle: ring } });
+  expect(one.lines.filter((l) => l.startsWith('REFUSÉ'))).toEqual([expect.stringContaining('Adrien')]);
+  expect(applied(one.game, docs({ cercle: ring, pieces: { arche: 1 }, barres: { bouclier: 3, w: 1, y: 2, x: 0 } }), DEFS).game).toEqual(one.game);
+  // withdrawn on the page: withdrawn from the game, that model alone
+  expect(applied(one.game, docs({}), DEFS).game).toEqual({ thor: { cercle: ring } });
+  for (const [type, bad] of [['rien', { cercle: ring }], ['thor', { cercle: { ...ring, r: 0 } }], ['thor', { vie: { x: 0, y: 0, w: 1, h: 1 } }], ['thor', { coupe: { haut: 1 } }], ['caserne', { clic: { x: 0, y: 0, w: 1, h: 1 } }], ['thor', { barres: { x: 0, y: 2, w: 1, bouclier: 40 } }]] as const) {
+    const got = applied({}, docs(bad, type), DEFS);
+    expect(got.game).toEqual({});
+    expect(got.lines[0]).toMatch(/^REFUSÉ/);
+  }
+});
+
+it('holds only settings the script would write', () => {
+  expect(applied({}, Object.entries(kept) as Parameters<typeof applied>[1], DEFS).game).toEqual(kept);
 });
