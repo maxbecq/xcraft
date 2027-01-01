@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { despike, holdPointer, MoveScale } from './pointerlock';
 
 describe('held cursor', () => {
@@ -68,4 +68,44 @@ describe('a lock asked for, then the game paused before it came', () => {
       Object.assign(g, saved);
     }
   });
+});
+
+it('Firefox, which gives every event the place where the lock was taken: a click falls under the drawn cursor (backlog 734)', async () => {
+  const on: Record<string, ((e: unknown) => void)[]> = {};
+  const addEventListener = (type: string, f: (e: unknown) => void) => (on[type] ??= []).push(f);
+  const el = () => ({ className: '', hidden: true, dataset: {}, style: {} as Record<string, string>, classList: { add() {}, remove() {} }, append() {} });
+  const got: [string, number, number][] = [];
+  const canvas = { ...el(), addEventListener, requestPointerLock() {}, dispatchEvent: (e: MouseEvent) => got.push([e.type, e.clientX, e.clientY]) };
+  const doc = { pointerLockElement: null as unknown, body: el(), createElement: el, addEventListener, querySelectorAll: () => [], elementFromPoint: () => canvas };
+  // As Firefox's own: whatever the event was made with, a getter answers where the lock was taken.
+  class Ev {
+    constructor(readonly type: string) {}
+    get clientX() { return 700; }
+    get clientY() { return 200; }
+  }
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0' });
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('window', { addEventListener, setTimeout: () => 0, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 2, screen: { height: 982 } });
+  vi.stubGlobal('MutationObserver', class { observe() {} });
+  vi.stubGlobal('getComputedStyle', () => ({ cursor: '' }));
+  vi.stubGlobal('Image', class {});
+  vi.stubGlobal('HTMLCanvasElement', class {});
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('PointerEvent', Ev);
+  vi.stubGlobal('MouseEvent', Ev);
+  try {
+    vi.resetModules();
+    const firefox = await import('./pointerlock');
+    firefox.holdPointer(canvas as unknown as HTMLCanvasElement, () => true, () => 1);
+    on.pointerdown[0]({ isTrusted: true, pointerType: 'mouse', clientX: 700, clientY: 200 });
+    doc.pointerLockElement = canvas;
+    on.pointerlockchange[0]({});
+    const mouse = (type: string, movementX = 0, movementY = 0) => on[type].at(-1)!({ type, isTrusted: true, movementX, movementY, button: 0, stopImmediatePropagation() {} });
+    mouse('mousemove', -13, 5); // the first, stale, is dropped
+    mouse('mousemove', 40, 20);
+    mouse('mousedown');
+    expect(got.filter(([type]) => type.endsWith('down'))).toEqual([['pointerdown', 740, 220], ['mousedown', 740, 220]]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

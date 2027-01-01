@@ -1,3 +1,7 @@
+const UA = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+/** Firefox opens its own menu on Shift + right click and the page is told nothing (MDN, contextmenu), unless the pointer is held. */
+export const FIREFOX = /Firefox\//.test(UA);
+
 /**
  * Windowed and fullscreen play: the pointer is held inside the game (Pointer Lock), so it cannot slip off the window while
  * scrolling by the edge. Locked, the browser hides its cursor and reports only movements: we keep a position of our
@@ -157,6 +161,9 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
       : type === 'wheel'
         ? new WheelEvent(type, { ...init, deltaX: (src as WheelEvent).deltaX, deltaY: (src as WheelEvent).deltaY, deltaMode: (src as WheelEvent).deltaMode })
         : new MouseEvent(type, init);
+    // Firefox answers every event's position, ours too, with where the lock was taken (Event::GetClientCoords): each click
+    // fell there, whatever the cursor showed (the user, 30/12). Ours is set on the event itself.
+    if (FIREFOX) Object.defineProperties(ev, { clientX: { value: x }, clientY: { value: y } });
     target.dispatchEvent(ev);
   };
 
