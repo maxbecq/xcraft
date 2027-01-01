@@ -49,11 +49,15 @@ export function offset(pts: P[], o: number): P[] {
   });
 }
 
-/** Lays the board out, the same every time: nothing crosses nor touches what it is not joined to. */
-export function layBoard(seed = 23): Board {
+/** A wide ribbon already on the board: its middle, half its width. */
+export interface Artery { mid: P[]; half: number }
+
+/** Lays the board out, the same every time: nothing crosses nor touches what it is not joined to. `arteries`: laid
+ * before it, small buses branching off them (creepmat.ts). */
+export function layBoard(seed = 23, side = BOARD, arteries: Artery[] = [], parts = 34): Board {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
-  const C = 4, NC = BOARD * C; // occupancy cells to a pitch; the board wraps
+  const C = 4, NC = side * C; // occupancy cells to a pitch; the board wraps
   const taken = new Uint8Array(NC * NC);
   const disc = (x: number, y: number, r: number, set: boolean): boolean => {
     const rc = r * C, cx = x * C, cy = y * C;
@@ -79,10 +83,12 @@ export function layBoard(seed = 23): Board {
   };
   const board: Board = { tracks: [], parts: [], holes: [], stitches: [] };
 
+  for (const { mid, half } of arteries) line(mid, half, true);
+
   // Rows of drilled pads, two by two, a pitch and a half apart.
   const rows: { x: number; y: number; n: number; along: boolean }[] = [];
   for (let i = 0; i < 400 && rows.length < 12; i++) {
-    const n = int(4, 8), along = rnd() < 0.5, x = int(0, BOARD - 1), y = int(0, BOARD - 1);
+    const n = int(4, 8), along = rnd() < 0.5, x = int(0, side - 1), y = int(0, side - 1);
     const [w, h] = along ? [n * PAD, 2 * PAD] : [2 * PAD, n * PAD];
     if (!box(x - 4, y - 4, w + 8 - PAD, h + 8 - PAD, false)) continue; // room for its buses to leave
     box(x - 0.6, y - 0.6, w - 0.3, h - 0.3, true);
@@ -124,6 +130,21 @@ export function layBoard(seed = 23): Board {
     return chamfer(pts, c);
   };
 
+  // Off the arteries, square to their straight runs.
+  for (const { mid, half } of arteries)
+    for (let i = 1; i < mid.length; i++) {
+      const [a, b] = [mid[i - 1], mid[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), t: P = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      if (t[0] && t[1]) continue; // (a corner)
+      for (const s of [-1, 1])
+        for (let at = 3; at < len - 3; at += int(5, 9)) {
+          const d: P = [-t[1] * s, t[0] * s], k = int(2, 4), from = half + 0.9;
+          for (let go = 0; go < 8; go++) {
+            if (!lay(route([a[0] + t[0] * at + d[0] * from, a[1] + t[1] * at + d[1] * from], d, int(1, 3), k), k, 0.42, true)) continue;
+            for (const tr of board.tracks.slice(-k)) tr.pts[0] = [tr.pts[0][0] - d[0] * 1.2, tr.pts[0][1] - d[1] * 1.2]; // up to it
+            break;
+          }
+        }
+    }
   // Out of both sides of every row, by groups of pads.
   for (const { x, y, n, along } of rows)
     for (const s of [-1, 1])
@@ -140,8 +161,8 @@ export function layBoard(seed = 23): Board {
         i += Math.max(1, k);
       }
   // Resistors and capacitors by twos and threes, side by side, a track out of each end.
-  for (let i = 0, done = 0; i < 1500 && done < 34; i++) {
-    const n = int(1, 3), along = rnd() < 0.5, x = int(0, BOARD - 1), y = int(0, BOARD - 1), kind = rnd() < 0.6 ? 'resistor' : 'capacitor';
+  for (let i = 0, done = 0; i < 1500 && done < parts; i++) {
+    const n = int(1, 3), along = rnd() < 0.5, x = int(0, side - 1), y = int(0, side - 1), kind = rnd() < 0.6 ? 'resistor' : 'capacitor';
     const [hw, hh] = along ? HALF : [HALF[1], HALF[0]], step = 2;
     if (!box(x - hw - 0.7, y - hh - 0.7, 2 * hw + 1.4 + (along ? 0 : (n - 1) * step), 2 * hh + 1.4 + (along ? (n - 1) * step : 0), false)) continue;
     for (let j = 0; j < n; j++) {
@@ -163,11 +184,11 @@ export function layBoard(seed = 23): Board {
   // The rest of the board: buses and lone tracks from via to via, as they come up from another layer; a few wide ones.
   for (let i = 0; i < 15000; i++) {
     const k = i < 3000 ? int(3, 6) : i < 9000 ? int(2, 3) : 1, wide = k === 1 && rnd() < 0.08, half = k % 2 ? 0 : 0.5; // its tracks on the pitch
-    lay(route([int(0, BOARD - 1) + half, int(0, BOARD - 1) + half], ([[1, 0], [-1, 0], [0, 1], [0, -1]] as P[])[int(0, 3)], int(i < 3000 ? 2 : 1, 4), k), k, wide ? 0.85 : 0.42, false);
+    lay(route([int(0, side - 1) + half, int(0, side - 1) + half], ([[1, 0], [-1, 0], [0, 1], [0, -1]] as P[])[int(0, 3)], int(i < 3000 ? 2 : 1, 4), k), k, wide ? 0.85 : 0.42, false);
   }
   // The pour's own vias, wherever there is room left.
   for (let i = 0; i < 1500 && board.stitches.length < 150; i++) {
-    const p: P = [rnd() * BOARD, rnd() * BOARD];
+    const p: P = [rnd() * side, rnd() * side];
     if (disc(...p, 0.9, false) && disc(...p, 0.9, true)) board.stitches.push(p);
   }
   return board;

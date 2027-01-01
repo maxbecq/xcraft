@@ -2,27 +2,47 @@ import { expect, it } from 'vitest';
 import { heightAt } from '../map';
 import { buildMap, MAPS } from '../maps';
 import { FILM } from './creepanchor';
-import { CREEP_MAT, layRibbons, MAT, matSheet } from './creepmat';
+import { CREEP_MAT, layMat, MAT, matSheet } from './creepmat';
+import type { P } from './pcb';
 
 it('is off unless asked for', () => expect(CREEP_MAT).toBe(false));
 
-it('its tracks run a pitch apart in ribbons, and no ribbon touches another, across the wrapping edges too', () => {
-  const ribbons = layRibbons(), owner = new Map<number, number>();
-  expect(ribbons.length).toBeGreaterThan(8);
-  expect(ribbons.filter((r) => r.round).length).toBeGreaterThan(1);
-  const wrap = (v: number) => ((Math.round(v) % MAT) + MAT) % MAT;
-  ribbons.forEach(({ lines }, id) => {
-    expect(lines.length).toBeGreaterThanOrEqual(4);
-    for (const l of lines)
-      for (let i = 1; i < l.length; i++) {
-        const [[ax, ay], [bx, by]] = [l[i - 1], l[i]], n = Math.ceil(Math.hypot(bx - ax, by - ay));
-        for (let k = 0; k <= n; k++) {
-          const c = wrap(ay + ((by - ay) * k) / n) * MAT + wrap(ax + ((bx - ax) * k) / n);
-          expect(owner.get(c) ?? id).toBe(id);
-          owner.set(c, id);
-        }
+it('the arteries cover at most a quarter of it, the circuit the rest: no bare place as wide as a tile, nothing touching', () => {
+  const { ribbons, board } = layMat();
+  expect(ribbons.length).toBeGreaterThan(2);
+  const C = 4, N = MAT * C, owner = new Int32Array(N * N).fill(-1);
+  let clash = 0;
+  const draw = (pts: P[], r: number, id: number) => {
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * C) || 1;
+      for (let k = 0; k <= n; k++) {
+        const [x, y] = [(a[0] + ((b[0] - a[0]) * k) / n) * C, (a[1] + ((b[1] - a[1]) * k) / n) * C], rc = r * C;
+        for (let v = Math.ceil(y - rc); v <= y + rc; v++)
+          for (let u = Math.ceil(x - rc); u <= x + rc; u++) {
+            if ((u - x) ** 2 + (v - y) ** 2 > rc * rc) continue;
+            const c = (((v % N) + N) % N) * N + (((u % N) + N) % N);
+            if (owner[c] >= 0 && owner[c] !== id && !(owner[c] < 100 && id >= 100)) clash++; // (a branch joins its artery)
+            if (owner[c] < 0) owner[c] = id;
+          }
       }
-  });
+    }
+  };
+  ribbons.forEach((q, i) => draw(q.mid, q.half, i));
+  const share = owner.filter((v) => v >= 0).length / owner.length;
+  expect(share).toBeLessThan(0.25);
+  expect(share).toBeGreaterThan(0.1);
+  board.tracks.forEach((t, i) => draw(t.pts, t.w / 2, 100 + i));
+  expect(clash).toBe(0);
+  for (const p of [...board.holes, ...board.stitches]) draw([p, p], 0.4, 99999);
+  // the widest bare disc, by a distance sweep
+  const d = Float32Array.from(owner, (v) => (v >= 0 ? 0 : 1e4)), at = (x: number, y: number) => ((y + N) % N) * N + ((x + N) % N);
+  for (let turn = 0; turn < 2; turn++) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d[at(x, y)] = Math.min(d[at(x, y)], d[at(x - 1, y)] + 1, d[at(x, y - 1)] + 1, d[at(x - 1, y - 1)] + 1.414, d[at(x + 1, y - 1)] + 1.414);
+    for (let y = N - 1; y >= 0; y--) for (let x = N - 1; x >= 0; x--) d[at(x, y)] = Math.min(d[at(x, y)], d[at(x + 1, y)] + 1, d[at(x, y + 1)] + 1, d[at(x + 1, y + 1)] + 1.414, d[at(x - 1, y + 1)] + 1.414);
+  }
+  const widest = (d.reduce((m, v) => Math.max(m, v), 0) * 2) / C / (MAT / 16);
+  console.log(`arteries ${(share * 100).toFixed(1)} %, tracks ${board.tracks.length}, parts ${board.parts.length}, widest bare ${widest.toFixed(2)} tile`);
+  expect(widest).toBeLessThan(1);
 });
 
 it('every vertex lies at the ground’s height, down a ramp too, two zones in one sheet', () => {
@@ -36,4 +56,13 @@ it('every vertex lies at the ground’s height, down a ramp too, two zones in on
   }
   expect(seen.size).toBe(p.count); // no place drawn twice
   expect(heights.size).toBeGreaterThan(8);
+});
+
+it('opens round a well, whose glow lies on the ground', () => {
+  const map = buildMap(MAPS['carrefour-remastered']), [x, y] = map.fields!.find((f) => f[2] === 3)!;
+  const g = matSheet(map, [{ owner: 0, x: x + 1.5, z: y + 1.5, r: 6 }]);
+  const p = g.getAttribute('position'), rim = g.getAttribute('aRim');
+  const near = (a: number, b: number) => Array.from({ length: p.count }, (_, i) => i).filter((i) => { const d = Math.hypot(p.getX(i) - x - 1.5, p.getZ(i) - y - 1.5); return d >= a && d < b; }).map((i) => rim.getX(i));
+  expect(Math.max(...near(0, 0.7))).toBe(0);
+  expect(Math.max(...near(2, 3))).toBe(1);
 });
