@@ -16,7 +16,7 @@ export const RUINS = {
 } as const;
 export type Ruin = keyof typeof RUINS;
 /** How tall each stands, in tiles. */
-export const RUIN_TALL: Record<Ruin, number> = { basilique: 2.95, racines: 5.55, porte: 4.6 };
+export const RUIN_TALL: Record<Ruin, number> = { basilique: 2.95, racines: 4.45, porte: 4.45 };
 
 /** Stands the ruins of `list` ([which, x, ground, z, size]) under `root` once their files are in (no `fog`: all in sight); a missing one is left out. */
 export function placeRuins(root: Object3D, list: [Ruin, number, number, number, number][], fog: DataTexture | null, map: GameMap): Promise<void[]> {
