@@ -72,7 +72,8 @@ try {
     const src = expected(t, r.game);
     console.log(t, r.wrong.length ? `clic ${r.wrong.length} écarts ${JSON.stringify(r.wrong.slice(0, 5))}` : 'clic juste', `(${r.asked} points)`, src.length ? src.join(' ; ') : 'emprise et cercle égaux au code');
     // Jörmungand's spines: the game looks for them where they first stood (three.js keeps their sphere), a few are missed
-    if (r.wrong.length > r.asked * (t === 'jormungandr' ? 0.06 : 0.02) || src.length) fail(t);
+    // The walking Branche: the page shows the box round it, the game leaves that box's empty corners out (input.ts nearParts)
+    if (r.wrong.length > r.asked * ({ jormungandr: 0.06, branchemob: 0.15 }[t] ?? 0.02) || src.length) fail(t);
   }
   // Pieces ignored: the zone shown against what the game picks with those pieces marked noPick.
   for (const [t, piece] of [['trone', 'base'], ['grandconseil', 'dorure'], ['portetemporelle', 'float_porte'], ['discobole', 'spin_anneau']]) {
