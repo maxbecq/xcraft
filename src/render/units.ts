@@ -2569,7 +2569,7 @@ export class EntityRenderer {
     v.kits = undefined;
     const pose = KIT_POSES[e.type];
     if (!bits || !pose) return;
-    const { body, parts, measured } = this.bodyShape(v, e);
+    const { body, parts, shapeKey, measured } = this.bodyShape(v, e);
     const { box } = measured;
     const centre = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
@@ -2578,19 +2578,23 @@ export class EntityRenderer {
     for (const [bit, name, p] of [[KIT.detection, 'kitdetection', pose.detection], [KIT.reparateur, 'kitreparateur', pose.reparateur]] as const) {
       if (!(bits & bit) || !templates.has(name)) continue;
       const o = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
+      stableShadowDepth(o); // put on in play, its shadow made a program of its own, 7 ms (730)
       const above = p.under ?? box.max.y + 1;
       const at = (bits === (KIT.detection | KIT.reparateur) && p.both) || p.at;
       const spot = new Vector3(centre.x + at[0] * size.x, above, centre.z + at[1] * size.z);
       // On the highest of the rays dropped round its foot (as mount): on the hull, not down an opening onto its belly.
       const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
-      let top = -Infinity;
-      for (let i = 0; i <= (p.sunk === undefined ? 8 : 0); i++) {
+      const footKey = `${shapeKey}:${name}:${at}`; // as a weapon's (mount): the rays once a shape
+      const known = MOUNT_TOP.get(footKey);
+      let top = known ?? -Infinity;
+      for (let i = 0; known === undefined && i <= (p.sunk === undefined ? 8 : 0); i++) {
         const r = i ? 0.12 * across : 0;
         const ray = new Raycaster(body.localToWorld(spot.clone().add(new Vector3(r * Math.cos(i * 0.785), 0, r * Math.sin(i * 0.785)))), down);
         ray.layers.enableAll(); // the unseen parts too
         const hit = ray.intersectObjects(parts, false)[0];
         if (hit) top = Math.max(top, body.worldToLocal(hit.point.clone()).y);
       }
+      MOUNT_TOP.set(footKey, top);
       o.position.set(spot.x, (top > -Infinity ? top : box.max.y) - (p.sunk ?? 0), spot.z);
       // No deeper than the body under it (the Réparateur's arms reach down the flanks: on a flat flyer they hung below).
       const foot = o.position.y;
@@ -2638,11 +2642,12 @@ export class EntityRenderer {
             if (s === 'leg' && legs.length) { // the leg's point nearest the arm's tip
               const near = tip.getWorldPosition(new Vector3());
               let best = { on: legs[0] as Object3D, at: new Vector3(), d: Infinity };
+              const [q, w] = [new Vector3(), new Vector3()];
               for (const m of legs) {
+                m.updateWorldMatrix(true, false); // once a leg: localToWorld does it for each point (730)
                 for (let i = 0; i < m.geometry.getAttribute('position').count; i++) {
-                  const q = m.getVertexPosition(i, new Vector3());
-                  const d = m.localToWorld(q.clone()).distanceToSquared(near);
-                  if (d < best.d) best = { on: m, at: q, d };
+                  const d = w.copy(m.getVertexPosition(i, q)).applyMatrix4(m.matrixWorld).distanceToSquared(near);
+                  if (d < best.d) best = { on: m, at: q.clone(), d };
                 }
               }
               return { on: best.on, at: best.at };
