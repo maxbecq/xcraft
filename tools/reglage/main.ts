@@ -503,7 +503,7 @@ function panel(): void {
     el.className = `couche${l.id === chosen ? ' choisie' : ''}`;
     el.style.setProperty('--c', l.colour);
     el.innerHTML = `<div><label class="voir" title="Afficher ou masquer"><input type="checkbox" id="voir-${l.id}" aria-label="Afficher : ${l.name}"${hidden.has(l.id) ? '' : ' checked'}></label>
-      <button class="choix" id="choix-${l.id}" aria-expanded="${l.id === chosen}"><i></i>${l.name}${fresh.length ? `<small class="neuf">${fresh.length < fieldsOf(l.id, m!).length ? 'en partie hors du jeu' : 'hors du jeu'}</small>` : ''}${set ? '<em>réglé</em>' : ''}</button></div>
+      <button class="choix" id="choix-${l.id}" aria-expanded="${l.id === chosen}"><i></i>${l.name}${fresh.length ? `<small class="neuf">hors du jeu</small>` : ''}${set ? '<em>réglé</em>' : ''}</button></div>
       <div class="detail"><div class="champs"></div>${l.id === 'emprise' && set ? '<p class="adrien">À soumettre à Adrien : l\'emprise touche aux règles.</p>' : ''}
       <div class="deux"><button data-a="auto">Automatique</button><button data-a="jeu"${set ? '' : ' disabled'}>Valeur d'origine</button></div><p class="note source"></p></div>`;
     el.querySelector('input')!.onchange = (e) => {
