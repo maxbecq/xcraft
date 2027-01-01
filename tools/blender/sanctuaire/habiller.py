@@ -46,5 +46,8 @@ for x, y, earthy, g in sorted(json.load(open(f'{IN}/{NAME}-herbe.json')), key=la
         bx, by = X + rnd.uniform(-5, 5), Y + rnd.uniform(-3, 3); tx, ty = bx + np.sin(a) * r, by - np.cos(a) * r * 0.8
         mx, my = (bx + tx) / 2 - np.cos(a) * r * 0.12, (by + ty) / 2; w = rnd.uniform(1.1, 2.1)
         blades.polygon([(bx - w, by), (mx - w * 0.8, my), (tx, ty), (mx + w * 0.8, my), (bx + w, by)], fill=c + (255,))
-# the finest touches: a breath of the board's grain, then down to its size
+# the rim goes out into the paving: thinner and thinner, in patches, no edge to be seen
+fade = np.clip((field - 0.5 + n * 0.07) * 2.6, 0, 1); fade = fade * fade * (3 - 2 * fade)
+stones = blur(((kind[..., 0] + kind[..., 2]) > 0.5).astype(np.float32), 1)
+px = np.asarray(pic, np.float32).copy(); px[..., 3] *= np.maximum(fade, np.clip(stones * 1.5, 0, 1)); pic = Image.fromarray(px.astype(np.uint8), 'RGBA')
 pic = pic.resize((W2 // 2, H2 // 2), Image.LANCZOS); pic.save(OUT)

@@ -30,10 +30,13 @@ def solid(name, bm, kind, bevel=0.0):
         m = o.modifiers.new('arete', 'BEVEL'); m.width = bevel; m.segments = 1; m.limit_method = 'ANGLE'
     kind.append(o)
     return o
-def box(x0, x1, y0, y1, z0, z1, bevel=0.045):
+def box(x0, x1, y0, y1, z0, z1, bevel=0.03, lean=(0, 0, 0, 0)):
+    """`lean`: how far its top draws in from its foot, west, east, north, south (a wall wider at its base)."""
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
     c, s = B(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)), (x1 - x0, z1 - z0, (y1 - y0) * LOW)
-    for v in bm.verts: v.co = Vector(v.co[i] * s[i] for i in range(3)) + c
+    for v in bm.verts:
+        up = v.co.z > 0; w, e, n, f = lean
+        v.co = Vector(v.co[i] * s[i] for i in range(3)) + c + (Vector((w if v.co.x < 0 else -e, f if v.co.y < 0 else -n, 0)) if up else Vector())
     return solid('pierre', bm, square, bevel)
 def askew(c, size, turn, bevel=0.05):
     """A fallen block: its middle, its size (x, y, z), its turns in degrees round x, up and z."""
@@ -46,7 +49,7 @@ def cuts(a, b, n):
     w = [rnd.uniform(0.75, 1.3) for _ in range(n)]; t = sum(w); at = [a]
     for k in w: at.append(at[-1] + (b - a) * k / t)
     return list(zip(at, at[1:]))
-JOINT, LOOSE, STEP = 0.012, 0.035, 2 if GAME else 4
+JOINT, LOOSE, STEP = 0.004, 0.03, 2 if GAME else 4
 def wallx(x0, x1, z0, z1, levels, n, face=1):
     """Courses along x: each stone comes a hair in or out of the face, never turned."""
     for k, (y0, y1) in enumerate(zip(levels, levels[1:])):
@@ -54,13 +57,13 @@ def wallx(x0, x1, z0, z1, levels, n, face=1):
 def wallz(z0, z1, x0, x1, levels, n):
     for k, (y0, y1) in enumerate(zip(levels, levels[1:])):
         for a, b in cuts(z0, z1, n + k % 2): box(x0, x1 + rnd.uniform(-LOOSE, LOOSE), y0 + JOINT, y1, a + JOINT, b - JOINT)
-def tube(path, r0, r1, sides=5 if GAME else 9):
+def tube(path, r0, r1, sides=5 if GAME else 9, smooth=None):
     """A root through its points, rounded, thinner and thinner."""
     p = [Vector(v) for v in path]; fine = []
     for i in range(len(p) - 1):
         a, b, c, d = p[max(i - 1, 0)], p[i], p[i + 1], p[min(i + 2, len(p) - 1)]
-        for k in range(STEP):
-            t = k / STEP
+        for k in range(smooth or STEP):
+            t = k / (smooth or STEP)
             fine.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
     fine.append(p[-1]); bm = bmesh.new(); rings = []
     for i, c in enumerate(fine):
@@ -73,6 +76,33 @@ def tube(path, r0, r1, sides=5 if GAME else 9):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = solid('racine', bm, fallen)
     for f in o.data.polygons: f.use_smooth = True
+def ground_under():
+    """How high the topmost thing stands at (x, z), among all that is built so far."""
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new()
+    for o in square + fallen: bm.from_mesh(o.data)
+    tree = BVHTree.FromBMesh(bm); bm.free()
+    def top(x, z):
+        at = tree.ray_cast(Vector((x, -z, 20)), Vector((0, 0, -1)))[0]
+        return at.z / LOW if at else 0.0
+    return top
+def creep(path, r0, r1, top):
+    """A root laid on what lies under it: winding, falling off an edge no faster than wood bends, its foot in the earth."""
+    p = [Vector((x, 0, z)) for x, z in path]; line, way = [], rnd.uniform(0, 9)
+    for i in range(len(p) - 1):
+        a, b, c, d = p[max(i - 1, 0)], p[i], p[i + 1], p[min(i + 2, len(p) - 1)]
+        for k in range(6):
+            t = k / 6; q = 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+            side = Vector((c.z - b.z, 0, b.x - c.x)).normalized(); u = way + (i + t) * 4.2
+            line.append(q + side * (0.1 * math.sin(u) + 0.05 * math.sin(2.3 * u)))
+    line.append(p[-1]); y = None
+    for i, q in enumerate(line):
+        r = r0 + (r1 - r0) * i / len(line); reach = max(top(q.x + dx, q.z + dz) for dx, dz in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r)))
+        q.y = max(reach + r * 0.45, y - 2.1 * math.hypot(q.x - last.x, q.z - last.z)) if y is not None else reach + r * 0.45
+        y, last = q.y, q
+    for _ in range(2): 
+        for a, b, c in zip(line, line[1:], line[2:]): b.y = max(b.y * 0.5 + (a.y + c.y) * 0.25, b.y - 0.12)
+    tube([tuple(v) for v in (line[::3] + [line[-1]] if GAME else line)], r0, r1, smooth=1 if GAME else 2)
 def drum(c, r, long, flutes=14):
     """A fluted drum lying along z."""
     bm = bmesh.new(); ends = []
@@ -114,17 +144,19 @@ def earth(ring, mound, peaks=()):
 if NAME == 'racines':
     # the body: front wall left of the door, east wall, its back out of sight
     L = [0, 1.15, 2.3, 3.45]
-    wallx(-4.3, -2.1, 0.2, 2.1, L, 2)
+    for k, (y0, y1) in enumerate(zip(L, L[1:])):  # drawing in as it rises, like the board's
+        for a, b in cuts(-4.5, -2.1, 2 + k % 2): box(a + JOINT + (0.1 * k if a < -4.4 else 0), b - JOINT, y0 + JOINT, y1, 0.2, 2.3 - 0.1 * k + rnd.uniform(-0.02, 0.02), lean=(0.1 if a < -4.4 else 0, 0, 0, 0.1))
     wallz(-2.3, 1.95, -0.4, 1.35, L, 3)
     box(-4.3, 1.3, 0, 3.45, -2.3, 0.3)
     wallz(-2.0, 2.1, -0.4, 1.28, [3.45, 4.0], 4)
     # the doorway: two posts stepping out, the architrave, the dark behind
     for x0, x1 in ((-2.15, -1.2), (0.55, 1.5)):
-        for y0, y1, out in ((0, 0.95, 0.1), (0.95, 2.2, 0.0), (2.2, 3.15, 0.0)): box(x0 - out * 0.6, x1 + out * 0.6, y0 + JOINT, y1, 1.2, 2.6 + out)
-    box(-2.35, 1.65, 3.16, 3.4, 1.5, 2.78)
+        for y0, y1, o0, o1 in ((0, 0.95, 0.24, 0.15), (0.95, 2.2, 0.12, 0.05), (2.2, 3.15, 0.05, 0.0)):
+            d = o0 - o1; box(x0 - o0, x1 + o0, y0 + JOINT, y1, 1.2, 2.45 + o0 * 1.3, lean=(d, d, 0, d * 1.3))
+    box(-2.28, 1.6, 3.16, 3.42, 1.5, 2.56)
     box(-1.4, 0.7, 0, 3.2, 0.4, 2.2).name = 'nuit'
     # the great cornice, in four stones, over the whole front
-    for a, b in ((-4.6, -3.2), (-3.2, -1.5), (-1.5, 0.25), (0.25, 1.75)): box(a + JOINT, b - JOINT, 3.42, 4.35, 1.3, 2.85 + rnd.uniform(-0.02, 0.02), 0.07)
+    for a, b in ((-4.32, -3.1), (-3.1, -1.5), (-1.5, 0.25), (0.25, 1.6)): box(a + JOINT, b - JOINT, 3.44, 4.3, 1.3, 2.5 + rnd.uniform(-0.02, 0.02), 0.05, lean=(0.06 if a < -4 else 0, 0.06 if b > 1.5 else 0, 0, 0.06))
     # the roof, in two tiers, its east corner fallen in
     for a, b in cuts(-4.15, 1.05, 4): box(a + JOINT, b - JOINT, 4.0, 4.7, -2.45, 1.5)
     for a, b in ((-3.75, -2.5), (-2.5, -1.1)): box(a + JOINT, b - JOINT, 4.72, 5.4, -2.45, 0.95, 0.07)
@@ -140,17 +172,20 @@ if NAME == 'racines':
     askew((2.0, 1.45, -0.15), (0.5, 1.7, 0.75), (0, 8, 24)); askew((2.3, 0.75, 1.35), (0.55, 1.6, 0.85), (4, -6, 20))
     askew((3.55, 0.45, 2.2), (0.8, 0.6, 1.5), (3, 12, -4)); askew((3.35, 0.55, 0.75), (0.95, 0.55, 0.7), (-5, 24, 6))
     askew((5.05, 0.35, -0.3), (0.65, 0.55, 0.6), (8, 30, -8)); askew((2.55, 1.35, -2.75), (1.3, 0.8, 0.9), (4, -8, -6))
-    # the roots, out of the broken corner and down to the earth
-    tube([(0.3, 5.1, -1.5), (1.0, 5.05, -1.5), (1.75, 4.3, -1.45), (2.2, 3.1, -1.3), (2.55, 2.1, -1.0), (2.9, 1.35, -0.35), (3.6, 0.85, 0.15), (4.2, 0.5, 0.9), (4.45, 0.25, 1.9), (4.3, 0.05, 2.9)], 0.365, 0.091)
-    tube([(1.7, 4.4, -1.5), (2.4, 3.3, -1.9), (3.1, 2.1, -1.95), (3.7, 1.2, -1.7), (4.5, 0.7, -1.45), (5.3, 0.3, -0.9), (5.75, 0.05, -0.3)], 0.284, 0.065)
-    tube([(0.9, 5.2, -2.0), (1.5, 4.6, -2.1), (2.1, 3.6, -2.2), (2.7, 2.5, -2.5), (3.1, 1.9, -2.6)], 0.216, 0.065)
-    tube([(1.6, 4.4, -1.3), (1.75, 3.6, -0.9), (1.6, 2.9, -0.5), (1.6, 2.4, -0.3)], 0.176, 0.065)
-    tube([(3.3, 1.7, -1.9), (3.7, 1.0, -1.1), (4.3, 0.6, -0.5), (4.6, 0.35, 0.1)], 0.176, 0.065)
-    tube([(3.1, 1.2, -0.2), (2.95, 0.8, 0.5), (2.9, 0.5, 1.3)], 0.189, 0.065)
-    tube([(4.3, 0.45, 1.1), (4.9, 0.25, 1.4), (5.5, 0.05, 1.7)], 0.176, 0.065)
-    tube([(4.4, 0.25, 2.0), (4.8, 0.12, 2.5), (5.0, 0.04, 3.0)], 0.162, 0.065)
-    tube([(-2.4, 0.75, 2.2), (-2.6, 0.5, 2.7), (-2.8, 0.2, 3.3)], 0.149, 0.065)
     earth([(-4.85, 1.0), (-4.85, 3.2), (-3.6, 4.2), (-1.4, 4.6), (1.0, 4.5), (3.2, 4.1), (5.0, 3.4), (6.0, 1.6), (6.0, -0.9), (4.9, -2.9), (3.0, -3.65), (-4.4, -3.3)], 0.1, [(-3.4, 2.4, 1.5, 0.6), (2.2, -1.2, 1.9, 1.0), (1.4, 1.8, 1.2, 0.2)])
+    # the roots: out of the broken corner, over the blocks, and winding down to the earth
+    lies = ground_under()
+    for path, r0, r1 in (
+        ([(-0.6, -1.3), (0.7, -1.35), (1.9, -1.15), (2.7, -0.5), (3.3, 0.5), (3.9, 1.3), (3.9, 2.4), (4.5, 3.1)], 0.21, 0.05),
+        ([(-0.2, -1.6), (1.0, -1.75), (2.2, -1.8), (3.2, -1.5), (4.0, -1.55), (4.9, -0.9), (5.7, -0.5)], 0.17, 0.035),
+        ([(0.2, -1.15), (1.2, -0.95), (1.9, -0.5), (2.5, 0.3), (2.7, 1.3), (2.6, 2.4), (2.1, 3.3)], 0.14, 0.03),
+        ([(0.3, -1.9), (1.3, -2.1), (2.3, -2.3), (3.3, -2.2), (4.2, -2.5)], 0.13, 0.03),
+        ([(0.5, -1.45), (1.6, -1.45), (2.5, -1.2), (3.5, -0.7), (4.3, 0.1), (5.0, 0.5), (5.5, 1.3)], 0.14, 0.03),
+        ([(2.7, -0.5), (3.0, 0.1), (3.9, 0.4), (4.6, 1.1), (5.3, 1.9)], 0.11, 0.025), ([(3.3, 0.5), (3.1, 1.3), (3.3, 2.1), (3.0, 3.0), (3.2, 3.6)], 0.11, 0.025),
+        ([(3.2, -1.5), (3.6, -1.0), (4.3, -0.5), (4.7, -0.1)], 0.09, 0.02), ([(3.9, 1.3), (4.4, 1.6), (4.7, 2.3), (5.3, 2.5)], 0.09, 0.02),
+        ([(1.2, -0.95), (1.55, -0.3), (1.75, 0.5), (1.7, 1.2)], 0.09, 0.02), ([(3.9, 2.4), (3.5, 2.9), (3.6, 3.6)], 0.08, 0.02),
+        ([(1.9, -0.5), (2.2, -0.1), (2.1, 0.7), (2.3, 1.5), (1.9, 2.3)], 0.08, 0.02), ([(0.1, -1.0), (0.9, -0.5), (1.5, 0.1), (1.6, 0.6)], 0.08, 0.02),
+        ([(-2.6, 2.75), (-2.9, 3.0), (-3.3, 3.2), (-3.5, 3.7)], 0.09, 0.02), ([(4.0, -1.55), (4.6, -1.9), (5.2, -1.7)], 0.08, 0.02)): creep(path, r0, r1, lies)
 else:
     # the terrace and its three broad steps to the south
     for a, b in cuts(-2.3, 1.9, 4): box(a + JOINT, b - JOINT, 0, 1.0, 1.9, 2.75 + rnd.uniform(-0.02, 0.02))
@@ -193,10 +228,12 @@ worst, count = 0, 0
 for o in square:
     for e in o.data.edges:
         d = seen(o.data.vertices[e.vertices[1]].co) - seen(o.data.vertices[e.vertices[0]].co)
+        a, b = (o.data.vertices[i].co for i in e.vertices)
+        if abs(a.z - b.z) > 1e-4: continue  # level edges only: some walls draw in as they rise
         a = math.degrees(math.atan2(d.y, d.x)) % 180
-        worst = max(worst, min(min(abs(a - k % 180), 180 - abs(a - k % 180)) for k in AXES)); count += 1
+        worst = max(worst, min(min(abs(a - k % 180), 180 - abs(a - k % 180)) for k in AXES[:2])); count += 1
 pts = [o.matrix_world @ v.co for o in square + [f for f in fallen if f.name[:5] != 'terre'] for v in o.data.vertices]
-print(f'{NAME}: {count} aretes droites, ecart maximal {worst:.3f} degre ; pierres x {min(p.x for p in pts):.2f} a {max(p.x for p in pts):.2f}, z {min(-p.y for p in pts):.2f} a {max(-p.y for p in pts):.2f}, haut {max(p.z for p in pts):.2f}')
+print(f'{NAME}: {count} aretes de niveau, ecart maximal {worst:.3f} degre ; pierres x {min(p.x for p in pts):.2f} a {max(p.x for p in pts):.2f}, z {min(-p.y for p in pts):.2f} a {max(-p.y for p in pts):.2f}, haut {max(p.z for p in pts):.2f}')
 
 if GAME:
     # --- the game's mesh: plain stones, only what the camera can see, each point wearing the pixel it shows
@@ -291,9 +328,12 @@ for o in square + fallen:
         big = sorted(flats, key=lambda k: -k[1])[:6]
         mark = bm.faces.layers.int.new('arete')
         for f in bm.faces: f[mark] = 0 if any(f.normal.dot(n) > 0.999 for n, _ in big) else 1
-        bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.25], cuts=5, use_grid_fill=True)
+        bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.2], cuts=8, use_grid_fill=True)
         seed = Vector((rnd.uniform(0, 90), rnd.uniform(0, 90), 0))
-        for v in bm.verts: v.co += noise.noise_vector(v.co * 3.1 + seed) * 0.022 + noise.noise_vector(v.co * 9 + seed) * 0.012
+        mid = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+        for v in bm.verts:
+            worn = any(f[mark] for f in v.link_faces); bite = max(0, noise.noise(v.co * 4.5 + seed) - 0.12) * (0.2 if worn else 0)
+            v.co += noise.noise_vector(v.co * 3.1 + seed) * 0.016 + noise.noise_vector(v.co * 11 + seed) * 0.01 + (mid - v.co).normalized() * min(bite, 0.07)
         bm.to_mesh(me); bm.free()
     me = o.data; me.materials.clear(); uv = me.uv_layers.new(name='UVMap') if not me.uv_layers else me.uv_layers[0]
     if o.name.startswith('nuit'): me.materials.append(NIGHT); dress.append((o, [NIGHT])); continue
