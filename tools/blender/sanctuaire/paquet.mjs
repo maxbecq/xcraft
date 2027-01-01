@@ -21,7 +21,8 @@ for (const [from, to] of [['basilique', 'basilique'], ['racines', 'temple-racine
   for (const e of doc.getRoot().listExtensionsUsed()) if (e.extensionName === 'KHR_materials_emissive_strength') e.dispose();
   for (const m of doc.getRoot().listMaterials()) {
     m.setBaseColorTexture(paint).setBaseColorFactor([1, 1, 1, 1]).setEmissiveFactor([0, 0, 0]).setDoubleSided(true)
-      .setAlphaMode(m.getName() === 'terre' ? 'BLEND' : 'OPAQUE').setExtension('KHR_materials_unlit', unlit.createUnlit());
+      .setAlphaMode(m.getName() === 'terre' ? 'BLEND' : from === 'basilique' ? 'OPAQUE' : 'MASK') // (the temples' chipped outlines are cut by the paint)
+      .setExtension('KHR_materials_unlit', unlit.createUnlit());
     m.getBaseColorTextureInfo().setWrapS(33071).setWrapT(33071); // clamped: the earth runs past its paint
   }
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });

@@ -49,7 +49,7 @@ def cuts(a, b, n):
     w = [rnd.uniform(0.75, 1.3) for _ in range(n)]; t = sum(w); at = [a]
     for k in w: at.append(at[-1] + (b - a) * k / t)
     return list(zip(at, at[1:]))
-JOINT, LOOSE, STEP = 0.004, 0.03, 2 if GAME else 4
+JOINT, LOOSE, STEP = -0.004 if GAME else 0.004, 0.03, 2 if GAME else 4  # the game's stones overlap a hair: a joint left open lets the paving through
 def wallx(x0, x1, z0, z1, levels, n, face=1):
     """Courses along x: each stone comes a hair in or out of the face, never turned."""
     for k, (y0, y1) in enumerate(zip(levels, levels[1:])):
@@ -266,7 +266,8 @@ if GAME:
             from mathutils.bvhtree import BVHTree
             tree = BVHTree.FromBMesh(bm); gone = []
             for f in bm.faces:
-                c = f.calc_center_median(); spots = [c] + [c.lerp(v.co, t) for v in f.verts for t in (0.35, 0.7, 0.94)] + [(f.verts[k].co + f.verts[k - 1].co) / 2 * 0.95 + c * 0.05 for k in range(len(f.verts))]
+                c = f.calc_center_median(); v = [q.co for q in f.verts]; G = 14  # looked for all over: a thin strip left in sight and taken off is a hole
+                spots = [c.lerp(a.lerp(b, i / G), k / G * 0.995) for a, b in zip(v, v[1:] + v[:1]) for i in range(G) for k in range(1, G + 1)]
                 if all(tree.ray_cast(p + eye * 0.004, eye)[0] is not None for p in spots): gone.append(f)
             bmesh.ops.delete(bm, geom=gone, context='FACES')
         bmesh.ops.triangulate(bm, faces=bm.faces); me = bpy.data.meshes.new(name); bm.to_mesh(me); total += len(bm.faces); bm.free()

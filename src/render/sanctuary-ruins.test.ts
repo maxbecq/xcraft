@@ -20,7 +20,7 @@ describe("the Sanctuaire's ruins (690)", () => {
     const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
     const root = (await io.readBinary(readFileSync(`public/models/${RUINS[kind]}.glb`))).getRoot();
     // the light is in the paint: a lit material would light it twice
-    expect(root.listMaterials().map((m) => [m.getName(), m.getAlphaMode(), !!m.getExtension('KHR_materials_unlit')]).sort()).toEqual([['pierre', 'OPAQUE', true], ['terre', 'BLEND', true]]);
+    expect(root.listMaterials().map((m) => [m.getName(), m.getAlphaMode(), !!m.getExtension('KHR_materials_unlit')]).sort()).toEqual([['pierre', kind === 'basilique' ? 'OPAQUE' : 'MASK', true], ['terre', 'BLEND', true]]);
     let triangles = 0;
     const box = [0, 0, 0, 0, 0];
     for (const node of root.listNodes()) for (const p of node.getMesh()?.listPrimitives() ?? []) {
