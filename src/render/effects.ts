@@ -13,7 +13,7 @@ import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, isMelee, KIT, LA
 import BALANCE from '../balance.json';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
-import { rootDust } from './rootdive';
+import { rootSamples } from './rootdive';
 import { bumpsAt, currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
@@ -738,9 +738,9 @@ export function spellSamples(faction: string): Object3D[] {
     rays.shard(o, up, 1, 1, 1, 0, 1);
     rays.shell(o, 1, 1);
     new SandStorms(s).step([{ key: s, at: o, R: 1, left: 1, sky: true }], 0, true, () => {}); // Tempête
-    new FireSheets(s, 1); // Forme de feu
+    new FireSheets(s, 2).place(o, 1, 1, 1, 0); // Forme de feu, at full strength, two flames (rootSamples)
     new Owls(s).put(s, o, 1); // Chouette
-    s.add(rootDust()); // Déraciner
+    s.add(...rootSamples()); // Déraciner
   }
   const laid = [...s.children];
   s.clear();

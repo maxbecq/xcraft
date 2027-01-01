@@ -146,12 +146,17 @@ function puffMaterial(): MeshLambertMaterial {
   m.customProgramCacheKey = () => 'rootdust';
   return m;
 }
-/** A puff of it for the warm-up to compile its program (render/prewarm.ts). */
-export function rootDust(): InstancedMesh {
-  const dust = new InstancedMesh(PUFF.clone(), puffMaterial(), 1);
-  dust.geometry.setAttribute('aAlpha', new InstancedBufferAttribute(new Float32Array(1), 1));
-  dust.setColorAt(0, C); // coloured puff by puff in play: a program of its own
-  return dust;
+/** Puffs of it and clods for the warm-up to ready their programs (render/prewarm.ts). Two of each: one alone is drawn
+ * another way by the graphics driver, and the first lot in play still held its frame 10 ms (730). */
+export function rootSamples(): InstancedMesh[] {
+  const dust = new InstancedMesh(PUFF.clone(), puffMaterial(), 2);
+  dust.geometry.setAttribute('aAlpha', new InstancedBufferAttribute(new Float32Array(2), 1));
+  const clods = new InstancedMesh(GRAIN, GRAIN_MAT, 2);
+  for (const m of [dust, clods]) {
+    for (let i = 0; i < 2; i++) m.setColorAt(i, C); // coloured one by one in play: a program of its own
+    m.receiveShadow = true;
+  }
+  return [dust, clods];
 }
 const M = new Matrix4();
 const Q = new Quaternion();
