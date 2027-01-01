@@ -1,1 +1,236 @@
-{}
+{
+  "deflecteur": {
+    "cercle": {
+      "lift": 0.05,
+      "r": 1.55,
+      "x": 0.124,
+      "z": 0.124
+    }
+  },
+  "emetteur": {
+    "cercle": {
+      "lift": 0.05,
+      "r": 1.6,
+      "x": 0.062,
+      "z": 0.062
+    },
+    "barres": {
+      "w": 1.98,
+      "x": 0,
+      "y": 2.772
+    }
+  },
+  "modassembleur": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.15,
+      "x": 0.606,
+      "z": 0.386
+    },
+    "barres": {
+      "w": 0.99,
+      "x": 0.156,
+      "y": 0.959
+    }
+  },
+  "modautel": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.1,
+      "x": -0.172,
+      "z": 0.448
+    }
+  },
+  "modbalise": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.1,
+      "x": -0.207,
+      "z": 0.483
+    }
+  },
+  "modconcentrateur": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.81,
+      "x": 0.051,
+      "z": 0.236
+    }
+  },
+  "modcuvegenetique": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.1,
+      "x": 0.606,
+      "z": 0.386
+    }
+  },
+  "modlaboratoire": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.95,
+      "x": 0.186,
+      "z": 0.486
+    }
+  },
+  "modminiportail": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.1,
+      "x": -0.234,
+      "z": 0.386
+    }
+  },
+  "modobservatoire": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.95,
+      "x": 0.186,
+      "z": 0.486
+    }
+  },
+  "modporte": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.76,
+      "x": 0.383,
+      "z": 0.198
+    }
+  },
+  "modpyramide": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.1,
+      "x": 0.571,
+      "z": 0.421
+    }
+  },
+  "modrelais": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.76,
+      "x": 0.113,
+      "z": 0.198
+    }
+  },
+  "modtotem": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.95,
+      "x": 0.186,
+      "z": 0.486
+    }
+  },
+  "nanoassembleur": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.85,
+      "x": 0.248,
+      "z": 0.248
+    }
+  },
+  "obelisque": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 3,
+      "x": 0.31,
+      "z": 0.31
+    },
+    "barres": {
+      "w": 3.96,
+      "x": 0,
+      "y": 3.543
+    }
+  },
+  "orbe": {
+    "barres": {
+      "w": 1.98,
+      "x": 0,
+      "y": 1.988
+    }
+  },
+  "orbecommandement": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.9,
+      "x": 0.186,
+      "z": 0.186
+    }
+  },
+  "portail": {
+    "cercle": {
+      "lift": 0.55,
+      "r": 1.9,
+      "x": 0.337,
+      "z": 0.407
+    },
+    "barres": {
+      "w": 2.97,
+      "x": 0,
+      "y": 3.981
+    }
+  },
+  "portetemporelle": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 0.95,
+      "x": -0.14,
+      "z": 0.14
+    },
+    "barres": {
+      "w": 1.98,
+      "x": -0.15,
+      "y": 3.423
+    }
+  },
+  "pylonesanglant": {
+    "cercle": {
+      "lift": 0.05,
+      "r": 1.55,
+      "x": 0.124,
+      "z": 0.124
+    },
+    "barres": {
+      "w": 1.98,
+      "x": 0,
+      "y": 2.975
+    }
+  },
+  "recepteur": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.95,
+      "x": 0.31,
+      "z": 0.31
+    }
+  },
+  "recepteurarme": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.9,
+      "x": 0.31,
+      "z": 0.31
+    }
+  },
+  "reservepsy": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.5,
+      "x": 0.062,
+      "z": 0.062
+    },
+    "barres": {
+      "w": 1.98,
+      "x": 0,
+      "y": 2.215
+    }
+  },
+  "trone": {
+    "cercle": {
+      "lift": 0.3,
+      "r": 1.85,
+      "x": 0.124,
+      "z": 0.124
+    }
+  }
+}
