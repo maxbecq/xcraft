@@ -43,6 +43,8 @@ export class Sanctuary {
   readonly fires: [number, number, number][] = [];
   /** What was sown on a border, as its file would list it: the editor's start (editor/border.ts). */
   readonly sown: BorderPiece[] = [];
+  /** How high each listed piece stands above its foot, by its place in the list (the pyramids' once their model is there). */
+  private readonly rises: number[] = [];
   private readonly flames: MeshBasicMaterial;
   private readonly pools: MeshBasicMaterial;
   private readonly mists: CanvasTexture[] = [];
@@ -56,12 +58,13 @@ export class Sanctuary {
   private readonly fireTime = { value: 0 };
 
   /** `band`: `map` is a map with its border round it (terrain.ts withBorder), that wide: the border's scenery alone, sown as
-   *  the map's own and set back in the map's own tiles, nothing of it laid on the map or standing in front of it. */
-  constructor(map: GameMap, fog: DataTexture, floorY: number, band = 0, fogOf = map) {
+   *  the map's own and set back in the map's own tiles, nothing of it laid on the map or standing in front of it. `fog` null: all in sight (the editor). */
+  constructor(map: GameMap, fog: DataTexture | null, floorY: number, band = 0, fogOf = map) {
     this.root.userData.noPick = true;
     this.root.position.set(-band, 0, -band);
     const W = map.width;
     const H = map.height;
+    const veiled = (m: Material) => fog && fogMaterial(m, fog, fogOf);
     /** Whether a tile is this drawing's to dress: the map's, or its border's. */
     const mine = (x: number, y: number) => !band || x < band || y < band || x >= W - band || y >= H - band;
     /** How far a border's point is from the map; no matter on the map itself. */
@@ -113,6 +116,9 @@ export class Sanctuary {
       add: (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => {
         if (left || (sowing && composed.has(side(x, z)))) return;
         if (!posing) return batch.add(geo, mat, x, y, z, ry, rx, rz);
+        geo.computeBoundingBox();
+        const i = this.rises.length - 1;
+        this.rises[i] = Math.max(this.rises[i], y + geo.boundingBox!.max.y - h(posing.x, posing.z));
         const [dx, dz, c, s] = [x - posing.x, z - posing.z, Math.cos(posing.yaw), Math.sin(posing.yaw)];
         batch.add(geo, mat, posing.x + dx * c + dz * s, y, posing.z - dx * s + dz * c, ry + posing.yaw, rx, rz);
       },
@@ -484,6 +490,7 @@ export class Sanctuary {
       sowing = false;
       for (const [type, x, z, yaw, size] of listed) {
         posing = { x: x + band, z: z + band, yaw };
+        this.rises.push(0);
         apart(posing.x, posing.z, () => PIECES[type]?.(x + band, z + band, size));
       }
       posing = null;
@@ -1469,7 +1476,7 @@ export class Sanctuary {
                 };
                 m.customProgramCacheKey = () => 'arche-c';
               }
-              fogMaterial(m, fog, fogOf);
+              veiled(m);
             });
           }
           for (const { x, y, z, ry, round } of gateways) {
@@ -1488,7 +1495,7 @@ export class Sanctuary {
             this.root.add(one);
           }
         }).catch(() => {
-          drawn.traverse((o) => o instanceof Mesh && fogMaterial(o.material as Material, fog, fogOf));
+          drawn.traverse((o) => o instanceof Mesh && veiled(o.material as Material));
           this.root.add(drawn);
         });
       }
@@ -1681,7 +1688,7 @@ export class Sanctuary {
     }
 
     this.root.traverse((o) => {
-      if (o instanceof Mesh) fogMaterial(o.material as Material, fog, fogOf);
+      if (o instanceof Mesh) veiled(o.material as Material);
     });
 
     if (pyramids.length) {
@@ -1693,7 +1700,7 @@ export class Sanctuary {
           if (!(o instanceof Mesh)) return;
           Object.assign(o, { castShadow: true, receiveShadow: true });
           o.userData.noPick = true;
-          fogMaterial(o.material as Material, fog, fogOf);
+          veiled(o.material as Material);
         });
         for (const [x, y, z, r] of pyramids.filter((one) => !dropped.has(one))) {
           const s = Math.min((r * 2 * 0.95) / Math.max(size.x, size.z), (CEILING + 0.05 - y) / size.y);
@@ -1702,9 +1709,16 @@ export class Sanctuary {
           one.position.set(x - ((box.min.x + box.max.x) / 2) * s, y - box.min.y * s - 0.05, z - ((box.min.z + box.max.z) / 2) * s);
           one.userData.noPick = true;
           this.root.add(one);
+          const i = listed.findIndex(([type, a, c]) => type === 'san_pyramide' && a + band === x && c + band === z);
+          if (i >= 0) this.rises[i] = size.y * s;
         }
       }).catch(() => {}); // no model, no pyramid: the rest of the scenery stands
     }
+  }
+
+  /** How high the listed piece at place `i` stands above its foot. */
+  rise(i: number): number {
+    return this.rises[i] ?? 0;
   }
 
   /** Flames flicker, light pools breathe, the mist drifts. */

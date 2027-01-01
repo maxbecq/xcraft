@@ -4,6 +4,9 @@ import { borderSide, SANCTUARY_PIECES } from '../borderpieces';
 import { type BorderPiece, LEVEL_HEIGHT } from '../map';
 import { setBiome, terrainSteps, withBorder } from '../terrain';
 import { buildMap, MAPS } from '../maps';
+import { scattered } from '../editor/border';
+import { fromGameFile, gameText, type MapFile2, toGameFile } from '../editor/format2';
+import { checkMap } from '../mapcheck';
 import { BIOMES, Batch } from './biome';
 import { Sanctuary } from './sanctuary';
 
@@ -35,13 +38,13 @@ function built(decor?: BorderPiece[]): { x: number; z: number; tris: number; tre
   return out;
 }
 /** A piece laid in place by itself (not a root nor a cut patch, whose points are the map's own). */
-const north = (b: { x: number; z: number }) => borderSide(b.x, b.z, 96) === 0 && (b.x !== -16 || b.z !== -16);
+const composed = (b: { x: number; z: number }) => [0, 2].includes(borderSide(b.x, b.z, 96)) && (b.x !== -16 || b.z !== -16);
 
 it('a border\'s listed pieces stand where the file says; the sides without any stay as they were, and the composed one is no heavier', () => {
   const list = MAPS.sanctuaire.border!.decor!;
   const [old, now] = [built(), built(list)];
-  expect(now.filter((b) => !north(b)).map((b) => b.of)).toEqual(old.filter((b) => !north(b)).map((b) => b.of));
-  const weight = (l: typeof old) => l.filter(north).reduce((t, b) => t + b.tris, 0);
+  expect(now.filter((b) => !composed(b)).map((b) => b.of)).toEqual(old.filter((b) => !composed(b)).map((b) => b.of));
+  const weight = (l: typeof old) => l.filter(composed).reduce((t, b) => t + b.tris, 0);
   expect(weight(now)).toBeLessThanOrEqual(weight(old));
   // (the pyramid is a model, loaded apart)
   const missing = list.filter(([type, x, z]) => type !== 'san_pyramide' && !now.some((b) => Math.hypot(b.x - x, b.z - z) < 1 && (b.tree || !/arbre|bosquet/.test(type))));
@@ -51,4 +54,16 @@ it('a border\'s listed pieces stand where the file says; the sides without any s
 it('every piece of the sanctuary\'s catalogue is built', () => {
   const bare = built([['san_bloc', 50, -7, 0, 1]]).length;
   for (const type of SANCTUARY_PIECES) expect(built([['san_bloc', 50, -7, 0, 1], [type, 4, -6, 0, 1]]).length, type).toBeGreaterThan(bare);
+}, 60_000);
+
+it('the editor starts the sanctuary\'s border from what the game sows there, as pieces a file takes', () => {
+  const f = fromGameFile(MAPS.sanctuaire) as MapFile2;
+  delete f.border!.decor;
+  const list = scattered(f);
+  for (const side of [0, 1, 2, 3]) expect(list.filter(([, x, y]) => borderSide(x, y, 96) === side).length).toBeGreaterThan(100);
+  f.border!.decor = structuredClone(list);
+  expect(checkMap(JSON.parse(gameText({ ...toGameFile(f).map, thumb: MAPS.sanctuaire.thumb })))).toMatchObject({ border: { decor: list } });
+  // (listed, each stands where it was sown)
+  const again = built(list);
+  expect(list.filter(([type, x, z]) => type !== 'san_pyramide' && !again.some((b) => Math.hypot(b.x - x, b.z - z) < 1.6))).toEqual([]);
 }, 60_000);

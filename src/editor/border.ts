@@ -2,24 +2,28 @@
 import { setBiome, withBorder } from '../terrain';
 import { BORDER_PIECES } from '../borderpieces';
 import { PITCH, YAW } from '../camera';
-import { type BorderPiece, type GameMap, heightAt } from '../map';
+import { type BorderPiece, type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { BIOMES } from '../render/biome';
 import { borderScenery } from '../render/decor';
+import { Sanctuary } from '../render/sanctuary';
 import { type MapFile2, toGameMap } from './format2';
 
 /** The scenery of a map's border (map.ts Border `decor`), as the editor handles it. */
 
+/** The sanctuary's border as the game builds it, all of it in sight: `map`'s listed pieces, or what it sows. */
+export const ruins = (map: GameMap): Sanctuary => new Sanctuary(withBorder(map), null, -BIOMES.sanctuaire.chasm.depth * LEVEL_HEIGHT, map.border!.width, map);
+
 let kept: { key: string; pieces: BorderPiece[] } | undefined;
 /** What the game's own rules scatter on the border of `f`, whatever it lists: a border's start, to be edited. */
 export function scattered(f: MapFile2): BorderPiece[] {
-  if (!f.border || !BORDER_PIECES[f.biome]?.length || BIOMES[f.biome].sanctuary) return []; // (the sanctuary's: render/sanctuary.ts sows blocks, not pieces)
+  if (!f.border || !BORDER_PIECES[f.biome]?.length) return [];
   const key = JSON.stringify([f.biome, f.symmetry, f.id, f.tiles, f.ramps, f.bases, f.players.map((p) => p.start), f.border.tiles]);
   if (kept?.key !== key) {
     const b = BIOMES[f.biome];
     setBiome(b);
     // The id: the Col's lava river keeps its own ground clear (toGameMap gives none: the editor does not draw the river).
     const map: GameMap = { ...toGameMap({ ...f, border: { width: f.border.width, tiles: f.border.tiles } }), id: f.id };
-    kept = { key, pieces: borderScenery(map, b).pieces().filter(([type]) => BORDER_PIECES[f.biome].includes(type)) };
+    kept = { key, pieces: b.sanctuary ? ruins(map).sown : borderScenery(map, b).pieces().filter(([type]) => BORDER_PIECES[f.biome].includes(type)) };
   }
   return kept.pieces;
 }

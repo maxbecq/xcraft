@@ -31,6 +31,9 @@ const PIECE_NAMES: Record<string, string> = {
   gres_ronds: 'Pierres rondes', gres_pierres: 'Petites pierres', gres_debris: 'Éboulis', cheminee_grande: 'Cheminée (grande)', cheminee_moyenne: 'Cheminée (moyenne)', cheminee_trapue: 'Cheminée (trapue)',
   etr_crosse: 'Crosses', etr_meduse: 'Cloches', etr_liane: 'Liane', etr_urne: 'Urnes', etr_urnette: 'Jeunes urnes', vol_arbre0: 'Arbre brûlé', vol_arbre1: 'Arbre brûlé (2)', vol_arbre2: 'Arbre brûlé (3)', vol_lames: 'Lames', vol_cloques: 'Cloques',
   glowtree: 'Arbre lumineux', planter: 'Jardinière', planterlong: 'Jardinière longue', vio_urne: 'Urnes', vio_urnette: 'Jeunes urnes',
+  san_pyramide: 'Pyramide', san_temple: 'Temple en ruine', san_palais: 'Palais en terrasses', san_nef: 'Basilique sans voûte', san_porte: 'Porte', san_ronde: 'Bassin rond', san_ruine: 'Salle en ruine', san_bassin: 'Bassin',
+  san_portique: 'Portique', san_pilier: 'Pilier', san_pilier_brise: 'Pilier brisé', san_pilier_tombe: 'Pilier tombé', san_statue: 'Statue', san_brasero: 'Brasero', san_bosquet: 'Bosquet',
+  san_arbre0: 'Vieil arbre', san_arbre1: 'Vieil arbre (2)', san_arbre2: 'Vieil arbre (3)', san_fougere: 'Fougère', san_rocher: 'Rocher', san_bloc: 'Bloc de pierre',
 };
 const pieceName = (t: string) => PIECE_NAMES[t] ?? DECOR_NAMES[t] ?? t;
 const DIR_NAMES: Record<Dir, string> = { N: 'N', E: 'E', S: 'S', W: 'O' };

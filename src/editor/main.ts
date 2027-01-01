@@ -6,7 +6,7 @@
  */
 import {
   ACESFilmicToneMapping, BufferGeometry, OrthographicCamera, Cache, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, type InstancedMesh, LineBasicMaterial,
-  LineSegments, type Material, Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, Plane, PlaneGeometry, Raycaster, Scene, Sprite, SpriteMaterial, Vector2,
+  LineSegments, type Material, Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, Plane, PlaneGeometry, Raycaster, Scene, Sprite, SpriteMaterial, Texture, Vector2,
   Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -19,6 +19,7 @@ import { BIOMES, decorStreets } from '../render/biome';
 import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
 import { borderScenery, Decor } from '../render/decor';
+import { Sanctuary } from '../render/sanctuary';
 import { addDeposits } from '../render/deposits';
 import { loadModels, MINERAL_VARIANTS, TEAM_COLORS } from '../render/models';
 import { EntityRenderer, WEAPON_MODELS } from '../render/units';
@@ -26,7 +27,7 @@ import { Space } from '../render/space';
 import { FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
 import { DECOR, footOf, isPit, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
-import { facing, groundAt, hidden, nearestPiece, scattered, turnPiece } from './border';
+import { facing, groundAt, hidden, nearestPiece, ruins, scattered, turnPiece } from './border';
 import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
@@ -376,10 +377,17 @@ function rebuildThings(full: boolean): void {
 }
 
 // ---- the border's scenery, drawn apart: a change of it leaves the rest as it is ----
-let borderDecor: { decor: Decor; key: string; shown: number[] } | null = null;
+let borderDecor: { decor: Decor | Sanctuary; key: string; shown: number[] } | null = null;
 let borderKey = '';
 /** The border's pieces the planet draws, by their place in the list. */
 const drawnPieces = (list: BorderPiece[]) => [...list.keys()].filter((i) => BORDER_PIECES[f.biome]?.includes(list[i][0]));
+/** The sanctuary's pictures are made anew with each of its borders (the shared ones are sent again at the next drawing). */
+function freeBorder(decor: Decor | Sanctuary): void {
+  if (decor instanceof Sanctuary) decor.root.traverse((o) => {
+    for (const mat of ([] as Material[]).concat((o as Mesh).material ?? [])) for (const v of Object.values(mat)) if (v instanceof Texture) v.dispose();
+  });
+  freeMesh(decor.root);
+}
 /** Draws it as the game does, the old one standing until the new one's models are there. */
 async function drawBorder(): Promise<void> {
   const off = !map.border || ed.hidden.has('decorBorder');
@@ -390,11 +398,16 @@ async function drawBorder(): Promise<void> {
   if (!off) {
     const list = act.borderPieces();
     const shown = drawnPieces(list);
-    next = { decor: borderScenery(map, BIOMES[f.biome] ?? BIOMES.desert, shown.map((i) => list[i])), key, shown };
-    await next.decor.load(new Scene(), noFog);
+    const decor = shown.map((i) => list[i]);
+    if (BIOMES[f.biome]?.sanctuary) next = { decor: ruins({ ...map, border: { ...map.border!, decor } }), key, shown };
+    else {
+      const scenery = borderScenery(map, BIOMES[f.biome] ?? BIOMES.desert, decor);
+      next = { decor: scenery, key, shown };
+      await scenery.load(new Scene(), noFog);
+    }
   }
-  if (key !== borderKey) return next ? freeMesh(next.decor.root) : undefined; // changed again meanwhile
-  if (borderDecor) (scene.remove(borderDecor.decor.root), freeMesh(borderDecor.decor.root));
+  if (key !== borderKey) return next ? freeBorder(next.decor) : undefined; // changed again meanwhile
+  if (borderDecor) (scene.remove(borderDecor.decor.root), freeBorder(borderDecor.decor));
   borderDecor = next;
   if (next) scene.add(next.decor.root);
   const s = ed.selection;
@@ -1061,6 +1074,7 @@ const frame = (now: number) => {
   sun.position.copy(centre).add(SUN_OFFSET);
   sun.target.position.copy(centre);
   space?.update(centre);
+  if (borderDecor?.decor instanceof Sanctuary) borderDecor.decor.update(dt);
   // While a stroke goes on: the terrain it touched, often; what stands on it (heights, units) once it ends, except for
   // the tools that place things.
   if (!building && (groundDirty || (dirty && (painting < 0 || ed.tool !== 'relief'))) && (painting < 0 || now - lastBuild > 60)) {
