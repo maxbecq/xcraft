@@ -964,7 +964,7 @@ function conseilLights(m: MeshStandardMaterial, at: Vector3, scale: number, glas
         float domeMotion = 0.78 + 0.14 * dlBreath(veinTime) + 0.55 * dlRing((vDome.y - 3.39) / 0.91, veinTime) + 0.22 * dlSweep(atan(vDome.z, vDome.x), veinTime);
         lit *= mix(1.0, min(1.0, 1.0 / (0.6 + 1.2 * lit.r)), vTurned * (1.0 - max(max(glass, line), max(window, slate)))); // the Conseil Itinérant turned: what was painted for the shade comes in the sun, and glared
         diffuseColor.rgb = lit * (1.0 - max(max(glass, line), max(window, slate))); // no livelier colours: painted to be shown as is
-        totalEmissiveRadiance += lit * (glass * mix(domeMotion, 0.92, smoothstep(0.45, 0.8, lit.r)) + line + slate + window * life.a * (0.94 + 0.06 * sin(veinTime * (0.4 + 0.3 * vSeed) + vSeed * 6.28)));${glass ? `
+        totalEmissiveRadiance += lit * (glass * mix(domeMotion, 0.83, smoothstep(0.45, 0.8, lit.r)) + line + slate + window * life.a * (0.94 + 0.06 * sin(veinTime * (0.4 + 0.3 * vSeed) + vSeed * 6.28)));${glass ? `
         totalEmissiveRadiance.r -= 0.12 * line * cyan; // the tone curve gives bright cyan a third of red, and paled the clocks` : ''}`)
       .replace('rimColor * rim', 'rimColor * rim * (1.0 - max(slate, line))') // (weathering.ts rimLight)
       // No sheen: its light is painted, and a reflection laid over the dark slate browned it.
