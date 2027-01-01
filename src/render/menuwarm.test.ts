@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { QUIET_MS, warmInMenu } from './menuwarm';
+import { type Choice, QUIET_MS, warmInMenu } from './menuwarm';
 import { SPELLS } from './prewarm';
 
 let frames: (() => void)[] = [];
@@ -23,28 +23,59 @@ async function run(n: number): Promise<void> {
     for (let k = 0; k < 20; k++) await Promise.resolve();
   }
 }
-/** A LateWarm whose every type takes three steps, and a graphics chip done at once unless `held`. */
-function set() {
+/** A LateWarm whose every type takes three steps, a graphics chip done at once unless `held`, a camp of three types. */
+function set(plans: Choice[], fails = '') {
   const seen: string[] = [];
   const chip = { held: false };
   let left = 0;
-  const late = { steps: 0, first: ([item]: [string, number][]) => void (seen.push(item === SPELLS ? 'sorts' : item[0]), (left = 3)), step: () => (late.steps++, left-- > 0) };
-  const gl = { fenceSync: () => ({}), flush: () => {}, deleteSync: () => {}, isContextLost: () => false, getSyncParameter: () => (chip.held ? 0 : 1), SIGNALED: 1 } as unknown as WebGL2RenderingContext;
-  return { seen, chip, late, gl };
+  const late = { steps: 0, step: () => (late.steps++, left-- > 0) };
+  const gl = { fenceSync: () => ({}), flush: () => {}, deleteSync: () => {}, isContextLost: () => false, getExtension: () => null, getProgramParameter: () => true, getSyncParameter: () => (chip.held ? 0 : 1), SIGNALED: 1 } as unknown as WebGL2RenderingContext;
+  const loaded: string[] = [];
+  const drop = vi.fn();
+  void warmInMenu({
+    gl,
+    plans: () => plans,
+    items: (c) => [...c.camps.flatMap((f, i) => [1, 2].map((n): [string, number] => [f + n, i])), SPELLS, ...c.camps.map((f, i): [string, number] => [`${f}0`, i])],
+    late: (c) => ({ step: late.step, first: ([item]) => void (seen.push((item === SPELLS ? `sorts ${c.camps}` : item[0]) + (c.haze ? '~' : '')), (left = 3)) }),
+    load: async (t) => {
+      loaded.push(t);
+      if (t === fails) throw new Error('404');
+    },
+    drop,
+  });
+  return { seen, chip, late, loaded, drop };
 }
 
-test('each type in turn, the spells before what stands on the map from the start', async () => {
-  const { seen, late, gl } = set();
-  const loaded: string[] = [];
-  void warmInMenu(late, gl, [['serf', 0], ['caserne', 0], ['metallurgie', 0]], new Set(['serf']), async (t) => loaded.push(t));
-  await run(60);
-  expect(seen).toEqual(['caserne', 'metallurgie', 'sorts', 'serf']);
-  expect(loaded).toEqual(['caserne', 'metallurgie', 'serf']);
+test('each type of the choice in turn, the last camps played after, nothing twice', async () => {
+  const { seen, loaded, drop } = set([{ camps: ['z'], haze: false }, { camps: ['z', 'dieux'], haze: false }]);
+  await run(200);
+  expect(seen).toEqual(['z1', 'z2', 'sorts z', 'z0', 'dieux1', 'dieux2', 'sorts z,dieux', 'dieux0']);
+  expect(loaded).toEqual(['z1', 'z2', 'z0', 'dieux1', 'dieux2', 'dieux0']);
+  expect(drop).toHaveBeenCalledTimes(8);
+});
+
+test('a new choice goes first from the next type on, and coming back to the first one takes up where it stood', async () => {
+  const plans: Choice[] = [{ camps: ['z'], haze: false }];
+  const { seen } = set(plans);
+  await run(3); // z1 under way
+  plans.unshift({ camps: ['humains'], haze: false });
+  await run(100);
+  expect(seen).toEqual(['z1', 'humains1', 'humains2', 'sorts humains', 'humains0', 'z2', 'sorts z', 'z0']);
+});
+
+test('a map with a haze of its own has its programs made, not the others’', async () => {
+  const plans: Choice[] = [{ camps: ['z'], haze: true }];
+  const { seen } = set(plans);
+  await run(100);
+  expect(seen).toEqual(['z1~', 'z2~', 'sorts z~', 'z0~']);
+  plans[0] = { camps: ['z'], haze: false };
+  await new Promise((r) => setTimeout(r, 600)); // it looks at the choice again twice a second once all is made
+  await run(100);
+  expect(seen.slice(4)).toEqual(['z1', 'z2', 'sorts z', 'z0']);
 });
 
 test('stands still while the player acts, and goes on once the menu is left alone', async () => {
-  const { late, gl } = set();
-  void warmInMenu(late, gl, [['caserne', 0], ['metallurgie', 0]], new Set(), async () => {});
+  const { late } = set([{ camps: ['z'], haze: false }]);
   await run(3);
   const at = late.steps;
   expect(at).toBeGreaterThan(0);
@@ -56,8 +87,7 @@ test('stands still while the player acts, and goes on once the menu is left alon
 });
 
 test('never a step while the graphics chip is at the last one', async () => {
-  const { chip, late, gl } = set();
-  void warmInMenu(late, gl, [['caserne', 0]], new Set(), async () => {});
+  const { chip, late } = set([{ camps: ['z'], haze: false }]);
   chip.held = true;
   await run(30);
   expect(late.steps).toBe(1);
@@ -67,8 +97,7 @@ test('never a step while the graphics chip is at the last one', async () => {
 });
 
 test('a model that fails to load holds nothing up', async () => {
-  const { seen, late, gl } = set();
-  void warmInMenu(late, gl, [['caserne', 0], ['metallurgie', 0]], new Set(), (t) => (t === 'caserne' ? Promise.reject(new Error('404')) : Promise.resolve()));
+  const { seen } = set([{ camps: ['z'], haze: false }], 'z1');
   await run(40);
-  expect(seen).toContain('metallurgie');
+  expect(seen).toContain('z2');
 });

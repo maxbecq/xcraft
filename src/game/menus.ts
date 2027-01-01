@@ -20,12 +20,15 @@ import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
 import { alone, encodeSeats, halves, teamMap } from './seats';
-import { asFaction, asPick, type CampPick, drawn, FULLSCREEN_KEY, NO_FOE, PICKS, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
+import { asFaction, asPick, type CampPick, drawn, FULLSCREEN_KEY, NO_FOE, PICKS, RANDOM, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
 let myFaction: Faction, foeFaction: Faction, MAP: MapFile, perf: PerfHud, DETECTED: Quality;
 let controlFields: (inMatch: boolean) => string;
 let controlChange: (field: HTMLInputElement | HTMLSelectElement) => boolean;
+/** Told what is picked, at each change: the match's programs are made ready meanwhile (render/menuwarm.ts). A camp drawn at random is left out. */
+let picked: (camps: Faction[], map: string) => void;
+const tell = (camps: CampPick[], map: string) => picked(camps.filter((c) => c !== RANDOM).filter((c, i, all) => all.indexOf(c) === i), map);
 /** The measures' setting (« Enregistrer les performances »), kept for this browser like the other options. */
 export function initMenus(page: {
   myFaction: Faction;
@@ -35,8 +38,9 @@ export function initMenus(page: {
   DETECTED: Quality;
   controlFields: typeof controlFields;
   controlChange: typeof controlChange;
+  picked: typeof picked;
 }): void {
-  ({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange } = page);
+  ({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, picked } = page);
 }
 
 /** A match to set up: each side's faction and who plays it, the planet, and the speed when only AIs play. */
@@ -82,6 +86,8 @@ export function readSetup(): Setup {
 }
 
 export function showHome(): void {
+  const s = readSetup();
+  tell(s.sides.filter((x) => x.control !== 'none').map((x) => x.faction), s.map);
   const menu = document.querySelector('.menu') ?? document.body.appendChild(document.createElement('div'));
   menu.className = 'menu';
   menu.innerHTML = `<h1>XCRAFT</h1><p>Humains · Isdaris · Z · Dieux</p>
@@ -305,6 +311,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
   };
   if (sandbox) s.sides[0].control = 'you';
   const chosen = mapFile(s.map);
+  tell((sandbox ? s.sides.slice(0, s.noFoe ? 1 : 2) : seated).map((x) => x.faction), chosen.id);
   const watching = s.sides[0].control !== 'you';
   const title = sandbox ? 'Bac à sable' : 'Nouvelle partie';
   const seats = sandbox
@@ -477,6 +484,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
   };
   let drawnMaps = '';
   const refresh = () => {
+    tell(setup.camps.map(asPick), setup.map);
     const invite = $('.lobby-invite');
     if (invite) invite.hidden = here;
     $('.lobby-status')!.textContent = status;

@@ -26,18 +26,18 @@ import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
 import { EntityRenderer, rubbleSamples, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
-import { loadModels, MINERAL_VARIANTS } from './render/models';
+import { closePictures, loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
 import { setSmallTexture } from './render/gltf';
 import { keepDa } from './da';
-import { type BuildingDef, DEFS, depthOf, FACTIONS, LOOKS } from './data';
+import { type BuildingDef, DEFS, depthOf, type Faction, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch, sandboxSides } from './sim/setup';
 import { PerfHud } from './perf';
-import { compileScene, SPELLS, LateWarm } from './render/prewarm';
-import { warmInMenu } from './render/menuwarm';
+import { compileScene, SPELLS, LateWarm, priceOf, techDepth } from './render/prewarm';
+import { type Choice, warmInMenu } from './render/menuwarm';
 import { FirstDraw } from './render/firstdraw';
 import { siteFiles } from './render/site-states';
 import { setFxLite } from './render/unitfx';
@@ -68,7 +68,7 @@ import './game/hud-mobile.css';
 import './game/hud-dieux.css';
 import { baseMarks } from './render/basemarks';
 import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateBorderFog, updateFogTexture, withBorder } from './terrain';
-import { isImported } from './maps';
+import { isImported, mapFile } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { DA, DA_HAZE, DaGlow, daBiome, daGlowOf, daShaders, daTracks, type Glow } from './render/da';
 import { borderScenery, Decor } from './render/decor';
@@ -1053,13 +1053,38 @@ ready.then(() => {
   bar(BAR.models);
   rec.loaded('models');
 });
-/** On trial (backlog 764): from the menu, the programs of a match of the last camps and map picked (render/menuwarm.ts). */
-function prepareMatch(): Promise<void> {
-  const late = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: 0, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: true, pictures: false }, [], []);
-  const types = factions.flatMap((f, i) => (factions.indexOf(f) === i ? Object.keys(DEFS).filter((t) => !['upgrade', 'resource'].includes(DEFS[t].kind) && (DEFS[t] as { faction?: string }).faction === f).map((t): [string, number] => [t, i]) : []));
-  const state = { done: 0, of: types.length };
+/** On trial (backlog 764): from the menu, the programs of the match picked there, then of the last camps played (render/menuwarm.ts). */
+let picked: Choice | null = null;
+function prepareMatch(): Promise<never> {
+  const last = factions.filter((f, i) => factions.indexOf(f) === i);
+  const haze = new Fog(SANCTUARY_HAZE, 90, 150);
+  let late: [string, LateWarm] | null = null; // one at a time: each holds a world
+  const typesOf = (f: Faction) => Object.keys(DEFS).filter((t) => !['upgrade', 'resource'].includes(DEFS[t].kind) && (DEFS[t] as { faction?: string }).faction === f);
+  const rank = (t: string) => techDepth(t) * 1e6 + priceOf(t);
+  renderer.capabilities.getMaxAnisotropy(); // asked once by three, at its first picture: 105 ms with the graphics chip at work, none now
+  const state = { made: [] as string[] };
   if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { renderer, menu: state });
-  return warmInMenu(late, renderer.getContext() as WebGL2RenderingContext, types, new Set([...world.entities.values()].map((e) => e.type)), (t) => loadModels([...withWeapons([t]), ...(LOOKS[t] ? [LOOKS[t]] : []), ...siteFiles(t)]), (n) => (state.done = n));
+  return warmInMenu({
+    gl: renderer.getContext() as WebGL2RenderingContext,
+    plans: () => [...(picked?.camps.length ? [picked] : []), { camps: last, haze: picked?.haze ?? !!biome.sanctuary }],
+    items: ({ camps }) => {
+      const all = camps.flatMap((f, i) => typesOf(f).map((t): [string, number] => [t, i])).sort((a, b) => rank(a[0]) - rank(b[0]));
+      // last what stands there from the start, made behind the loading screen anyway
+      const atStart = (t: string) => camps.some((f) => t === FACTIONS[f].hq || t === FACTIONS[f].worker);
+      return [...all.filter(([t]) => !atStart(t)), SPELLS, ...all.filter(([t]) => atStart(t))];
+    },
+    late: (c) => {
+      scene.fog = c.haze ? haze : null; // the title screen's scene is not drawn: a film stands for it
+      const key = c.camps.join();
+      if (late?.[0] !== key) {
+        const sides = { map, players: c.camps.map((faction) => ({ faction })) } as unknown as typeof world;
+        late = [key, new LateWarm({ renderer, scene, world: sides, units, selected: input.selected, player: 0, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: true, pictures: false }, [], [])];
+      }
+      return late[1];
+    },
+    load: (t) => (state.made.push(t), loadModels([...withWeapons([t]), ...(LOOKS[t] ? [LOOKS[t]] : []), ...siteFiles(t)])),
+    drop: closePictures,
+  });
 }
 if (!ATTRACT) {
   // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
@@ -1171,7 +1196,10 @@ if (!ATTRACT) {
       return TOUCH ? undefined : prepareMatch();
     }).catch(() => {}); // the match readies its own
   } else ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
-  initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange });
+  initMenus({
+    myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange,
+    picked: (camps, id) => (picked = { camps, haze: !!pickBiome(new URLSearchParams(), mapFile(id)).sanctuary }),
+  });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
   if (group) showGroup(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), group, params.has('hote'), readPrint(location.search));

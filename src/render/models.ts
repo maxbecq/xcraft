@@ -176,6 +176,18 @@ export const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the bu
 export const gridLine = mat(0x5ae0ff, { emissive: 0x0d3550, roughness: 0.4 }); // its glow halved (point 426, 21/12: less halo on the socles)
 /** Models built by tools/blender/models.py, by entity type. */
 export const templates = new Map<string, Group>();
+/** The models whose pictures closePictures has let go. */
+const closed = new Set<Group>();
+/** The title screen: the models' decoded pictures let go (4 MB each at 1024 a side), none is ever drawn there: the match, a page of its own, loads its models again. */
+export function closePictures(): void {
+  for (const g of templates.values()) {
+    if (closed.has(g)) continue;
+    closed.add(g);
+    g.traverse((o) => {
+      if (o instanceof Mesh) for (const m of [o.material].flat()) for (const v of Object.values(m)) if ((v as Texture | null)?.isTexture && typeof ImageBitmap !== 'undefined' && (v as Texture).image instanceof ImageBitmap) ((v as Texture).image as ImageBitmap).close();
+    });
+  }
+}
 /**
  * Geometries and skeletons shared between views (the models' own, halo shells, mined-out geode slices): never
  * freed with a view.
