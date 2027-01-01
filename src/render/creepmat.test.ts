@@ -1,8 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { heightAt } from '../map';
 import { buildMap, MAPS } from '../maps';
 import { FILM } from './creepanchor';
-import { CREEP_MAT, diodes, layMat, MAT, matSheet } from './creepmat';
+import { CREEP_MAT, diodes, layMat, MAT, matSheet, matTextures } from './creepmat';
 import type { P } from './pcb';
 
 it('is off unless asked for', () => expect(CREEP_MAT).toBe(false));
@@ -73,4 +73,44 @@ it('few diodes, here and there, each on a pad of its own', () => {
   expect(lit.length).toBeLessThan(34); // 256 tiles of pattern
   for (const p of lit) expect(pads.has(p)).toBe(true);
   for (const p of lit) for (const q of lit) if (p !== q) expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeGreaterThan(1.3);
+});
+
+it('leaves no small hole nor scrap between zones, and keeps the wells open', () => {
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(64 * 64 * 4) }) : () => ctx), set: () => true }) as never;
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+  const map = buildMap(MAPS['carrefour-remastered']), zones = [{ owner: 0, x: 26.5, z: 12.5, r: 10 }, { owner: 0, x: 37, z: 14, r: 5 }, { owner: 0, x: 14, z: 12, r: 10 }];
+  const raw = matSheet(map, zones); // before the textures: as it came
+  const lay = matTextures(64, (n) => new Float32Array(n * n)).lay.image as unknown as { data: Uint8Array; width: number };
+  vi.unstubAllGlobals();
+  const small = (g: ReturnType<typeof matSheet>) => {
+    const p = g.getAttribute('position'), rim = g.getAttribute('aRim'), at = new Map<string, number>(), N = lay.width, seen = new Set<number>();
+    for (let i = 0; i < p.count; i++) at.set(`${p.getX(i)},${p.getZ(i)}`, i);
+    const px = (v: number) => ((Math.floor((v / 16) * N) % N) + N) % N;
+    const on = (i: number) => rim.getX(i) + (0.32 * lay.data[(px(p.getZ(i)) * N + px(p.getX(i))) * 4]) / 255 > 0.75;
+    let holes = 0, scraps = 0;
+    for (let s = 0; s < p.count; s++) {
+      if (seen.has(s)) continue;
+      const todo = [s];
+      let n = 0, open = false;
+      seen.add(s);
+      while (todo.length) {
+        const i = todo.pop()!;
+        n++;
+        if (raw.getAttribute('aRim').getX(i) === 0) open = true;
+        for (const [a, b] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+          const q = at.get(`${p.getX(i) + a},${p.getZ(i) + b}`);
+          if (q === undefined) open = true;
+          else if (!seen.has(q) && on(q) === on(s)) seen.add(q), todo.push(q);
+        }
+      }
+      if (on(s) ? n < 6 : !open && n < 16) on(s) ? scraps++ : holes++;
+    }
+    return [holes, scraps];
+  };
+  const before = small(raw), t = performance.now(), mended = matSheet(map, zones), ms = performance.now() - t;
+  console.log(`holes, scraps: ${before} before, ${small(mended)} after; sheet in ${ms.toFixed(1)} ms`);
+  expect(before[0] + before[1]).toBeGreaterThan(0);
+  expect(small(mended)).toEqual([0, 0]);
+  const rim = mended.getAttribute('aRim'), was = raw.getAttribute('aRim');
+  for (let i = 0; i < rim.count; i++) if (was.getX(i) === 0) expect(rim.getX(i)).toBe(0);
 });

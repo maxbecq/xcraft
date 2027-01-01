@@ -244,6 +244,32 @@ function layTexture(noise: (size: number, cells: number, seed: number) => Float3
   return repeated(px, N, 1);
 }
 
+/** The outline is a threshold over ragged zones drawn out along the ribbons: it closes small holes and leaves small scraps.
+ * A hole under 4 tiles is filled, a scrap under 1.5 dropped; never a well's opening nor the void. */
+function mend(rim: number[], at: Map<number, number>, W: number, pos: number[]): void {
+  const lay = kept?.lay.image as { data: Uint8Array; width: number } | undefined;
+  if (!lay) return;
+  const N = lay.width, seen = new Set<number>(), was = rim.slice();
+  const place = (v: number) => ((Math.floor((v / MAT_TILES) * N) % N) + N) % N;
+  const on = (n: number) => was[n] + (0.32 * lay.data[(place(pos[n * 3 + 2]) * N + place(pos[n * 3])) * 4]) / 255 > 0.75;
+  for (const [key, n] of at) {
+    if (seen.has(key)) continue;
+    const full = on(n), cells = [n], todo = [key];
+    let open = false; // it meets the sheet's edge, a well or the void
+    seen.add(key);
+    while (todo.length) {
+      const k = todo.pop()!;
+      if (was[at.get(k)!] === 0) open = true;
+      for (const q of [k + 1, k - 1, k + W, k - W]) {
+        const m = at.get(q);
+        if (m === undefined) open = true;
+        else if (!seen.has(q) && on(m) === full) seen.add(q), todo.push(q), cells.push(m);
+      }
+    }
+    if (full ? cells.length < 6 : !open && cells.length < 16) for (const c of cells) rim[c] = full ? 0 : Math.max(rim[c], 0.85);
+  }
+}
+
 /** One sheet for all of a side's zones, so none shows its edge over another: draped over the ground, each vertex at the ground's height there. */
 export function matSheet(map: GameMap, zones: Zone[]): BufferGeometry {
   const at = new Map<number, number>(), W = (map.width + 2) * STEP;
@@ -284,6 +310,7 @@ export function matSheet(map: GameMap, zones: Zone[]): BufferGeometry {
         if (rim[a] + rim[b] + rim[c] + rim[d] > 0 && Math.max(...high) - Math.min(...high) < 0.45) index.push(a, d, c, a, c, b);
       }
   }
+  mend(rim, at, W, pos);
   const g = new BufferGeometry();
   for (const [name, list, n] of [['position', pos, 3], ['normal', nrm, 3], ['aRim', rim, 1], ['aDist', dist, 1], ['aLie', lie, 2], ['aCut', cut, 2]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(list), n));
   g.setIndex(index);

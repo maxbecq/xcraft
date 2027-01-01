@@ -309,10 +309,11 @@ export class PowerNet {
         )}`;
       anchorCreep(sh);
     };
+    const textures = CREEP_MAT ? matTextures(SMALL ? 1024 : 2048, tileNoise) : null; // now, not at the compile: the first sheet is mended by them
     const matted = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
       sh.uniforms.tint = { value: tint };
       sh.uniforms.time = this.creepTime;
-      matPatch(sh, matTextures(SMALL ? 1024 : 2048, tileNoise));
+      matPatch(sh, textures!);
       anchorCreep(sh);
     };
     this.creepMaterials = TEAM_COLORS.map(creepLook);
