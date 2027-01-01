@@ -89,7 +89,7 @@ import { ChatBox, cssColor } from './game/chatbox';
 import { CAMP_TOOL_HTML, controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { GUARDED, guardTaps } from './game/tapguard';
-import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, setPlayer, slots, SPECTATE, TOUCH } from './game/config';
+import { ATTRACT, factions, foeFaction, gameSpeed, HANDHELD, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, setPlayer, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, fetchHd, initHd } from './render/hd';
 import { keepPicks } from './render/picks';
@@ -1194,7 +1194,7 @@ if (!ATTRACT) {
     void showVideo().then(() => menuFonts).then(() => {
       loading?.classList.add('done');
       setTimeout(() => loading?.remove(), 500);
-      return TOUCH ? undefined : prepareMatch();
+      return HANDHELD ? undefined : prepareMatch();
     }).catch(() => {}); // the match readies its own
   } else ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
   initMenus({

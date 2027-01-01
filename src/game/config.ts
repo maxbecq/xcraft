@@ -40,6 +40,8 @@ export const setSpeed = (s: number): void => void (SPEED = s);
 export const SOLO = (params.has('play') || SANDBOX) && !NET_ROLE;
 /** Phones and tablets: touch controls, lighter rendering. */
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
+/** A phone or a tablet, even with a mouse or a trackpad (TOUCH is then false): its page is killed if it takes too much memory. An iPad says it is a Mac. */
+export const HANDHELD = TOUCH || /Android|iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 export const gameSpeed = () => (SOLO ? SCROLL.game : SPEED);
 
 /** Factions: the player's and the AI's, from the URL or the last menu choice. */
