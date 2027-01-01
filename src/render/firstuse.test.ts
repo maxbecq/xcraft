@@ -31,12 +31,16 @@ it("a program's two sources are emptied and unfastened as three deletes them, be
   const { freeSources } = await import('./firstuse');
   const said: string[] = [];
   const say = (what: string) => (...a: unknown[]) => void said.push([what, ...a].join(' '));
-  const gl = { attachShader: say('attach'), detachShader: say('detach'), shaderSource: say('source'), deleteShader: say('delete') } as unknown as WebGL2RenderingContext;
+  const gl = { attachShader: say('attach'), detachShader: say('detach'), shaderSource: say('source'), linkProgram: say('link'), deleteShader: say('delete') } as unknown as WebGL2RenderingContext;
   freeSources(gl);
-  const [program, shader, alone] = ['p', 's', 'a'].map((n) => ({ toString: () => n })) as [WebGLProgram, WebGLShader, WebGLShader];
+  const [program, shader, alone, early, other] = ['p', 's', 'a', 'e', 'o'].map((n) => ({ toString: () => n })) as [WebGLProgram, WebGLShader, WebGLShader, WebGLShader, WebGLProgram];
   gl.attachShader(program, shader);
+  gl.linkProgram(program);
   gl.deleteShader(shader);
   gl.deleteShader(alone); // one that did not compile, never attached
   gl.deleteShader(null);
-  expect(said).toEqual(['attach p s', 'source s ', 'detach p s', 'delete s', 'delete a', 'delete ']);
+  gl.attachShader(other, early); // deleted before the link, which still needs it
+  gl.deleteShader(early);
+  gl.linkProgram(other);
+  expect(said).toEqual(['attach p s', 'link p', 'source s ', 'detach p s', 'delete s', 'delete a', 'delete ', 'attach o e', 'delete e', 'link o']);
 });

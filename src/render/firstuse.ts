@@ -33,12 +33,15 @@ export function useOnce(p: Program): void {
  */
 export function freeSources(gl: WebGLRenderingContext | WebGL2RenderingContext): void {
   const owner = new WeakMap<WebGLShader, WebGLProgram>();
+  const linked = new WeakSet<WebGLProgram>(); // (one deleted before the link is still needed by it)
+  const link = gl.linkProgram.bind(gl);
   const attach = gl.attachShader.bind(gl);
   const free = gl.deleteShader.bind(gl);
   gl.attachShader = (program, shader) => void (owner.set(shader, program), attach(program, shader));
+  gl.linkProgram = (program) => void (linked.add(program), link(program));
   gl.deleteShader = (shader) => {
     const program = shader && owner.get(shader);
-    if (program) {
+    if (program && linked.has(program)) {
       owner.delete(shader);
       gl.shaderSource(shader, ''); // three still holds the shader itself
       gl.detachShader(program, shader);
