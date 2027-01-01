@@ -1,4 +1,5 @@
 import type { Faction } from '../data';
+import { reading } from './kept';
 import { type LateWarm, SPELLS } from './prewarm';
 
 /** The preparation waits until the player has left the menu alone this long (ms). */
@@ -47,7 +48,10 @@ export async function warmInMenu(o: MenuWarm): Promise<void> {
   const frame = () => new Promise((r) => requestAnimationFrame(r)); // none while the page is hidden
   /** The last step's work on the graphics chip, under way. */
   let sync: WebGLSync | null = null;
+  /** Canvases waiting to be read (kept.ts). */
+  let unread = 0;
   const busy = () => {
+    if (unread) return true;
     if (!sync || (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED)) return !!sync;
     gl.deleteSync(sync);
     sync = null;
@@ -58,6 +62,16 @@ export async function warmInMenu(o: MenuWarm): Promise<void> {
   const ask = gl.getProgramParameter.bind(gl);
   const COMPLETION_STATUS = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
   gl.getProgramParameter = (p: WebGLProgram, what: number) => (what === COMPLETION_STATUS && busy() ? false : ask(p, what));
+  // A canvas is read once all asked of the graphics chip so far is done, and before the next step.
+  reading.turn = async () => {
+    unread++;
+    await frame();
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    while (done && !gl.isContextLost() && gl.getSyncParameter(done, gl.SYNC_STATUS) !== gl.SIGNALED) await frame();
+    gl.deleteSync(done);
+    unread--;
+  };
   const calm = async () => {
     do await frame();
     while (performance.now() - acted < QUIET_MS || busy());

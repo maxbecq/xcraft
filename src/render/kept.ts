@@ -10,6 +10,9 @@ export const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(nav
  * report there, and an iPhone has no memory to spare.
  */
 const pictures = new Map<Texture, Blob>();
+/** What a canvas waits for before it is read: reading it holds the page for all the graphics chip has under way, up to
+ * 600 ms in the menu (764), whose preparation sets this (menuwarm.ts). Otherwise only the caller's own turn. */
+export const reading = { turn: (): Promise<void> => Promise.resolve() };
 
 /** A picture from its PNG bytes. */
 async function decoded(blob: Blob): Promise<HTMLImageElement> {
@@ -29,7 +32,7 @@ export function keep(t: Texture): void {
   const c = t.image as HTMLCanvasElement | undefined;
   if (!c?.toBlob || WEBKIT) return;
   // After the caller's own turn: what it still draws on the canvas is in.
-  queueMicrotask(() => c.toBlob((blob) => {
+  void reading.turn().then(() => c.toBlob((blob) => {
     if (!blob || t.image !== c) return; // given another picture meanwhile
     if (!pictures.has(t)) t.addEventListener('dispose', () => pictures.delete(t));
     pictures.set(t, blob);

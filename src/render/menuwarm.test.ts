@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { reading } from './kept';
 import { type Choice, MAX_PROGRAMS, QUIET_MS, warmInMenu } from './menuwarm';
 import { SPELLS } from './prewarm';
 
@@ -107,4 +108,19 @@ test('it stops for good once it holds as many programs as it may', async () => {
   const { seen } = set([{ camps: ['z', 'dieux'], haze: false }], '', MAX_PROGRAMS - 2);
   await run(200);
   expect(seen).toEqual(['z1', 'z2']);
+});
+
+test('a canvas is read once the graphics chip is done, and before the next step', async () => {
+  const { chip, late } = set([{ camps: ['z'], haze: false }]);
+  await run(3);
+  let read = 0;
+  chip.held = true;
+  void reading.turn().then(() => (read = late.steps));
+  const before = late.steps;
+  await run(10);
+  expect([read, late.steps]).toEqual([0, before]);
+  chip.held = false;
+  await run(10);
+  expect(read).toBe(before);
+  expect(late.steps).toBeGreaterThan(before);
 });
