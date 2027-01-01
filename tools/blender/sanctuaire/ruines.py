@@ -228,6 +228,16 @@ def blur(a, r):
     return a
 FADE = 14
 soft = np.clip(blur(inside.astype(np.float32), FADE) * 2 - 1, 0, 1)  # nothing of it past the traced rim
+if mound:  # a ragged rim, never an even oval: worn away in patches and tufts, the moss holding on longest
+    rng = np.random.default_rng(690)
+    def patches(r):
+        n = blur(rng.random((H, W)).astype(np.float32), r)
+        return np.clip((n - n.mean()) / (4 * n.std()) + 0.5, 0, 1)
+    moss = np.clip((px[..., 1] - np.maximum(px[..., 0], px[..., 2])) * 8, 0, 1)
+    wide, deep, hold = (34, 0.95, 0.1) if NAME == 'racines' else (24, 0.6, 0.3)  # the door's earth is thin under its steps: less worn
+    worn = 0.6 * patches(16) + 0.35 * patches(4) + 0.2 * patches(1) - hold * moss
+    edge = np.clip(blur(inside.astype(np.float32), wide) * 2 - 1, 0, 1)
+    soft = np.minimum(soft, np.clip((edge - deep * np.clip(worn, 0, 1)) / 0.1, 0, 1))
 px[..., 3] = soft
 pts = [board(v) for v in verts]
 x0, x1 = min(p[0] for p in pts + [(r[0], 0) for r in ring]) - 4, max(p[0] for p in pts + [(r[0], 0) for r in ring]) + 4

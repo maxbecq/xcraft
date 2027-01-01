@@ -26,10 +26,9 @@ export function placeRuins(root: Object3D, list: [Ruin, number, number, number, 
     if (!model) return;
     const one = model.clone();
     one.traverse((o) => {
-      o.userData.noPick = o.userData.noAo = true; // (its shade is painted, and it has no normals to work one out from)
+      o.userData.noPick = o.userData.noAo = true; // (its shade is painted, the one it casts too: no shadow of the game's over it; and it has no normals)
       if (!(o instanceof Mesh)) return;
       const mat = o.material as MeshBasicMaterial;
-      o.castShadow = !mat.transparent;
       if (mat.transparent) o.renderOrder = 1; // the earth it brings, over the sanctuary's own moss and leaves
       fogMaterial(mat, fog, map);
     });
