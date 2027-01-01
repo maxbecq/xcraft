@@ -152,6 +152,10 @@ function teamCloth(map: Texture, team: number): MeshStandardMaterial {
   return set[team] ?? set[0];
 }
 
+/** The Conseil's flag (`team_drapeau`): plain matt cloth in the player's colour, nothing laid over it to pale it. */
+const teamFlag = TEAM_COLORS.map((c) => mat(c, { roughness: 1, vertexColors: true, side: DoubleSide, emissive: new Color(c).multiplyScalar(0.12) }));
+cloths.push(teamFlag);
+
 const tagMaterials = new Map<Texture, MeshStandardMaterial>();
 /** Graffiti on a wall: transparent, drawn just in front of it. */
 function tagMaterial(map: Texture): MeshStandardMaterial {
@@ -914,34 +918,39 @@ float dlRise(float h, float t) { return pow(0.5 + 0.5 * sin(t * 5.0 - h * 18.0),
 float dlSweep(float a, float t) { return pow(0.5 + 0.5 * sin(a * 3.0 - t), 3.0); }`;
 
 /**
- * The Conseil's glass dome (an annotation on its board): its cyan glass and light column, above `low` (a fraction of
- * the model's height, over the cyan lines on its piers), breathe with the Grand Conseil's (DOME_GLSL, about
- * seven seconds), and the light moves (the user, 0.9.188: the breath alone did not read as animated): a ring of light
- * rises up the dome, bands climb the column (its texels saturate, the glass's stay under 0.8) and three lobes of light
- * turn round the glass. The glass's own painted light is dimmed so the motion carries it; capped at 1.3 of the texel.
+ * The Conseil's own lights (point 763), painted in its picture and given back as they are there: its dome, all that is cyan
+ * within 1.27 tiles of its axis from 3.39 tiles up to `high` (`at` and `scale`: its mesh's quantised units), moving with the Grand Conseil's (DOME_GLSL: the breath, a ring of light
+ * rising up it, three lobes turning round it); its cyan lines (the door's arch, the turret's ring), steady; its windows,
+ * breathing and dimming now and then (life.ts). No team paint in its picture: the player's colour is on its tube and its
+ * flag, parts of their own, and its dark slate must not be taken for it.
  */
-function domeGlow(m: MeshStandardMaterial, min: number, max: number, low: number): void {
+function conseilLights(m: MeshStandardMaterial, at: Vector3, scale: number, high: number): void {
   if (m.userData.dome) return; // the model's mesh comes in parts, each wearing the skin
   m.userData.dome = true;
   const compile = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     compile.call(m, shader, r);
-    // veinTime is already declared and bound by teamSkin's living Human skin.
-    shader.vertexShader = `varying float vDome;\nvarying float vDomeA;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vDome = (position.y - ${min.toFixed(4)}) / ${(max - min).toFixed(4)};
-      vDomeA = atan(position.z, position.x);`);
-    shader.fragmentShader = `varying float vDome;\nvarying float vDomeA;\n${DOME_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      // The glass was darkened in its texture (tools/meshy/conseildome.py, x0.6): taken from a dim cyan up, not only the column.
-      float domeCyan = smoothstep(0.02, 0.1, paint.g - paint.r) * smoothstep(0.02, 0.1, paint.b - paint.r) * smoothstep(0.12, 0.25, paint.g) * step(${low.toFixed(2)}, vDome);
-      // The glass's own painted light kept low, so the moving light below reads (lit as painted, it drowned the motion).
-      diffuseColor.rgb *= 1.0 - 0.75 * domeCyan;
-      float domeColumn = smoothstep(0.85, 0.97, paint.g);
-      float domeH = clamp((vDome - ${low.toFixed(2)}) / ${(1 - low).toFixed(2)}, 0.0, 1.0);
-      float domeMotion = 0.1 + 0.2 * dlBreath(veinTime) + 1.0 * dlRing(domeH, veinTime) + mix(0.8 * dlSweep(vDomeA, veinTime), 0.9 * dlRise(domeH, veinTime), domeColumn);
-      totalEmissiveRadiance += vec3(0.25, 0.95, 1.0) * domeCyan * (0.35 + 0.65 * paint.g) * min(domeMotion, 1.4);`);
+    // veinTime, vSeed and `life` are teamSkin's living Human skin's.
+    shader.vertexShader = `varying vec3 vDome;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vDome = position * ${scale.toFixed(6)} + vec3(${at.toArray().map((v) => v.toFixed(4)).join(', ')});`);
+    shader.fragmentShader = `varying vec3 vDome;\n${DOME_GLSL}\n${shader.fragmentShader}`
+      .replace('float teamMask = ', `vec3 lit = diffuseColor.rgb * 1.6; // as painted (the picture is kept under white)
+        float cyan = smoothstep(0.01, 0.04, lit.g - lit.r);
+        float glass = step(3.39, vDome.y) * step(length(vDome.xz), 1.27) * cyan;
+        float line = (1.0 - glass) * cyan * smoothstep(0.3, 0.5, lit.b);
+        float window = smoothstep(0.6, 0.8, (lit.r - lit.b) / max(lit.r, 0.01));
+        float teamMask = 0.0 * `)
+      .replace(/teamMask = max\(teamMask,.*/, '')
+      .replace('totalEmissiveRadiance += life.rgb;', `float domeMotion = 0.78 + 0.14 * dlBreath(veinTime) + 0.55 * dlRing((vDome.y - 3.39) / ${(high - 3.39).toFixed(4)}, veinTime) + 0.22 * dlSweep(atan(vDome.z, vDome.x), veinTime);
+        diffuseColor.rgb = lit * (1.0 - max(max(glass, line), window)); // no livelier colours: painted to be shown as is
+        totalEmissiveRadiance += lit * (glass * domeMotion + line + window * life.a * (0.94 + 0.06 * sin(veinTime * (0.4 + 0.3 * vSeed) + vSeed * 6.28)));`)
+      // No sheen: its light is painted, and a reflection laid over the dark slate browned it.
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.specularColor = vec3(0.0);
+        material.specularF90 = 0.0;`);
   };
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `dome-${key()}`;
+  m.customProgramCacheKey = () => `conseil-${key()}`;
 }
 
 /**
@@ -2503,7 +2512,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (o instanceof Mesh && o.material.name === 'primordial_flamme') Object.assign(o, { visible: false, castShadow: false, receiveShadow: false }).userData.noPick = true;
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
-              meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
+              const high = o.geometry.boundingBox!.max.y * o.scale.y + o.position.y;
+              meshySkins.get(type)!.forEach((m) => conseilLights(m, o.position, o.scale.y, high));
             }
           });
           // A Rodin model's marble toned down as a Blender one's (SOBER): its near-white haloed in the bloom.
@@ -3826,6 +3836,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     if (name === 'team' || name === 'moissonneur_bleu') o.material = o.geometry.getAttribute('color') ? ((noRim(type) ? teamPaintedBare : teamPainted)[ti] ?? team) : team;
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
+    if (name === 'team_drapeau') o.material = teamFlag[ti] ?? team;
     if (name === 'team_glow' && teamGlow[ti]) {
       o.material = teamGlow[ti];
       veins.push([o, veinHalo[ti]]);
