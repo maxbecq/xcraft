@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Réglage des modèles</title>
-<meta name="claude:search" content="Atelier de réglage des modèles du jeu Xcraft : on choisit un bâtiment ou une unité des quatre camps, on voit son modèle 3D à l'angle du jeu avec sa zone cliquable, son emprise, son cercle de sélection et ses barres, et on les ajuste à la souris, au clavier ou automatiquement, les réglages s'enregistrent seuls et la vigie les applique au jeu. Éditeur de hitbox, d'emprise et de barres de vie.">
+<meta name="claude:search" content="Atelier de réglage des modèles du jeu Xcraft : on choisit un bâtiment ou une unité des quatre camps, on voit son modèle 3D à l'angle du jeu avec sa zone cliquable, son emprise, son cercle de sélection et ses barres, et on les ajuste à la souris, au clavier ou automatiquement, les réglages s'enregistrent seuls et la vigie les applique au jeu. S'installe aussi comme application de bureau. Éditeur de hitbox, d'emprise et de barres de vie.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./page.css">
@@ -15,6 +15,7 @@
 <aside id="liste" class="panneau">
   <header>
     <h1>Réglage des modèles</h1>
+    <button id="appli" hidden></button>
     <input id="cherche" type="search" placeholder="Chercher un modèle" aria-label="Chercher un modèle" autocomplete="off">
     <div id="camps" class="puces" role="group" aria-label="Filtrer par camp"></div>
     <p id="compte" class="note"></p>

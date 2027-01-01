@@ -79,7 +79,7 @@ try {
     if (r.wrong.length > r.asked * ({ jormungandr: 0.06, branchemob: 0.15 }[t] ?? 0.02) || src.length) fail(t);
   }
   // Pieces ignored: the zone shown against what the game picks with those pieces marked noPick.
-  for (const [t, piece] of [['trone', 'base'], ['grandconseil', 'dorure'], ['portetemporelle', 'float_porte'], ['discobole', 'spin_anneau']]) {
+  for (const [t, piece] of [['trone', 'base'], ['grandconseil', 'nervures'], ['portetemporelle', 'float_porte'], ['discobole', 'spin_anneau']]) {
     on = `${t} sans ${piece}`;
     const known = await p.evaluate(async ([t, piece]) => {
       await reglage.show(t);

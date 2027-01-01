@@ -8,6 +8,7 @@ import {
 } from './stage';
 import { PITCH, screenToGround, YAW } from '../../src/camera';
 import { type BuildingDef, DEFS, SEE_THROUGH, type UnitDef, leavesTile } from '../../src/data';
+import { offerApp } from './app';
 import { store } from './store';
 import {
   around, auto, barRects, BARS, type Edits, type Export, fieldsOf, FORMAT, FRAME, gameValues, gather, LAYERS, newFields, type LayerId, parse, rounded, RULES, same, tidy, type Values,
@@ -859,6 +860,7 @@ onLate(redraw);
 layout();
 list();
 const START = { type: 'modcuvegenetique' };
+void offerApp($<HTMLButtonElement>('#appli')).catch(console.error);
 void store.open({
   edits: (t, e) => {
     if (Object.keys(e).length) edits[t] = e;
