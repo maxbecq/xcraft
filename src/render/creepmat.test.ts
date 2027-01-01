@@ -78,18 +78,23 @@ it('few diodes, here and there, each on a pad of its own', () => {
 it('leaves no small hole nor scrap between zones, and keeps the wells open', () => {
   const ctx = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(64 * 64 * 4) }) : () => ctx), set: () => true }) as never;
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
-  const map = buildMap(MAPS['carrefour-remastered']), zones = [{ owner: 0, x: 26.5, z: 12.5, r: 10 }, { owner: 0, x: 37, z: 14, r: 5 }, { owner: 0, x: 14, z: 12, r: 10 }];
-  const raw = matSheet(map, zones); // before the textures: as it came
+  const sides = [['carrefour-remastered', [[26.5, 12.5, 10], [37, 14, 5], [14, 12, 10]]], ['thermes', [[16, 14, 10], [30, 14, 10], [40.5, 15.5, 5]]]] as const;
+  const all = sides.map(([id, l]) => {
+    const map = buildMap(MAPS[id]), zones = l.map(([x, z, r]) => ({ owner: 0, x, z, r }));
+    return { map, zones, raw: matSheet(map, zones) }; // before the textures: as it came
+  });
   const lay = matTextures(64, (n) => new Float32Array(n * n)).lay.image as unknown as { data: Uint8Array; width: number };
   vi.unstubAllGlobals();
-  const small = (g: ReturnType<typeof matSheet>) => {
+  type Sheet = ReturnType<typeof matSheet>;
+  const small = (g: Sheet, raw: Sheet) => {
     const p = g.getAttribute('position'), rim = g.getAttribute('aRim'), at = new Map<string, number>(), N = lay.width, seen = new Set<number>();
     for (let i = 0; i < p.count; i++) at.set(`${p.getX(i)},${p.getZ(i)}`, i);
     const px = (v: number) => ((Math.floor((v / 16) * N) % N) + N) % N;
     const on = (i: number) => rim.getX(i) + (0.32 * lay.data[(px(p.getZ(i)) * N + px(p.getX(i))) * 4]) / 255 > 0.75;
+    const wall = (i: number) => g.getAttribute('aLie').getX(i) > 0.7;
     let holes = 0, scraps = 0;
     for (let s = 0; s < p.count; s++) {
-      if (seen.has(s)) continue;
+      if (seen.has(s) || wall(s)) continue;
       const todo = [s];
       let n = 0, open = false;
       seen.add(s);
@@ -99,7 +104,7 @@ it('leaves no small hole nor scrap between zones, and keeps the wells open', () 
         if (raw.getAttribute('aRim').getX(i) === 0) open = true;
         for (const [a, b] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
           const q = at.get(`${p.getX(i) + a},${p.getZ(i) + b}`);
-          if (q === undefined) open = true;
+          if (q === undefined || wall(q)) open = true;
           else if (!seen.has(q) && on(q) === on(s)) seen.add(q), todo.push(q);
         }
       }
@@ -107,10 +112,12 @@ it('leaves no small hole nor scrap between zones, and keeps the wells open', () 
     }
     return [holes, scraps];
   };
-  const before = small(raw), t = performance.now(), mended = matSheet(map, zones), ms = performance.now() - t;
-  console.log(`holes, scraps: ${before} before, ${small(mended)} after; sheet in ${ms.toFixed(1)} ms`);
-  expect(before[0] + before[1]).toBeGreaterThan(0);
-  expect(small(mended)).toEqual([0, 0]);
-  const rim = mended.getAttribute('aRim'), was = raw.getAttribute('aRim');
-  for (let i = 0; i < rim.count; i++) if (was.getX(i) === 0) expect(rim.getX(i)).toBe(0);
+  for (const { map, zones, raw } of all) {
+    const before = small(raw, raw), t = performance.now(), mended = matSheet(map, zones), ms = performance.now() - t, after = small(mended, raw);
+    console.log(`holes, scraps: ${before} before, ${after} after; sheet in ${ms.toFixed(1)} ms`);
+    expect(before[0] + before[1]).toBeGreaterThan(0);
+    expect(after).toEqual([0, 0]);
+    const rim = mended.getAttribute('aRim'), was = raw.getAttribute('aRim');
+    for (let i = 0; i < rim.count; i++) if (was.getX(i) === 0) expect(rim.getX(i)).toBe(0);
+  }
 });
