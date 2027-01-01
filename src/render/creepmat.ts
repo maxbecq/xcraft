@@ -250,7 +250,7 @@ function layTexture(noise: (size: number, cells: number, seed: number) => Float3
 function mend(rim: number[], at: Map<number, number>, W: number, pos: number[], lie: number[]): void {
   const lay = kept?.lay.image as { data: Uint8Array; width: number } | undefined;
   if (!lay) return;
-  const N = lay.width, seen = new Set<number>(), was = rim.slice();
+  const N = lay.width, seen = new Set<number>(), was = rim.slice(), scraps = new Set<number>();
   const place = (v: number) => ((Math.floor((v / MAT_TILES) * N) % N) + N) % N;
   const on = (n: number) => was[n] + (0.32 * lay.data[(place(pos[n * 3 + 2]) * N + place(pos[n * 3])) * 4]) / 255 > 0.75;
   const wall = (n: number) => lie[n * 2] > 0.7; // (the shader's own limit)
@@ -268,8 +268,13 @@ function mend(rim: number[], at: Map<number, number>, W: number, pos: number[], 
         else if (!seen.has(q) && on(m) === full) seen.add(q), todo.push(q), cells.push(m);
       }
     }
-    if (full ? cells.length < 6 : !open && cells.length < 16) for (const c of cells) rim[c] = full ? 0 : Math.max(rim[c], 0.85);
+    if (!full && !open && cells.length < 16) for (const c of cells) rim[c] = Math.max(rim[c], 0.85);
+    if (full && cells.length < 6) for (const c of cells) scraps.add(c);
   }
+  // with what surrounds them, or splinters stay between the vertices; but for what a kept piece leans on
+  const keys = [...at.keys()]; // a vertex's number is its rank in `at`
+  const round = (c: number) => [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].map((o) => at.get(keys[c] + o)).filter((m) => m !== undefined);
+  for (const c of scraps) for (const m of [c, ...round(c)]) if (scraps.has(m) || !round(m).some((o) => !scraps.has(o) && !wall(o) && on(o))) rim[m] = 0;
 }
 
 /** One sheet for all of a side's zones, so none shows its edge over another: draped over the ground, each vertex at the ground's height there. */
