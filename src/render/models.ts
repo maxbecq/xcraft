@@ -2576,8 +2576,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // after fableLights, which would light its leaves
           // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)
           // (and the Protecteur of 589, option A: its own tiers of leaves, its four rune stones in its mesh; on bones as the Branche)
-          if (YGG.includes(type) && type.startsWith('furieux')) plantedLeaves(gltf.scene, 'ember');
-          else if (YGG.includes(type)) {
+          if (YGG.includes(type) && type.startsWith('furieux')) {
+            // Its leaves in another frame than its bones: 110 ms at once in the menu (764). The timer for a page not shown.
+            await new Promise((r) => (requestAnimationFrame(r), setTimeout(r, 50)));
+            plantedLeaves(gltf.scene, 'ember');
+          } else if (YGG.includes(type)) {
             const tree = type.startsWith('branche') ? 'branche' : 'protecteur';
             ownLeaves(gltf.scene, 'branche_feuilles'); // the Branche's grow with the tree (grow.ts)
             await loadBaked(tree);
