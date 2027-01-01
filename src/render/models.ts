@@ -1187,10 +1187,32 @@ function rackBlink(m: MeshStandardMaterial): void {
       float rackDim = 1.0 - rackLamp * 0.85 * smoothstep(0.55, 0.8, rackBeat);
       totalEmissiveRadiance *= rackDim * (1.0 + 0.6 * rackLamp);
       diffuseColor.rgb *= rackDim;
-      #endif`);
+      #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      float rackDark = (0.1 + 0.9 * smoothstep(0.0, 0.012, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)))) // less sheen on the gallery's painted dark,
+        * (1.0 - smoothstep(0.03, 0.1, totalEmissiveRadiance.g)); // none on what shines: it greyed the column's cyan
+      reflectedLight.directSpecular *= rackDark;
+      reflectedLight.indirectSpecular *= rackDark;`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `racks-${key()}`;
+  drawnNearer(m);
+}
+
+/**
+ * Drawn 0.15 tile nearer the camera: a base's mark on the ground (basemarks.ts) showed through the floor of the
+ * Intelligence centrale's gallery. A polygonOffset pulled hidden steep faces through. On every part, its glass as well.
+ */
+function drawnNearer(m: Material): void {
+  if (m.userData.nearer) return;
+  m.userData.nearer = true;
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    compile.call(m, shader, r);
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      gl_Position.z += projectionMatrix[2][2] * 0.15;`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `nearer-${key()}`;
 }
 
 /** Sparks or vapour rising over a vat, from the top of its box as placed in the model (the mesh's own transform). */
@@ -2440,6 +2462,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (RACKS.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(rackBlink);
+            if (RACKS.has(type) && o instanceof Mesh && o.material.name === 'decal_vitre') drawnNearer(o.material);
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (TEAM_BY_HUE.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBanner(m, TEAM_BY_HUE.get(type)));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
