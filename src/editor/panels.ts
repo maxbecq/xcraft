@@ -34,6 +34,8 @@ const PIECE_NAMES: Record<string, string> = {
   san_pyramide: 'Pyramide', san_pyramide_basse: 'Petite pyramide', san_basilique: 'Basilique à arcades', san_temple_racines: 'Temple aux racines', san_temple_porte: 'Temple à la porte', san_temple: 'Temple en ruine', san_palais: 'Palais en terrasses', san_nef: 'Basilique sans voûte', san_porte: 'Porte', san_ronde: 'Bassin rond', san_ruine: 'Salle en ruine', san_bassin: 'Bassin', san_canal: 'Canal entre deux bassins',
   san_portique: 'Portique', san_pilier: 'Pilier', san_pilier_brise: 'Pilier brisé', san_pilier_tombe: 'Pilier tombé', san_statue: 'Statue', san_brasero: 'Brasero', san_bosquet: 'Bosquet',
   san_arbre0: 'Vieil arbre', san_arbre1: 'Vieil arbre (2)', san_arbre2: 'Vieil arbre (3)', san_fougere: 'Fougère', san_rocher: 'Rocher', san_bloc: 'Bloc de pierre',
+  san_arbre3: 'Arbre mort, grand et sec', san_arbre4: 'Arbre mort penché', san_arbre5: 'Arbre mort fendu', san_arbre6: 'Souche creuse', san_arbre7: 'Arbre mort sur un muret',
+  san_chapiteau: 'Chapiteau', san_socle: 'Socle de colonne', san_tambour: 'Tambour de colonne', san_tambours: 'Trois tambours', san_fut: 'Fût de colonne', san_fut_brise: 'Fût brisé',
 };
 const pieceName = (t: string) => PIECE_NAMES[t] ?? DECOR_NAMES[t] ?? t;
 const DIR_NAMES: Record<Dir, string> = { N: 'N', E: 'E', S: 'S', W: 'O' };

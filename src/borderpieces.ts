@@ -14,7 +14,7 @@ const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 const PALMS = ['crystal_palm0', 'crystal_palm1', 'crystal_palm2', 'fern_tree0', 'fern_tree1', 'fern_tree2'];
 
 /** The sanctuary's own, built by render/sanctuary.ts. */
-export const SANCTUARY_PIECES = ['san_pyramide', 'san_pyramide_basse', 'san_basilique', 'san_temple_racines', 'san_temple_porte', 'san_temple', 'san_palais', 'san_nef', 'san_porte', 'san_ronde', 'san_ruine', 'san_bassin', 'san_canal', 'san_portique', 'san_pilier', 'san_pilier_brise', 'san_pilier_tombe', 'san_statue', 'san_brasero', 'san_bosquet', 'san_arbre0', 'san_arbre1', 'san_arbre2', 'san_fougere', 'san_rocher', 'san_bloc'];
+export const SANCTUARY_PIECES = ['san_pyramide', 'san_pyramide_basse', 'san_basilique', 'san_temple_racines', 'san_temple_porte', 'san_temple', 'san_palais', 'san_nef', 'san_porte', 'san_ronde', 'san_ruine', 'san_bassin', 'san_canal', 'san_portique', 'san_pilier', 'san_pilier_brise', 'san_pilier_tombe', 'san_statue', 'san_brasero', 'san_bosquet', 'san_arbre0', 'san_arbre1', 'san_arbre2', 'san_arbre3', 'san_arbre4', 'san_arbre5', 'san_arbre6', 'san_arbre7', 'san_fougere', 'san_rocher', 'san_bloc', 'san_chapiteau', 'san_socle', 'san_tambour', 'san_tambours', 'san_fut', 'san_fut_brise'];
 
 /** None on the planets with a border of their own making (the night city's painting) or with none. */
 export const BORDER_PIECES: Record<string, string[]> = {

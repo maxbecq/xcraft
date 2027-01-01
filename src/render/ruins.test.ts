@@ -9,6 +9,7 @@ import { fromGameFile, gameText, type MapFile2, toGameFile } from '../editor/for
 import { checkMap } from '../mapcheck';
 import { BIOMES, Batch } from './biome';
 import { Sanctuary } from './sanctuary';
+import { DECOR } from './sanctuary-ruins';
 
 // No DOM here (as in footing.test.ts).
 vi.mock('./canvas', () => {
@@ -19,7 +20,7 @@ vi.mock('./textures', async (real) => ({ ...(await real<object>()), picture: () 
 vi.mock('./gltf', () => ({ GLTFLoader: class { setMeshoptDecoder() { return this; } loadAsync() { return new Promise(() => {}); } } }));
 
 /** Pieces that are models, loaded apart. */
-const MODELS = /^san_(pyramide|basilique|temple_)/;
+const MODELS = new RegExp(`^san_(pyramide|basilique|temple_)|^(${Object.values(DECOR).flatMap(Object.keys).join('|')})$`);
 const SANCTUARIES = ['sanctuaire', 'sanctuaire-grand', 'sanctuaire-six'];
 /** What a sanctuary's border is built of, `decor` listed in its file (none: what the editor starts it from): each block's place in the map's own tiles. */
 function built(decor?: BorderPiece[], id = 'sanctuaire'): { x: number; z: number; tris: number; tree: boolean; of: string }[] {
@@ -66,7 +67,7 @@ it('the game sows nothing on a border: no piece on a side without any listed, a 
 
 it('every piece of the sanctuary\'s catalogue is built', () => {
   const bare = built([['san_bloc', 50, -7, 0, 1]]).length;
-  for (const type of SANCTUARY_PIECES) if (!/_basilique|_temple_/.test(type)) expect(built([['san_bloc', 50, -7, 0, 1], [type, 4, -6, 0, 1]]).length, type).toBeGreaterThan(bare);
+  for (const type of SANCTUARY_PIECES) if (/_pyramide/.test(type) || !MODELS.test(type)) expect(built([['san_bloc', 50, -7, 0, 1], [type, 4, -6, 0, 1]]).length, type).toBeGreaterThan(bare);
 }, 60_000);
 
 it('the editor starts the sanctuary\'s border from what the game sows there, as pieces a file takes', () => {

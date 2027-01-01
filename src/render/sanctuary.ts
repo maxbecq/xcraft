@@ -10,7 +10,7 @@ import { gatewaysOf, walkedTiles } from '../gateways';
 import { sanctuaryPatches, sceneryFog } from './scenery-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
-import { placeRuins, type Ruin, RUIN_TALL } from './sanctuary-ruins';
+import { DECOR, placeDecor, placeRuins, type Ruin, RUIN_TALL } from './sanctuary-ruins';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PITCH, YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
@@ -358,7 +358,15 @@ export class Sanctuary {
       models.push([kind, x, h(x, z), z, s]);
       this.rises[this.rises.length - 1] = RUIN_TALL[kind] * s;
     };
+    /** The dead trees and the fallen columns' pieces, loaded apart too. */
+    const decor: Parameters<typeof placeDecor>[1] = [];
     const PIECES: Record<string, (x: number, z: number, s: number) => void> = {
+      ...Object.fromEntries(Object.values(DECOR).flatMap((kinds) => Object.entries(kinds)).map(([kind, tall]) => [kind, (x: number, z: number, s: number) => {
+        const tree = kind.startsWith('san_arbre');
+        s = Math.min(s, (CEILING - h(x, z)) / tall);
+        decor.push([kind, x, h(x, z), z, s, tree ? 0 : posing?.yaw ?? 0, tree && rand() < 0.5 ? -1 : 1]);
+        this.rises[this.rises.length - 1] = tall * s;
+      }])),
       san_pyramide: (x, z, s) => pyramid(x, z, 4 * s, fires),
       san_pyramide_basse: (x, z, s) => {
         pyramid(x, z, 4 * s, fires);
@@ -1796,6 +1804,7 @@ export class Sanctuary {
     });
 
     if (models.length) void placeRuins(this.root, models, fog, fogOf);
+    if (decor.length) void placeDecor(this.root, decor, fog, fogOf);
     if (pyramids.length) {
       const load = (name: string) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((g) => g.scene);
       void Promise.all([load('sanctuaire-pyramide'), low.size ? load('sanctuaire-pyramide-basse') : null]).then(([great, small]) => {
