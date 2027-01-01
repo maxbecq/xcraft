@@ -1169,7 +1169,7 @@ function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
  * de serveur clignoter légèrement derrière la vitre »). Its glow map's alpha holds when each string of lamps blinks (1:
  * never; sources-3d/z-centrale-753/cuire.py): every string dims softly at its own pace, two buildings never together.
  */
-const RACKS = new Set(['intelligence']);
+const RACKS = new Set(['intelligence', 'supreme']);
 function rackBlink(m: MeshStandardMaterial): void {
   if (!m.emissiveMap || m.userData.racks) return; // the model's mesh comes in parts, each wearing the skin
   m.userData.racks = true;

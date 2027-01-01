@@ -60,8 +60,6 @@ SOURCES = {
 # Z buildings repainted from their painted picture (the picture cast back onto the model from the game's camera, at
 # 2048 px; the shipped texture is that image at 1024): the image itself.
 Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
-# its dome repainted at 2048 px, one ring in the player's colour and two cyan (sources-3d/z-supreme-dome-605)
-SOURCES['supreme'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-supreme-dome-605/supreme-couleur.png'
 SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'plateforme': Z + 'plateforme-v6.png'})
 # the Assimilateur built in Blender (08/12, tools/blender/z_assimilateur.py game=): its 2048 px bake, before compression
 SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
@@ -117,6 +115,8 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-tuyaux-7
 
 # the Intelligence centrale built in Blender from its painted board (753, sources-3d/z-centrale-753/paquet.sh)
 SOURCES['intelligence'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-centrale-753/intelligence-couleur.png'
+# the Intelligence suprême, built on the same base (z-supreme-753/paquet.sh)
+SOURCES['supreme'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-supreme-753/supreme-couleur.png'
 
 
 def base_colour(path):

@@ -36,6 +36,6 @@ it('no creep under a ramp: from the middle down to its foot, its own width, in t
   layRamps([{ type: 'supreme', x: 5, y: 5 }, { type: 'pod', x: 2, y: 2 }], px, w, w);
   // as the shader reads it
   const bare = (x: number, y: number) => { const t = px.subarray((Math.floor(y) * w + Math.floor(x)) * 4), [a, b] = [(x % 1) * 255, (y % 1) * 255]; return a > t[0] && a < t[1] && b > t[2] && b < t[3]; };
-  for (const [x, y] of [[4.4, 6.9], [5.6, 6.9], [5.01, 6.01], [4.99, 5.5]]) expect(bare(x, y)).toBe(true);
-  for (const [x, y] of [[4.3, 6.9], [5.7, 6.9], [5.5, 7.1], [5.5, 4.9], [2.5, 2.5]]) expect(bare(x, y)).toBe(false);
+  for (const [x, y] of [[4.25, 6.9], [5.5, 6.9], [5.01, 6.01], [4.99, 5.5]]) expect(bare(x, y)).toBe(true);
+  for (const [x, y] of [[4.15, 6.9], [5.6, 6.9], [5.5, 7.1], [5.5, 4.9], [2.5, 2.5]]) expect(bare(x, y)).toBe(false);
 });

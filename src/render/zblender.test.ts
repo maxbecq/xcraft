@@ -25,7 +25,7 @@ function gltf(name: string): Gltf {
 it('the Z Blender buildings stay cheap and within their footprint', () => {
   // the two evolutions made from them (745) hold their base's pieces and more, the Grande Tanière three pipes over its block (the user 31/12);
   // the Centre K, its walls' pipes and its ringed hoses (the user 31/12: « Section plus circulaire »), 5 300 of them its hoses, round and in relief
-  for (const [name, cap] of [['centresocles', 8000], ['grandetaniere', 9300], ['armement', 8000], ['armementplus', 11200], ['optimisation', 8000], ['centrek', 14000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000], ['nid', 8000], ['grandnid', 8000], ['intelligence', 6916]] as const) {
+  for (const [name, cap] of [['centresocles', 8000], ['grandetaniere', 9300], ['armement', 8000], ['armementplus', 11200], ['optimisation', 8000], ['centrek', 14000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000], ['nid', 8000], ['grandnid', 8000], ['intelligence', 6916], ['supreme', 7700]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;
@@ -46,7 +46,7 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
     expect(draws, name).toBeLessThanOrEqual(name === 'centresocles' || name === 'grandetaniere' ? 6 : name === 'tourelle' ? 5 : name === 'podsup' ? 8 : 4); // the Tourelle's slits in the team colour, a draw of their own; the Pod supérieur's
     // two painted decals (screen, portholes), as the Pod's, its turning fins with their lit lines (one draw less on its dock: podDock) and its dimmer hatch
     expect(tris, name).toBeLessThanOrEqual(cap);
-    expect(reach, name).toBeLessThanOrEqual((('size' in DEFS[name] ? DEFS[name].size : 1) / 2 + (name === 'intelligence' ? 0.14 : 0.1))); // the Intelligence's hose ends lie a little further out (0.16 before 753)
+    expect(reach, name).toBeLessThanOrEqual((('size' in DEFS[name] ? DEFS[name].size : 1) / 2 + (name === 'intelligence' || name === 'supreme' ? 0.14 : 0.1))); // the two Intelligences' hose ends lie a little further out (0.16 before 753)
   }
   // the horns turned by zfx.ts spinHorns, their own node
   expect(gltf('vacarme').nodes.some((n) => n.name === 'vacarmeHorns')).toBe(true);
@@ -83,9 +83,8 @@ it('the Z Drone de combat stays within its budget, its legs jointed', () => {
 });
 
 // The Z buildings beside the seven above, and the Trône's Relais module, cut on 23/12 (points 399 and 451).
-// The Intelligence suprême's round opening (745, the user 31/12) adds 556 triangles to the cut model.
-it('the other cut buildings stay under 8 000 triangles, the Intelligence suprême under 8 500, the Relais under 4 000', () => {
-  for (const [name, cap] of [['pod', 8000], ['assimilateur', 8000], ['centrerecherche', 8000], ['supreme', 8500], ['modrelais', 4000]] as const) {
+it('the other cut buildings stay under 8 000 triangles, the Relais under 4 000', () => {
+  for (const [name, cap] of [['pod', 8000], ['assimilateur', 8000], ['centrerecherche', 8000], ['modrelais', 4000]] as const) {
     const j = gltf(name);
     let tris = 0;
     for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;

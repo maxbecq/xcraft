@@ -30,7 +30,7 @@ const stands: { value: DataTexture | null } = { value: null };
  */
 export const RAMPS: Record<string, [west: number, east: number, south: number]> = {
   intelligence: [-0.79, 0.54, 2],
-  supreme: [-0.64, 0.64, 2.01],
+  supreme: [-0.79, 0.54, 2],
   centresocles: [-0.78, -0.03, 1.5],
   grandetaniere: [-0.78, -0.03, 1.5],
 };

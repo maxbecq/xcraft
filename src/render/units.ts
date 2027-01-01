@@ -143,7 +143,7 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3;
-// Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
+// Intelligence suprême 4.3 across, its hoses' ends (rebuilt from its painting, 753).
 // The Portail's hugs its body alone, 3 across, and passes over its modules' platforms, 0.5 high (RING_LIFT, RING_OVER): they have rings of their
 // own (the user, 22/12).
 // The Émetteur's slab is about 1.3 across from its middle (emetteur-meshy.glb, the same under the Déflecteur and the Pylône
@@ -161,7 +161,7 @@ const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, dro
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
+export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 2.5, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
 /** A ring off its building's centre: the modules' platforms, set in towards their building (portail_hex.py, hex.py, psycho_hex.py). */
 export const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
 
@@ -918,7 +918,7 @@ function bloomFrame(g: Growing, old: Growing | undefined, pivot: Object3D, yaw: 
  * le bras »): on its model's +z, its mouth's centre `y` of the model's height up and `out` of its depth from the middle
  * (tools/blender/z_tourelle.py: its mouth's centre 1.06 up of 2.385, its frame at z 0.69 of a depth from -0.49 to 0.71). */
 const TOWER_PORT: Record<string, { y: number; out: number }> = { tourelle: { y: 0.444, out: 0.55 } };
-const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
+const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0 }, supreme: { sink: 0 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
 /** Seconds it takes to settle and spread its legs into a base. */
@@ -3261,6 +3261,7 @@ export class EntityRenderer {
     }
     zmorphStep(a.z, a.p, dt, v.root);
     if (to === 'podsup') spinFins(a.z.pivot, dt);
+    if (to === 'supreme') spinFins(a.z.pivot, dt, 1.2);
   }
 
   /** The tree a Yggdrasill evolves into, made beside its own as the morph starts (treeMorph). */
@@ -6630,6 +6631,7 @@ export class EntityRenderer {
       // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
       if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
       if (e.type === 'podsup' && e.buildLeft === 0) spinFins(v.model, dt);
+      if (e.type === 'supreme' && e.buildLeft === 0) spinFins(v.model, dt, 1.2);
       if (e.type === 'portail' && e.buildLeft === 0) this.uplinkStep(v, e, world, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);

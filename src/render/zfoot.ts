@@ -24,7 +24,7 @@ export const FOOT: Record<string, [west: number, east: number, north: number, so
   nid: [-1.47, 1.47, -1.47, 1.47, 0.3], grandnid: [-1.47, 1.47, -1.47, 1.47, 0.3],
   grandetaniere: [-1.47, 1.47, -1.47, 1.47, 0.3], // the Tanière's model for now
   intelligence: [-2, 2, -2.2, 2.2, 1.1],
-  supreme: [-2, 2, -2.07, 2.04, 0.8],
+  supreme: [-2, 2, -2.2, 2.2, 1.1],
   podsup: [-0.92, 1.04, -0.92, 0.92, 0.43],
   assimilateur: [-1.45, 1.45, -1.45, 1.45, 0.79],
   plateforme: [-1.25, 1.25, -1.42, 1.62, 0.1],

@@ -301,10 +301,11 @@ export function spinHorns(model: Object3D, dt: number): void {
 /**
  * The Pod supérieur's cooling fins turning slowly round it, without end (the user 20/12: « ailettes de refroidissement en
  * biais, en lente rotation constante »): its model's node zfins (tools/blender/z_podsup.py), its origin on the axis.
+ * The Intelligence suprême's fan as well (753, the user 01/01: « Le ventilateur doit tourner lentement en animation permanente »), at its own `rate` (rad/s).
  */
-export function spinFins(model: Object3D, dt: number): void {
+export function spinFins(model: Object3D, dt: number, rate = 0.35): void {
   const fins = model.getObjectByName('zfins');
-  if (fins) fins.rotation.y += dt * 0.35;
+  if (fins) fins.rotation.y += dt * rate;
 }
 
 /**
