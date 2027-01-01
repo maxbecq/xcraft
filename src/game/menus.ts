@@ -27,7 +27,7 @@ let myFaction: Faction, foeFaction: Faction, MAP: MapFile, perf: PerfHud, DETECT
 let controlFields: (inMatch: boolean) => string;
 let controlChange: (field: HTMLInputElement | HTMLSelectElement) => boolean;
 /** Told what is picked, at each change: the match's programs are made ready meanwhile (render/menuwarm.ts). A camp drawn at random is left out. */
-let picked: (camps: Faction[], map: string) => void;
+let picked: (camps: Faction[], map: string) => void = () => {};
 const tell = (camps: CampPick[], map: string) => picked(camps.filter((c) => c !== RANDOM).filter((c, i, all) => all.indexOf(c) === i), map);
 /** The measures' setting (« Enregistrer les performances »), kept for this browser like the other options. */
 export function initMenus(page: {
