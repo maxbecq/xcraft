@@ -194,6 +194,9 @@ export function dropModels(): void {
   }
   templates.clear();
   rigged.clear();
+  // made from the pictures just closed: a type loaded again makes its own anew
+  meshySkins.clear();
+  partSkins.clear();
 }
 /**
  * Geometries and skeletons shared between views (the models' own, halo shells, mined-out geode slices): never
