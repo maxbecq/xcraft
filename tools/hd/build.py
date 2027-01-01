@@ -19,8 +19,9 @@ SOURCES = {
     # buildings
     'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
     'caserne': 'tools/meshy/out/caserne-img.glb',
-    # modelled anew in Blender (sources-3d/humains-conseil-763/jeu), its picture painted at 2048 px
+    # modelled anew in Blender (sources-3d/humains-conseil-763/jeu), their pictures painted at 2048 px
     'conseil': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-conseil-763/jeu/conseil-couleur.png',
+    'grandconseil': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-conseil-763/jeu/grandconseil-couleur.png',
     'creaturium': R + 'bat/creaturium/3d/rewired.glb',
     'cuve': R + 'bat/cuve/3d/rewired.glb',
     # modelled anew in Blender (sources-3d/humains-forge-0303), its picture painted at 2048 px
