@@ -10,7 +10,7 @@ import {
 // terrain first: it and render/biome import each other (as in the game's main.ts)
 import { setBiome } from '../../src/terrain';
 import { CameraRig, isoOffset } from '../../src/camera';
-import { type BuildingDef, DEFS, depthOf, LOOKS, MODULES, RESERVE_CLICK, type UnitDef } from '../../src/data';
+import { type BuildingDef, DEFS, depthOf, LOOKS, MODULES, SEE_THROUGH, type UnitDef } from '../../src/data';
 import { god, Input, PICK_MARGIN_PX, PICK_MIN_PX } from '../../src/game/input';
 import { FLY_HEIGHT, heightAt } from '../../src/map';
 import { buildMap, type MapFile } from '../../src/maps';
@@ -547,7 +547,7 @@ export function measure(): Measures {
   const box = new Box3();
   for (const o of picked) box.expandByObject(o, true);
   const top = Math.ceil((box.max.y - at.y) * 100) / 100;
-  const cut = Math.min(top, ADJUSTED[e.type]?.coupe?.haut ?? (e.type === 'reservepsy' ? RESERVE_CLICK : Infinity));
+  const cut = Math.min(top, ADJUSTED[e.type]?.coupe?.haut ?? SEE_THROUGH[e.type] ?? Infinity);
   const pick = mask(picked, PICKED, cut);
   const seen = mask(drawn, DRAWN);
   const { ring, model } = (units as unknown as { views: Map<number, { ring: Object3D; model: Object3D }> }).views.get(e.id)!;

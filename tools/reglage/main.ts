@@ -7,7 +7,7 @@ import {
   at, draw, free, load, type Measures, type Mask, measure, noRing, onLate, orbit, pan, pickedAt, pieceMask, playBar, PPT, put, reclick, REF, rig, setOrbit, setRing, showHost, showRing, subject, sync, toScreen, tried, units, whole, world,
 } from './stage';
 import { PITCH, screenToGround, YAW } from '../../src/camera';
-import { type BuildingDef, DEFS, type UnitDef, leavesTile } from '../../src/data';
+import { type BuildingDef, DEFS, SEE_THROUGH, type UnitDef, leavesTile } from '../../src/data';
 import { store } from './store';
 import {
   around, auto, barRects, BARS, type Edits, type Export, fieldsOf, FORMAT, FRAME, gameValues, gather, LAYERS, newFields, type LayerId, parse, rounded, RULES, same, tidy, type Values,
@@ -477,7 +477,7 @@ const SOURCES: Record<string, (t: string) => string> = {
   boite: () => "Dans le jeu : la boîte du modèle dessiné, plus 10 pixels (src/game/input.ts, measureRect et PICK_MARGIN_PX). Le modèle lui-même se clique aussi là où il dépasse. Elle suit l'animation ; une boîte réglée ici reste fixe.",
   pieds: (t) => `Dans le jeu : une ellipse aux pieds, ${(DEFS[t] as UnitDef).pickFeet ?? 0.6} fois le rayon du cercle (src/data.ts pickFeet, src/game/input.ts godZone). Un ordre prend tout le corps ; un objet à part (le marteau de Thor) se clique aussi.`,
   batiment: (t) => `src/data.ts, champs size et depth. Ces cases bloquent le passage (src/sim/world.ts, block). Le jeu ne sait pas lire le décalage.${(DEFS[t] as BuildingDef).moduleOf ? " Un module est dessiné rapproché de son bâtiment, son emprise et ses barres restent sur ses propres cases." : ''}`,
-  coupe: (t) => t === 'reservepsy' ? "src/data.ts, RESERVE_CLICK : un clic qui rencontre d'abord le modèle plus haut que ce niveau le traverse (le socle seul se clique)." : "src/game/input.ts, PICK_TOP : un clic qui rencontre d'abord le modèle plus haut que ce niveau le traverse. Au sommet du modèle, tout est cliquable.",
+  coupe: (t) => SEE_THROUGH[t] ? "src/data.ts, SEE_THROUGH : un clic qui rencontre d'abord le modèle plus haut que ce niveau le traverse (le socle seul se clique)." : "src/game/input.ts, PICK_TOP : un clic qui rencontre d'abord le modèle plus haut que ce niveau le traverse. Au sommet du modèle, tout est cliquable.",
   pieces: () => "Dans le modèle, userData.noPick : le clic traverse la pièce. Passez sur un nom pour voir la pièce. Les noms sont ceux du fichier 3D ; les parties fondues ensemble ne se séparent pas.",
   unite: () => "src/data.ts, champ radius : la place que l'unité prend parmi les autres.",
   cercle: () => 'src/render/units.ts : RING_RADIUS, sinon ringRadius ; RING_OFFSET ; RING_LIFT, ou AIR_RING_RISE en vol.',
