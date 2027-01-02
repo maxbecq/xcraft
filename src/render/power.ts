@@ -9,7 +9,7 @@ import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { anchorCreep, FILM, readStands } from './creepanchor';
 import { creep as creepNow } from './creepzones';
-import { matPatch, matSheet, matTextures } from './creepmat';
+import { keepReach, matPatch, matSheet, matTextures } from './creepmat';
 import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { inPlinth } from './zfoot';
@@ -407,6 +407,7 @@ export class PowerNet {
     this.shape = shape;
     creepNow.zones = [...nodes, ...hidden].filter(creep).map((e) => ({ owner: e.owner, x: e.x / FP, z: e.y / FP, r: (e.def as BuildingDef).power! }));
     creepNow.version++;
+    keepReach(this.map, creepNow.zones);
     for (const owner of new Set(creepNow.zones.map((q) => q.owner))) {
       if (!this.creepMaterials.length) this.readyCreep();
       const zones = creepNow.zones.filter((q) => q.owner === owner);

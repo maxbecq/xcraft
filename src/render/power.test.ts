@@ -4,6 +4,8 @@ import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
 import { Box3, DataTexture, type Mesh, OrthographicCamera, Scene, type ShaderMaterial, Vector3 } from 'three';
+import { keepReach } from './creepmat';
+import { creep } from './creepzones';
 import { creepOnView, inView, networkKey, PowerNet } from './power';
 
 describe('the network drawn anew', () => {
@@ -97,5 +99,24 @@ describe("the shaft from the sky on an Obélisque called down (Adrien, mail 27/1
   it('is drawn for its player, an ally and a spectator, not for an enemy who sees the site', () => {
     expect([drawn(0), drawn(1), drawn()]).toEqual([2, 2, 2]);
     expect(drawn(2)).toBe(0);
+  });
+});
+
+describe("the creep's reach kept by zone", () => {
+  const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : pen), set: () => true });
+  beforeAll(() => void vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) }));
+  afterAll(() => void vi.unstubAllGlobals());
+
+  it('goes with its building, the other zones of every side kept', () => {
+    const w = createMatch(['z', 'z']);
+    const pod = w.spawn('pod', 0, 40 * FP, 40 * FP);
+    const net = new PowerNet(new Scene(), w.map, new DataTexture(new Uint8Array(4), 1, 1), false);
+    const draw = () => (w.step([]), net.update(w, () => true, () => true, false));
+    draw();
+    const first = creep.zones;
+    w.remove(pod);
+    draw();
+    expect(creep.zones.length).toBe(first.length - 1);
+    expect(keepReach(w.map, first)).toBe(first.length - 1); // the Pod's own, asked for too, is gone
   });
 });

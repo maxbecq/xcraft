@@ -302,6 +302,13 @@ function mend(rim: number[], at: Int32Array, keys: number[], W: number, pos: num
  */
 interface Ground { at: Float32Array; reach: Map<string, Float32Array> }
 const grounds = new WeakMap<GameMap, Ground>();
+const reachKey = (q: Zone) => `${q.x},${q.z},${q.r}`;
+/** Drops the reach of every zone but `zones`, the match's present ones of every side (one fallen kept its 40 KB to the match's end). Returns how many are held. */
+export function keepReach(map: GameMap, zones: Zone[]): number {
+  const held = grounds.get(map)?.reach, live = new Set(zones.map(reachKey));
+  for (const k of held?.keys() ?? []) if (!live.has(k)) held!.delete(k);
+  return held?.size ?? 0;
+}
 /** A zone's square, in vertices. */
 const square = (map: GameMap, { x, z, r }: Zone) => {
   const R = r * 1.13;
@@ -324,7 +331,7 @@ export function matSheet(map: GameMap, zones: Zone[]): BufferGeometry {
   };
   const wells = (map.fields ?? []).filter((f) => f[2] === 3);
   const reachOf = (q: Zone): Float32Array => {
-    const key = `${q.x},${q.z},${q.r}`;
+    const key = reachKey(q);
     let list = ground.reach.get(key);
     if (list) return list;
     // open round a well: its glow lies on the ground, the board would hide it
