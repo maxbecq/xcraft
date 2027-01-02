@@ -1,4 +1,5 @@
 import { DA } from '../da';
+import { brokenAt, CRAZE, type Fault, oreAt } from './faults';
 import { AdditiveBlending, BufferGeometry, type DataTexture, DataTexture as Data, DoubleSide, Float32BufferAttribute, Group, Mesh, NearestFilter, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
@@ -67,7 +68,7 @@ export class Aurora {
   private readonly fields: number[] = [];
   private readonly wells: number[] = [];
 
-  constructor(map: GameMap, private readonly world: World, fog: DataTexture) {
+  constructor(map: GameMap, private readonly world: World, fog: DataTexture, faults = false) {
     const all = [...world.entities.values()];
     for (const e of all) if (e.type === 'minerai') this.fields.push(e.id);
     for (const e of all) if (e.type === 'puits') this.wells.push(e.id);
@@ -91,6 +92,7 @@ export class Aurora {
         light.veil(c, o.at, o.axis, s1, s2, seed, 0, [o.r * 0.45, height, thr, texel(f)]);
         for (let k = 0; k < SPARKLES; k++) light.billboard(c, o.at, o.axis, [(seed + k * 0.37) % 1, 1], [o.r * 0.3, height, thr, texel(f)]);
       });
+      if (faults) oreAt(map, c.x, c.z)?.faults.forEach((g, i) => light.breath(map, g, ((id * 31 + i * 13) % 101) / 101, texel(f), 0.2, 7));
     });
     // A well (puits in models.py, never turned): a tall veil from its sunken pool (0.38 wide), a small one where each
     // of its seven fissures leaves the pool, sparks from the pool. Violet: kinds 3 and 4.
@@ -105,7 +107,9 @@ export class Aurora {
       for (const [i, [r, arc, a0, fold, bottom, height]] of ([[0.55, 4.4, 0.3, 0.16, 0.15, 2.7], [0.9, 3.6, 2.6, 0.2, 0.5, 2.2], [0.32, 3.0, 4.4, 0.1, 0.9, 2.9]] as const).entries()) {
         light.ribbon(c, (seed + i * 0.31) % 1, r, arc, a0, fold, bottom, height, t);
       }
-      for (let i = 0; i < 7; i++) {
+      const split = faults ? brokenAt(map, c.x, c.z) : undefined;
+      split?.faults.forEach((f, i) => { if (f.seed < CRAZE) light.breath(map, f, (seed + i * 0.13) % 1, t, 0.1); });
+      if (!split) for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.47;
         light.veil(c, new Vector3(Math.cos(a) * 0.85, 0.05, -Math.sin(a) * 0.85), up, s1, s2, (seed + i * 0.13) % 1, 3, [0.09, 1.0, 0, t]);
       }
@@ -181,6 +185,22 @@ class Shape {
     }
   }
 
+  /** What a fault in the ground breathes out (kind 6, or 7 amber, render/faults.ts): a veil along its line, leaning to one side, lower to its end. */
+  breath(map: GameMap, f: Fault, seed: number, texel: number, lean: number, kind = 6): void {
+    const first = this.count;
+    const widest = Math.max(...f.half);
+    let run = 0;
+    f.pts.forEach(([x, z], k) => {
+      const at = new Vector3(x, heightAt(map, x, z), z);
+      const [a, b] = [f.pts[Math.max(0, k - 1)], f.pts[Math.min(f.pts.length - 1, k + 1)]];
+      const across = new Vector3(-(b[1] - a[1]), 0, b[0] - a[0]).normalize();
+      const left = 1 - k / (f.pts.length - 1);
+      if (k) run += Math.hypot(x - a[0], z - a[1]);
+      for (const v of [0, 1]) this.vertex(at, new Vector3(0, -0.15, 0), new Vector3(0, 1, 0).addScaledVector(across, lean), across, [run, v, seed, kind], [widest, (0.4 + 0.9 * left) * (0.5 + 4 * widest), left, texel]);
+      if (k) this.quad(first + k * 2 - 2, first + k * 2 - 1, first + k * 2, first + k * 2 + 1);
+    });
+  }
+
   /** A camera-facing square, its corners in the side attribute: a spark, kind 1 amber or 4 violet. */
   billboard(c: Vector3, at: Vector3, axis: Vector3, [seed, kind]: number[], size: number[]): void {
     const i = this.count;
@@ -220,7 +240,13 @@ const VERTEX = `
     vec3 p;
     vec2 corner = vec2(0.0);
     float t = 0.0;
-    if (look.w > 4.5) {
+    if (look.w > 5.5) {
+      // A fault's breath: straight up out of it, its top wavering like heat, taller here and there as it runs along.
+      float u = look.x, v = look.y;
+      float h = size.y * (0.7 + 0.3 * sin(u * 5.0 - time * 0.5 + seed * 20.0) * sin(u * 2.3 + time * 0.31 + seed * 7.0));
+      p = position + offset + axis * v * h + side * v * v * 0.1 * sin(u * 4.0 + time * 0.7 + seed * 30.0);
+      vGlow = smoothstep(0.6, 0.95, seen) * amount * smoothstep(0.0, 0.35, size.z) * mix(1.0, 0.45, smoothstep(0.16, 0.2, size.x)); // (a wide fault's would veil its own depth)
+    } else if (look.w > 4.5) {
       // A drapery: upright, its path on the ground an arc that folds in and out, the folds travelling along it and
       // slowly growing and shrinking; its top edge rises and falls a little.
       float u = look.x, v = look.y;
@@ -263,7 +289,14 @@ const FRAGMENT = `
   void main() {
     float kind = mod(vLook.w, 3.0);
     bool violet = vLook.w > 2.5;
-    if (vLook.w > 4.5) {
+    if (vLook.w > 5.5) {
+      // A fault's breath: dense in the opening, torn into wisps as it rises, gone well before its top.
+      float u = vLook.x, v = vLook.y;
+      float wisp = 0.5 + 0.5 * sin(u * 13.0 + vLook.z * 40.0 + 1.7 * sin(v * 4.0 - time * 0.9)) * sin(u * 7.0 - time * 0.23 + v * 2.0);
+      float hem = smoothstep(0.0, 0.25, v) * pow(1.0 - v, 2.2);
+      vec3 colour = vLook.w > 6.5 ? vec3(0.6, 0.24, 0.05) : mix(vec3(0.5, 0.18, 1.0), vec3(0.8, 0.62, 1.0), v);
+      gl_FragColor = vec4(colour * (1.5 * hem * (0.25 + 0.75 * wisp) * vGlow), 1.0);
+    } else if (vLook.w > 4.5) {
       // An aurora curtain: a bright violet hem fading upwards through lavender to pale pink, shimmering vertical
       // rays drifting along it, slow pulses of brightness, soft at both ends.
       float u = vLook.x, v = vLook.y;

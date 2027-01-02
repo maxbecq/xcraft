@@ -21,6 +21,8 @@ import { lightByRoom } from '../render/post';
 import { borderScenery, Decor } from '../render/decor';
 import { Sanctuary } from '../render/sanctuary';
 import { addDeposits } from '../render/deposits';
+import { faultsOn } from '../render/faults';
+import { groundOpen } from '../render/volcan-holes';
 import { loadModels, MINERAL_VARIANTS, TEAM_COLORS } from '../render/models';
 import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
@@ -88,9 +90,11 @@ async function needModels(): Promise<boolean> {
     if (p.race === 'z') WEAPON_MODELS.forEach((t) => types.add(t));
   }
   for (const u of f.units) types.add(u.type);
-  const todo = [...types].filter((t) => !loaded.has(t));
+  const rocks = `puits:${f.biome}`; // a well's rocks are the planet's own (render/models.ts)
+  const todo = [...types].filter((t) => !loaded.has(t === 'puits' ? rocks : t));
   if (!todo.length) return false;
-  todo.forEach((t) => loaded.add(t));
+  for (const t of todo) loaded.add(t === 'puits' ? rocks : t);
+  if (todo.includes('puits')) for (const k of loaded) if (k !== rocks && k.startsWith('puits:')) loaded.delete(k); // (one kept at a time)
   await loadModels([...todo, ...todo.flatMap((t) => LOOKS[t] ?? [])]).catch((e) => say(`Modèles : ${e}`));
   return true;
 }
@@ -266,8 +270,8 @@ async function rebuild(things: false | Things): Promise<void> {
   building = true;
   const t0 = performance.now();
   try {
-    if (things && (await needModels())) things = 'full';
     applyBiome();
+    if (things && (await needModels())) things = 'full';
     map = toGameMap(f);
     const ground = groundDirty;
     groundDirty = null;
@@ -307,8 +311,8 @@ function rebuildThings(full: boolean): void {
   const built = previewWorld(view, map);
   world = built.world;
   if (built.skipped.length) say(`Non placés : ${[...new Set(built.skipped)].join(', ')}`);
-  addDeposits(layer, map, world, noFog);
   const b = BIOMES[f.biome] ?? BIOMES.desert;
+  addDeposits(layer, map, world, noFog, faultsOn(b) ? groundOpen(map) : undefined);
   if (b.space) {
     space = new Space(map);
     layer.add(space.root);

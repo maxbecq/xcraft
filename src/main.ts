@@ -75,7 +75,8 @@ import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome 
 import { DA, DA_HAZE, DaGlow, daBiome, daGlowOf, daShaders, daTracks, type Glow } from './render/da';
 import { borderScenery, Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
-import { tornGround } from './render/volcan-holes';
+import { faultsOn, lightsOf } from './render/faults';
+import { groundOpen } from './render/volcan-holes';
 import { every, Lockstep, readRoom } from './net';
 import { readPrint } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
@@ -385,9 +386,9 @@ const city = biome.style === 'city' && !painted ? [cityAbyss(map.width, map.heig
 if (city.length) scene.add(...city);
 const spots = baseMarks(map, biome.id, fog);
 if (spots) scene.add(Object.assign(spots, { name: 'base_marks' }));
-addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : biome.ground === 'volcan' ? (x, z) => tornGround(map).holed(x, z) : undefined);
+addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : faultsOn(biome) ? groundOpen(map) : undefined);
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
-const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
+const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog, faultsOn(biome)) : null;
 if (aurora) scene.add(aurora.root);
 // The scenery that never moves, out of each frame's walk (space's asteroids do: they follow the camera).
 for (const o of [terrain, decor.root, ...city, spots, embers?.root, sanctuary?.root, outerSanctuary?.root, aurora?.root, basin]) if (o) still(o);
@@ -567,6 +568,18 @@ function measuresOnce(): void {
 const hud = new Hud(world, map, PLAYER, input, scene, issue, audio, SPECTATE);
 hud.portrait.renderer = renderer;
 const wellFree = (w: Entity) => freeAsSeen(hud, w);
+// The light of the torn ground goes as its resource does, as last seen, at every level of quality.
+const groundLight = faultsOn(biome) ? lightsOf(map) : null;
+const groundOf = groundLight && (map.fields ?? []).map(([x, y]) => [...world.entities.values()].find((e) => e.def.kind === 'resource' && e.tx === x && e.ty === y)?.id ?? 0);
+/** Whether a well gives its light: known and free as last seen; where the ground is torn open, not run dry either. */
+const wellLit = (w: Entity): boolean => wellFree(w) && (!groundOf || groundLight!.level(groundOf.indexOf(w.id)) > 0.5);
+const gives = (i: number): number => {
+  const e = world.entities.get(groundOf![i]);
+  const [x, y, size] = map.fields![i];
+  if (e && size > 1 && !wellFree(e)) return 0;
+  if (!inSight(x, y)) return -1;
+  return !e || e.amount <= 0 ? 0 : size > 1 ? 1 : 0.3 + 0.7 * Math.min(1, e.amount / (e.def as { amount: number }).amount);
+};
 hud.online = MULTI ? 'group' : !!NET_ROLE;
 const marking = new Marking(hud);
 hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;
@@ -1474,7 +1487,8 @@ function start(): void {
       if ((outerSanctuary.root.visible = x < reach || z < reach || x > map.width - reach || z > map.height - reach)) outerSanctuary.update(dt);
     }
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
-    aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
+    groundLight?.update(dt, gives);
+    aurora?.update(dt, wellLit); // a well's light: found, and free as last seen
     rain?.update(renderer.domElement.width, renderer.domElement.height);
     painted?.update(rig, aspect, renderer.domElement.height / rig.viewHeight, renderer);
     lavaTime.value += dt;
@@ -1507,7 +1521,7 @@ function start(): void {
     hud.update();
     chat?.stayAbove(hud.mapSlot);
     lap('hud');
-    ambientEffects(world, units, effects, sees, dt, (w) => !freeAsSeen(hud, w)); // a well's mist: found, and free as last seen
+    ambientEffects(world, units, effects, sees, dt, (w) => !wellLit(w)); // a well's mist: found, and free as last seen
     pools?.update(dt);
     effects.lasting(world, sees, acc / TICK, dt);
     effects.update(dt);

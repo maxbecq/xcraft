@@ -304,7 +304,8 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   };
 }
 
-export function wellFx(body: Object3D, seed: number): { group: Group; update(dt: number, t: number): void } {
+/** `deep`: how far down its pool lies (render/faults.ts). */
+export function wellFx(body: Object3D, seed: number, deep = 0, left: () => number = () => 1): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
   group.userData.noPick = true;
   // Its own copies of the glowing materials, so each well breathes on its own.
@@ -323,6 +324,7 @@ export function wellFx(body: Object3D, seed: number): { group: Group; update(dt:
   const eddy = new Mesh(new PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), owned(new MeshBasicMaterial({ map: swirl, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending, color: 0xd8a0ff })));
   eddy.position.y = 0.09;
   group.add(eddy);
+  group.position.y = -deep;
   // Particles: n stars drifting up, and a geyser of the same sparks from time to time.
   const n = 36;
   const pos = new Float32Array(n * 3);
@@ -351,10 +353,12 @@ export function wellFx(body: Object3D, seed: number): { group: Group; update(dt:
     group,
     update(dt, t) {
       // Uneven breathing: two slow waves and a faster flicker.
-      const pulse = 0.75 + 0.2 * Math.sin(t * 1.3 + seed) + 0.12 * Math.sin(t * 3.7 + seed * 2) + 0.06 * Math.sin(t * 11 + seed);
+      const k = left(); // (768: how much light the well still gives)
+      const pulse = k * (0.75 + 0.2 * Math.sin(t * 1.3 + seed) + 0.12 * Math.sin(t * 3.7 + seed * 2) + 0.06 * Math.sin(t * 11 + seed));
+      group.visible = k > 0;
       glows.forEach((m, i) => (m.emissiveIntensity = base[i] * pulse));
       swirl.rotation += dt * 0.35;
-      (eddy.material as MeshBasicMaterial).opacity = 0.2 + 0.18 * pulse;
+      (eddy.material as MeshBasicMaterial).opacity = 0.2 * k + 0.18 * pulse;
       nextGeyser -= dt;
       if (nextGeyser <= 0) {
         // A geyser: a dozen sparks leap from one spot of the pool.
@@ -369,7 +373,7 @@ export function wellFx(body: Object3D, seed: number): { group: Group; update(dt:
         pos[j] += vel[j] * dt;
         pos[j + 1] += vel[j + 1] * dt;
         pos[j + 2] += vel[j + 2] * dt;
-        if (pos[j + 1] > 2.4 || pos[j + 1] < 0.05) reset(i);
+        if (pos[j + 1] > 2.4 + deep || pos[j + 1] < 0.05) reset(i);
       }
       geom.getAttribute('position').needsUpdate = true;
     },

@@ -1,5 +1,7 @@
 import { daCamp } from './da';
 import { sphinxNemes } from './sphinxnemes';
+import { currentBiome } from '../terrain';
+import { faultsOn, wellRock } from './faults';
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, ownLeaves, plantedLeaves } from './leaves';
 import { oneLayer } from './onelayer';
@@ -2636,7 +2638,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
       }
       try {
-        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}.glb`);
+        // The broken rocks alone, their well's pit cut in the ground itself (render/faults.ts).
+        const split = type === 'puits' && faultsOn(currentBiome());
+        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${split ? 'puits-768' : type}.glb`);
+        if (split) gltf.scene.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.copy(wellRock(currentBiome())));
         // Rust, damp and grime: heavy on buildings, light on soldiers, none on mineral fields.
         // Isdaris technology stays almost pristine.
         const d = DEFS[type];
@@ -2691,8 +2696,17 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (!type.startsWith('minerai') && !noRim(type)) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
-        await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
+        if (!split) await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
         if (leaves) gltf.scene.add(leaves);
+        if (type === 'puits' && !split) {
+          // On the baths' and the night city's floors: the same broken rocks, in place of its round boulders, about the well left as it was.
+          const rocks = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/puits-768.glb`)).scene;
+          rocks.traverse((o) => { if (o instanceof Mesh) { (o.material as MeshStandardMaterial).color.copy(wellRock(currentBiome())); rimLight(o.material as Material, rim); } });
+          const old: Object3D[] = [];
+          gltf.scene.traverse((o) => o instanceof Mesh && (o.material as Material).name === 'boulder' && old.push(o));
+          for (const o of old) o.removeFromParent();
+          gltf.scene.add(rocks);
+        }
         if (type === 'puits') flatten(gltf.scene);
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {

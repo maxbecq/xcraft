@@ -95,10 +95,10 @@ it("the volcano's ground is torn open round its resources on a map drawn with it
   const torn = tornGround(map);
   expect(map.border).toBeTruthy();
   const [x, z] = map.fields!.find(([fx, fz, s]) => s > 1 && torn.holed(fx + s / 2, fz + s / 2))!;
-  // The ground's points right over that well's middle: none, it is gone there; round it, in the map's own tiles, the plates and the rock under.
+  // The ground's points right over that well's middle: none, its pit is there; in the map's own tiles, what lies under.
   const p = (terrain.children[0] as Mesh).geometry.getAttribute('position');
   let over = 0;
-  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x - 1.5, p.getZ(i) - z - 1.5) < 0.9) over++;
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x - 1.5, p.getZ(i) - z - 1.5) < 0.8) over++;
   expect(over).toBe(0);
   const under = (terrain.children as Mesh[]).slice(2).some((m) => { const q = m.geometry?.getAttribute('position'); if (!q) return false; for (let i = 0; i < q.count; i++) if (Math.hypot(q.getX(i) - x - 1.5, q.getZ(i) - z - 1.5) < 0.5) return true; return false; });
   expect(under).toBe(true);

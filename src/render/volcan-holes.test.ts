@@ -11,7 +11,7 @@ it("tears the ground open round the volcano's resources, whole again up to the t
   expect(map.fields!.filter(([x, z, s]) => torn.holed(x + s / 2, z + s / 2)).length).toBeGreaterThan(map.fields!.length * 0.8);
   const draw = (...areas: number[][]) => {
     let [area, plates] = [0, 0];
-    for (const a of areas) torn.draw(a, { tri: (p) => {
+    for (const a of areas) torn.draw(a, { hidden: () => {}, tri: (p) => {
       const s = Math.abs((p[1].x - p[0].x) * (p[2].z - p[0].z) - (p[1].z - p[0].z) * (p[2].x - p[0].x)) / 2;
       expect(Number.isFinite(s + p[0].y + p[1].y + p[2].y)).toBe(true);
       area += s; plates++;

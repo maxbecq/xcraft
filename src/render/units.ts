@@ -31,6 +31,7 @@ import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './g
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
 import { layPool } from './deposits';
+import { brokenAt, faultsOn, lightsOf, oreAt, PIT_DEPTH } from './faults';
 import { airLift, FLY_HEIGHT, type GameMap, flyAt, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
@@ -8840,7 +8841,10 @@ export class EntityRenderer {
     ring.traverse((o) => (o.userData.noPick = true));
     if (this.ringsKept) root.add(ring); // else on its view only while shown (showRing)
     let pools: Object3D | undefined;
-    if (POOLS[e.type]) {
+    // A well whose ground is broken open casts its own light from below, no flat disc.
+    const open = e.type === 'puits' && faultsOn(currentBiome()) ? brokenAt(this.map, e.x / FP, e.y / FP) : undefined;
+    const lit = e.type === 'minerai' && faultsOn(currentBiome()) && !!oreAt(this.map, e.x / FP, e.y / FP);
+    if (POOLS[e.type] && !open && !lit) {
       const list = POOLS[e.type].map(([x, z, r, c]) => {
         const p = pool(r, c);
         p.userData.noPick = true;
@@ -8936,7 +8940,8 @@ export class EntityRenderer {
     const facing = PAINTED_VIEW.has(e.type) ? 0 : Math.atan2(this.map.width / 2 - e.x / FP, this.map.height / 2 - e.y / FP);
     let fx: View['fx'];
     if (e.type === 'puits') {
-      const well = wellFx(body, e.id);
+      const light = open && lightsOf(this.map);
+      const well = light ? wellFx(body, e.id, PIT_DEPTH - 0.1, () => light.level(open.field)) : wellFx(body, e.id);
       root.add(well.group);
       fx = well;
     }

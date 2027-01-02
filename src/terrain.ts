@@ -16,6 +16,7 @@ import { hasLavaRiver, lavaBed, lavaMesh, lavaSlide, lavaTile, RIVER_FADE, RIVER
 import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
+import { faultLook, Faults, faultsOn, Spill } from './render/faults';
 import { tornGround } from './render/volcan-holes';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
 import { highGround } from './render/highground';
@@ -781,7 +782,8 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   if (bridgeWalls) bridgeWalls.shakes = true;
   const rockAt = deck ? rootsAt : () => 0;
   const { of: own, by: set } = innerOf(map) ?? { of: map, by: 0 }; // (torn open in the map's own tiles, where its resources are listed: a map drawn with its border has no such list)
-  const torn = B.ground === 'volcan' ? tornGround(own) : null;
+  const torn = faultsOn(B) ? tornGround(own) : null;
+  const faults = torn && new Faults(own, set);
   for (let y = y0; y < y1; y++) {
     yield;
     for (let x = x0; x < x1; x++) {
@@ -952,7 +954,14 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
     }
   }
 
-  const wound = torn?.draw([x0, y0, x1, y1], ground, (x, y) => { const { level } = tileAt(map, x, y)!; return CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, level * LEVEL_HEIGHT, y + cy, level)); }, wallPicture(B.wall!.rubble!), isLite(), set);
+  const flatTile = (x: number, y: number) => { const { level } = tileAt(map, x, y)!; return CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, level * LEVEL_HEIGHT, y + cy, level)); };
+  const look = faultLook(B);
+  const spill = faults ? new Spill(own, set, ground, look!.day) : undefined;
+  const broken = torn && wallPicture(look!.picture);
+  if (faults) yield;
+  const wound = torn?.draw([x0, y0, x1, y1], spill ?? ground, flatTile, broken!, isLite(), set, look!.crust);
+  if (faults) yield;
+  const split = faults?.draw([x0, y0, x1, y1], flatTile, broken!, lavaTime, spill!, (x, y) => torn!.has(x, y), look) ?? [];
 
   // Straight cliff walls along tile edges, from each tile down to any lower neighbour (or off the map).
   const skirt = B.space ? B.chasm.depth * LEVEL_HEIGHT : 2.5;
@@ -1071,6 +1080,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   const g = new Group();
   g.add(groundMesh, cliffMesh);
   if (wound) g.add(wound);
+  if (split.length) g.add(...split);
   if (deck && !deck.empty) g.add(yield* bridgeDeck(deck, !!bridges.wings.length));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {
