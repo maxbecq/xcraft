@@ -60,4 +60,13 @@ describe('the trial\'s camps (render/da.ts)', () => {
     expect(camp(b.own.clone())).toEqual([1, undefined]);
     expect(camp(b.halo.clone())).toEqual([undefined, '']);
   });
+
+  it('the glow\'s dark spotlight is not worked out by three, its picture still read (backlog 765)', async () => {
+    const { ShaderChunk } = await import('three');
+    const { daShaders } = await load(true);
+    daShaders('volcan');
+    expect(ShaderChunk.lights_fragment_begin).not.toContain('( NUM_SPOT_LIGHTS > 0 )');
+    expect(ShaderChunk.lights_fragment_begin).toContain('( NUM_DIR_LIGHTS > 0 )');
+    expect(ShaderChunk.lights_fragment_end).toContain('spotLightMap[0]');
+  });
 });

@@ -254,6 +254,9 @@ export function daShaders(id = ''): void {
   }
   #endif
   `;
+  // DaGlow's spotlight only carries its picture: of no intensity, it lit nothing, yet three worked its whole light out for
+  // every pixel (most of what the night cost, backlog 765). No other spotlight in the game.
+  ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace('( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', '0');
   ShaderChunk.lights_fragment_end += /* glsl */ `
   #ifndef DA_SCENERY
     // the lamps put out: warm ones (windows, lanterns) by half, cold ones (cyan lines, team glow) nearly whole
