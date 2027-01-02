@@ -291,7 +291,18 @@
 /* …and larger, filling the cell as the gods' do (12/12: « leur taille peut encore être augmentée »); the cell clips it. */
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon:has(> img[data-icon]) { padding: 0; }
-  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: calc(var(--fit, 1) * 1.09); translate: calc(var(--fx, 0%) * 1.09) calc(var(--fy, 0%) * 1.09); }
+  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] {
+    scale: calc(var(--card-fit, var(--fit, 1)) * 1.09); translate: calc(var(--card-x, var(--fx, 0%)) * 1.09) calc(var(--card-y, var(--fy, 0%)) * 1.09);
+  }
+  /* The pictograms that lay under the key's letter or its padlock, moved clear of it as the pictures (769, icon-fit.json). */
+  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > svg.ico-weapon { scale: var(--card-fit, 1); translate: var(--card-x, 0%) var(--card-y, 0%); }
+  /* A power at rest: its key moves in from the dial's blocks, its pictogram out of the key's way. */
+  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon:has(> .cd-dial) > svg.ico-weapon { scale: 0.9; translate: 6% 0; }
+  /* The control groups' pictures that lay under their digit. */
+  :root body.z.z:not(.mobile) .groups .chip > img:is([data-icon="coleoptere"], [data-icon="nid"], [data-icon="centresocles"], [data-icon="grandetaniere"], [data-icon="assimilateur"], [data-icon="vacarme"], [data-icon="balisecreep"]) { scale: 0.95; translate: 8% 5%; }
+  /* The experimental card's narrower cells: the wrench of Réparer, and the picture over « Échap ». */
+  :root body.z.z.alt .hud-card:not(.tree) .cmd[data-what="reparer"] > img { translate: 13% 0; }
+  :root body.z.z.alt .hud-card:not(.tree) .cmd:has(> kbd.wide) > img { transform: translateY(-8px) scale(0.72); }
 }
 :root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--g2); text-shadow: var(--glow); }
 /* The key's letter at the cell's bottom left, bare (the user 12/12, point 288: the corner reads better, the brackets

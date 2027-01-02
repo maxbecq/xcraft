@@ -7,11 +7,13 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from './glyphs-camps';
 const OWN_ICON = new Set(['furieux', 'grandconseil', 'grandealchimisterie', 'casernevolante', 'minealchimique', 'grandetaniere', 'armementplus', 'supreme']);
 const file = (type: string) => (OWN_ICON.has(type) ? type : (LOOKS[type] ?? ICON_LOOKS[type] ?? type));
 const icon = (type: string) => `${import.meta.env.BASE_URL}icons/${file(type)}.png`;
-/** How to bring each icon's drawing to the same box (tools/hud/icon_fit.py); used by the build tree's rows. */
-const fit = (type: string) => {
-  const f = (FIT as Record<string, number[]>)[file(type)];
-  return f ? ` style="--fit:${f[0]};--fx:${f[1]}%;--fy:${f[2]}%"` : '';
+/** How to bring each icon's drawing to the same box (tools/hud/icon_fit.py); used by the build tree's rows. The last three,
+ * when there: its frame in the Z command card on a computer, clear of the key's letter (backlog 769, hud-z.css). */
+const frame = (name: string) => {
+  const f = (FIT as Record<string, number[]>)[name];
+  return f ? ` style="--fit:${f[0]};--fx:${f[1]}%;--fy:${f[2]}%${f.length > 3 ? `;--card-fit:${f[3]};--card-x:${f[4]}%;--card-y:${f[5]}%` : ''}"` : '';
 };
+const fit = (type: string) => frame(file(type));
 export const noIcon = new Set<string>();
 export const img = (type: string, alt: string) => (noIcon.has(type) ? '' : `<img src="${icon(type)}" alt="${alt}" data-icon="${type}"${fit(type)}>`);
 
@@ -133,13 +135,13 @@ export const GLYPHS: Record<string, string> = {
 };
 
 /** A pictogram drawn in phosphor strokes on a 24 px box: the command's colour, so it inverts with the button. */
-export function pictogram(d: string): string {
-  return `<svg class="ico-weapon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+export function pictogram(d: string, style = ''): string {
+  return `<svg class="ico-weapon"${style} viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 
 /** A Z weapon's pictogram (WEAPON_GLYPHS), the one drawing used on the weapon panel, the command card and tooltips. */
 export function weaponIcon(k?: string): string {
-  return pictogram(WEAPON_GLYPHS[k ?? ''] ?? '');
+  return pictogram(WEAPON_GLYPHS[k ?? ''] ?? '', frame(`z-${k}`));
 }
 
 /** Spells shown by a painted picture of their effect (public/icons/sort-<spell>.png, 13/12). */
@@ -169,7 +171,7 @@ export function commandPicture(faction: string, b: Pictured): string {
   if (!b.icon && !b.weapon && !b.cmd && SPELL_PICTURE.has(key) && faction === 'dieux') return img(`sort-${key}`, '');
   if (!b.icon && !b.weapon && !b.cmd && Z_SPELL_PICTURE.has(key) && faction === 'z') return img(`sort-${key}`, '');
   if (!b.icon && !b.weapon && !b.cmd && UNIT_OF_ABILITY[key]) return img(UNIT_OF_ABILITY[key], '');
-  return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
+  return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph, faction === 'z' ? frame(`z-${key}`) : '') : '';
 }
 
 /** A thing in a production queue: a unit's or building's icon, a research's or extension's command picture (the same as

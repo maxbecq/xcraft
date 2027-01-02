@@ -244,10 +244,6 @@
 
 /* ---------------------------------------------------------------- point 496 (the user, 22/12), computers */
 @media (min-height: 561px) and (min-width: 821px) {
-  /* The Drone's picture smaller: a small unit, and its key's letter stays clear. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-card:not(.tree) .cmd.has-icon > img[data-icon='drone'] {
-    scale: calc(var(--fit, 1) * 0.72); translate: calc(var(--fx, 0%) * 0.72 + 9%) calc(var(--fy, 0%) * 0.72 - 7%);
-  }
   /* The sheet (the user 23/12: « augmenter la hauteur du panneau d'information et de revoir sa mise en page en
      conséquence »): one layout at every width. The name's band; the health bar on a line of its own, clear of it; the
      figures three lines a column; the module's box on a line across; the support kits last. */
