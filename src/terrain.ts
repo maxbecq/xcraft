@@ -1089,8 +1089,6 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
-  if (wound) g.add(wound);
-  if (split.length) g.add(...split);
   if (deck && !deck.empty) g.add(yield* bridgeDeck(deck, !!bridges.wings.length));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {
@@ -1178,6 +1176,9 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
     floorMesh.receiveShadow = true;
     g.add(floorMesh);
   }
+  // Last: the meshes before them keep their places.
+  if (wound) g.add(wound);
+  if (split.length) g.add(...split);
   return g;
 }
 
