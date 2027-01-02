@@ -68,20 +68,17 @@ describe('AI', () => {
     expect(r.winner).toBe(1);
   }, 60_000);
 
-  it.skipIf(SLOW_OFF)('wins more often with a better difficulty, from either side', () => {
-    for (const [weak, strong] of [['easy', 'normal'], ['normal', 'hard']]) {
-      for (const side of [0, 1]) {
-        // On three maps, most games: one mirror game alone turned on a coin (normal against hard on Origine, the
-        // stronger side lost at 16:24 once the AI read the enemy; it wins on the two other maps).
-        const wins = ['origine-remastered', 'carrefour-remastered', 'le-col-remastered'].filter((map) => {
-          const w = createMatch(undefined, undefined, map);
-          w.players[side].handicap = DIFFICULTY[strong];
-          w.players[1 - side].handicap = DIFFICULTY[weak];
-          return play(w, [new AI(w, 0), new AI(w, 1)], 35).winner === side;
-        }).length;
-        expect(wins).toBeGreaterThanOrEqual(2);
-      }
-    }
+  // One test for each pair and side, each with its own time: the twelve games in one ran past it on the nightly of 01/01.
+  it.skipIf(SLOW_OFF).each([['normal', 'easy', 0], ['normal', 'easy', 1], ['hard', 'normal', 0], ['hard', 'normal', 1]] as const)('wins more often with a better difficulty: %s over %s, from side %i', (strong, weak, side) => {
+    // On three maps, most games: one mirror game alone turned on a coin (normal against hard on Origine, the
+    // stronger side lost at 16:24 once the AI read the enemy; it wins on the two other maps).
+    const wins = ['origine-remastered', 'carrefour-remastered', 'le-col-remastered'].filter((map) => {
+      const w = createMatch(undefined, undefined, map);
+      w.players[side].handicap = DIFFICULTY[strong];
+      w.players[1 - side].handicap = DIFFICULTY[weak];
+      return play(w, [new AI(w, 0), new AI(w, 1)], 35).winner === side;
+    }).length;
+    expect(wins).toBeGreaterThanOrEqual(2);
   }, 180_000);
 
   it('scans only where an undetected invisible unit hits, not at shooters out of sight', () => {
