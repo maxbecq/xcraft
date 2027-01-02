@@ -25,9 +25,11 @@ export function* weldSteps(geometry: BufferGeometry, tolerance = 1e-4): Steps<Bu
   const keys = new Float64Array(count * width);
   // The loops in functions of their own: in the generator itself they ran at half the speed.
   const round = (from: number, to: number) => {
-    for (let i = from; i < to; i++) {
-      let o = i * width;
-      for (const a of attrs) for (let k = 0, s = a.itemSize, arr = a.array; k < s; k++) keys[o++] = Math.trunc(arr[i * s + k] * mult + add);
+    let first = 0;
+    for (const a of attrs) {
+      const s = a.itemSize, arr = a.array as Float32Array;
+      for (let k = 0; k < s; k++) for (let i = from, o = from * width + first + k, q = from * s + k; i < to; i++, o += width, q += s) keys[o] = Math.trunc(arr[q] * mult + add);
+      first += s;
     }
   };
   for (let i = 0; i < count; i += STEP) {

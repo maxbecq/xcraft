@@ -495,8 +495,12 @@ export class Torn {
     const [pos, uv, col, fire, whose] = [floats(), floats(), floats(), floats(), shorts()];
     /** `f`: how strongly the light of the resource `n` falls on it. */
     const under: Under = (p, c, f, n, u = p.x, v = p.z) => {
-      pos.push(p.x, p.y, p.z); uv.push(u / 3.2, v / 3.2);
-      col.push(c.r, c.g, c.b); fire.push(f); whose.push(n);
+      const i = fire.length;
+      const P = pos.room(3), C = col.room(3), U = uv.room(2);
+      P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z;
+      C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b;
+      U[i * 2] = u / 3.2; U[i * 2 + 1] = v / 3.2;
+      fire.room(1)[i] = f; whose.room(1)[i] = n;
     };
     const done = new Set<number>();
     for (const [tx, tz] of tiles) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {

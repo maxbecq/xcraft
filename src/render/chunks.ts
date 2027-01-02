@@ -57,23 +57,41 @@ function split(g: BufferGeometry, size: number, perSquare: number, own = false, 
   const pos = g.attributes.position;
   if (!pos) return null;
   const n = g.index ? g.index.count : pos.count;
-  const vertex = (i: number) => (g.index ? g.index.getX(i) : i);
-  const cells = new Map<number, number[]>();
-  for (let t = 0; t + 2 < n; t += 3) {
-    const a = vertex(t), b = vertex(t + 1), c = vertex(t + 2);
-    const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
-    const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+  // (read from the lists themselves, and the triangles counted before they are listed: on the whole ground it showed at the loading)
+  const index = g.index?.array;
+  const at = pos.itemSize === 3 && !pos.normalized && (pos as BufferAttribute).isBufferAttribute ? pos.array : Float64Array.from({ length: pos.count * 3 }, (_, i) => pos.getComponent((i / 3) | 0, i % 3));
+  const places = new Map<number, number>(), counts: number[] = [];
+  const where = new Uint32Array(Math.floor(n / 3));
+  for (let t = 0, last = NaN, place = 0; t < where.length; t++) {
+    const a = (index ? index[t * 3] : t * 3) * 3, b = (index ? index[t * 3 + 1] : t * 3 + 1) * 3, c = (index ? index[t * 3 + 2] : t * 3 + 2) * 3;
+    const x = (at[a] + at[b] + at[c]) / 3;
+    const z = (at[a + 2] + at[b + 2] + at[c + 2]) / 3;
     const key = (Math.floor(x / size) + 4096) * 8192 + Math.floor(z / size) + 4096 + (inner && (x < 0 || z < 0 || x >= inner[0] || z >= inner[1]) ? OUT : 0);
-    let list = cells.get(key);
-    if (!list) cells.set(key, (list = []));
-    list.push(a, b, c);
+    if (key !== last) {
+      last = key;
+      const known = places.get(key);
+      if (known === undefined) { places.set(key, (place = counts.length)); counts.push(0); } else place = known;
+    }
+    where[t] = place;
+    counts[place] += 3;
   }
+  const lists = counts.map((count) => new Uint32Array(count));
+  counts.fill(0);
+  for (let t = 0; t < where.length; t++) {
+    const place = where[t], list = lists[place];
+    let o = counts[place];
+    for (let k = t * 3; k < t * 3 + 3; k++) list[o++] = index ? index[k] : k;
+    counts[place] = o;
+  }
+  const cells = new Map([...places].map(([key, place]): [number, Uint32Array] => [key, lists[place]]));
   if (inner) {
     // The squares inside the map, and the triangles in them: worth cutting or not as on the map alone; if not, they stay one piece.
     const own_ = [...cells.keys()].filter((key) => key < OUT);
     if (own_.length === cells.size) return own_.length < 2 || n / 3 / own_.length < perSquare ? null : pieces();
     if (own_.length < 2 || own_.reduce((t, k) => t + cells.get(k)!.length / 3, 0) / own_.length < perSquare) {
-      const whole = own_.flatMap((k) => cells.get(k)!);
+      const whole = new Uint32Array(own_.reduce((t, k) => t + cells.get(k)!.length, 0));
+      let o = 0;
+      for (const k of own_) { whole.set(cells.get(k)!, o); o += cells.get(k)!.length; }
       for (const k of own_) cells.delete(k);
       if (whole.length) cells.set(-1, whole);
     }
@@ -86,11 +104,11 @@ function split(g: BufferGeometry, size: number, perSquare: number, own = false, 
     const part = new BufferGeometry();
     const apart = own && !g.index;
     for (const [name, attr] of Object.entries(g.attributes)) part.setAttribute(name, apart ? taken(attr as BufferAttribute, list) : attr);
-    if (!apart) part.setIndex(new BufferAttribute(pos.count > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1));
+    if (!apart) part.setIndex(new BufferAttribute(pos.count > 65535 ? list : new Uint16Array(list), 1));
     // Its own bounds: three's would take every vertex of the shared list, the whole map.
     let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    for (const i of list) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    for (let k = 0; k < list.length; k++) {
+      const i = list[k] * 3, x = at[i], y = at[i + 1], z = at[i + 2];
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
@@ -102,7 +120,7 @@ function split(g: BufferGeometry, size: number, perSquare: number, own = false, 
     const sphere = box.getBoundingSphere(new Sphere());
     const { x: cx, y: cy, z: cz } = sphere.center;
     let r2 = 0;
-    for (const i of list) r2 = Math.max(r2, (pos.getX(i) - cx) ** 2 + (pos.getY(i) - cy) ** 2 + (pos.getZ(i) - cz) ** 2);
+    for (let k = 0; k < list.length; k++) { const i = list[k] * 3; r2 = Math.max(r2, (at[i] - cx) ** 2 + (at[i + 1] - cy) ** 2 + (at[i + 2] - cz) ** 2); }
     sphere.radius = Math.sqrt(r2);
     part.boundingBox = box;
     part.boundingSphere = sphere;
@@ -113,7 +131,7 @@ function split(g: BufferGeometry, size: number, perSquare: number, own = false, 
 }
 
 /** The attribute's values at these vertices only, of the same kind. */
-function taken(attr: BufferAttribute, vertices: number[]): BufferAttribute {
+function taken(attr: BufferAttribute, vertices: Uint32Array): BufferAttribute {
   const { array, itemSize } = attr;
   const out = new (array.constructor as Float32ArrayConstructor)(vertices.length * itemSize);
   let at = 0;
