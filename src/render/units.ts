@@ -17,7 +17,7 @@ import { GLTFLoader, SMALL } from './gltf';
 import { PLACE_MARKS } from './module-places';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { abilitiesOf, type BuildingDef, cultureOf, DEFS, HARVEST, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { abilitiesOf, type BuildingDef, COUNCIL_SCALE, cultureOf, DEFS, HARVEST, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -140,6 +140,7 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // The Grand Conseil (0.9.151): its tall belfry (since a dome), 6 tiles up, hid the back of the usual ring (2.2): one round its
 // footprint's corners instead (the user's remark 105, 2026-11-24). The Conseil des échevins below it is the same
 // model, 4.1 by 3.8 across (corners 2.8 out), over its whole 4-tile footprint: the same ring (remark 120, 2026-11-26).
+// In step with their drawn size since (LOOK_SCALE), the Conseil Itinérant's too (1.5 × its radius before).
 // The Fable Obélisque's terrace (4.7 across, corners 3.3 out) hid the usual one (2.2) all but entirely (QA B2, 2026-11-27).
 // Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
@@ -162,7 +163,7 @@ const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, dro
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9, grandconseil: 2.95, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 2.5, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
+export const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 1.85, conseil: 2.9 * LOOK_SCALE.conseil, grandconseil: 2.95 * LOOK_SCALE.grandconseil, conseilitinerant: 2.775 * LOOK_SCALE.conseilitinerant, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 2.5, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 1.1, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 1.1, modobservatoire: 0.95, modpyramide: 1.1, modautel: 1.1, modconcentrateur: 0.76, modporte: 0.76, modrelais: 0.76, transporteur: 1.05 * LOOK_SCALE.transporteur };
 /** A ring off its building's centre: the modules' platforms, set in towards their building (portail_hex.py, hex.py, psycho_hex.py). */
 export const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.42, 0.2], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.3], modbalise: [-0.42, 0.2], modobservatoire: [0, 0.3], modpyramide: [0.42, 0.2], modautel: [-0.42, 0.2], modconcentrateur: [-0.135, 0.05], modporte: [0.135, -0.05], modrelais: [-0.135, -0.05] };
 
@@ -1511,7 +1512,7 @@ export function drift(v: View, w: number, dt: number, most = DRIFT_MAX, zeta = 1
 }
 
 /** Where the bar of a building under a tall spire stands, in tiles: over its roofs, as the Conseil's, not two tiles over its dome in the void (763). */
-const ROOF_TOP: Record<string, number | undefined> = { grandconseil: 4.5, conseilitinerant: 4.5 };
+const ROOF_TOP: Record<string, number | undefined> = { grandconseil: 4.5 * COUNCIL_SCALE, conseilitinerant: 4.5 * COUNCIL_SCALE };
 const PART = new Box3();
 /** Vertices read at most per part for a model's precise top (solidBounds). */
 const PRECISE_VERTS = 600;
@@ -9900,7 +9901,7 @@ const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
 const RUIN_TUNE: Record<string, { basalt?: true; round?: number; spray?: true; dome?: true; beside?: { x: number; z: number; half: number; roof: number }; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
   artefacterie: { round: 0.6, basalt: true, fine: true },
   tour: { debris: true, still: true },
-  grandconseil: { spray: true, dome: true, still: true, beside: { x: -1.47, z: 1.47, half: 0.7, roof: 4.45 } },
+  grandconseil: { spray: true, dome: true, still: true, beside: { x: -1.47 * COUNCIL_SCALE, z: 1.47 * COUNCIL_SCALE, half: 0.7 * COUNCIL_SCALE, roof: 4.45 * COUNCIL_SCALE } },
   caserne: { spray: true },
   casernevolante: { spray: true },
   fortin: { inPlace: true },

@@ -683,8 +683,10 @@ export const halfOf = (d: { size: number; depth?: number }): number => (d.size +
  * by the vat standing over it (« réduire la zone cliquable au socle »); its base's top is at 0.64, its vat starts there.
  */
 export const RESERVE_CLICK = 0.65;
+/** The Conseil, the Grand Conseil and the Conseil Itinérant, drawn 14 % smaller than made (the user, 02/01, backlog 766): in look alone, and one size for the three, which grow into one another. */
+export const COUNCIL_SCALE = 0.86;
 /** How high (tiles) the Grand Conseil takes clicks: its belfry's top and spire, over that, are see-through for them (763: a click on the ground behind them). */
-export const GRAND_CONSEIL_CLICK = 5.2;
+export const GRAND_CONSEIL_CLICK = 5.2 * COUNCIL_SCALE;
 /** Those two by type: higher, a model is see-through for clicks. */
 export const SEE_THROUGH: Record<string, number> = { reservepsy: RESERVE_CLICK, grandconseil: GRAND_CONSEIL_CLICK };
 /** How far it is drawn along x and y, in tiles, down the screen (« décaler le graphique vers le bas pour mieux le
@@ -1429,7 +1431,8 @@ export const LOOK_SCALE: Record<string, number> = {
   // brought to their width (the user, 09/12: « il est trop petit »), its footprint unchanged
   assimilateur: 1.4,
   // Adrien 22/12 (backlog 548): « il faut le grossir, d'au moins 50% », a vehicle that carries others; its sim radius unchanged
-  transporteur: 1.5 };
+  transporteur: 1.5,
+  conseil: COUNCIL_SCALE, grandconseil: COUNCIL_SCALE, conseilitinerant: COUNCIL_SCALE };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;

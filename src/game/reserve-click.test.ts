@@ -35,5 +35,5 @@ it("the Réserve psy's vat is see-through for clicks, its base never", async () 
 
 it("the Grand Conseil's spire is see-through for clicks, its tower and its dome never (763)", async () => {
   expect(await clicked(6.5, 'grandconseil', 7.6)).toBe(false);
-  expect(await clicked(5, 'grandconseil', 7.6)).toBe(true);
+  expect(await clicked(4.3, 'grandconseil', 7.6)).toBe(true);
 });

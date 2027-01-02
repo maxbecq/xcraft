@@ -148,9 +148,9 @@
   "grandconseil": {
     "cercle": {
       "lift": 0.3,
-      "r": 3.15,
-      "x": 0.186,
-      "z": 0.186
+      "r": 2.71,
+      "x": 0.16,
+      "z": 0.16
     }
   },
   "grandealchimisterie": {

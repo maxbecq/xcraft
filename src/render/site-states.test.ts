@@ -2,7 +2,7 @@ import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, 
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameMap } from '../map';
-import { type BuildingDef, DEFS } from '../data';
+import { type BuildingDef, DEFS, LOOK_SCALE } from '../data';
 import { createMatch } from '../sim/setup';
 import { FP, ticks } from '../sim/fixed';
 import { sameBody, templates } from './models';
@@ -389,7 +389,7 @@ it("the Conseil's evolution has the great dome's gold ribs, without its glass, a
   b.trainLeft = 2;
   const { parts } = draw(1).v!.morph!;
   expect(parts!.children.map((o) => o.name)).toEqual(['nervures', 'tour_bas']);
-  expect(parts!.scale.x).toBe(1);
+  expect(parts!.scale.x).toBe(LOOK_SCALE.conseil);
   expect(r.views.get(b.id)!.morph!.parts!.visible).toBe(true);
   expect(COMING.get(r.views.get(b.id)!.model)?.getObjectByName('base')).toBeDefined(); // its programs asked for ahead
   const top = (file: { nodes: any[]; meshes: any[]; accessors: any[] }) => {

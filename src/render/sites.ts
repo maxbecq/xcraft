@@ -176,7 +176,7 @@ export function siteDust(half: number, earth: Color): ZDust {
 
 /** Pools of light on the ground around glowing things: [x, z offset, radius, colour]. */
 export const POOLS: Record<string, [number, number, number, number][]> = {
-  conseil: [[1.4, 1.4, 1.6, 0xffa040]], // its door and lit windows, on its front corner
+  conseil: [[1.2, 1.2, 1.38, 0xffa040]], // its door and lit windows, on its front corner
   caserne: [[0, 1.6, 1.3, 0xffb050]],
   casernevolante: [[0, 1.6, 1.3, 0xffb050]], // the Caserne's own, landed
   grenier: [[0, 1.0, 0.8, 0xffc070]],
