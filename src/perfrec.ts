@@ -12,6 +12,8 @@ const BUCKETS = [17, 25, 34, 50, 100, 250];
 const KEEP_MS = 20_000;
 /** Lines of the memory's course kept: full, every other one goes and they come half as often. */
 const MAX_COURSE = 240;
+/** What befell the page (PerfRecorder.happened): the last ones kept. */
+const MAX_EVENTS = 60;
 /** Where the measures of the game under way wait, and those of a game that stopped without warning. */
 const KEPT_KEY = 'xcraft.mesures.encours';
 const RESCUED_KEY = 'xcraft.mesures.recuperees';
@@ -38,18 +40,33 @@ export function dropMeasures(store: Pick<Storage, 'removeItem'> = localStorage):
 /**
  * At the page's start: the measures of a game that stopped without leaving the page (the browser killed it: on an
  * iPhone, a page that loads again by itself for want of memory), or null. Put aside under their own key, so that the
- * game starting now does not write over them before the player has saved them.
+ * game starting now does not write over them before the player has saved them. Of two games not saved yet, the longer
+ * stays (backlog 765: a game stopped after a few seconds took a whole one's place).
  */
 export function rescuedMeasures(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage): string | null {
   try {
     const left = store.getItem(KEPT_KEY);
-    if (left) {
+    const before = store.getItem(RESCUED_KEY);
+    if (!left) return before;
+    store.removeItem(KEPT_KEY); // first: a storage nearly full has no room for both copies
+    if (before && secondsOf(before) > secondsOf(left)) return before;
+    try {
       store.setItem(RESCUED_KEY, left);
-      store.removeItem(KEPT_KEY);
+    } catch {
+      // refused all the same: offered this once
     }
-    return store.getItem(RESCUED_KEY);
+    return left;
   } catch {
     return null;
+  }
+}
+
+/** How long the game of a measures file was recorded (0: cannot be read). */
+function secondsOf(text: string): number {
+  try {
+    return Number(JSON.parse(text).seconds) || 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -174,7 +191,11 @@ export class PerfRecorder {
   private courseEvery = KEEP_MS;
   private courseAt = 0;
   private keptAt = 0;
-  /** Called every 20 s while recording: the game keeps the measures so far in the browser (they outlive a page killed). */
+  /** What befell the page, [seconds, what]: `hidden` and `visible`, `contextLost` and `contextRestored`. A page that ends right after one tells why. */
+  private events: [number, string][] = [];
+  /** The copies kept in the browser: when the last one was written, how many were refused (storage full or blocked) and when first (seconds). */
+  private kept: { last?: string; refused: number; refusedAt?: number } = { refused: 0 };
+  /** Called every 20 s while recording, and when the page is hidden or loses its picture: the game keeps the measures so far in the browser (they outlive a page killed). */
   onKeep: (() => void) | null = null;
 
   constructor(
@@ -195,7 +216,10 @@ export class PerfRecorder {
   private start(): void {
     this.on = true;
     this.t0 = performance.now();
-    document.addEventListener('visibilitychange', () => this.idle());
+    document.addEventListener('visibilitychange', () => {
+      this.idle();
+      this.happened(document.visibilityState);
+    });
     try {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) this.longTasks.push({ at: e.startTime, ms: e.duration });
@@ -238,6 +262,31 @@ export class PerfRecorder {
   idle(): void {
     this.lastStart = this.lastEnd = 0;
     this.prev = null;
+  }
+
+  /** Something befell the page, written down; the page hidden or its picture lost, the measures are kept at once: it may end there. */
+  happened(what: string): void {
+    if (!this.on || this.closed) return;
+    this.events.push([Math.round((performance.now() - this.t0) / 1000), what]);
+    if (this.events.length > MAX_EVENTS) this.events.shift();
+    if (this.ticks && (what === 'hidden' || what === 'contextLost')) this.onKeep?.(); // (still loading: nothing to keep)
+  }
+
+  /**
+   * The measures so far kept in the browser. Refused, they are kept without their details, short enough to take the
+   * place of the copy before, and say so. True the first time one is refused: the player is told once.
+   */
+  keep(extra: Record<string, unknown>, store?: Pick<Storage, 'setItem'>): boolean {
+    const keptAt = new Date().toISOString();
+    let written = keepMeasures(this.report({ ...extra, keptAt }), store);
+    const refused = !written;
+    if (refused) {
+      this.kept.refused++;
+      this.kept.refusedAt ??= Math.round((performance.now() - this.t0) / 1000);
+      written = keepMeasures(this.report({ ...extra, keptAt }, true), store);
+    }
+    if (written) this.kept.last = keptAt;
+    return refused && this.kept.refused === 1;
   }
 
   /** The game is over, its last frame measured: the frames drawn behind the end banner are not the game's (the
@@ -383,8 +432,8 @@ export class PerfRecorder {
     }
   }
 
-  /** Everything recorded, small enough to paste. */
-  report(extra: Record<string, unknown> = {}): string {
+  /** Everything recorded, small enough to paste. `short`: without the memory's course and the spikes' details. */
+  report(extra: Record<string, unknown> = {}, short = false): string {
     const sorted = [...this.gaps].sort((a, b) => a - b);
     const q = (p: number) => Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0) * 10) / 10;
     const r = (x: number) => Math.round(x * 100) / 100;
@@ -407,9 +456,11 @@ export class PerfRecorder {
       steps: Object.fromEntries(Object.entries(this.totals).map(([k, t]) => [k, { avg: r(t.sum / Math.max(1, this.frames)), max: r(t.max) }])),
       gc: { count: this.gcCount, mb: Math.round(this.gcMb) },
       /** By line: seconds, tick, entities, particles, textures, geometries, programs, heap MB, draw calls, thousands of triangles. */
-      course: this.course,
+      course: short ? [] : this.course,
+      events: this.events,
+      kept: this.kept,
       spikes: this.spikeCount,
-      worst: [...this.spikes].sort((a, b) => a.t - b.t),
+      worst: short ? [] : [...this.spikes].sort((a, b) => a.t - b.t),
     });
   }
 

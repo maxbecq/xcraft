@@ -53,7 +53,7 @@ import { sceneryFog } from './render/scenery-fog';
 import { PoolRooms } from './render/bains';
 import { basins } from './render/basin';
 import { PaintedCity, Rain } from './render/painted';
-import { dropMeasures, forgetRescued, keepMeasures, PerfRecorder, rescuedMeasures } from './perfrec';
+import { dropMeasures, forgetRescued, PerfRecorder, rescuedMeasures } from './perfrec';
 import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
 import { LEVEL_HEIGHT, heightAt } from './map';
 import type { Command, Entity, SandboxTool } from './sim/world';
@@ -285,8 +285,20 @@ window.addEventListener('pagehide', () => measuresOnce());
 // The measures so far wait in the browser while the game runs, and go when the page is left the usual way: those
 // still there at the next start are a game's that stopped by itself (an iPhone killing the page for want of memory:
 // the user, 08/12, « j'ai même pas pu enregistrer les mesures »).
-if (!ATTRACT) rec.onKeep = () => world.winner === null && keepMeasures(rec.report({ ticks: world.tick, winner: world.winner, density: densities, interrupted: true }));
-window.addEventListener('pagehide', () => dropMeasures());
+let gone = false; // (a page being left is said hidden after its pagehide: not to be kept again then)
+let untold = false; // a copy was refused, the player not told yet
+if (!ATTRACT) rec.onKeep = () => {
+  if (gone || world.winner !== null) return;
+  if (rec.keep({ ticks: world.tick, winner: world.winner, density: densities, interrupted: true })) untold = true;
+  if (!untold || document.hidden) return; // refused as the page was hidden: said at the next copy, once it is seen again
+  untold = false;
+  hud.notify([{ player: PLAYER, kind: 'info', text: 'Mesures mal conservées : stockage du navigateur plein ou bloqué. Le menu pause permet de les enregistrer.' }]); // (info: a spectator sees it too)
+};
+window.addEventListener('pagehide', () => {
+  gone = true;
+  dropMeasures();
+});
+window.addEventListener('pageshow', () => (gone = false));
 const rescued = rescuedMeasures();
 if (rescued) {
   const box = document.createElement('div');
@@ -828,12 +840,14 @@ window.addEventListener('pagehide', () => {
 // Back by the browser's « previous page », kept whole but for its picture: loaded again rather than shown black.
 window.addEventListener('pageshow', () => released && location.reload());
 renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (!released) rec.happened('contextLost');
   if (ATTRACT || released) return; // the title screen: a backdrop only; a page being left: given back on purpose
   if (!net && !paused) setPaused(true);
   lostBanner.hidden = false;
   lostTimer = window.setTimeout(() => (lostBanner.querySelector('button')!.hidden = false), 3000);
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => {
+  rec.happened('contextRestored');
   clearTimeout(lostTimer);
   lostBanner.hidden = true;
   lostBanner.querySelector('button')!.hidden = true;

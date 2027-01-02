@@ -111,3 +111,76 @@ it('tells whether the trial art direction was on (backlog 765)', async () => {
     expect(JSON.parse(new Recorder(renderer, {}).report()).da).toBe(on);
   }
 });
+
+it('keeps the longer of two games stopped by themselves, and finds room for it in a storage nearly full (backlog 765)', async () => {
+  const { keepMeasures, rescuedMeasures } = await import('./perfrec');
+  const data = new Map<string, string>();
+  let room = Infinity;
+  const store = {
+    getItem: (k: string) => data.get(k) ?? null,
+    removeItem: (k: string) => void data.delete(k),
+    setItem: (k: string, v: string) => {
+      if ([...data].reduce((n, [o, t]) => n + (o === k ? 0 : t.length), v.length) > room) throw new Error('full');
+      data.set(k, v);
+    },
+  };
+  const [long, short, longer] = [600, 23, 900].map((seconds) => JSON.stringify({ seconds }));
+  keepMeasures(long, store);
+  expect(rescuedMeasures(store)).toBe(long);
+  keepMeasures(short, store);
+  expect(rescuedMeasures(store)).toBe(long);
+  keepMeasures(longer, store);
+  expect(rescuedMeasures(store)).toBe(longer);
+  // No room for two copies: still found, and still there at the start after.
+  data.clear();
+  room = long.length;
+  keepMeasures(long, store);
+  expect(rescuedMeasures(store)).toBe(long);
+  expect(rescuedMeasures(store)).toBe(long);
+});
+
+it('says once that a copy was refused, keeps a shorter one that says it too, and writes down what befell the page (backlog 765)', () => {
+  vi.stubGlobal('location', { search: '?perf=rec' });
+  const doc = { visibilityState: 'visible', tell: () => {}, addEventListener: (_: string, f: () => void) => void (doc.tell = f) };
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 });
+  vi.stubGlobal('devicePixelRatio', 1);
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const gl = { getExtension: () => null, getParameter: () => 'test', RENDERER: 0 };
+  const renderer = { info: { programs: [], memory: { textures: 0, geometries: 0 }, render: { calls: 12, triangles: 3400 }, reset: () => {} }, getContext: () => gl, domElement: { width: 1, height: 1 } } as unknown as WebGLRenderer;
+  const rec = new PerfRecorder(renderer, {});
+  const onKeep = vi.fn();
+  rec.onKeep = onKeep;
+  rec.happened('hidden'); // still loading
+  expect(onKeep).not.toHaveBeenCalled();
+  for (let i = 0; i < 30; i++) {
+    rec.begin();
+    rec.end('0,0,17', { tick: i, ticks: 1, events: {} }, () => 0);
+    now += 100; // each one late: details to keep
+  }
+  let room = Infinity, text = '';
+  const store = { setItem: (_: string, v: string) => { if (v.length > room) throw new Error('full'); text = v; } };
+  expect(rec.keep({}, store)).toBe(false);
+  const whole = JSON.parse(text);
+  expect(whole.worst.length).toBeGreaterThan(20);
+  expect(JSON.parse(rec.report()).kept).toEqual({ last: whole.keptAt, refused: 0 });
+  room = text.length - 1;
+  expect(rec.keep({}, store)).toBe(true);
+  expect(rec.keep({}, store)).toBe(false); // told once
+  expect(JSON.parse(text)).toMatchObject({ worst: [], spikes: whole.spikes, kept: { refused: 2, refusedAt: 3 } });
+  // Nothing goes in any more: the last one written keeps its time.
+  const { last } = JSON.parse(rec.report()).kept;
+  room = 0;
+  rec.keep({}, store);
+  expect(JSON.parse(rec.report()).kept).toMatchObject({ last, refused: 3 });
+  // The page hidden, then its picture lost: kept at once, each time; back, nothing to hurry for.
+  onKeep.mockClear();
+  doc.visibilityState = 'hidden';
+  doc.tell();
+  doc.visibilityState = 'visible';
+  doc.tell();
+  rec.happened('contextLost');
+  expect(onKeep).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(rec.report()).events).toEqual([[0, 'hidden'], [3, 'hidden'], [3, 'visible'], [3, 'contextLost']]);
+});
