@@ -275,9 +275,10 @@ window.addEventListener('beforeunload', (e) => {
 });
 // A game left before its end is kept too.
 window.addEventListener('pagehide', () => keepGame(true));
-// Left by the game itself (Quitter, Recommencer, the menu): not to be taken up again. Hidden (the screenshot's editor,
-// a download's sheet, another app): kept as it stands, in case the browser ends the page meanwhile.
-window.addEventListener('pagehide', () => page.leaving && dropResume());
+// Left by the game itself (Quitter, Recommencer, the menu): not to be taken up again, but for the lost picture's button
+// (page.resumes). Hidden (the screenshot's editor, a download's sheet, another app): kept as it stands, in case the
+// browser ends the page meanwhile.
+window.addEventListener('pagehide', () => page.leaving && !page.resumes && dropResume());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && !page.leaving && keepForResume());
 /** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
 let autoSaved = false;
@@ -818,6 +819,8 @@ lostBanner.className = 'net-banner ctx-lost';
 lostBanner.hidden = true;
 lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue : l’image revient dès que possible.' : 'La partie est en pause : l’image revient dès que possible.'}</p><button hidden>Recharger la page</button>`;
 lostBanner.querySelector('button')!.onclick = () => {
+  keepForResume(); // the match goes on from here on the page loaded again
+  page.resumes = RESUMABLE;
   leave(() => location.reload()); // the game's own button: no measures saved by themselves on the way out
 };
 document.body.append(lostBanner);
