@@ -12,7 +12,7 @@ import { drawMapThumb } from '../mappicker';
 import { encodeSeats, type Seat } from '../game/seats';
 import { addMap, isImported, MAX_IMPORTED } from '../maps';
 import { unplayable, unplayableAt } from '../mapplay';
-import { fromGameFile, gameText, MAX_PLAYERS, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
+import { footOf, fromGameFile, gameText, MAX_PLAYERS, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
 import { withPieces } from './border';
 import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from './state';
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
@@ -117,13 +117,14 @@ picker.onchange = async () => {
   if (!file) return;
   try {
     if (file.size > 4_000_000) throw new Error('Fichier trop gros (4 Mo au plus).');
+    const notes: string[] = [];
     const next = parseMap(JSON.parse(await file.text()), (d) => {
       const c = checkMap(d, false); // a game file from outside: checked as the game checks it (an older format refused)
       if (typeof c === 'string') throw new Error(c);
       return fromGameFile(c);
-    });
+    }, (text) => notes.push(text));
     act.open(next, file.name);
-    act.say(`Ouvert : ${next.name}`);
+    act.say([`Ouvert : ${next.name}`, ...notes].join(' · '));
   } catch (err) {
     act.say(`Fichier refusé : ${(err as Error).message}`);
   }
@@ -191,7 +192,8 @@ function paste(dx = 0, dy = 0): void {
   if (!clipboard) return;
   const thing = structuredClone(clipboard.data) as { at: [number, number] };
   const at = hoverAt() ?? [thing.at[0] + dx, thing.at[1] + dy];
-  thing.at = [Math.max(0, Math.min(ed.f.size - 1, at[0])), Math.max(0, Math.min(ed.f.size - 1, at[1]))];
+  const [w, h] = clipboard.kind === 'unit' ? footOf((thing as unknown as { type: string }).type) : [1, 1];
+  thing.at = [Math.max(0, Math.min(ed.f.size - w, at[0])), Math.max(0, Math.min(ed.f.size - h, at[1]))];
   act.snapshot();
   const list = (clipboard.kind === 'unit' ? ed.f.units : ed.f.decor) as unknown[];
   list.push(thing);

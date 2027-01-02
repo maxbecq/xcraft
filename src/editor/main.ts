@@ -26,7 +26,7 @@ import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
 import { FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
-import { DECOR, footOf, isPit, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
+import { DECOR, footOf, inMap, isPit, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
 import { facing, groundAt, hidden, nearestPiece, ruins, scattered, turnPiece } from './border';
 import { playChecker } from './playcheck';
 import { previewWorld } from './world';
@@ -773,6 +773,9 @@ const touchRamp = (r: Ramp2) => {
   touched(Math.min(...t.map((p) => p[0])), Math.min(...t.map((p) => p[1])), Math.max(...t.map((p) => p[0])) + 1, Math.max(...t.map((p) => p[1])) + 1);
 };
 
+/** Nothing is placed over the map's edge: it would stand, or start, where there is no ground. */
+const overEdge = () => say('Trop près du bord : l’objet dépasserait de la carte.');
+
 function place(x: number, y: number, erase: boolean): void {
   switch (ed.tool) {
     case 'select':
@@ -793,6 +796,7 @@ function place(x: number, y: number, erase: boolean): void {
       const upper = Number(tileOf(f, x + dx, y + dy)) || 1;
       const [ax, ay] = dx === 0 ? [Math.floor(ed.rampWidth / 2), 0] : [0, Math.floor(ed.rampWidth / 2)];
       const r = { at: [x - ax, y - ay] as [number, number], up: ed.rampDir, width: ed.rampWidth, level: Math.max(0, Math.min(1, upper - 1)) };
+      if (!rampTiles(r).every(([rx, ry]) => inMap(f.size, rx, ry, 1))) return overEdge();
       for (const q of turns()) {
         const turned = turnRamp(f.size, r, q);
         f.ramps.push(turned);
@@ -802,14 +806,17 @@ function place(x: number, y: number, erase: boolean): void {
     }
     case 'puits':
       if (erase) f.wells = f.wells.filter((w) => !copies(x, y).some(([cx, cy]) => cx >= w[0] && cy >= w[1] && cx < w[0] + 3 && cy < w[1] + 3));
+      else if (!inMap(f.size, x - 1, y - 1, 3)) return overEdge();
       else f.wells.push(...footCopies(x - 1, y - 1, 3));
       break;
     case 'base':
       if (erase) f.bases = f.bases.filter((b) => !copies(x, y).some(([cx, cy]) => near(b, cx - 2, cy - 2, 3)));
+      else if (!inMap(f.size, x - 2, y - 2, 4)) return overEdge();
       else f.bases.push(...footCopies(x - 2, y - 2, 4));
       break;
     case 'depart': {
       const s: [number, number] = [x - 2, y - 2];
+      if (!inMap(f.size, ...s, 4)) return overEdge();
       f.players[ed.seat].start = s;
       // A start of the first part moves its turned copies (the same start of each other part).
       if (ed.seat % partsOf(f.symmetry) === 0 && f.symmetry !== 'none') {
@@ -854,6 +861,7 @@ function place(x: number, y: number, erase: boolean): void {
       }
       const [w, h] = footOf(ed.unitType);
       const at: [number, number] = [x - Math.floor((w - 1) / 2), y - Math.floor((h - 1) / 2)];
+      if (!inMap(f.size, ...at, w, h)) return overEdge();
       // Neutral ones follow the symmetry; a player's are placed once.
       if (ed.unitOwner < 0) for (const c of footCopies(...at, w, h)) f.units.push({ type: ed.unitType, owner: -1, at: c });
       else f.units.push({ type: ed.unitType, owner: ed.unitOwner, at });

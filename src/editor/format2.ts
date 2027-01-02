@@ -107,6 +107,9 @@ export function footOf(type: string): [number, number] {
   return d?.kind === 'building' ? [d.size, depthOf(d)] : [1, 1];
 }
 
+/** Whether a `w`×`h` footprint stands wholly on a map `size` wide. */
+export const inMap = (size: number, x: number, y: number, w: number, h = w): boolean => x >= 0 && y >= 0 && x + w <= size && y + h <= size;
+
 /**
  * The top-left tile of a `w`×`h` footprint turned `q` quarter turns. The game turns no building: one longer than wide
  * keeps its way up. Half a turn is exact; a quarter turn cannot be, and leaves it half a tile off either way, on the map,
@@ -334,7 +337,8 @@ function knownDecor(decor: MapFile2['decor']): MapFile2['decor'] {
   return kept;
 }
 
-export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): MapFile2 {
+/** `told`: hears what was put right in the file (things out of the map left out, a start brought back in), in French. */
+export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2, told?: (text: string) => void): MapFile2 {
   const f = json as Omit<Partial<MapFile2>, 'format'> & { format?: number };
   if (!f || typeof f !== 'object') throw new Error('Fichier illisible : pas un objet JSON.');
   // The game's format (3), or an older one its own check refuses, saying why.
@@ -352,11 +356,31 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     if (!Array.isArray(v) || v.length > size * size || !v.every(ok)) throw new Error(`Champ « ${what} » invalide.`);
     return v;
   };
+  // The editor once let these be placed over the map's edge, then refused the whole file: now left out, and said.
+  const whole = (p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger);
+  const out: string[] = [];
+  const onMap = <T>(v: T, at: (x: any) => unknown, what: string): T => {
+    if (!Array.isArray(v)) return v;
+    const kept = v.filter((x) => !whole(at(x)) || pt(at(x)));
+    if (kept.length < v.length) out.push(`${what} (${v.length - kept.length})`);
+    return kept as T;
+  };
+  const wells = onMap(f.wells, (w) => w, 'puits');
+  const bases = onMap(f.bases, (b) => b, 'base libre');
+  const slopes = onMap(f.ramps, (r) => r?.at, 'rampe');
+  const placed = onMap(f.units, (u) => u?.at, 'bâtiment ou unité');
+  // A player needs its start: brought back to the nearest place on the map.
+  const moved: number[] = [];
+  const seated = !Array.isArray(f.players) ? f.players : f.players.map((p, i) => {
+    if (!whole(p?.start) || inMap(size, ...p.start, 4)) return p;
+    moved.push(i + 1);
+    return { ...p, start: p.start.map((v) => Math.max(0, Math.min(size - 4, v))) as [number, number] };
+  });
   if (!Array.isArray(f.tiles) || f.tiles.length !== size || !f.tiles.every((r) => typeof r === 'string' && r.length === size && /^[012xv]*$/.test(r))) {
     throw new Error(`« tiles » : ${size} lignes de ${size} caractères parmi 0, 1, 2, x, v.`);
   }
-  const ramps = list<Ramp2>(f.ramps, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
-  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && typesNow(p.forbid).every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)) && (p.workers === undefined || (Array.isArray(p.workers) && p.workers.length === 2 && p.workers.every((v) => Number.isInteger(v) && Math.abs(v) < size))), 'players').map((p) => ({ ...p, forbid: typesNow(p.forbid) }));
+  const ramps = list<Ramp2>(slopes, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
+  const players = list<Player2>(seated, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && typesNow(p.forbid).every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)) && (p.workers === undefined || (Array.isArray(p.workers) && p.workers.length === 2 && p.workers.every((v) => Number.isInteger(v) && Math.abs(v) < size))), 'players').map((p) => ({ ...p, forbid: typesNow(p.forbid) }));
   if (players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`De 1 à ${MAX_PLAYERS} joueurs.`);
   // Checked as the game checks them, or left out (the relief is then written from the tiles): toGameFile builds a map from them.
   const shapes = f.shapes === undefined ? undefined : checkTerrain(f.shapes, size);
@@ -366,6 +390,8 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     if (typeof decor === 'string') throw new Error(decor);
     border.decor = decor;
   }
+  if (out.length) told?.(`Hors de la carte, non repris : ${out.join(', ')}.`);
+  if (moved.length) told?.(`Hors de la carte, ramené au bord : départ du joueur ${moved.join(', ')}.`);
   return {
     format: 2,
     id: typeof f.id === 'string' && /^[a-z0-9-]{1,40}$/.test(f.id) ? f.id : 'carte-importee',
@@ -385,11 +411,11 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
       ground: String(f.big?.ground),
     } }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
-    wells: list<[number, number]>(f.wells, pt, 'wells'),
-    bases: list<[number, number]>(f.bases, pt, 'bases'),
+    wells: list<[number, number]>(wells, pt, 'wells'),
+    bases: list<[number, number]>(bases, pt, 'bases'),
     players,
     decor: knownDecor(list<MapFile2['decor'][number]>(f.decor, (d) => typeof d?.type === 'string' && pt(d.at) && (d.yaw === undefined || (typeof d.yaw === 'number' && Number.isFinite(d.yaw) && Math.abs(d.yaw) <= 7)), 'decor')),
-    units: list<MapFile2['units'][number]>(f.units, (u) => known(u?.type, ['unit', 'building']) && Number.isInteger(u.owner) && u.owner >= -1 && u.owner < players.length && pt(u.at), 'units'),
+    units: list<MapFile2['units'][number]>(placed, (u) => known(u?.type, ['unit', 'building']) && Number.isInteger(u.owner) && u.owner >= -1 && u.owner < players.length && pt(u.at), 'units'),
     ...(f.triggers === undefined ? {} : { triggers: readTriggers(f.triggers, size, players.length) }),
     ...(f.counts === undefined ? {} : { counts: Array.isArray(f.counts) && f.counts.length >= 1 && f.counts.length < MAX_PLAYERS && f.counts.every((c) => Number.isInteger(c) && c >= 2 && c <= MAX_PLAYERS) ? [...new Set(f.counts)] : badCounts() }),
   };

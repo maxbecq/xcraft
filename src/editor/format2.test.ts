@@ -6,7 +6,7 @@ import { createMatch } from '../sim/setup';
 import type { Faction } from '../data';
 import { unplayable } from '../mapplay';
 import { SLOW_OFF } from '../slow-tests';
-import { blankMap, DECOR, footOf, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
+import { blankMap, DECOR, footOf, fromGameFile, gameCounts, gameText, inMap, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
 import { TEST_THUMB } from '../testthumb';
 import { TEAM_COLORS } from '../access';
 
@@ -203,6 +203,42 @@ describe('format 2', () => {
     expect(() => parseMap({ ...blankMap(32), size: 100000 })).toThrow();
     expect(() => parseMap({ ...blankMap(32), players: [] })).toThrow();
     expect(parseMap(JSON.parse(JSON.stringify(blankMap(32)))).size).toBe(32);
+  });
+
+  it('ouvre une carte dont un objet dépasse du bord : il est écarté (un départ, ramené au bord), et c’est dit', () => {
+    const open = (patch: (f: MapFile2) => void) => {
+      const f = blankMap(96);
+      f.wells.push([20, 20]);
+      patch(f);
+      const told: string[] = [];
+      const read = parseMap(JSON.parse(JSON.stringify(f)), undefined, (t) => told.push(t));
+      expect(read.wells).toEqual([[20, 20]]); // the rest of the map is kept
+      expect(() => toGameMap(read)).not.toThrow();
+      return { read, told: told.join(' ') };
+    };
+    // Where a click on the first columns used to put them.
+    const hall = open((f) => f.units.push({ type: 'caserne', owner: 0, at: [-1, 19] }, { type: 'caserne', owner: 0, at: [30, 30] }));
+    expect(hall.read.units.map((u) => u.at)).toEqual([[30, 30]]);
+    expect(hall.told).toBe('Hors de la carte, non repris : bâtiment ou unité (1).');
+    expect(open((f) => f.wells.push([-1, 19])).told).toMatch(/non repris : puits \(1\)/);
+    const base = open((f) => f.bases.push([-1, 18]));
+    expect([base.read.bases, base.told]).toEqual([[], 'Hors de la carte, non repris : base libre (1).']);
+    const ramp = open((f) => f.ramps.push({ at: [-1, 20], up: 'N', width: 3, level: 0 }));
+    expect([ramp.read.ramps, ramp.told]).toEqual([[], 'Hors de la carte, non repris : rampe (1).']);
+    for (const [at, back] of [[[-1, 18], [0, 18]], [[93, 18], [92, 18]]] as [number, number][][]) {
+      const start = open((f) => (f.players[0].start = at));
+      expect(start.read.players[0].start).toEqual(back);
+      expect(start.told).toBe('Hors de la carte, ramené au bord : départ du joueur 1.');
+    }
+    expect(open(() => {}).told).toBe('');
+    // Still refused: what is no place at all.
+    expect(() => open((f) => f.wells.push(['a', 1] as unknown as [number, number]))).toThrow(/wells/);
+    expect(() => open((f) => (f.players[0].start = [1.5, 2]))).toThrow(/players/);
+  });
+
+  it('sait si une emprise tient sur la carte', () => {
+    expect([inMap(96, 0, 0, 4), inMap(96, 92, 92, 4), inMap(96, 94, 20, 2, 3)]).toEqual([true, true, true]);
+    expect([inMap(96, -1, 19, 3), inMap(96, 93, 18, 4), inMap(96, 20, 94, 2, 3)]).toEqual([false, false, false]);
   });
 
   it('refuse un type, un décor, un angle, un interdit ou des déclencheurs inconnus', () => {
