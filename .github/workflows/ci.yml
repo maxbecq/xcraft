@@ -1,6 +1,6 @@
 name: CI
 
-# Tests, type check and build on every push and pull request (balance.yml only runs when balance.json changes).
+# Tests, type check and build on every push and pull request.
 on:
   push:
   pull_request:
