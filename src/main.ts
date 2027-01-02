@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, Fog, NeutralToneMapping, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, Fog, NeutralToneMapping, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3 } from 'three';
 import { AI, DIFFICULTY } from './ai/ai';
 import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
@@ -91,7 +91,9 @@ import { ChatBox, cssColor } from './game/chatbox';
 import { CAMP_TOOL_HTML, controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { GUARDED, guardTaps } from './game/tapguard';
-import { ATTRACT, factions, foeFaction, gameSpeed, HANDHELD, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, setPlayer, slots, SPECTATE, TOUCH } from './game/config';
+import { ATTRACT, factions, foeFaction, gameSpeed, HANDHELD, setSpeed, MAP, myFaction, MULTI, NET_ROLE, params, PLAYER, REPLAY, SANDBOX, setPlayer, slots, SPECTATE, TOUCH } from './game/config';
+import { leave, page } from './game/leave';
+import { openRenderer } from './render/context';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, fetchHd, initHd } from './render/hd';
 import { keepPicks } from './render/picks';
@@ -102,7 +104,7 @@ import { offerHd } from './game/hdoffer';
 /** The game just played has been kept as the last game. */
 let saved = false;
 
-const renderer = new WebGLRenderer({ antialias: true });
+const renderer = await openRenderer({ antialias: true });
 freeSources(renderer.getContext());
 keepPicks(renderer);
 const perf = new PerfHud(renderer);
@@ -816,8 +818,7 @@ lostBanner.className = 'net-banner ctx-lost';
 lostBanner.hidden = true;
 lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue : l’image revient dès que possible.' : 'La partie est en pause : l’image revient dès que possible.'}</p><button hidden>Recharger la page</button>`;
 lostBanner.querySelector('button')!.onclick = () => {
-  page.leaving = true; // left by the game's own button: no measures saved by themselves on the way out
-  location.reload();
+  leave(() => location.reload()); // the game's own button: no measures saved by themselves on the way out
 };
 document.body.append(lostBanner);
 let lostTimer = 0;
@@ -827,16 +828,19 @@ let lostTimer = 0;
  * iPhone a match loaded twice in a row (backlog 239, the user 06/12): most likely the tab killed for want of memory
  * while the match loaded with the title screen's scene (a whole match behind the menu) still held, then loaded again
  * by Safari. Never a match under way that the game is not leaving itself: a browser that hides the page without
- * leaving it would lose the game.
+ * leaving it would lose the game. Left by the game itself, given back sooner still: before the browser is asked
+ * (game/leave.ts).
  */
 let released = false;
-window.addEventListener('pagehide', () => {
-  if (!ATTRACT && !page.leaving) return;
+page.release = () => {
+  if (released) return;
   released = true;
+  renderer.domElement.style.visibility = 'hidden'; // some browsers draw a broken picture in place of a lost one
   renderer.setAnimationLoop(null);
   renderer.forceContextLoss();
   renderer.dispose();
-});
+};
+window.addEventListener('pagehide', () => (ATTRACT || page.leaving) && page.release());
 // Back by the browser's « previous page », kept whole but for its picture: loaded again rather than shown black.
 window.addEventListener('pageshow', () => released && location.reload());
 renderer.domElement.addEventListener('webglcontextlost', () => {
@@ -909,8 +913,7 @@ document.addEventListener('click', (e) => {
   }
   else if (p === 'fullscreen') toggleFullscreen();
   else if (p === 'restart' && !net) {
-    page.leaving = true;
-    location.reload();
+    leave(() => location.reload());
   }
   else if (p === 'restart' && link && !button?.closest('.hud-banner')) return;
   else if (p === 'restart' && link && !netGame.rematchAsked) {
@@ -943,8 +946,7 @@ document.addEventListener('click', (e) => {
   }
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
-    page.leaving = true;
-    location.search = keepDa(`?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`);
+    leave(() => (location.search = keepDa(`?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`)));
   }
 });
 // Captured first: while paused, game hotkeys do nothing; F1, F10 and Escape close the menu.
@@ -1063,8 +1065,8 @@ function loadFailed(why: string): void {
   d.addEventListener('click', (e) => {
     const l = (e.target as HTMLElement).closest<HTMLElement>('[data-l]')?.dataset.l;
     page.leaving = true;
-    if (l === 'retry') location.reload();
-    else if (l === 'menu') location.search = keepDa(`?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`);
+    if (l === 'retry') leave(() => location.reload());
+    else if (l === 'menu') leave(() => (location.search = keepDa(`?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`)));
   });
   document.body.append(d);
 }

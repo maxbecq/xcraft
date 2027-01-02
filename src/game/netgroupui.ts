@@ -4,8 +4,9 @@ import { FORFEIT_MS, readRoom, Twice } from '../net';
 import { connectGroup, hostStalled, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
-import { factions, GROUP_KEYS, MAP, page, params, PLAYER, slots } from './config';
+import { factions, GROUP_KEYS, MAP, params, PLAYER, slots } from './config';
 import { downloadReplay, type Replay } from './replay';
+import { leave, page } from './leave';
 
 /**
  * A group game's link (netmulti.ts), and what it says on screen: who the match waits for, a cut with the host, the
@@ -52,7 +53,7 @@ export class GroupGame {
       if (n === 'quit') {
         page.leaving = true;
         this.link?.leave();
-        location.search = `?map=${MAP.id}`;
+        leave(() => (location.search = `?map=${MAP.id}`));
       }
     });
     if (why) this.show('error', why);

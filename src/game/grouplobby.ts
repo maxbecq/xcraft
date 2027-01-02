@@ -8,6 +8,7 @@ import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
 import { alone, decodeSeats, encodeSeats, halves, teamMap } from './seats';
 import { asFaction, asPick, drawn, PICKS, stored } from './settings';
+import { leave } from './leave';
 
 const CONTROLS: Record<string, string> = { net: 'Joueur en ligne', easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile', none: 'Fermé' };
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -144,8 +145,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
    */
   const go = (g: Omit<GroupGo, 'key'>, keys: string[]) => {
     const search = `?net=multi&room=${room}&seat=${g.seat}&p=${g.p}&seed=${g.seed}&map=${g.map}`;
-    if (keepKeys(room, keys)) location.search = search;
-    else location.href = `${location.pathname}${search}#k=${keys.join(',')}`;
+    const kept = keepKeys(room, keys);
+    leave(() => (location.href = `${location.pathname}${search}${kept ? '' : `#k=${keys.join(',')}`}`));
   };
   let leaving = false;
   /** Said to a guest come by the code alone: nothing tells its host's page from another opening the same code. */

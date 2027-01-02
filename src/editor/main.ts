@@ -7,7 +7,7 @@
 import {
   ACESFilmicToneMapping, BufferGeometry, OrthographicCamera, Cache, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, type InstancedMesh, LineBasicMaterial,
   LineSegments, type Material, Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, Plane, PlaneGeometry, Raycaster, Scene, Sprite, SpriteMaterial, Texture, Vector2,
-  Vector3, WebGLRenderer,
+  Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
@@ -34,13 +34,14 @@ import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAY
 import { buildShell, type Shell } from './shell';
 import { hex } from './dom';
 import { canvas2d } from '../render/canvas';
+import { openRenderer } from '../render/context';
 
 Cache.enabled = true; // the doodads file, read again at each rebuild
 
 // ---- scene ----
-const canvas = document.createElement('canvas');
+const renderer = await openRenderer({ antialias: true, preserveDrawingBuffer: true });
+const canvas = renderer.domElement;
 canvas.className = 'view3d';
-const renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;

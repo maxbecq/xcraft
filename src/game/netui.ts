@@ -3,8 +3,9 @@ import { MAPS } from '../maps';
 import { connect, FORFEIT_MS, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
-import { factions, MAP, NET_ROLE, page, params, PLAYER } from './config';
+import { factions, MAP, NET_ROLE, params, PLAYER } from './config';
 import { downloadReplay, type Replay } from './replay';
+import { leave, page } from './leave';
 
 /** After the end, a link cut this long: the other side is taken as gone, and no rematch can be agreed. */
 const GONE_AFTER_END_MS = 10_000;
@@ -58,14 +59,15 @@ export class NetGame {
     this.banner.addEventListener('click', (e) => {
       const n = (e.target as HTMLElement).closest<HTMLElement>('[data-n]')?.dataset.n;
       if (n === 'replay') downloadReplay(this.record);
-      if (n === 'retry' || n === 'quit') page.leaving = true;
       if (n === 'retry') {
+        page.leaving = true;
         this.link?.leave();
-        location.reload();
+        leave(() => location.reload());
       }
       else if (n === 'quit') {
+        page.leaving = true;
         this.link?.leave();
-        location.search = `?biome=${this.biome.id}&map=${MAP.id}`;
+        leave(() => (location.search = `?biome=${this.biome.id}&map=${MAP.id}`));
       }
     });
     if (NO_ROOM) this.showNet('error', "Ce lien ne contient pas de code de partie valide (six caractères, comme K7QX3M) : demandez à votre ami de vous le renvoyer.");
@@ -133,7 +135,7 @@ export class NetGame {
     const button = document.querySelector<HTMLButtonElement>('.hud-banner [data-p="restart"]');
     if (status === 'go') {
       // The host goes once the guest said it was on its way; the guest once the host stopped sending the room.
-      location.search = `?net=${NET_ROLE}&room=${room}&camp=${factions[0]}&adversaire=${factions[1]}&biome=${this.biome.id}&map=${MAP.id}`;
+      leave(() => (location.search = `?net=${NET_ROLE}&room=${room}&camp=${factions[0]}&adversaire=${factions[1]}&biome=${this.biome.id}&map=${MAP.id}`));
     } else if (button && status === 'again') button.textContent = this.rematchAsked ? 'Revanche…' : 'Revanche (votre adversaire est prêt)';
     else if (button) {
       button.disabled = true;

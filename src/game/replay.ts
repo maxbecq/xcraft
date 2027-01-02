@@ -6,6 +6,7 @@ import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
 import { commandOk } from '../net';
 import type { Command } from '../sim/world';
+import { leave } from './leave';
 
 export const REPLAY_KEY = 'xcraft.replay';
 
@@ -371,7 +372,7 @@ export function saveReplay(r: Replay): boolean {
 
 /** `file`: the opened file's key in IndexedDB, kept in the address so a reload plays that file, whatever other tabs opened since. */
 export function playReplay(r: Replay | null, source: ReplaySource, file?: string): void {
-  if (r) location.search = keepDa(`?replay=${source}${file ? `&file=${file}` : ''}&speed=2&biome=${r.biome}`);
+  if (r) leave(() => (location.search = keepDa(`?replay=${source}${file ? `&file=${file}` : ''}&speed=2&biome=${r.biome}`)));
 }
 
 /** A replay as its file was, to save again: whole, with its own map's id (even one this version lacks). */

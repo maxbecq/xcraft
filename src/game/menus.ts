@@ -21,6 +21,7 @@ import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
 import { alone, encodeSeats, halves, teamMap } from './seats';
 import { asFaction, asPick, type CampPick, drawn, FULLSCREEN_KEY, NO_FOE, PICKS, RANDOM, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
+import { leave } from './leave';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
 let myFaction: Faction, foeFaction: Faction, MAP: MapFile, perf: PerfHud, DETECTED: Quality;
@@ -110,7 +111,7 @@ export function showHome(): void {
     else if (m === 'network') showNetwork(menu as HTMLElement);
     else if (m === 'options') showOptions(menu as HTMLElement);
     // The map editor: its own page, in this tab as every other entry (it leads back here from its Fichier menu).
-    else if (m === 'editor') location.href = `${import.meta.env.BASE_URL}editeur/`;
+    else if (m === 'editor') leave(() => (location.href = `${import.meta.env.BASE_URL}editeur/`));
     else if (m === 'last-replay') {
       const r = readReplay('last');
       if (r) playReplay(r, 'last');
@@ -222,7 +223,7 @@ function showOptions(menu: HTMLElement): void {
   menu.onclick = (e) => {
     if ((e.target as HTMLElement).closest('button')?.dataset.m !== 'back') return;
     // The renderer is set up once per page: a new level needs a reload.
-    if (storedQuality() !== before || wantsHd() !== hdBefore || daAsked() !== DA) location.reload();
+    if (storedQuality() !== before || wantsHd() !== hdBefore || daAsked() !== DA) leave(() => location.reload());
     else showHome();
   };
 }
@@ -511,7 +512,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
     } catch {
       // the URL carries it all
     }
-    location.search = `?net=${host ? 'host' : 'join'}&room=${room}&camp=${s.camps[0]}&adversaire=${s.camps[1]}&map=${localId(s.map)}`;
+    leave(() => (location.search = `?net=${host ? 'host' : 'join'}&room=${room}&camp=${s.camps[0]}&adversaire=${s.camps[1]}&map=${localId(s.map)}`));
   };
   /** Why the match cannot be played here, or null: a map or planet not in this build, or an imported map not the same as the host's. */
   const unknown = (s: LobbySetup): string | null => {
@@ -701,7 +702,7 @@ function launch(s: Setup, sandbox = false): void {
     // the URL carries it all
   }
   const keep = `camp=${a.faction}&adversaire=${sandbox && s.noFoe ? NO_FOE : b.faction}&map=${s.map}`;
-  if (sandbox) return void (location.search = keepDa(`?sandbox&${keep}${sandboxPicked.size ? `&outils=${[...sandboxPicked].join(',')}` : ''}`));
+  if (sandbox) return leave(() => (location.search = keepDa(`?sandbox&${keep}${sandboxPicked.size ? `&outils=${[...sandboxPicked].join(',')}` : ''}`)));
   const p = encodeSeats(sides.filter((x) => x.control !== 'none'));
-  location.search = keepDa(a.control === 'you' ? `?play&p=${p}&${keep}` : `?spectate&speed=${s.speed}&p=${p}&${keep}`);
+  leave(() => (location.search = keepDa(a.control === 'you' ? `?play&p=${p}&${keep}` : `?spectate&speed=${s.speed}&p=${p}&${keep}`)));
 }
