@@ -1512,7 +1512,7 @@ export function drift(v: View, w: number, dt: number, most = DRIFT_MAX, zeta = 1
 }
 
 /** Where the bar of a building under a tall spire stands, in tiles: over its roofs, as the Conseil's, not two tiles over its dome in the void (763). */
-const ROOF_TOP: Record<string, number | undefined> = { grandconseil: 4.5 * COUNCIL_SCALE, conseilitinerant: 4.5 * COUNCIL_SCALE };
+const ROOF_TOP: Record<string, number | undefined> = { grandconseil: 4.5 * COUNCIL_SCALE, conseilitinerant: FLY_HEIGHT + (4.5 - FLY_HEIGHT) * COUNCIL_SCALE /* from its hull, aloft */ };
 const PART = new Box3();
 /** Vertices read at most per part for a model's precise top (solidBounds). */
 const PRECISE_VERTS = 600;
