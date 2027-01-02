@@ -166,20 +166,20 @@ export function daShaders(id = ''): void {
   if (id === 'sanctuaire') ShaderChunk.roughnessmap_fragment += /* glsl */ `
   #ifdef DA_SCENERY
   {
-    vec3 daO = diffuseColor.rgb, daC;
+    vec3 daO = diffuseColor.rgb;
+    float daL = max(dot(daO, vec3(0.3, 0.6, 0.1)), 0.0);
+    // each matter its own colour (the user 31/12: « elle est devenue trop monocolore »): told apart by the pictures' own hues
+    float daGreen = (daO.g - daO.b) / max(daO.g, 0.01);
+    float daLeaf = smoothstep(0.13, 0.27, daGreen) * smoothstep(-0.06, 0.06, (daO.g - daO.r) / max(daO.g, 0.01)) * (roughnessFactor < 0.85 ? 0.25 : 1.0) * (1.0 - 0.75 * smoothstep(0.16, 0.26, daL)); // (not the bronze's patina, nor the pale plinths)
+    float daBlue = smoothstep(1.12, 1.4, daO.b / max(daO.g, 0.01));
+    float daRed = smoothstep(1.15, 1.5, daO.r / max(daO.b, 0.01)) * (1.0 - daLeaf); // the base marks' mosaic, the wood
+    // the stone: a grey green, its dark flags cooler, its pale ones warmer
+    vec3 daStone = pow(daL, 0.9) * mix(vec3(0.68, 1.0, 0.27), vec3(1.0, 1.26, 0.34), smoothstep(0.08, 0.3, daL));
+    vec3 daMoss = pow(min(daL, 0.12), 0.8) * vec3(0.78, 1.7, 0.02);
+    vec3 daC = mix(daStone, daO * vec3(1.25, 0.95, 0.72), max(daBlue * 0.9, daRed));
+    if (daBlue > daRed) daC = mix(daStone, daO, daBlue);
+    daC = mix(daC, daMoss, daLeaf);
     if (roughnessFactor < 0.2) daC = daO * vec3(0.04, 1.65, 0.5); // the basins: deep emerald
-    else {
-      float daL = max(dot(daO, vec3(0.3, 0.6, 0.1)), 0.0);
-      // each matter its own colour (the user 31/12: « elle est devenue trop monocolore »): told apart by the pictures' own hues
-      float daGreen = (daO.g - daO.b) / max(daO.g, 0.01);
-      float daLeaf = smoothstep(0.13, 0.27, daGreen) * smoothstep(-0.06, 0.06, (daO.g - daO.r) / max(daO.g, 0.01)) * (roughnessFactor < 0.85 ? 0.25 : 1.0) * (1.0 - 0.75 * smoothstep(0.16, 0.26, daL)); // (not the bronze's patina, nor the pale plinths)
-      float daBlue = smoothstep(1.12, 1.4, daO.b / max(daO.g, 0.01));
-      float daRed = smoothstep(1.15, 1.5, daO.r / max(daO.b, 0.01)) * (1.0 - daLeaf); // the base marks' mosaic, the wood
-      // the stone: a grey green, its dark flags cooler, its pale ones warmer
-      vec3 daStone = pow(daL, 0.9) * mix(vec3(0.68, 1.0, 0.27), vec3(1.0, 1.26, 0.34), smoothstep(0.08, 0.3, daL));
-      daC = daBlue > daRed ? mix(daStone, daO, daBlue) : mix(daStone, daO * vec3(1.25, 0.95, 0.72), daRed);
-      if (daLeaf > 0.0) daC = mix(daC, pow(min(daL, 0.12), 0.8) * vec3(0.78, 1.7, 0.02), daLeaf); // the moss
-    }
     diffuseColor.rgb = daC;
   }
   #endif
