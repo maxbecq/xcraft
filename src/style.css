@@ -215,8 +215,9 @@ body .hud-toasts .hud-toast.bump { animation: toast-bump 0.25s ease-out; }
 .help h3 { margin: 0 0 6px; font: 600 26px/1 var(--title); color: var(--amber); letter-spacing: 0.06em; }
 .help kbd { display: inline-block; min-width: 18px; padding: 0 4px; background: #2a241c; border: 1px solid #6d5e40; border-radius: 3px; text-align: center; font: 700 12px var(--ui); color: var(--amber); }
 
-/* Title screen: hide the game interface over the background match. */
-body.attract .console, body.attract .pause, body.attract .hud-bar, body.attract .tools, body.attract .hud-toasts, body.attract .overlay, body.attract .hud-banner, body.attract .console-tab { display: none !important; }
+/* Title screen: hide the game interface over the background match. `:not(#a)`: over the touch layout's own rules, which
+   brought the console back with its empty round map (Max, 02/01). */
+body.attract:not(#a) :is(.console, .pause, .hud-bar, .tools, .hud-toasts, .overlay, .hud-banner, .console-tab) { display: none !important; }
 
 /* The map editor wants a mouse and a keyboard: not offered on a phone. */
 @media (pointer: coarse) and (max-width: 820px) { .menu button[data-m="editor"] { display: none; } }
