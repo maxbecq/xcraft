@@ -294,10 +294,10 @@ export function daShaders(id = ''): void {
   {
     float daLit = smoothstep(0.04, 0.32, dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1)) / max(dot(material.diffuseColor, vec3(0.3, 0.6, 0.1)), 0.02));
     vec3 daOwnMap = texture2D(map, vMapUv).rgb; // (read here: in the branch its mip would be undefined)
-    if (daLit < 1.0) { // in full light it changes nothing: not worked out
-      vec3 daFlat = textureLod(map, vMapUv, 4.0).rgb / max(daOwnMap, vec3(0.02));
-      reflectedLight.indirectDiffuse *= mix(clamp(daFlat, 0.0, 3.0), vec3(1.0), daLit);
-    }
+    #ifdef USE_SHADOWMAP
+      if (daLit < 1.0) // in full light it changes nothing; at the basse level, with no shadows, the test costs more than it saves
+    #endif
+    reflectedLight.indirectDiffuse *= mix(clamp(textureLod(map, vMapUv, 4.0).rgb / max(daOwnMap, vec3(0.02)), 0.0, 3.0), vec3(1.0), daLit);
   }
   #endif
   #if defined( DA_CAMP ) && defined( STANDARD )
