@@ -14,7 +14,7 @@ Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|e
 import argparse, io, json, os, struct, subprocess, tempfile
 
 R = 'recherches-visuelles/humains/refonte/'
-UASTC = {'scutum', 'legionnaire', 'plesiosaure', 'grenier'}  # encoded UASTC whatever --mode says (see below)
+UASTC = {'scutum', 'legionnaire', 'plesiosaure', 'grenier', 'mine'}  # encoded UASTC whatever --mode says (see below)
 SOURCES = {
     # buildings
     'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
@@ -32,7 +32,8 @@ SOURCES = {
     'grenier': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-grenier-770/grenier-hd.png',
     # modelled anew in Blender (sources-3d/humains-metallurgie-0303), its picture painted at 2048 px
     'metallurgie': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-metallurgie-0303/metallurgie-couleur.png',
-    'mine': 'tools/meshy/out/mine-img.glb',
+    # unfolded anew the same way (sources-3d/humains-mine-770)
+    'mine': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-mine-770/mine-hd.png',
     'tour': R + 'bat/tour/3d/rewired.glb',
     # units, and the staff and shield they carry
     'allosaure': R + 'bat/allosaure/3d/rewired.glb',
@@ -171,7 +172,7 @@ def main():
             # blocks up into patches and stair-steps (the user 23/12: « nettoyer la texture du bouclier »); the Légionnaire's
             # cloth the same, its team colour edged against its dark folds (point 577); the Plésiosaure's skin and
             # wood, whose colours the shader deepens by 1.8, came out blotched yellow and green (point 612);
-            # the Grenier's dark slate and wood turned blue by specks, which took the player's colour (point 770)
+            # the Grenier's and the Mine's dark slate and wood turned blue by specks, which took the player's colour (point 770)
             mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' or name in UASTC else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)
             print(f'{name}: {os.path.getsize(dst) / 1e6:.2f} Mo')
