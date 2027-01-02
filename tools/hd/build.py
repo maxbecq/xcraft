@@ -122,6 +122,9 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-tuyaux-7
 SOURCES['intelligence'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-centrale-753/intelligence-couleur.png'
 # the Intelligence suprême, built on the same base (z-supreme-753/paquet.sh)
 SOURCES['supreme'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-supreme-753/supreme-couleur.png'
+# both Conseils' walls repainted in uneven ashlar (776, sources-3d/humains-conseil-pierres-770); UASTC: ETC1S blurred the thin painted joints
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-conseil-pierres-770/{t}-couleur.png' for t in ('conseil', 'grandconseil')})
+UASTC |= {'conseil', 'grandconseil'}
 
 
 def base_colour(path):
