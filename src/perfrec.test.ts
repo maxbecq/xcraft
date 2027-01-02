@@ -99,3 +99,15 @@ it('measures kept by a game the browser killed are found at the next start, and 
   // Storage full or blocked: no throw.
   expect(keepMeasures('x', { setItem: () => { throw new Error('full'); } })).toBe(false);
 });
+
+it('tells whether the trial art direction was on (backlog 765)', async () => {
+  const renderer = { info: { programs: [], memory: { textures: 0, geometries: 0 }, render: { calls: 0, triangles: 0 } }, getContext: () => ({ getExtension: () => null, getParameter: () => 'test', RENDERER: 0 }), domElement: { width: 1, height: 1 } } as unknown as WebGLRenderer;
+  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 });
+  vi.stubGlobal('devicePixelRatio', 1);
+  for (const on of [true, false]) {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: on ? '?da=1' : '?da=0' });
+    const { PerfRecorder: Recorder } = await import('./perfrec');
+    expect(JSON.parse(new Recorder(renderer, {}).report()).da).toBe(on);
+  }
+});

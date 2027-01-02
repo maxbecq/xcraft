@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import { DA } from './da';
 
 /** A frame this far from the one before is a spike worth its context (ms). */
 const SPIKE = 50;
@@ -391,6 +392,7 @@ export class PerfRecorder {
       v: 1,
       ...this.about,
       ...extra,
+      da: DA, // the other art direction (da.ts) was on
       device: device(this.renderer),
       seconds: Math.max(0, Math.round(((this.closedAt ?? performance.now()) - this.t0) / 1000)), // 0: turned on once the game was over
       frames: this.frames,
