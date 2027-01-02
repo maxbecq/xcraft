@@ -286,18 +286,14 @@ export const CORNER_DIR: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1
  * Returns the removed corner (0..3, see cornerLevels) or -1. Rendering only: pathing stays on tiles.
  */
 export function cutCorner(map: GameMap, x: number, y: number): number {
-  const t = tileAt(map, x, y);
-  if (!t || t.ramp || t.level < 1) return -1; // (the ground by a chasm drawn as land, terrain.ts landed: walked to its square edge)
-  const lowerFlat = (tx: number, ty: number) => {
-    const n = tileAt(map, tx, ty);
-    return !!n && !n.ramp && n.level < t.level;
-  };
+  const { width, height, level, ramp } = map;
+  const own = level[y * width + x];
+  if (x < 0 || y < 0 || x >= width || y >= height || ramp[y * width + x] || own < 1) return -1; // (the ground by a chasm drawn as land, terrain.ts landed: walked to its square edge)
+  const lowerFlat = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < width && ty < height && !ramp[ty * width + tx] && level[ty * width + tx] < own;
   let found = -1;
   for (let c = 0; c < 4; c++) {
     const [dx, dy] = CORNER_DIR[c];
-    const h = tileAt(map, x + dx, y);
-    const v = tileAt(map, x, y + dy);
-    if (!lowerFlat(x + dx, y) || !lowerFlat(x, y + dy) || !lowerFlat(x + dx, y + dy) || h!.level !== v!.level) continue;
+    if (!lowerFlat(x + dx, y) || !lowerFlat(x, y + dy) || !lowerFlat(x + dx, y + dy) || level[y * width + x + dx] !== level[(y + dy) * width + x]) continue;
     if (found >= 0) return -1; // a thin spike: leave it square
     found = c;
   }

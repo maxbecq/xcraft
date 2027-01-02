@@ -505,6 +505,8 @@ function stoneAt(map: GameMap, vx: number, vz: number, edge: boolean, top: boole
 /** How far in from the cliffs the ground still wears their rock, in tiles (Biome.wall.follow). */
 const LIP_REACH = 3;
 const lips = new WeakMap<GameMap, Float32Array>();
+/** The corners a sweep has read before this one (x, z), and how far each is. */
+const SWEEP = [[-1, 0], [0, -1], [-1, -1], [1, -1]].flatMap(([x, z]) => [x, z, Math.hypot(x, z)]);
 /** How wide the strange world's bare rock runs along its brinks at a tile corner, 0 (a thin torn edging, broken here and there) to 1 (a broad advance): of one width all along, it framed the hills. */
 const bareWide = (x: number, z: number): number => smooth01((noise(x, z, 7, 29) * 0.7 + noise(x, z, 3, 61) * 0.3 - 0.34) / 0.32);
 /**
@@ -528,9 +530,9 @@ function lipNear(map: GameMap): Float32Array {
     for (const s of [1, -1])
       for (let n = 0; n < w * h; n++) {
         const i = s > 0 ? n : w * h - 1 - n, x = i % w, z = (i / w) | 0;
-        for (const [dx, dz] of [[-1, 0], [0, -1], [-1, -1], [1, -1]]) {
-          const [a, b] = [x + dx * s, z + dz * s];
-          if (a >= 0 && b >= 0 && a < w && b < h && (d === ramp || level[b * w + a] === level[i])) d[i] = Math.min(d[i], d[b * w + a] + Math.hypot(dx, dz));
+        for (let k = 0; k < 4; k++) {
+          const a = x + SWEEP[k * 3] * s, b = z + SWEEP[k * 3 + 1] * s;
+          if (a >= 0 && b >= 0 && a < w && b < h && (d === ramp || level[b * w + a] === level[i])) d[i] = Math.min(d[i], d[b * w + a] + SWEEP[k * 3 + 2]);
         }
       }
   const upper = brokenCrest();
@@ -710,6 +712,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   rimCache.clear();
   notchCache.clear();
   thinCache.clear();
+  cutCache.clear();
   footCache.clear();
   // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
   // Once per map and planet (the editor draws a map in pieces, each read the whole of it).
@@ -2261,9 +2264,16 @@ function downhill(vx: number, vz: number, fallback: Vector2): Vector2 {
 /** Whether a diagonal cliff (a cut tile) touches this grid corner. */
 function byCut(c: Vector2): boolean {
   if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) return true; // a diagonal wall's own middle points
-  for (let y = c.y - 1; y <= c.y; y++) for (let x = c.x - 1; x <= c.x; x++) if (tileAt(leanMap, x, y) && cutCorner(leanMap, x, y) >= 0) return true;
-  return false;
+  const key = c.y * (leanMap.width + 1) + c.x;
+  let cut = cutCache.get(key);
+  if (cut === undefined) {
+    cut = false;
+    for (let y = c.y - 1; y <= c.y; y++) for (let x = c.x - 1; x <= c.x; x++) cut ||= cutCorner(leanMap, x, y) >= 0;
+    cutCache.set(key, cut);
+  }
+  return cut;
 }
+const cutCache = new Map<number, boolean>();
 
 /**
  * A rocky cliff face from top edge p0→p1 (heights t0, t1) down to b0, b1, leaning out along `out`. `strip`: its foot
@@ -2344,14 +2354,14 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const built = B.style === 'city' || plumb ? 0 : 1;
     // The violet gardens' walls: a smooth face, as on the mock-ups, though they meander as much as any.
     const rough = B.mixed ? 0.35 * built : built;
+    // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
+    const bulge = Math.max(-0.12, (rawNoise((px - noiseOff) * 0.55, (pz - noiseOff) * 0.55, 1, 41) - 0.4) * 1.5 + (rawNoise((px - noiseOff) * 1.7, (pz - noiseOff) * 1.7, 1, 43) - 0.5) * 0.4) * built;
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
       let n = (rawNoise((px - noiseOff) * 2.3 + y * 1.1, (pz - noiseOff) * 2.3 - y * 1.1, 1, 13) - 0.5 + (rawNoise((px - noiseOff) * 5 + y * 3, (pz - noiseOff) * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1) * (B.wall && soft ? 0.8 * Math.min(1, (top - y) / 0.4) : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
       // An asteroid's flank: large broken faces and hollows, no splinters.
       if (B.space && B.wall) n = ((rawNoise((px - noiseOff) * 0.9 + y * 0.7, (pz - noiseOff) * 0.9 - y * 0.7, 1, 13) - 0.5) * 1.7 + (rawNoise((px - noiseOff) * 1.9 - y * 1.3, (pz - noiseOff) * 1.9 + y * 1.3, 1, 29) - 0.5) * 0.7) * Math.min(1, (top - y) / 0.6);
-      // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
-      const bulge = Math.max(-0.12, (rawNoise((px - noiseOff) * 0.55, (pz - noiseOff) * 0.55, 1, 41) - 0.4) * 1.5 + (rawNoise((px - noiseOff) * 1.7, (pz - noiseOff) * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
       const flare = B.space ? -0.1 * (top - bottom) * Math.pow(s, 1.6) : built ? SLANT * Math.pow(s, 0.8) : 0.04 * s;
       const lean = s === 0 ? 0 : flare + n * 0.6 + bulge * Math.pow(s, 0.6);
