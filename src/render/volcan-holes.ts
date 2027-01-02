@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, Texture, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Texture, Vector3 } from 'three';
 import { YAW } from '../camera';
 import { type GameMap, tileAt } from '../map';
 import { landed } from '../terrain';
+import { floats, shorts } from './numbers';
 import { type Broken, brokenAt, brokenOres, brokenWells, CRAZE, type Crust, type Fault, gap, level, type Lights, lightsOf, LIGHTS_GLSL } from './faults';
 
 /**
@@ -23,8 +24,7 @@ function hash(x: number, z: number, s: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 function wave(x: number, z: number, s: number): number {
-  const [i, k] = [Math.floor(x), Math.floor(z)];
-  const [u, v] = [smooth(x - i), smooth(z - k)];
+  const i = Math.floor(x), k = Math.floor(z), u = smooth(x - i), v = smooth(z - k);
   return (hash(i, k, s) * (1 - u) + hash(i + 1, k, s) * u) * (1 - v) + (hash(i, k + 1, s) * (1 - u) + hash(i + 1, k + 1, s) * u) * v;
 }
 
@@ -39,29 +39,33 @@ type Field = [x: number, z: number, size: number, pitted?: boolean, place?: numb
 export function tornAt(fields: Field[], x: number, z: number): [number, boolean, number] {
   let best: [number, boolean, number] = [9, false, 0];
   let ragged = 9;
-  for (const [fx, fz, size, pitted, place = 0] of fields) {
-    const well = size > 1;
-    const [a, c] = pitted ? PITTED : well ? WELL : MINERAL;
-    const [dx, dz] = [fx + size / 2 - x, fz + size / 2 - z];
+  for (const field of fields) {
+    const size = field[2], pitted = field[3], well = size > 1;
+    const reach = pitted ? PITTED : well ? WELL : MINERAL, a = reach[0], c = reach[1];
+    const dx = field[0] + size / 2 - x, dz = field[1] + size / 2 - z;
     const d = Math.sqrt(dx * dx + dz * dz); // (Math.hypot, ten times slower, showed at the loading)
     if (d > c + 1.2) continue;
     // In lobes and bays, then in teeth: never a ring round the resource.
     if (ragged === 9) ragged = (wave(x * 0.75, z * 0.75, 3) - 0.5) * 1.5 + (wave(x * 2.1, z * 2.1, 5) - 0.5) * 0.6;
     const t = (d - a + ragged * (pitted ? 0.2 + 0.6 * smooth(d, 1.4, 2.6) : (well ? 0.75 : 0.5) * smooth(d, 0.2, a))) / (c - a);
-    if (t < best[0]) best = [t, well, place];
+    if (t < best[0]) best = [t, well, field[4] ?? 0];
   }
   return best;
 }
 
 /** What is left of a convex shape on the near side of a line (x nx + z nz = d). */
 function clip(poly: P[], nx: number, nz: number, d: number): P[] {
+  const n = poly.length;
+  let cut = false;
+  for (let i = 0; i < n && !cut; i++) cut = poly[i][0] * nx + poly[i][1] * nz - d > 0;
+  if (!cut) return poly; // (as most are)
   const out: P[] = [];
-  poly.forEach((a, i) => {
-    const b = poly[(i + 1) % poly.length];
-    const [da, db] = [a[0] * nx + a[1] * nz - d, b[0] * nx + b[1] * nz - d];
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    const da = a[0] * nx + a[1] * nz - d, db = b[0] * nx + b[1] * nz - d;
     if (da <= 0) out.push(a);
     if (da * db < 0) out.push([a[0] + ((b[0] - a[0]) * da) / (da - db), a[1] + ((b[1] - a[1]) * da) / (da - db)]);
-  });
+  }
   return out;
 }
 
@@ -117,8 +121,12 @@ export class Torn {
   private readonly cracks = new Map<number, [x: number, z: number, half: number, ax: number, az: number, turn?: [back: number, on: number]][]>();
   /** Whether a lit fault passes within that square reach (a tile at most) of a point. */
   private cracked(x: number, z: number, r: number): boolean {
-    const [i, k] = [Math.floor(x), Math.floor(z)];
-    for (let b = k - 1; b <= k + 1; b++) for (let a = i - 1; a <= i + 1; a++) for (const p of this.cracks.get(b * this.map.width + a) ?? []) if (Math.abs(p[0] - x) < r && Math.abs(p[1] - z) < r) return true;
+    const i0 = Math.max(Math.floor(x) - 1, Math.floor(x - r)), i1 = Math.min(Math.floor(x) + 1, Math.floor(x + r));
+    const k0 = Math.max(Math.floor(z) - 1, Math.floor(z - r)), k1 = Math.min(Math.floor(z) + 1, Math.floor(z + r));
+    for (let b = k0; b <= k1; b++) for (let a = i0; a <= i1; a++) {
+      const list = this.cracks.get(b * this.map.width + a);
+      if (list) for (let n = 0; n < list.length; n++) if (Math.abs(list[n][0] - x) < r && Math.abs(list[n][1] - z) < r) return true;
+    }
     return false;
   }
   /** The wells left closed. */
@@ -371,15 +379,16 @@ export class Torn {
       // The nearest first: past twice the cell's own reach none can cut it.
       const reach = () => { let m = 0; for (const p of q) m = Math.max(m, (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2); return 2 * Math.sqrt(m); };
       let left = reach();
+      let was = q;
       for (let r = 1; r <= 3 && left > r - 1; r++) {
         // (a point less than `r` tiles off is in the first `r` rings)
         const by: [number, P][] = [];
-        for (const o of around(r)) { const d = Math.sqrt((o[0] - c[0]) ** 2 + (o[1] - c[1]) ** 2); if (d > r - 1 && d <= left && (d <= r || r === 3)) by.push([d, o]); }
+        for (const o of around(r)) { const u = o[0] - c[0], v = o[1] - c[1], d = Math.sqrt(u * u + v * v); if (d > r - 1 && d <= left && (d <= r || r === 3)) by.push([d, o]); }
         by.sort((a, b) => a[0] - b[0]);
         for (const [d, o] of by) {
           if (d > left) break;
           q = clip(q, o[0] - c[0], o[1] - c[1], (o[0] ** 2 + o[1] ** 2 - c[0] ** 2 - c[1] ** 2) / 2);
-          left = reach();
+          if (q !== was) { left = reach(); was = q; }
         }
       }
       if (q.length < 3) return [];
@@ -452,8 +461,14 @@ export class Torn {
    * `by`: how far the drawing's tiles stand from the map's own, each way (a map drawn with its border): `area`, `ground`, `at` and the mesh are in the drawing's. */
   draw(area: number[], ground: Ground, at: (x: number, z: number) => Vert[], picture: Texture, lite: boolean, by = 0, sand?: Crust): Mesh | null {
     if (by) {
-      const moved = (p: Vector3[]) => p.map((q) => new Vector3(q.x + by, q.y, q.z + by));
-      const mesh = this.draw(area.map((v) => v - by), { tri: (p, ...rest) => ground.tri(moved(p), ...rest), light: (p) => ground.light?.(moved(p)), hidden: (p, ...rest) => (ground.hidden ? ground.hidden(moved(p), ...rest) : ground.tri(moved(p), ...rest)) },
+      // (moved there and back: the points are shared, and copies of them all showed at the loading)
+      const moved = (p: Vector3[], then: () => void) => {
+        const [a, b, c] = p, ax = a.x, az = a.z, bx = b.x, bz = b.z, cx = c.x, cz = c.z;
+        a.x = ax + by; a.z = az + by; b.x = bx + by; b.z = bz + by; c.x = cx + by; c.z = cz + by;
+        then();
+        a.x = ax; a.z = az; b.x = bx; b.z = bz; c.x = cx; c.z = cz;
+      };
+      const mesh = this.draw(area.map((v) => v - by), { tri: (p, c, facing, wallUv, f) => moved(p, () => ground.tri(p, c, facing, wallUv, f)), light: (p) => moved(p, () => ground.light?.(p)), hidden: (p, c, facing, wallUv, f) => moved(p, () => (ground.hidden ? ground.hidden(p, c, facing, wallUv, f) : ground.tri(p, c, facing, wallUv, f))) },
         (x, z) => at(x + by, z + by).map(([p, c, s]): Vert => [new Vector3(p.x - by, p.y, p.z - by), c, s]), picture, lite, 0, sand);
       mesh?.geometry.translate(by, 0, by);
       return mesh;
@@ -467,14 +482,17 @@ export class Torn {
     /** A point of the ground, on the triangle the plain ground would have there. */
     const point = (x: number, z: number, tx = Math.floor(x), tz = Math.floor(z)): Vert => {
       const v = corners(tx, tz);
-      const [u, w] = [x - tx, z - tz];
-      const k = u >= w ? [1 - u, u - w, w, 0] : [1 - w, 0, u, w - u];
+      const u = x - tx, w = z - tz;
       const c = new Color(0, 0, 0);
-      let [y, s] = [0, 0];
-      v.forEach(([q, qc, qs], i) => { y += q.y * k[i]; s += qs * k[i]; c.r += qc.r * k[i]; c.g += qc.g * k[i]; c.b += qc.b * k[i]; });
+      let y = 0, s = 0;
+      for (let i = 0; i < 4; i++) {
+        const k = u >= w ? (i === 0 ? 1 - u : i === 1 ? u - w : i === 2 ? w : 0) : i === 0 ? 1 - w : i === 1 ? 0 : i === 2 ? u : w - u;
+        const q = v[i], qc = q[1];
+        y += q[0].y * k; s += q[2] * k; c.r += qc.r * k; c.g += qc.g * k; c.b += qc.b * k;
+      }
       return [new Vector3(x, y, z), c, s];
     };
-    const [pos, uv, col, fire, whose]: number[][] = [[], [], [], [], []];
+    const [pos, uv, col, fire, whose] = [floats(), floats(), floats(), floats(), shorts()];
     /** `f`: how strongly the light of the resource `n` falls on it. */
     const under: Under = (p, c, f, n, u = p.x, v = p.z) => {
       pos.push(p.x, p.y, p.z); uv.push(u / 3.2, v / 3.2);
@@ -484,9 +502,8 @@ export class Torn {
     for (const [tx, tz] of tiles) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const [px, pz] = [tx + i, tz + j];
       // (a piece reaches 1.07 tiles from its point at most, over 47,000 of them)
-      if (!this.strewnAt(px, pz).some(([x, z]) => Math.hypot(Math.max(tx - x, 0, x - tx - 1), Math.max(tz - z, 0, z - tz - 1)) < 1.2)) continue;
       const id = (pz + 8) * 4096 + px + 8;
-      if (done.has(id)) continue;
+      if (done.has(id) || !this.strewnAt(px, pz).some(([x, z]) => Math.max(tx - x, 0, x - tx - 1) ** 2 + Math.max(tz - z, 0, z - tz - 1) ** 2 < 1.44)) continue;
       done.add(id);
       for (const { n, c, sides } of this.cells(px, pz, lite)) {
         // (between two pieces of whole ground a side is not seen: straight, in one stretch)
@@ -524,28 +541,33 @@ export class Torn {
       // Under plates left whole, the same ground a hair lower: what shows through the joints too thin to be seen (they came out in dots).
       const lining = (tri: [number, number][]) => { const v = tri.map(([x, z]) => point(x, z, tx, tz)); for (const [q] of v) q.y -= 0.03; (ground.hidden ?? ground.tri).call(ground, v.map((p) => p[0]), v.map((p) => p[1]), UP, false, v.map((p) => p[2])); };
       if (whole && !this.cracked(tx + 0.5, tz + 0.5, 1.1)) { for (const tri of [[[0, 0], [1, 1], [1, 0]], [[0, 0], [0, 1], [1, 1]]]) lining(tri.map(([i, k]) => [tx + i, tz + k])); continue; }
-      const g = Array.from({ length: (N + 1) ** 2 }, (_, i) => bed(tx + (i % (N + 1)) / N, tz + ((i / (N + 1)) | 0) / N, tx, tz));
+      // (its points worked out as they are wanted: under most of a tile the ground is whole)
+      const kept: ReturnType<typeof bed>[] = [], out: number[] = [];
+      const X = (n: number) => tx + (n % (N + 1)) / N, Z = (n: number) => tz + ((n / (N + 1)) | 0) / N;
+      const near = (n: number) => (out[n] ??= this.at(X(n), Z(n))[0]) < 1.12;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = j * (N + 1) + i;
-        for (const tri of [[k, k + N + 1, k + 1], [k + 1, k + N + 1, k + N + 2]]) if (tri.some((n) => g[n][2] < 1.12) && tri.every((n) => g[n][2] < 9 || g[n][1].r)) {
+        for (const tri of [[k, k + N + 1, k + 1], [k + 1, k + N + 1, k + N + 2]]) {
           // Seen through a lit fault alone, where the ground over it is whole.
-          const { x, z } = g[tri[0]][0];
-          if ((whole || (pit && Math.hypot(pit.at[0] - x, pit.at[1] - z) > 2)) && !this.cracked(x, z, 0.6)) { lining(tri.map((n) => [g[n][0].x, g[n][0].z])); continue; }
-          if (sand) { ground.tri(tri.map((n) => g[n][0]), tri.map((n) => g[n][1]), UP, false, [0, 0, 0]); continue; }
-          for (const n of tri) under(g[n][0], g[n][1], g[n][3], g[n][4]);
-          ground.light?.(tri.map((n) => g[n][0]));
+          const x = X(tri[0]), z = Z(tri[0]);
+          if ((whole || (pit && Math.hypot(pit.at[0] - x, pit.at[1] - z) > 2)) && !this.cracked(x, z, 0.6)) { if (tri.some(near)) lining(tri.map((n) => [X(n), Z(n)])); continue; }
+          const g = tri.map((n) => (kept[n] ??= bed(X(n), Z(n), tx, tz)));
+          if (!g.some((q) => q[2] < 1.12) || !g.every((q) => q[2] < 9 || q[1].r)) continue;
+          if (sand) { ground.tri(g.map((q) => q[0]), g.map((q) => q[1]), UP, false, [0, 0, 0]); continue; }
+          for (const q of g) under(q[0], q[1], q[3], q[4]);
+          ground.light?.(g.map((q) => q[0]));
         }
       }
     }
     const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+    geo.setAttribute('position', new BufferAttribute(pos.taken(), 3));
+    geo.setAttribute('uv', new BufferAttribute(uv.taken(), 2));
+    geo.setAttribute('color', new BufferAttribute(col.taken(), 3));
     geo.computeVertexNormals();
     const m = new MeshStandardMaterial({ map: picture, vertexColors: true, roughness: 1, side: DoubleSide });
     const { lights } = this;
-    geo.setAttribute('fire', new Float32BufferAttribute(fire, 1));
-    geo.setAttribute('fireBy', new BufferAttribute(new Uint16Array(whose), 1));
+    geo.setAttribute('fire', new BufferAttribute(fire.taken(), 1));
+    geo.setAttribute('fireBy', new BufferAttribute(whose.taken(), 1));
     m.customProgramCacheKey = () => 'wound';
     m.onBeforeCompile = (shader) => {
       shader.uniforms.resourceLight = { value: lights.texture };
@@ -561,7 +583,7 @@ export class Torn {
   private whole(edge: P[], mid: P, inside: (x: number, z: number) => boolean, ground: Ground, point: (x: number, z: number, tx?: number, tz?: number) => Vert): void {
     if (inside(Math.floor(mid[0]), Math.floor(mid[1]))) edge.forEach((a, i) => {
       const b = edge[(i + 1) % edge.length];
-      if (this.has(Math.floor(a[0]), Math.floor(a[1])) && this.has(Math.floor(b[0]), Math.floor(b[1])) && !this.split(...a) && !this.split(...b)) this.flap(a, b, mid, point(...a), point(...b), ground);
+      if (this.has(Math.floor(a[0]), Math.floor(a[1])) && this.has(Math.floor(b[0]), Math.floor(b[1])) && this.cracked((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.1) && !this.split(...a) && !this.split(...b)) this.flap(point(...a), point(...b), ground);
     });
     const [xs, zs] = [edge.map((p) => p[0]), edge.map((p) => p[1])];
     for (let z = Math.floor(Math.min(...zs)); z <= Math.max(...zs); z++) for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) {
@@ -569,8 +591,8 @@ export class Torn {
       edge.forEach((a, i) => {
         const b = edge[(i + 1) % edge.length];
         if ((a[0] - mid[0]) * (b[1] - mid[1]) === (a[1] - mid[1]) * (b[0] - mid[0])) return;
-        const box = [[-1, 0, -x], [1, 0, x + 1], [0, -1, -z], [0, 1, z + 1]].reduce((p, [nx, nz, d]) => clip(p, nx, nz, d), [mid, a, b]);
-        for (const s of [1, -1]) {
+        const box = clip(clip(clip(clip([mid, a, b], -1, 0, -x), 1, 0, x + 1), 0, -1, -z), 0, 1, z + 1);
+        if (box.length > 2) for (let s = 1; s > -2; s -= 2) {
           const r = clip(box, s, -s, s * (x - z));
           for (let k = 1; k + 1 < r.length; k++) {
             const v = [r[0], r[k], r[k + 1]].map(([u, w]) => point(u, w, x, z));
@@ -581,12 +603,11 @@ export class Torn {
     }
   }
 
-  /** Under a closed side near a lit fault its ground goes on a little beneath its neighbour's: their joint, too thin to be seen, came out in dots. */
-  private flap([ax, az]: P, [bx, bz]: P, mid: P, a: Vert, b: Vert, ground: Ground): void {
-    if (!this.cracked((ax + bx) / 2, (az + bz) / 2, 1.1)) return;
+  /** Under a closed side near a lit fault of a piece laid tile by tile, where its neighbour's points are not its own, a strip of its ground, away from the
+   * camera, where one looks through their joint: too thin to be seen, it came out in dots. */
+  private flap(a: Vert, b: Vert, ground: Ground): void {
     const off = new Vector3(a[0].z - b[0].z, 0, b[0].x - a[0].x).normalize().multiplyScalar(0.05);
-    if (off.x * (a[0].x - mid[0]) + off.z * (a[0].z - mid[1]) < 0) off.negate();
-    if (off.x * Math.sin(YAW) + off.z * Math.cos(YAW) > 0) return; // (towards the camera: what it sees through the joint lies beyond, the neighbour's to lay)
+    if (off.x * Math.sin(YAW) + off.z * Math.cos(YAW) > 0) off.negate();
     const [p, q] = [a[0], b[0]].map((v) => v.clone().setY(v.y - 0.012));
     const [s, t] = [p, q].map((v) => v.clone().add(off).setY(v.y - 0.012));
     for (const [tri, k] of [[[p, s, t], [a, a, b]], [[p, t, q], [a, b, b]]] as [Vector3[], Vert[]][]) (ground.hidden ?? ground.tri).call(ground, tri, k.map((v) => v[1]), UP, false, k.map((v) => v[2]));
@@ -641,7 +662,7 @@ export class Torn {
     top.forEach((a, i) => {
       const b = top[(i + 1) % top.length];
       ground.tri([c[0], a[0], b[0]], [c[1], a[1], b[1]], UP, false, [c[2], a[2], b[2]]);
-      if (sober && !hot[i] && !hot[(i + 1) % top.length]) return this.flap(edge[i], edge[(i + 1) % edge.length], mid, a, b, ground); // nothing open there
+      if (sober && !hot[i] && !hot[(i + 1) % top.length]) return; // nothing open there
       const foot = [a, b].map((v) => new Vector3(v[0].x + (mid[0] - v[0].x) * 0.12, v[0].y - thick, v[0].z + (mid[1] - v[0].z) * 0.12));
       const [l0, l1] = [run, (run += a[0].distanceTo(b[0]))];
       // Its broken side: pale along the fresh break, then dark, lit from below near the hole.

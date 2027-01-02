@@ -1,11 +1,12 @@
 import {
-  BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
+  BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
   type Object3D, RedFormat, RGBAFormat, RGFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
   Uint32BufferAttribute,
 } from 'three';
 import { DA } from './da';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { type Steps, whole } from './render/slices';
+import { floats } from './render/numbers';
 import { weldSteps } from './render/weld';
 import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWingSteps, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
@@ -739,7 +740,16 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
+  // (Worked out once: the tiles that meet there each ask for it, and each is dear. A copy given, to be changed at will.)
+  const vertices = new Map<number, { h: number; v: [Vector3, Color, number] }>();
   const groundVertex = (vx: number, h: number, vz: number, level: number): [Vector3, Color, number] => {
+    const k = ((vz + 8) * 4096 + vx + 8) * 16 + level + 2;
+    let known = vertices.get(k);
+    if (known?.h !== h) vertices.set(k, (known = { h, v: vertexOf(vx, h, vz, level) }));
+    const [p, c, stone] = known!.v;
+    return [p.clone(), c.clone(), stone];
+  };
+  const vertexOf = (vx: number, h: number, vz: number, level: number): [Vector3, Color, number] => {
     const ls = levelsAround(map, vx, vz);
     const edge = Math.min(...ls) !== Math.max(...ls);
     // Painted cliffs: a light rim along the top, a dark band at the foot.
@@ -2564,11 +2574,11 @@ function markWays(g: BufferGeometry, ways: [number, number][], red: boolean): vo
 
 /** Accumulates triangles with colours and world-mapped UVs. */
 class Builder {
-  private readonly pos: number[] = [];
-  private readonly col: number[] = [];
-  private readonly uv: number[] = [];
+  private readonly pos = floats();
+  private readonly col = floats();
+  private readonly uv = floats();
   /** Per vertex, how much of the ground's look a wall takes (fusedWalls); empty when none. */
-  private readonly fuse: number[] = [];
+  private readonly fuse = floats();
   private fused = false;
   /** Per vertex, where it lies in the cliffs' picture and how much it wears of it (render/crags.ts); none: 0. */
   private readonly pics: number[][] = [];
@@ -2600,7 +2610,8 @@ class Builder {
     this.a.subVectors(p[1], p[0]);
     this.b.subVectors(p[2], p[0]);
     const order = (wind ?? this.a.cross(this.b).dot(facing)) >= 0 ? [0, 1, 2] : [0, 2, 1];
-    for (const i of order) {
+    for (let n = 0; n < 3; n++) {
+      const i = order[n];
       this.pos.push(p[i].x, p[i].y, p[i].z);
       this.col.push(c[i].r, c[i].g, c[i].b);
       this.fuse.push(f?.[i] ?? 0);
@@ -2608,7 +2619,7 @@ class Builder {
       if (pic) this.pics[this.pos.length / 3 - 1] = pic[i];
       // Ground: planar mapping from above. Walls: along the face, and up it.
       // (A map drawn with its border, noiseOff: the pictures laid as on the map alone.)
-      const [x, z] = [p[i].x - noiseOff, p[i].z - noiseOff];
+      const x = p[i].x - noiseOff, z = p[i].z - noiseOff;
       if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? z : x) : x + z) / 3, p[i].y / 3);
       else this.uv.push(x / 5, z / 5);
     }
@@ -2623,10 +2634,10 @@ class Builder {
   *mesh(material: Material, smooth = false): Steps<Mesh> {
     yield;
     let g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
-    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
-    if (this.fused) g.setAttribute('fuse', new Float32BufferAttribute(this.fuse, 1));
+    g.setAttribute('position', new BufferAttribute(this.pos.taken(), 3));
+    g.setAttribute('color', new BufferAttribute(this.col.taken(), 3));
+    g.setAttribute('uv', new BufferAttribute(this.uv.taken(), 2));
+    if (this.fused) g.setAttribute('fuse', new BufferAttribute(this.fuse.taken(), 1));
     if (this.pictured) g.setAttribute('pic', new Float32BufferAttribute(Array.from({ length: this.pos.length / 3 }, (_, i) => this.pics[i] ?? [0, 0, 0]).flat(), 3));
     yield;
     if (smooth) g = yield* weldSteps(g);

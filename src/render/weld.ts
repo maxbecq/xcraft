@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Steps, whole } from './slices';
 
@@ -34,25 +34,28 @@ export function* weldSteps(geometry: BufferGeometry, tolerance = 1e-4): Steps<Bu
     yield;
     round(i, Math.min(count, i + STEP));
   }
-  const seen = new Map<number, number[]>(); // hash: first points (source indices) with it
-  const source: number[] = [];
+  let size = 1024;
+  while (size < count * 2) size *= 2;
+  const seen = new Int32Array(size); // by hash, the next free place after it: a first point (its place in `source`), from 1
+  const source = new Uint32Array(count);
+  let firsts = 0;
   const out = new Uint32Array(count);
   const merge = (from: number, to: number) => {
     for (let i = from; i < to; i++) {
       let h = 0;
       for (let k = 0, o = i * width; k < width; k++) h = (Math.imul(h, 31) + (keys[o + k] | 0)) | 0;
+      h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+      let at = (h ^ (h >>> 13)) & (size - 1);
       let found = -1;
-      const bucket = seen.get(h);
-      if (bucket) for (const j of bucket) {
+      for (; seen[at]; at = (at + 1) & (size - 1)) {
+        const j = seen[at] - 1;
         let same = true;
         for (let k = 0, a = i * width, b = source[j] * width; k < width && same; k++) same = keys[a + k] === keys[b + k];
         if (same) { found = j; break; }
       }
       if (found < 0) {
-        found = source.length;
-        source.push(i);
-        if (bucket) bucket.push(found);
-        else seen.set(h, [found]);
+        source[found = firsts++] = i;
+        seen[at] = found + 1;
       }
       out[i] = found;
     }
@@ -65,9 +68,9 @@ export function* weldSteps(geometry: BufferGeometry, tolerance = 1e-4): Steps<Bu
   const result = geometry.clone();
   for (const [n, a] of names.map((n, i) => [n, attrs[i]] as const)) {
     const s = a.itemSize;
-    const arr = new Float32Array(source.length * s);
-    for (let j = 0; j < source.length; j++) for (let k = 0; k < s; k++) arr[j * s + k] = a.array[source[j] * s + k];
-    result.setAttribute(n, new Float32BufferAttribute(arr, s));
+    const arr = new Float32Array(firsts * s);
+    for (let j = 0; j < firsts; j++) for (let k = 0; k < s; k++) arr[j * s + k] = a.array[source[j] * s + k];
+    result.setAttribute(n, new BufferAttribute(arr, s));
   }
   result.setIndex(new BufferAttribute(out, 1)); // the indices as they are: a list of them took a megabyte array and its sweep
   return result;

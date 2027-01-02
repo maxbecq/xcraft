@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, Mesh, MeshBasicMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, type Texture, Vector3 } from 'three';
 import { type GameMap, tileAt } from '../map';
 import { landed } from '../terrain';
+import { floats, shorts } from './numbers';
 
 /**
  * The ground broken open round the energy wells and the mineral fields (backlog 768, the user 01/01: « il faudrait que ces
@@ -119,26 +120,32 @@ export const oreAt = (map: GameMap, x: number, z: number): Broken | undefined =>
 /** How far from a fault its light is seen: past it, under what `Spill` draws. */
 const FAR = 0.55;
 /** A resource's faults as `cast` reads them (`thin`: how wide its hair-thin cracks count), in one run of numbers (from, along, squared length, half-widths), and the ground its light may reach. */
-interface Lit extends Broken { runs: Float64Array; box: number[] }
+interface Lit extends Broken { runs: Float64Array; /** Each fault's own: where its numbers end, and its ground. */ parts: number[][]; /** How far from its middle a resource's own light is seen. */ pit: number; box: number[] }
 export function litBy(w: Broken, thin = 1): Lit {
+  let end = 0;
+  const parts = w.faults.map(({ pts }) => { const [xs, zs] = [0, 1].map((i) => pts.map((p) => p[i])); return [(end += (pts.length - 1) * 7), Math.min(...xs) - FAR, Math.min(...zs) - FAR, Math.max(...xs) + FAR, Math.max(...zs) + FAR]; });
   const runs = w.faults.map((f) => (f.seed < CRAZE ? f : { ...f, half: f.half.map((h) => h * thin) })).flatMap((f) => f.pts.slice(1).flatMap(([x, z], k) => { const [a, b] = f.pts[k]; return [a, b, x - a, z - b, (x - a) ** 2 + (z - b) ** 2 || 1, f.half[k], f.half[k + 1]]; }));
   const pts = w.faults.flatMap((f) => f.pts);
   const pit = w.ore ? (pts.length ? 1 : 0) : PIT + 0.75;
   const [xs, zs] = [0, 1].map((i) => pts.map((p) => p[i]));
-  return { ...w, runs: new Float64Array(runs), box: [Math.min(w.at[0] - pit, ...xs.map((x) => x - FAR)), Math.min(w.at[1] - pit, ...zs.map((z) => z - FAR)), Math.max(w.at[0] + pit, ...xs.map((x) => x + FAR)), Math.max(w.at[1] + pit, ...zs.map((z) => z + FAR))] };
+  return { ...w, runs: new Float64Array(runs), parts, pit, box: [Math.min(w.at[0] - pit, ...xs.map((x) => x - FAR)), Math.min(w.at[1] - pit, ...zs.map((z) => z - FAR)), Math.max(w.at[0] + pit, ...xs.map((x) => x + FAR)), Math.max(w.at[1] + pit, ...zs.map((z) => z + FAR))] };
 }
 /** The light the pit and the faults cast on the ground about them, at a point (map's tiles): strong on the brinks, then a soft reach. */
-export function cast({ at, runs, ore }: Lit, x: number, z: number, pit = 0.5): number {
-  let [near, far] = [0, 0];
-  for (let i = 0; i < runs.length; i += 7) {
-    const [dx, dz, u, w] = [x - runs[i], z - runs[i + 1], runs[i + 2], runs[i + 3]];
-    const t = Math.min(1, Math.max(0, (dx * u + dz * w) / runs[i + 4]));
-    const dd = (dx - u * t) ** 2 + (dz - w * t) ** 2;
-    if (dd > FAR * FAR) continue;
-    const half = runs[i + 5] * (1 - t) + runs[i + 6] * t;
-    const wide = smooth(half, -0.02, 0.09);
-    near = Math.max(near, wide * Math.exp(-Math.max(0, Math.sqrt(dd) - half) / 0.1));
-    far = Math.max(far, wide * Math.exp(-dd / 0.16));
+export function cast({ at, runs, parts, ore }: Lit, x: number, z: number, pit = 0.5): number {
+  let near = 0, far = 0, i = 0;
+  for (const part of parts) {
+    const end = part[0];
+    if (x < part[1] || z < part[2] || x > part[3] || z > part[4]) { i = end; continue; }
+    for (; i < end; i += 7) {
+      const dx = x - runs[i], dz = z - runs[i + 1], u = runs[i + 2], w = runs[i + 3];
+      const t = Math.min(1, Math.max(0, (dx * u + dz * w) / runs[i + 4]));
+      const ex = dx - u * t, ez = dz - w * t, dd = ex * ex + ez * ez;
+      if (dd > FAR * FAR) continue;
+      const half = runs[i + 5] * (1 - t) + runs[i + 6] * t;
+      const wide = smooth(half, -0.02, 0.09);
+      near = Math.max(near, wide * Math.exp(-Math.max(0, Math.sqrt(dd) - half) / 0.1));
+      far = Math.max(far, wide * Math.exp(-dd / 0.16));
+    }
   }
   const d = Math.sqrt((x - at[0]) ** 2 + (z - at[1]) ** 2);
   if (ore) return 0.5 * near + 0.1 * far + (runs.length ? 0.2 * Math.exp(-((d / 0.7) ** 2)) : 0);
@@ -200,10 +207,11 @@ export const LIGHTS_GLSL = 'uniform sampler2D resourceLight;\nvec4 lightOf(float
 /** The ground as it is drawn about the wells, gone over a second time by their light: one additive mesh on the same triangles, so that
  * it follows every plate and lip. */
 export class Spill implements Ground {
-  private readonly pos: number[] = [];
+  private readonly pos = floats();
   /** The four resources that light a point the most, and how strongly each. */
-  private readonly from: number[] = [];
-  private readonly strong: number[] = [];
+  private readonly from = shorts();
+  private readonly strong = shorts();
+  private readonly uv = floats();
   private readonly wells: Lit[];
   private readonly byTile = new Map<number, Lit[]>();
   /** What lights a point of the ground, kept: its triangles share their corners. */
@@ -222,8 +230,8 @@ export class Spill implements Ground {
     const [x, z] = [q.x - this.by, q.z - this.by];
     const id = Math.round(x * 2048) * 1048576 + Math.round(z * 2048);
     let l = this.known.get(id);
-    if (!l) this.known.set(id, (l = []));
-    else return l;
+    if (l) return l;
+    this.known.set(id, (l = []));
     for (const w of from) { const k = cast(w, x, z, this.day ? 0.16 : 0.5) - 0.03; if (k > 0) l.push([k, w]); }
     if (l.length > 1) { l.sort((a, b) => b[0] - a[0]); l.length = Math.min(4, l.length); }
     return l;
@@ -231,18 +239,23 @@ export class Spill implements Ground {
   light(p: Vector3[], from = this.near(p)): void {
     if (!from.length) return;
     // Cut small enough for the light's own shape.
-    const long = [0, 1, 2].map((i) => p[i].distanceToSquared(p[(i + 1) % 3]));
-    const i = long.indexOf(Math.max(...long));
-    if (long[i] > 0.26) { // (the torn ground's bed, in quarters of a tile, goes uncut)
-      const [a, b, c] = [p[i], p[(i + 1) % 3], p[(i + 2) % 3]];
+    const l0 = p[0].distanceToSquared(p[1]), l1 = p[1].distanceToSquared(p[2]), l2 = p[2].distanceToSquared(p[0]);
+    const i = l0 >= l1 && l0 >= l2 ? 0 : l1 >= l2 ? 1 : 2;
+    if (Math.max(l0, l1, l2) > 0.26) { // (the torn ground's bed, in quarters of a tile, goes uncut)
+      const a = p[i], b = p[(i + 1) % 3], c = p[(i + 2) % 3];
       const m = a.clone().lerp(b, 0.5);
       this.light([a, m, c], from);
       this.light([m, b, c], from);
       return;
     }
-    const lit = p.map((q) => this.at(q, from));
-    if (lit.every((l) => l.reduce((s, [k, w]) => s + k * (w.ore ? CAST.ore[0] : CAST.well[2]), 0) < 0.012)) return; // too faint to be seen
-    p.forEach((q, n) => { this.pos.push(q.x, q.y, q.z); for (let i = 0; i < 4; i++) { const [k, w] = lit[n][i] ?? [0, null]; this.from.push(w?.field ?? 0); this.strong.push(Math.min(65535, Math.round(k * 32768))); } });
+    const lit = [this.at(p[0], from), this.at(p[1], from), this.at(p[2], from)];
+    if (!lit.some((l) => { let s = 0; for (const [k, w] of l) s += k * (w.ore ? CAST.ore[0] : CAST.well[2]); return s >= 0.012; })) return; // too faint to be seen
+    for (let n = 0; n < 3; n++) {
+      const q = p[n], l = lit[n];
+      this.pos.push(q.x, q.y, q.z);
+      this.uv.push(q.x / 2.2, q.z / 2.2);
+      for (let j = 0; j < 4; j++) { const on = l[j]; this.from.push(on ? on[1].field : 0); this.strong.push(on ? Math.min(65535, Math.round(on[0] * 32768)) : 0); }
+    }
   }
   /** The resources whose light may reach a triangle. */
   private near(p: Vector3[]): Lit[] {
@@ -251,16 +264,17 @@ export class Spill implements Ground {
     const k = (Math.floor(z0) + 64) * 4096 + Math.floor(x0) + 64;
     let by = this.byTile.get(k); // (those about its first corner's tile: no triangle is two tiles long)
     if (!by) this.byTile.set(k, (by = this.wells.filter(({ box }) => Math.floor(x0) + 3 > box[0] && Math.floor(z0) + 3 > box[1] && Math.floor(x0) < box[2] && Math.floor(z0) < box[3])));
-    return by.length ? by.filter(({ box }) => x1 > box[0] && z1 > box[1] && x0 < box[2] && z0 < box[3]) : by;
+    // (about a fault or the pit itself: most of the ground between them lies in the dark)
+    return by.length ? by.filter(({ at, pit, parts }) => (x1 > at[0] - pit && z1 > at[1] - pit && x0 < at[0] + pit && z0 < at[1] + pit) || parts.some((p) => x1 >= p[1] && z1 >= p[2] && x0 <= p[3] && z0 <= p[4])) : by;
   }
   mesh(picture: Texture): Mesh | null {
     const { day } = this; // on pale ground, which a light only added would burn out: a wash of colour that keeps its grain
     if (!this.pos.length) return null;
     const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('spillBy', new BufferAttribute(new Uint16Array(this.from), 4));
-    g.setAttribute('spillK', new BufferAttribute(new Uint16Array(this.strong), 4, true));
-    g.setAttribute('uv', new Float32BufferAttribute(this.pos.flatMap((_, i) => (i % 3 ? [] : [this.pos[i] / 2.2, this.pos[i + 2] / 2.2])), 2));
+    g.setAttribute('position', new BufferAttribute(this.pos.taken(), 3));
+    g.setAttribute('spillBy', new BufferAttribute(this.from.taken(), 4));
+    g.setAttribute('spillK', new BufferAttribute(this.strong.taken(), 4, true));
+    g.setAttribute('uv', new BufferAttribute(this.uv.taken(), 2));
     const m = new MeshBasicMaterial({ map: picture, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -0.1, polygonOffsetUnits: -1 });
     if (day) Object.assign(m, { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
     // On the matter of the ground, never a film over it: half of it comes through its grain.
