@@ -4,6 +4,7 @@ import { buildTerrain, setBiome, withBorder } from './terrain';
 import { BIOMES } from './render/biome';
 import { type GameMap, LEVEL_HEIGHT } from './map';
 import { buildMap, MAPS } from './maps';
+import { tornGround } from './render/volcan-holes';
 
 afterEach(() => { vi.unstubAllGlobals(); setBiome(BIOMES.desert); });
 
@@ -87,4 +88,18 @@ it('another map played on the volcano wears the broken crest round its border\'s
     expect(!!crest, id).toBe(some);
     crest?.forEach((v, i) => { if (v) expect(Math.min(i % big.width, Math.floor(i / big.width)) < w || Math.max(i % big.width, Math.floor(i / big.width)) >= map.width + w, `${id} ${i}`).toBe(true); });
   }
+});
+
+it("the volcano's ground is torn open round its resources on a map drawn with its border too, where the map alone has it", () => {
+  const { map, terrain } = volcano();
+  const torn = tornGround(map);
+  expect(map.border).toBeTruthy();
+  const [x, z] = map.fields!.find(([fx, fz, s]) => s > 1 && torn.holed(fx + s / 2, fz + s / 2))!;
+  // The ground's points right over that well's middle: none, it is gone there; round it, in the map's own tiles, the plates and the rock under.
+  const p = (terrain.children[0] as Mesh).geometry.getAttribute('position');
+  let over = 0;
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x - 1.5, p.getZ(i) - z - 1.5) < 0.9) over++;
+  expect(over).toBe(0);
+  const under = (terrain.children as Mesh[]).slice(2).some((m) => { const q = m.geometry?.getAttribute('position'); if (!q) return false; for (let i = 0; i < q.count; i++) if (Math.hypot(q.getX(i) - x - 1.5, q.getZ(i) - z - 1.5) < 0.5) return true; return false; });
+  expect(under).toBe(true);
 });

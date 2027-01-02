@@ -98,8 +98,16 @@ export class Torn {
     return this.has(Math.floor(x), Math.floor(z));
   }
 
-  /** The ground of the open tiles in this part of the map, into `ground`; and what shows under it. `at`: a tile's four corners as drawn. */
-  draw([x0, z0, x1, z1]: number[], ground: Ground, at: (x: number, z: number) => Vert[], picture: Texture, lite: boolean): Mesh | null {
+  /** The ground of the open tiles in this part of the map, into `ground`; and what shows under it. `at`: a tile's four corners as drawn.
+   * `by`: how far the drawing's tiles stand from the map's own, each way (a map drawn with its border): `area`, `ground`, `at` and the mesh are in the drawing's. */
+  draw(area: number[], ground: Ground, at: (x: number, z: number) => Vert[], picture: Texture, lite: boolean, by = 0): Mesh | null {
+    if (by) {
+      const mesh = this.draw(area.map((v) => v - by), { tri: (p, ...rest) => ground.tri(p.map((q) => new Vector3(q.x + by, q.y, q.z + by)), ...rest) },
+        (x, z) => at(x + by, z + by).map(([p, c, s]): Vert => [new Vector3(p.x - by, p.y, p.z - by), c, s]), picture, lite);
+      mesh?.geometry.translate(by, 0, by);
+      return mesh;
+    }
+    const [x0, z0, x1, z1] = area;
     const tiles = [...this.open].map((k): P => [k % this.map.width, Math.floor(k / this.map.width)]);
     const inside = (x: number, z: number) => x >= x0 && x < x1 && z >= z0 && z < z1;
     if (!tiles.some(([x, z]) => inside(x, z))) return null;

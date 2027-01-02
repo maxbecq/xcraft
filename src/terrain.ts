@@ -780,7 +780,8 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
   const bridgeWalls = deck ? new Builder(!!B.cliff) : null; // its flanks, lit further down than the chasm's walls
   if (bridgeWalls) bridgeWalls.shakes = true;
   const rockAt = deck ? rootsAt : () => 0;
-  const torn = B.ground === 'volcan' ? tornGround(map) : null;
+  const { of: own, by: set } = innerOf(map) ?? { of: map, by: 0 }; // (torn open in the map's own tiles, where its resources are listed: a map drawn with its border has no such list)
+  const torn = B.ground === 'volcan' ? tornGround(own) : null;
   for (let y = y0; y < y1; y++) {
     yield;
     for (let x = x0; x < x1; x++) {
@@ -807,7 +808,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
         const v = CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, lowY, y + cy, -1));
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
       }
-      if (torn?.has(x, y)) continue; // drawn broken, below
+      if (torn?.has(x - set, y - set)) continue; // drawn broken, below
       // A natural bridge's top is bare rock (bridgeDeck); its roots spread over the rims round it, fading into the ground.
       const onArch = !!deck && !!map.arch?.[y * map.width + x];
       // On the strange world it is the banks' own ground, broken plates (strangeZones): bare rock stood out in plain grey, ruled off from the bank.
@@ -951,7 +952,7 @@ function* terrainOf(map: GameMap, roads?: Texture, part: TerrainPart = {}): Step
     }
   }
 
-  const wound = torn?.draw([x0, y0, x1, y1], ground, (x, y) => { const { level } = tileAt(map, x, y)!; return CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, level * LEVEL_HEIGHT, y + cy, level)); }, wallPicture(B.wall!.rubble!), isLite());
+  const wound = torn?.draw([x0, y0, x1, y1], ground, (x, y) => { const { level } = tileAt(map, x, y)!; return CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, level * LEVEL_HEIGHT, y + cy, level)); }, wallPicture(B.wall!.rubble!), isLite(), set);
 
   // Straight cliff walls along tile edges, from each tile down to any lower neighbour (or off the map).
   const skirt = B.space ? B.chasm.depth * LEVEL_HEIGHT : 2.5;
@@ -2035,8 +2036,9 @@ function notchDir(vx: number, vz: number): Vector2 {
   const key = vz * (m.width + 1) + vx;
   let d = notchCache.get(key);
   if (!d) {
-    const torn = tornGround(m);
-    const kept = topLevel(vx, vz) < 2 || threeLevels(new Vector2(vx, vz)) || [[1, 1], [0, 1], [1, 0], [0, 0]].some(([x, y]) => m.ramp[(vz - y) * m.width + vx - x] || torn?.has(vx - x, vz - y));
+    const { of: own, by: set } = innerOf(m) ?? { of: m, by: 0 };
+    const torn = tornGround(own);
+    const kept = topLevel(vx, vz) < 2 || threeLevels(new Vector2(vx, vz)) || [[1, 1], [0, 1], [1, 0], [0, 0]].some(([x, y]) => m.ramp[(vz - y) * m.width + vx - x] || torn?.has(vx - x - set, vz - y - set));
     notchCache.set(key, (d = kept ? NO_NOTCH : downhill(vx, vz, new Vector2())));
   }
   return d;
