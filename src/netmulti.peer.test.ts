@@ -320,7 +320,7 @@ describe('group game connections', () => {
     host.lock.desync = 100;
     host.leave();
     mock.net.delay = 2;
-    await run(5000);
+    await run(12_000); // the call made during the cut is given its long wait first
     expect(guest.lock.desync).toBe(100);
     guest.leave();
   });
@@ -629,6 +629,28 @@ describe('group game connections', () => {
     await run(20_000);
     expect(seen).toContain('connected');
     for (const x of [host, guest]) x.leave();
+  });
+
+  it.each([1000, 3100, 4000, 7000])('duel: a call that takes %i ms to open is waited for, not called again over', async (delay) => {
+    mock.net.delay = delay;
+    const seen: string[][] = [[], []];
+    const both = [0, 1].map((p) => connect(p, 'VWXYZ3', (s) => seen[p].push(s)));
+    await run(20_000);
+    for (const s of seen) expect(s.at(-1)).toBe('connected');
+    for (const x of both) x.leave();
+  });
+
+  it('duel: a link cut in the match is mended by a call that takes 4 s to open', async () => {
+    const seen: string[][] = [[], []];
+    const both = [0, 1].map((p) => connect(p, 'VWXYZ4', (s) => seen[p].push(s)));
+    await run(10_000);
+    mock.net.delay = 4000;
+    for (const c of mock.all.get('xcraft-game-VWXYZ4')!.conns) c.close();
+    await run(500);
+    for (const s of seen) expect(s.at(-1)).toBe('reconnecting');
+    await run(10_000);
+    for (const s of seen) expect(s.at(-1)).toBe('connected');
+    for (const x of both) x.leave();
   });
 
   it('a host missing for a moment, long into the match, is called again, not given up', async () => {

@@ -310,8 +310,9 @@ export function greeting(them: string | null, m: Record<string, unknown>, versio
 export const GUEST_WAITS_MS = 8000;
 /** The host leaves this long after its go-ahead, so the message is out before the page and its channel go. */
 export const HOST_LEAVES_MS = 250;
-/** After a desync, the link is kept this long for the goodbye that says it (the other side may not know). */
-const OWED_MS = 10_000;
+/** After a desync, the link is kept this long for the goodbye that says it (the other side may not know): longer than a
+ * call made during the cut is waited for (CALL_MS), and the next one's opening. */
+const OWED_MS = 20_000;
 /** After a win by forfeit, the link is kept this long for the other side's answer (it may have been held up too). */
 const CLAIM_MS = 3000;
 /**
@@ -402,6 +403,8 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
 export type NetStatus = 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'left' | 'error' | 'again' | 'go';
 /** Silence after which the link is taken as cut (each side pings every second, even from a background tab). */
 const SILENCE_MS = 5000;
+/** A call under way is given this long before another is made over it (a slow network takes seconds to open one). */
+const CALL_MS = 12_000;
 /** A first connection to a room nobody has opened is tried again for this long. */
 const FIND_MS = 60_000;
 
@@ -457,9 +460,12 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
   let blamed = false;
   /** When the introduction server last said there is no such room (yet): not the network's fault. */
   let missingAt = 0;
+  /** The call under way has neither been taken nor failed yet: given its long wait. */
+  let pending = false;
   const dial = () => {
     dialed = performance.now();
     if (calling && calling !== conn) calling.close();
+    pending = true; // (after the close above, which clears it)
     attach((calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' })));
   };
   /** The other page's address at the introduction server, and what the server says of it once the channel is lost. */
@@ -471,6 +477,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
   // A channel closing proves nothing of who closed it (our own silence watch does too): only the goodbye, PeerJS's LEAVE
   // and the server's word on the other page (Absence) tell a leaving.
   const drop = (c: DataConnection) => {
+    if (c === calling) pending = false;
     if (c !== conn) return;
     conn = null;
     c.close();
@@ -550,6 +557,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     c.on('error', () => drop(c));
   };
   peer.on('error', (e) => {
+    if (e.type === 'peer-unavailable' && !calling?.open) pending = false; // nobody there: the next call goes 3 s after this one
     if (e.type === 'unavailable-id') set('error', 'Ce code de partie est déjà pris.');
     else if (e.type === 'invalid-id') set('error', 'Code de partie invalide : vérifiez le lien ou le code.');
     else if (e.type === 'browser-incompatible') set('error', 'Ce navigateur ne permet pas le jeu en ligne.');
@@ -583,7 +591,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
     if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
-    if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
+    // Called again a while after a call failed; one still under way is given longer (netmulti/connect.ts, the same rule).
+    if (!conn && player === 1 && peer.open && performance.now() - dialed > (pending ? CALL_MS : 3000)) dial();
     // The host has nobody to call: it asks for the guest's page (the guest's own calls ask for the host's).
     if (!conn && player === 0 && theirId && performance.now() - probed > PROBE_MS) {
       probed = performance.now();
